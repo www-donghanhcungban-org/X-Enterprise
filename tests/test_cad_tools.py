@@ -6,6 +6,7 @@ import json
 import os
 import socket
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
@@ -17,6 +18,7 @@ from xmcp.auth import issue_agent
 from xmcp.cad_bridge import ENV_BRIDGE_TOKEN, BridgeClient
 from xmcp.cad_server import build_cad_server
 from xmcp.cad_tools import CadToolError
+from xmcp.dxf_bridge import DxfBridge
 from xmcp.store import Store
 
 
@@ -206,7 +208,11 @@ class OverMcpTest(unittest.IsolatedAsyncioTestCase):
         server = build_cad_server(
             self.store,
             fixed_agent=self.agent,
-            bridge_factory=lambda app: BridgeClient(app, port=free, token=TOKEN),
+            bridge_factory=lambda app: (
+                DxfBridge(Path("khong-co-thu-muc-nay"))
+                if app == "dxf"
+                else BridgeClient(app, port=free, token=TOKEN)
+            ),
         )
         async with Client(server) as client:
             status = _text(await client.call_tool("cad_status", {}))  # status không lỗi: báo từng ứng dụng

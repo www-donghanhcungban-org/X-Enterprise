@@ -13,7 +13,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from .cad_bridge import BridgeClient, BridgeError, load_token
+from .cad_bridge import Bridge, BridgeError, load_token
 
 DEFAULT_MAX_CHARS = 6000
 MIN_MAX_CHARS = 500
@@ -36,7 +36,7 @@ def _fit(text: str, budget: int) -> str:
     return text if len(text) <= budget else text[: max(0, budget - len(_TRUNC))] + _TRUNC
 
 
-def _has_token(client: BridgeClient) -> bool:
+def _has_token(client: Bridge) -> bool:
     if client.token:
         return True
     try:
@@ -46,7 +46,7 @@ def _has_token(client: BridgeClient) -> bool:
     return True
 
 
-def status(clients: Mapping[str, BridgeClient]) -> str:
+def status(clients: Mapping[str, Bridge]) -> str:
     """Mỗi ứng dụng: có đang mở không (qua `/health`, không cần token), phiên bản, và có token để truy vấn không."""
     lines = []
     for app, client in clients.items():
@@ -55,8 +55,11 @@ def status(clients: Mapping[str, BridgeClient]) -> str:
         except BridgeError as exc:
             lines.append(f"{app}: không nối được ({exc.kind}) — {exc.message}")
             continue
-        token = "có token" if _has_token(client) else "THIẾU token bridge (không truy vấn được)"
-        lines.append(f"{app}: đang chạy, phiên bản {info.get('version', '?')}, {token}")
+        if getattr(client, "needs_token", True):
+            auth_note = "có token" if _has_token(client) else "THIẾU token bridge (không truy vấn được)"
+        else:
+            auth_note = "chỉ đọc, không cần khoá"
+        lines.append(f"{app}: đang chạy, phiên bản {info.get('version', '?')}, {auth_note}")
     return "\n".join(lines) if lines else "(không có ứng dụng nào được cấu hình)"
 
 
@@ -66,7 +69,7 @@ def _params_summary(schema: Any) -> str:
 
 
 def catalog(
-    client: BridgeClient, *, search: str | None = None, limit: int = 20, max_chars: int = DEFAULT_MAX_CHARS
+    client: Bridge, *, search: str | None = None, limit: int = 20, max_chars: int = DEFAULT_MAX_CHARS
 ) -> str:
     """Tìm lệnh/truy vấn theo từ khoá. Lệnh ghi mô hình đánh dấu [GHI]: hiện chưa gọi được qua hub (T-050)."""
     limit = max(1, min(limit, 100))
@@ -117,7 +120,7 @@ def _clip_lists(value: Any, limit: int, notes: list[str], path: str = "", depth:
 
 
 def run_query(
-    client: BridgeClient,
+    client: Bridge,
     query: str,
     *,
     limit: int,
