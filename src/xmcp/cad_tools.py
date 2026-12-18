@@ -1,8 +1,9 @@
 """Lớp logic của tool CAD chỉ đọc (T-032): `cad_status`, `cad_catalog`, `cad_query`. Trả văn bản có trần ký tự.
 
 Chỉ dùng `/health`, `/tools`, `/query` của bridge; `/query` là đường chỉ đọc của Dhcb-Tools (ghi đi qua `/execute`, chưa
-nối ở đây). `limit` bắt buộc ở cả hai lớp: gửi cho bridge qua `params.limit` (tên tham số CHƯA xác minh với mọi query)
-và hub tự cắt danh sách trả về theo `limit`, nên dù bridge bỏ qua tham số, đầu ra vẫn bị chặn.
+nối ở đây). `limit` bắt buộc ở cả hai lớp: gửi cho bridge qua `params.limit` (đã xác minh trên AutoCAD thật với
+query `layers`, 2026-12-19; bridge còn có `offset`) và hub tự cắt danh sách trả về theo `limit`, nên dù bridge bỏ
+qua tham số ở một query khác, đầu ra vẫn bị chặn.
 """
 
 from __future__ import annotations
