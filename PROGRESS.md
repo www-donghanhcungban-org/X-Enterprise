@@ -6,11 +6,12 @@
 
 - Đã merge: `T-010`…`T-019` (lõi hub, máy chủ MCP, CLI, snapshot, cấu hình client), `T-030` (bộ nối bridge Dhcb-Tools), `T-032` (`/mcp/cad` chỉ đọc), `T-040` (claim), `T-041` (cảnh báo trước commit), `T-042` (hook đầu phiên).
 - Đã chạy thật một phần `T-004`: Codex CLI 0.178.0 nói chuyện được với hub (bằng chứng ở `docs/bang-chung/giai-doan-0/client-that.md`). Claude Code chưa được nối như client thật.
-- Chờ chủ dự án: `T-003` (chạy `xmcp doctor` trên máy thật, chọn A/B/C), nối Claude Code thật, `T-020`, `T-034` (AutoCAD thật) và trả lời 7 câu ở mục 5 của kế hoạch.
+- `T-003` xong: ADR-0001 chọn hub chạy trên Windows (phương án C, `docs/adr/0001-vi-tri-hub.md`); `doctor` đã sửa để thấy CLI `.cmd` (codex, gemini).
+- Chờ chủ dự án: nối Claude Code thật, `T-020`, `T-034` (AutoCAD thật) và trả lời 7 câu ở mục 5 của kế hoạch.
 
 ## Tiếp theo
 
-1. `T-003` Chủ dự án chạy `python3 -m xmcp doctor --json`, chọn phương án A/B/C, ghi ADR-0001 (Gate: `test -f docs/adr/0001-vi-tri-hub.md`)
+1. `T-034` Mở AutoCAD với Dhcb-Tools (bridge 8766), chạy lại `python -m xmcp doctor`, rồi thử `cad_status`/`cad_query` thật
 2. `T-020` Chạy thật: một AI bàn giao, AI khác nhận, trên một repo thật (Gate: `test -f docs/bang-chung/giai-doan-1/ban-giao-that.md`)
 3. `T-043` đã merge (ảnh chụp việc dở, `snapshot=true`, mặc định tắt). Việc máy còn làm được: `T-044` (tuyến chỉ đọc cho X-Office), `T-050`/`T-051` (CAD ghi có kiểm soát, thử bằng bridge giả) — nên chốt `T-003` và quyền `cad_write` trước vì đây là chỗ hub ghi vào mô hình thật; `T-033`/`T-045` cần quyết định từ `T-003`
 
