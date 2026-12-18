@@ -1,0 +1,125 @@
+"""Kiểm các lệnh CLI dùng kho: token, repo, inbox, handoff, serve/stdio (T-017)."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from xmcp import cli, config, handoff, messages
+from xmcp.auth import issue_agent
+from xmcp.repos import add_repo
+from xmcp.store import Store
+
+_ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+
+
+class CliStoreTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db = Path(self.tmp.name) / "hub.db"
+
+    def run_cli(self, *argv: str, env: dict[str, str] | None = None) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(os.environ, env or {}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli.main(["--db", str(self.db), *argv])
+        return code, out.getvalue(), err.getvalue()
+
+    def store(self) -> Store:
+        store = Store.open(self.db)
+        self.addCleanup(store.close)
+        return store
+
+    def test_token_create_rotate_list(self) -> None:
+        code, out, _ = self.run_cli("token", "create", "claude", "--program", "claude-code", "--cad-write")
+        self.assertEqual(code, 0)
+        token = out.strip().splitlines()[-1]
+        self.assertTrue(token.startswith("xmcp_"))
+        code, out, _ = self.run_cli("token", "list")
+        self.assertIn("claude\tclaude-code\tcad_write=1", out)
+        self.assertNotIn(token, out)  # list không bao giờ in token
+        code, out, _ = self.run_cli("token", "rotate", "claude")
+        self.assertNotEqual(out.strip().splitlines()[-1], token)
+        self.assertEqual(self.run_cli("token", "create", "claude", "--program", "x")[0], 2)  # trùng tên
+        self.assertEqual(self.run_cli("token", "rotate", "không-có")[0], 2)
+
+    def test_repo_add_list_import(self) -> None:
+        self.assertEqual(self.run_cli("repo", "add", "own/x", "/home/u/x", "--distro", "Ubuntu")[0], 0)
+        code, out, _ = self.run_cli("repo", "list")
+        self.assertIn("own/x\t/home/u/x\t\\\\wsl.localhost\\Ubuntu\\home\\u\\x\tthu-cong", out)
+        self.assertEqual(self.run_cli("repo", "add", "own/x", "/y")[0], 2)  # trùng
+        cfg = Path(self.tmp.name) / "config.json"
+        cfg.write_text(json.dumps({"projects": [{"name": "Dhcb", "path": "/mnt/c/dhcb"}]}), encoding="utf-8")
+        code, out, _ = self.run_cli("repo", "import", "--config", str(cfg))
+        self.assertIn("đã thêm 1", out)
+        self.assertEqual(
+            self.run_cli("repo", "import", "--config", str(cfg.with_name("không-có.json")))[0], 2
+        )
+
+    def test_default_ai_launch_config_path(self) -> None:
+        with mock.patch.dict(os.environ, {"APPDATA": "C:/Roaming"}):
+            self.assertEqual(cli._ai_launch_config(), Path("C:/Roaming") / "AI-Launch" / "config.json")
+        env = {k: v for k, v in os.environ.items() if k != "APPDATA"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(cli._ai_launch_config().name, "config.json")
+
+    def test_inbox_peeks_without_marking_read(self) -> None:
+        store = self.store()
+        a = issue_agent(store, "a", "x")[0].id
+        issue_agent(store, "b", "y")
+        messages.send(store, a, to=["b"], body="gửi cho b")
+        code, out, _ = self.run_cli("inbox", "b")
+        self.assertEqual(code, 0)
+        self.assertIn("gửi cho b", out)
+        row = store.conn.execute("SELECT read_at FROM delivery").fetchone()
+        self.assertIsNone(row["read_at"])  # CLI của người xem không làm mất trạng thái chưa đọc
+        self.assertEqual(self.run_cli("inbox", "không-có")[0], 2)
+
+    def test_handoff_show(self) -> None:
+        root = Path(self.tmp.name) / "repo"
+        root.mkdir()
+        for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "c"]):
+            subprocess.run(["git", *_ID, "-C", str(root), *args], capture_output=True, check=True)  # noqa: S603, S607
+        store = self.store()
+        add_repo(store, "own/x", "/x")
+        store.conn.execute("UPDATE repo SET path = ?, win_path = ?", (str(root), str(root)))
+        a = issue_agent(store, "a", "x")[0].id
+        self.assertIn("chưa có bản bàn giao", self.run_cli("handoff", "show", "own/x")[1])
+        handoff.write(store, a, "own/x", root, {"goal": "mục tiêu G", "state_summary": "s"})
+        self.assertIn("mục tiêu: mục tiêu G", self.run_cli("handoff", "show", "own/x")[1])
+        self.assertEqual(self.run_cli("handoff", "show", "không/có")[0], 2)
+
+    def test_serve_refuses_non_loopback_before_touching_db(self) -> None:
+        code, _, err = self.run_cli("serve", "--host", "0.0.0.0")  # noqa: S104
+        self.assertEqual(code, 2)
+        self.assertIn("loopback", err)
+        self.assertFalse(self.db.exists())
+
+    def test_stdio_requires_valid_token(self) -> None:
+        code, _, err = self.run_cli("stdio", env={config.ENV_TOKEN: "xmcp_sai"})
+        self.assertEqual(code, 2)
+        self.assertIn(config.ENV_TOKEN, err)
+
+    def test_unusable_db_path_is_an_error_not_a_traceback(self) -> None:
+        blocker = Path(self.tmp.name) / "file"
+        blocker.write_text("x", encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(["--db", str(blocker / "sub" / "hub.db"), "token", "list"])
+        self.assertEqual(code, 2)
+        self.assertIn("lỗi", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

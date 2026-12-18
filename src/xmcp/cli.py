@@ -1,13 +1,23 @@
-"""Giao diện dòng lệnh `xmcp`."""
+"""Giao diện dòng lệnh `xmcp`: mỗi tool của hub có lệnh tương đương (K-12)."""
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
-from . import __version__
+from . import __version__, handoff, messages, repos
+from .auth import AuthError, authenticate, issue_agent, rotate_token
+from .config import DEFAULT_HOST, DEFAULT_PORT, ENV_TOKEN, ConfigError, data_dir, db_path, validate_listen
 from .doctor import run_doctor
+from .store import Store
+
+
+def _ai_launch_config() -> Path:
+    base = os.environ.get("APPDATA") or str(Path.home() / ".config")
+    return Path(base) / "AI-Launch" / "config.json"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -15,13 +25,97 @@ def build_parser() -> argparse.ArgumentParser:
         prog="xmcp", description="X-MCP: hub MCP cục bộ cho AI, AutoCAD và Revit"
     )
     parser.add_argument("--version", action="version", version=f"xmcp {__version__}")
+    parser.add_argument("--db", type=Path, help="file SQLite của hub (mặc định: thư mục dữ liệu của xmcp)")
     sub = parser.add_subparsers(dest="command", required=True)
+
     doctor = sub.add_parser("doctor", help="khảo sát máy để chọn vị trí đặt hub (chỉ đọc)")
     doctor.add_argument("--json", action="store_true", help="in JSON thay vì văn bản")
     doctor.add_argument(
         "--timeout", type=float, default=3.0, help="giây cho mỗi lệnh/kết nối con (mặc định 3)"
     )
+
+    serve = sub.add_parser("serve", help="chạy hub qua Streamable HTTP (chỉ loopback)")
+    serve.add_argument("--host", default=DEFAULT_HOST)
+    serve.add_argument("--port", type=int, default=DEFAULT_PORT)
+
+    sub.add_parser("stdio", help=f"chạy hub qua stdio cho client chỉ nói stdio (đọc token từ ${ENV_TOKEN})")
+
+    token = sub.add_parser("token", help="quản lý AI và token").add_subparsers(dest="action", required=True)
+    create = token.add_parser("create", help="tạo AI mới; token chỉ hiện một lần")
+    create.add_argument("name")
+    create.add_argument("--program", required=True, help="claude-code, codex, antigravity…")
+    create.add_argument("--cad-write", action="store_true", help="cho phép ghi CAD (mặc định: chỉ đọc)")
+    rotate = token.add_parser("rotate", help="cấp token mới, token cũ hết hiệu lực")
+    rotate.add_argument("name")
+    token.add_parser("list", help="liệt kê AI (không có token)")
+
+    repo = sub.add_parser("repo", help="sổ repo").add_subparsers(dest="action", required=True)
+    add = repo.add_parser("add")
+    add.add_argument("slug")
+    add.add_argument("path", help="đường dẫn WSL/Linux tuyệt đối")
+    add.add_argument("--distro")
+    repo.add_parser("list")
+    imp = repo.add_parser("import", help="nhập dự án từ config.json của AI-Launch")
+    imp.add_argument("--config", type=Path, default=None)
+
+    inbox = sub.add_parser("inbox", help="xem tin chưa xác nhận của một AI (không đánh dấu đã đọc)")
+    inbox.add_argument("agent")
+    inbox.add_argument("--repo")
+
+    hand = sub.add_parser("handoff", help="bàn giao").add_subparsers(dest="action", required=True)
+    show = hand.add_parser("show", help="xem bản bàn giao mới nhất của repo")
+    show.add_argument("repo")
+    show.add_argument("--task")
     return parser
+
+
+def _agent_id(store: Store, name: str) -> int:
+    row = store.conn.execute("SELECT id FROM agent WHERE name = ?", (name,)).fetchone()
+    if row is None:
+        raise ConfigError(f"không có AI tên {name!r}")
+    return int(row["id"])
+
+
+def _run_store_command(args: argparse.Namespace, store: Store) -> int:
+    if args.command == "token":
+        if args.action == "create":
+            agent, tok = issue_agent(store, args.name, args.program, cad_write=args.cad_write)
+            print(f"đã tạo AI {agent.name}. Token (chỉ hiện một lần, hãy lưu ngay):\n{tok}")
+        elif args.action == "rotate":
+            print(f"token mới (chỉ hiện một lần):\n{rotate_token(store, args.name)}")
+        else:
+            for r in store.conn.execute(
+                "SELECT name, program, cad_write, last_seen FROM agent ORDER BY name"
+            ):
+                print(
+                    f"{r['name']}\t{r['program']}\tcad_write={r['cad_write']}\tlast_seen={r['last_seen'] or '-'}"
+                )
+    elif args.command == "repo":
+        if args.action == "add":
+            added = repos.add_repo(store, args.slug, args.path, distro=args.distro)
+            print(f"đã thêm {added.slug} → {added.path}" + (f" ({added.win_path})" if added.win_path else ""))
+        elif args.action == "list":
+            for r in repos.list_repos(store):
+                print(f"{r.slug}\t{r.path}\t{r.win_path or '-'}\t{r.source}")
+        else:
+            counts = repos.import_ai_launch(store, args.config or _ai_launch_config())
+            print(f"đã thêm {counts['added']}, bỏ qua {counts['skipped']}, không hợp lệ {counts['invalid']}")
+    elif args.command == "inbox":
+        from .server import render_messages
+
+        items = messages.inbox(store, _agent_id(store, args.agent), repo=args.repo, mark_read=False)
+        print(render_messages(items))
+    else:  # handoff show
+        from .repo_reader import local_path
+
+        repo = repos.find_repo(store, args.repo)
+        if repo is None:
+            raise ConfigError(f"repo {args.repo!r} chưa có trong sổ")
+        from .server import render_handoff
+
+        found = handoff.read(store, args.repo, task_ref=args.task, repo_root=local_path(repo))
+        print(render_handoff(found) if found else "(chưa có bản bàn giao)")
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -30,7 +124,48 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = run_doctor(timeout=args.timeout)
         print(report.to_json() if args.json else report.to_text())
         return 1 if report.failed else 0
-    return 2  # pragma: no cover - argparse đã chặn lệnh lạ
+    try:
+        if args.command == "serve":
+            validate_listen(args.host, args.port)  # từ chối trước khi mở kho
+        store = Store.open(args.db or db_path())
+    except (ConfigError, OSError) as exc:
+        print(f"lỗi: {exc}", file=sys.stderr)
+        return 2
+    try:
+        if args.command == "serve":
+            return _serve(store, args.host, args.port)
+        if args.command == "stdio":
+            return _stdio(store)
+        return _run_store_command(args, store)
+    except (ValueError, OSError) as exc:  # ConfigError, RepoError, auth/ghi trùng… đều là ValueError
+        print(f"lỗi: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        store.close()
+
+
+def _serve(
+    store: Store, host: str, port: int
+) -> int:  # pragma: no cover - chạy máy chủ thật, kiểm bằng test e2e
+    import uvicorn
+
+    from .server import build_app
+
+    print(f"xmcp serve: http://{host}:{port}/mcp (dữ liệu: {data_dir()})", file=sys.stderr)
+    uvicorn.run(build_app(store, host, port), host=host, port=port, log_level="warning")
+    return 0
+
+
+def _stdio(store: Store) -> int:  # pragma: no cover - cầu stdio, kiểm bằng test e2e
+    from .server import build_server
+
+    try:
+        agent = authenticate(store, os.environ.get(ENV_TOKEN))
+    except AuthError as exc:
+        print(f"lỗi: {exc.reason} (đặt biến môi trường {ENV_TOKEN})", file=sys.stderr)
+        return 2
+    build_server(store, fixed_agent=agent).run("stdio")
+    return 0
 
 
 if __name__ == "__main__":  # pragma: no cover

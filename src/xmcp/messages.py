@@ -146,6 +146,7 @@ def inbox(
     thread_id: int | None = None,
     limit: int = INBOX_DEFAULT,
     now: datetime | None = None,
+    mark_read: bool = True,
 ) -> list[Message]:
     """Tin chưa xác nhận (`ack`) gửi tới AI này, mới nhất sau cùng; đánh dấu đã đọc. Không đổi trạng thái ack."""
     limit = max(1, min(limit, INBOX_MAX))
@@ -167,10 +168,11 @@ def inbox(
     stamp = _stamp(now or datetime.now(UTC))
     with store.transaction():
         rows = store.conn.execute(sql, params).fetchall()
-        store.conn.executemany(
-            "UPDATE delivery SET read_at = COALESCE(read_at, ?) WHERE message_id = ? AND to_agent = ?",
-            [(stamp, r["id"], agent_id) for r in rows],
-        )
+        if mark_read:
+            store.conn.executemany(
+                "UPDATE delivery SET read_at = COALESCE(read_at, ?) WHERE message_id = ? AND to_agent = ?",
+                [(stamp, r["id"], agent_id) for r in rows],
+            )
     return [
         Message(
             r["id"],

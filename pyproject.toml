@@ -9,7 +9,8 @@ description = "Hub MCP cục bộ: AI nhắn tin và bàn giao việc giữa cá
 readme = "README.md"
 requires-python = ">=3.13"
 license = "MIT"
-dependencies = []
+# SDK MCP ghim đúng phiên bản (K-01): giao thức 2026-07-28; nâng bản phải qua PR kèm chạy lại test tool.
+dependencies = ["mcp==2.3.0"]
 
 [project.optional-dependencies]
 dev = ["ruff", "mypy"]
