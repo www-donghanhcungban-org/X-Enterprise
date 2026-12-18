@@ -124,5 +124,16 @@ def read_git(root: Path) -> GitState:
     return GitState(True, branch, head.strip(), main_sha, tuple(paths[:MAX_DIRTY]), len(paths) > MAX_DIRTY)
 
 
+def commits_between(root: Path, old: str, new: str, limit: int = 20) -> list[str] | None:
+    """Dòng tóm tắt (`sha7 tiêu đề`) các commit trong `old..new`, mới nhất trước. None nếu không tính được
+    (SHA lạ, `old` không còn là tổ tiên, repo hỏng). `old`/`new` phải là SHA đầy đủ."""
+    if not (_SHA.match(old) and _SHA.match(new)):
+        return None
+    if _git(root, "merge-base", "--is-ancestor", old, new) is None:
+        return None  # không phải tổ tiên (lịch sử viết lại / nhánh khác): `old..new` sẽ liệt kê sai
+    out = _git(root, "log", f"--max-count={max(1, min(limit, 100))}", "--format=%h %s", f"{old}..{new}")
+    return None if out is None else [line for line in out.splitlines() if line]
+
+
 def snapshot(root: Path) -> RepoSnapshot:
     return RepoSnapshot(str(root), read_progress(root), read_git(root))
