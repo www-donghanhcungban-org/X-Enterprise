@@ -62,9 +62,13 @@ def _which(name: str) -> str | None:
 
 
 def _run(argv: Sequence[str], timeout: float) -> RunResult | None:
+    from shutil import which
+
+    # Windows: CreateProcess không tự thêm .cmd/.bat (codex, gemini cài qua npm là .cmd) → phân giải qua PATHEXT.
+    resolved = which(argv[0]) or argv[0]
     try:
         done = subprocess.run(  # noqa: S603 - argv cố định, không qua shell
-            list(argv), capture_output=True, text=True, timeout=timeout, check=False
+            [resolved, *argv[1:]], capture_output=True, text=True, timeout=timeout, check=False
         )
     except (OSError, subprocess.SubprocessError):
         return None

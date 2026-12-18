@@ -285,3 +285,20 @@ class RealHttpTest(unittest.TestCase):
         self.assertNotEqual(redirected.status, 200)
         srv.shutdown()
         self.assertIsNone(_http_get(f"{base}/health", 1).status)
+
+
+class RunResolvesExecutableTest(unittest.TestCase):
+    def test_run_uses_path_resolved_executable(self) -> None:
+        from unittest import mock
+
+        from xmcp import doctor
+
+        with (
+            mock.patch("shutil.which", return_value=r"C:\npm\codex.cmd"),
+            mock.patch("subprocess.run") as run,
+        ):
+            run.return_value.returncode = 0
+            run.return_value.stdout = "codex-cli 1\n"
+            res = doctor._run(["codex", "--version"], 1.0)
+        self.assertEqual(run.call_args.args[0], [r"C:\npm\codex.cmd", "--version"])  # .cmd trên Windows
+        self.assertEqual(res.stdout if res else None, "codex-cli 1")
