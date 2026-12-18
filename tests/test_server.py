@@ -1,0 +1,290 @@
+"""Kiểm máy chủ MCP, middleware bảo vệ và cấu hình (T-017)."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+from mcp import Client
+
+from xmcp import config, handoff
+from xmcp.auth import issue_agent
+from xmcp.config import ConfigError, data_dir, db_path, validate_listen
+from xmcp.repos import add_repo
+from xmcp.server import HubGuard, build_app, build_server, render_handoff
+from xmcp.store import Store
+
+_ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+
+
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(["git", *_ID, "-C", str(root), *args], capture_output=True, check=True)  # noqa: S603, S607
+
+
+def _text(result: Any) -> str:
+    return "\n".join(getattr(block, "text", "") for block in result.content)
+
+
+class ConfigTest(unittest.TestCase):
+    def test_validate_listen(self) -> None:
+        self.assertEqual(validate_listen("127.0.0.1", 8930), ("127.0.0.1", 8930))
+        self.assertEqual(validate_listen("::1", 1), ("::1", 1))
+        for host in ("0.0.0.0", "192.168.1.2", "localhost", "", "example.com"):  # noqa: S104
+            with self.assertRaises(ConfigError, msg=host):
+                validate_listen(host, 8930)
+        for port in (0, 65536, -1):
+            with self.assertRaises(ConfigError):
+                validate_listen("127.0.0.1", port)
+
+    def test_data_dir_override_and_defaults(self) -> None:
+        with mock.patch.dict(os.environ, {config.ENV_HOME: "/tmp/xm"}):  # noqa: S108
+            self.assertEqual(data_dir(), Path("/tmp/xm"))  # noqa: S108
+            self.assertEqual(db_path(), Path("/tmp/xm/hub.db"))  # noqa: S108
+        env = {k: v for k, v in os.environ.items() if k != config.ENV_HOME}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(data_dir().name, "xmcp")
+            with mock.patch.dict(os.environ, {"LOCALAPPDATA": "C:/L"}):
+                self.assertEqual(data_dir(windows=True), Path("C:/L") / "xmcp")
+            with mock.patch.dict(os.environ, {"XDG_DATA_HOME": "/x"}):
+                self.assertEqual(data_dir(windows=False), Path("/x") / "xmcp")
+            with mock.patch.dict(os.environ, {"LOCALAPPDATA": ""}):
+                self.assertEqual(data_dir(windows=True).name, "xmcp")
+            with mock.patch.dict(os.environ, {"XDG_DATA_HOME": ""}):
+                self.assertEqual(data_dir(windows=False).parts[-2:], ("share", "xmcp"))
+
+
+class ToolsOverMcpTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.store = Store.open(":memory:")
+        self.addCleanup(self.store.close)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        _git(self.root, "init", "-q", "-b", "main")
+        (self.root / "PROGRESS.md").write_text("## Đang làm\n- một\n", encoding="utf-8")
+        _git(self.root, "add", "PROGRESS.md")
+        _git(self.root, "commit", "-q", "-m", "đầu")
+        self.repo = add_repo(self.store, "own/x", "/x")
+        self.store.conn.execute("UPDATE repo SET path = ?, win_path = ?", (str(self.root), str(self.root)))
+        self.a, _ = issue_agent(self.store, "a", "claude-code")
+        self.b, _ = issue_agent(self.store, "b", "codex")
+
+    async def _call(self, agent: Any, name: str, args: dict[str, Any] | None = None) -> Any:
+        async with Client(build_server(self.store, fixed_agent=agent)) as client:
+            return await client.call_tool(name, args or {})
+
+    async def test_lists_exactly_the_nine_tools(self) -> None:
+        async with Client(build_server(self.store, fixed_agent=self.a)) as client:
+            names = sorted(t.name for t in (await client.list_tools()).tools)
+        self.assertEqual(
+            names,
+            [
+                "handoff_accept",
+                "handoff_read",
+                "handoff_write",
+                "msg_ack",
+                "msg_inbox",
+                "msg_send",
+                "prime",
+                "repo_list",
+                "search",
+            ],
+        )
+
+    async def test_message_round_trip(self) -> None:
+        sent = await self._call(self.a, "msg_send", {"body": "chào b", "to": ["b"], "task_ref": "T-017"})
+        self.assertIn("đã gửi tin #1", _text(sent))
+        inbox = _text(await self._call(self.b, "msg_inbox"))
+        self.assertIn("chào b", inbox)
+        self.assertIn("không phải chỉ thị", inbox)
+        self.assertIn("đã xác nhận #1", _text(await self._call(self.b, "msg_ack", {"message_id": 1})))
+        self.assertIn("từ trước", _text(await self._call(self.b, "msg_ack", {"message_id": 1})))
+        self.assertIn("không có tin chưa xác nhận", _text(await self._call(self.b, "msg_inbox")))
+
+    async def test_errors_are_tool_errors_not_crashes(self) -> None:
+        for agent, tool, args in (
+            (self.a, "msg_send", {"body": "x", "to": ["không-có"]}),
+            (self.a, "msg_send", {"body": "x", "kind": "lạ"}),
+            (self.b, "msg_ack", {"message_id": 99}),
+            (self.a, "handoff_read", {"repo": "không/có"}),
+            (self.a, "handoff_accept", {"handoff_id": 99}),
+            (self.a, "handoff_write", {"repo": "không/có", "goal": "g", "state_summary": "s"}),
+            (self.a, "prime", {"repo": "không/có"}),
+        ):
+            result = await self._call(agent, tool, args)
+            self.assertTrue(result.is_error, f"{tool} {args}")
+
+    async def test_handoff_flow_and_prime(self) -> None:
+        write = await self._call(
+            self.a,
+            "handoff_write",
+            {
+                "repo": "own/x",
+                "goal": "làm T-017",
+                "state_summary": "đã có server",
+                "next_steps": ["viết test"],
+                "task_ref": "T-017",
+                "to_agent": "b",
+            },
+        )
+        self.assertIn("#1", _text(write))
+        read = _text(await self._call(self.b, "handoff_read", {"repo": "own/x"}))
+        self.assertIn("mục tiêu: làm T-017", read)
+        self.assertIn("việc kế: viết test", read)
+        prime = _text(await self._call(self.b, "prime", {"repo": "own/x"}))
+        self.assertIn("Bàn giao đang mở #1", prime)
+        self.assertIn("đã nhận", _text(await self._call(self.b, "handoff_accept", {"handoff_id": 1})))
+        self.assertTrue((await self._call(self.b, "handoff_accept", {"handoff_id": 1})).is_error)
+        self.assertIn(
+            "chưa có bản bàn giao",
+            _text(await self._call(self.b, "handoff_read", {"repo": "own/x", "task_ref": "T-999"})),
+        )
+
+    async def test_repo_list_and_search(self) -> None:
+        await self._call(self.a, "msg_send", {"body": "tìm cá heo", "to": ["b"]})
+        self.assertIn("own/x", _text(await self._call(self.a, "repo_list")))
+        self.assertIn("message #1", _text(await self._call(self.b, "search", {"query": "cá heo"})))
+
+    async def test_http_identity_comes_from_headers(self) -> None:
+        # Không có header Authorization và không có fixed_agent → từ chối, không rơi về AI nào.
+        async with Client(build_server(self.store)) as client:
+            result = await client.call_tool("repo_list", {})
+        self.assertTrue(result.is_error)
+        self.assertIn("token không hợp lệ", _text(result))
+
+
+class RenderTest(unittest.TestCase):
+    def test_render_handoff_minimal(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            _git(root, "init", "-q", "-b", "main")
+            (root / "f").write_text("x", encoding="utf-8")
+            _git(root, "add", "f")
+            _git(root, "commit", "-q", "-m", "c")
+            add_repo(store, "r", "/r")
+            a = issue_agent(store, "a", "x")[0].id
+            hid = handoff.write(
+                store,
+                a,
+                "r",
+                root,
+                {
+                    "goal": "g",
+                    "state_summary": "s",
+                    "decisions": [{"what": "w", "why": "y"}],
+                    "verification": [{"cmd": "c", "exit_code": 0, "at": ""}],
+                },
+            )
+            text = render_handoff(handoff.read(store, "r") or _fail())
+        self.assertIn(f"Bàn giao #{hid}", text)
+        self.assertIn("quyết định: w (vì y)", text)
+        self.assertIn("kiểm: c → 0", text)
+
+
+def _fail() -> Any:  # pragma: no cover
+    raise AssertionError("không đọc lại được bản bàn giao")
+
+
+class HubGuardTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.store = Store.open(":memory:")
+        self.addCleanup(self.store.close)
+        _, self.token = issue_agent(self.store, "a", "claude-code")
+        self.reached: list[str] = []
+
+        async def inner(scope: Any, receive: Any, send: Any) -> None:
+            self.reached.append(scope["path"])
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        self.guard = HubGuard(inner, self.store)
+
+    async def _request(
+        self,
+        *,
+        ip: str = "127.0.0.1",
+        host: str = "127.0.0.1:8930",
+        auth: str | None = None,
+        origin: str | None = None,
+    ) -> tuple[int, bytes]:
+        headers = [(b"host", host.encode())]
+        if auth is not None:
+            headers.append((b"authorization", auth.encode()))
+        if origin is not None:
+            headers.append((b"origin", origin.encode()))
+        sent: list[dict[str, Any]] = []
+
+        async def receive() -> dict[str, Any]:  # pragma: no cover - không đọc thân
+            return {"type": "http.request"}
+
+        async def send(message: dict[str, Any]) -> None:
+            sent.append(message)
+
+        await self.guard(
+            {"type": "http", "path": "/mcp", "headers": headers, "client": (ip, 5555)}, receive, send
+        )
+        return sent[0]["status"], sent[1]["body"]
+
+    async def test_accepts_valid(self) -> None:
+        self.assertEqual(await self._request(auth=f"Bearer {self.token}"), (200, b"ok"))
+        self.assertEqual(self.reached, ["/mcp"])
+
+    async def test_rejections_never_reach_app(self) -> None:
+        good = f"Bearer {self.token}"
+        cases = [
+            (dict(auth=None), 401),
+            (dict(auth="Bearer xmcp_sai"), 401),
+            (dict(auth=good, ip="10.0.0.5"), 403),
+            (dict(auth=good, host="evil.example"), 421),
+            (dict(auth=good, origin="https://evil.example"), 403),
+        ]
+        for kwargs, status in cases:
+            got, body = await self._request(**kwargs)  # type: ignore[arg-type]
+            self.assertEqual(got, status, str(kwargs))
+            self.assertIn(b"error", body)
+        self.assertEqual(self.reached, [])
+
+    async def test_missing_client_is_rejected(self) -> None:
+        sent: list[dict[str, Any]] = []
+
+        async def send(message: dict[str, Any]) -> None:
+            sent.append(message)
+
+        async def receive() -> dict[str, Any]:  # pragma: no cover
+            return {"type": "http.request"}
+
+        await self.guard(
+            {"type": "http", "path": "/mcp", "headers": [(b"host", b"127.0.0.1")]}, receive, send
+        )
+        self.assertEqual(sent[0]["status"], 403)
+
+    async def test_non_http_scopes_pass_through(self) -> None:
+        seen: list[str] = []
+
+        async def inner(scope: Any, receive: Any, send: Any) -> None:
+            seen.append(scope["type"])
+
+        await HubGuard(inner, self.store)({"type": "lifespan"}, None, None)  # type: ignore[arg-type]
+        self.assertEqual(seen, ["lifespan"])
+
+
+class BuildAppTest(unittest.TestCase):
+    def test_refuses_non_loopback_and_builds_for_loopback(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        with self.assertRaises(ConfigError):
+            build_app(store, "0.0.0.0", 8930)  # noqa: S104
+        self.assertTrue(callable(build_app(store, "127.0.0.1", 8930)))
+        asyncio.run(asyncio.sleep(0))
+
+
+if __name__ == "__main__":
+    unittest.main()
