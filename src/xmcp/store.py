@@ -118,6 +118,12 @@ _MIGRATIONS: list[str] = [
         BEGIN SELECT RAISE(ABORT, 'event là sổ chỉ ghi thêm'); END;
     CREATE VIRTUAL TABLE search_index USING fts5(kind UNINDEXED, ref UNINDEXED, text);
     """,
+    # v2 (T-050): hub nhớ cấu hình đã xem trước để cad_commit chỉ cần previewToken; mỗi token chỉ một lần ghi.
+    """
+    ALTER TABLE cad_op ADD COLUMN config TEXT;
+    CREATE INDEX cad_op_token ON cad_op(preview_token_hash, phase);
+    CREATE INDEX cad_op_job ON cad_op(job_id) WHERE job_id IS NOT NULL;
+    """,
 ]
 
 SCHEMA_VERSION = len(_MIGRATIONS)

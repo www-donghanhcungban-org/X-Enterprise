@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -43,6 +44,12 @@ class FakeBridge:
         self.requests: list[dict[str, Any]] = []
         self.query_handler: Any = lambda body: (200, {"rows": [], "echo": body})
         self.fail_auth_after: int | None = None
+        # Mô phỏng BridgeCommitGuard: preview (dryRun) cấp token một lần; ghi thật cần token + documentId + cấu hình khớp.
+        self.document_id = "doc-1"
+        self.plans: dict[str, str] = {}  # token -> vân tay (lệnh, tài liệu, cấu hình không kể dryRun)
+        self.committed: dict[str, dict[str, Any]] = {}
+        self.writes_done: list[str] = []  # mỗi lần lệnh GHI thật chạy
+        self.commit_mode = "ok"  # "ok" | "timeout" (504 có id, lệnh ĐÃ chạy) | "fail" (lỗi nghiệp vụ)
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -81,6 +88,16 @@ class FakeBridge:
                             200, {"id": job, "status": "running", "elapsedMs": 5, "canCancel": True}
                         )
                     return self._send(404, {"error": "không có job"})
+                if method == "POST" and self.path.startswith("/cancel/"):
+                    job = self.path.rsplit("/", 1)[1]
+                    if job == "job-1":  # việc đã nhận, đang chạy: bridge thật trả 409 và không huỷ cưỡng bức
+                        return self._send(
+                            409, {"id": job, "status": "running", "error": "Lệnh đã được nhận: KHÔNG gửi lại"}
+                        )
+                    return self._send(404, {"error": "không có job"})
+                if method == "POST" and self.path == "/execute":
+                    status, payload = outer.execute(json.loads(raw or b"{}"))
+                    return self._send(status, payload)
                 if method == "POST" and self.path == "/query":
                     if headers.get("content-type") != "application/json":
                         return self._send(415, {"error": "content-type"})
@@ -100,6 +117,54 @@ class FakeBridge:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.port = int(self.server.server_address[1])
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def execute(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        command = body.get("command")
+        config = dict(body.get("config") or {})
+        dry = config.pop("dryRun", True)
+        if command == "list_layers":  # lệnh chỉ đọc: không cần preview
+            return 200, {"success": True, "summary": "3 layer", "affectedCount": 0, "errors": []}
+        if command != "delete_entities":
+            return 500, {
+                "success": False,
+                "errors": ["E-PREVIEW-INVALID: Lệnh không thuộc danh mục"],
+                "summary": "",
+            }
+        fingerprint = json.dumps(
+            [command, body.get("documentId") or self.document_id, config], sort_keys=True
+        )
+        if dry:
+            token = uuid.uuid4().hex
+            self.plans[token] = fingerprint
+            count = len(config.get("handles", []))
+            return 200, {"success": True, "partialSuccess": False, "previewToken": token, "documentId": self.document_id,
+                         "summary": f"sẽ xoá {count} đối tượng", "affectedCount": count, "errors": [], "messages": []}  # fmt: skip
+        token = str(body.get("previewToken") or "")
+        if token in self.committed:  # replay: trả kết quả cũ, không chạy lại
+            return 200, self.committed[token]
+        if not body.get("documentId") or not token:
+            return 500, {
+                "success": False,
+                "errors": ["E-PREVIEW-REQUIRED: Ghi cần previewToken và documentId"],
+                "summary": "",
+            }
+        if self.plans.get(token) != fingerprint:
+            return 500, {"success": False, "errors": ["E-PREVIEW-INVALID: Token không khớp"], "summary": ""}
+        self.writes_done.append(token)
+        del self.plans[token]
+        if self.commit_mode == "timeout":
+            return 504, {"success": False, "summary": "chưa trả lời", "id": "job-1", "status": "running"}
+        if self.commit_mode == "fail":
+            return 500, {
+                "success": False,
+                "errors": ["E-ENTITY-LOCKED: layer bị khoá"],
+                "summary": "",
+                "affectedCount": 0,
+            }
+        result = {"success": True, "summary": "đã xoá", "affectedCount": len(config.get("handles", [])),
+                  "changedIds": list(config.get("handles", [])), "errors": []}  # fmt: skip
+        self.committed[token] = result
+        return 200, result
 
     def __enter__(self) -> FakeBridge:
         self.thread.start()

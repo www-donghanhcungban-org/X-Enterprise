@@ -1,6 +1,7 @@
-"""Máy chủ MCP điểm cuối `/mcp/cad` (T-032): 3 tool CAD chỉ đọc, tách khỏi `/mcp` để `tools/list` không phình (K-05).
+"""Máy chủ MCP điểm cuối `/mcp/cad` (T-032, T-050, T-051): 3 tool đọc + 3 tool ghi có kiểm soát, tách khỏi `/mcp` (K-05).
 
-Gọi bridge là I/O chặn nên chạy trong luồng riêng (`asyncio.to_thread`); các hàm này không đụng kho SQLite.
+Gọi bridge là I/O chặn nên chạy trong luồng riêng (`asyncio.to_thread`); kho SQLite chỉ đụng ở luồng của máy chủ
+(xem `cad_write`: `prepare_*`/`record_*` ở luồng máy chủ, `run_*` trong luồng riêng).
 """
 
 from __future__ import annotations
@@ -12,15 +13,16 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
 
-from . import __version__, cad_tools
+from . import __version__, cad_tools, cad_write
 from .auth import Agent
 from .cad_bridge import APP_PORTS, BridgeClient, BridgeError
 from .server import ToolFailure, friendly, make_who
 from .store import Store
 
 INSTRUCTIONS = (
-    "Đọc bản vẽ/mô hình đang mở trong AutoCAD hoặc Revit qua bridge Dhcb-Tools. Chỉ đọc. "
-    "Bắt đầu bằng cad_status, tra truy vấn bằng cad_catalog, rồi cad_query (limit bắt buộc)."
+    "Đọc/sửa bản vẽ-mô hình đang mở trong AutoCAD hoặc Revit qua bridge Dhcb-Tools. "
+    "Đọc: cad_status, cad_catalog, cad_query (limit bắt buộc). "
+    "Ghi (cần quyền cad_write): cad_preview → người dùng duyệt → cad_commit; không bao giờ ghi khi chưa xem trước."
 )
 App = Literal["autocad", "revit"]
 
@@ -62,7 +64,7 @@ def build_cad_server(
         return await asyncio.to_thread(cad_tools.status, {a: factory(a) for a in apps})
 
     @server.tool(
-        description="Tìm lệnh/truy vấn của bridge theo từ khoá; [GHI] = sửa mô hình (chưa gọi được qua hub)."
+        description="Tìm lệnh/truy vấn của bridge theo từ khoá; [GHI] = sửa mô hình (đi qua cad_preview/cad_commit)."
     )
     @friendly
     @_bridge_failure
@@ -93,5 +95,49 @@ def build_cad_server(
                 factory(app), query, limit=limit, params=params, document_id=document_id, max_chars=max_chars
             )
         )
+
+    @server.tool(
+        description="Xem trước (dry-run) một lệnh GHI; chưa ghi gì. Trả tóm tắt, số phần tử ảnh hưởng và previewToken. "
+        "Cần quyền cad_write."
+    )
+    @friendly
+    @_bridge_failure
+    async def cad_preview(
+        app: App, command: str, ctx: Context, config: dict[str, Any] | None = None,
+        document_id: str | None = None,
+    ) -> str:  # fmt: skip
+        agent = who(ctx)
+        name, cfg = cad_write.prepare_preview(agent, command, config)
+        client = factory(app)
+        result = await asyncio.to_thread(cad_write.run_preview, client, name, cfg, document_id)
+        return cad_write.record_preview(store, agent, app, name, cfg, result)
+
+    @server.tool(
+        description="GHI THẬT bằng previewToken của cad_preview (dùng một lần, 10 phút). Chỉ gọi khi người dùng đã duyệt "
+        "bản xem trước. Cần quyền cad_write. Kết quả 'chưa rõ' thì KHÔNG gọi lại."
+    )
+    @friendly
+    @_bridge_failure
+    async def cad_commit(app: App, preview_token: str, ctx: Context) -> str:
+        agent = who(ctx)
+        pending = cad_write.prepare_commit(store, agent, app, preview_token)  # claim trước khi gửi
+        client = factory(app)
+        try:
+            result = await asyncio.to_thread(cad_write.run_commit, client, pending, preview_token)
+        except BridgeError as exc:
+            return cad_write.record_commit(store, agent, app, pending, None, exc)
+        return cad_write.record_commit(store, agent, app, pending, result, None)
+
+    @server.tool(
+        description="Tiến độ hoặc huỷ một job nền của bridge (id lấy từ kết quả 'chưa rõ'). Đối soát sổ khi job đã xong."
+    )
+    @friendly
+    @_bridge_failure
+    async def cad_job(app: App, job_id: str, ctx: Context, cancel: bool = False) -> str:
+        agent = who(ctx)
+        if cancel:
+            cad_write.require_write(agent)
+        info = await asyncio.to_thread(cad_write.run_job, factory(app), job_id, cancel)
+        return cad_write.record_job(store, agent, app, job_id, info, cancelled=cancel)
 
     return server

@@ -77,10 +77,19 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
         http = httpx2.AsyncClient(headers=headers)
         return Client(streamable_http_client(f"http://127.0.0.1:{self.port}{path}", http_client=http))
 
-    async def test_cad_endpoint_is_separate_and_read_only(self) -> None:
+    async def test_cad_write_needs_the_permission_over_real_http(self) -> None:
+        async with self._client(self.tok_a, "/mcp/cad") as cad:  # AI mặc định: chỉ đọc
+            reply = await cad.call_tool("cad_preview", {"app": "autocad", "command": "delete_entities"})
+            self.assertTrue(reply.is_error)
+            self.assertIn("cad_write", _text(reply))
+        self.assertEqual([r for r in self.bridge.requests if r["path"] == "/execute"], [])
+
+    async def test_cad_endpoint_is_separate_from_main(self) -> None:
         async with self._client(self.tok_a, "/mcp/cad") as cad:
             names = sorted(t.name for t in (await cad.list_tools()).tools)
-            self.assertEqual(names, ["cad_catalog", "cad_query", "cad_status"])
+            self.assertEqual(
+                names, ["cad_catalog", "cad_commit", "cad_job", "cad_preview", "cad_query", "cad_status"]
+            )
             status = _text(await cad.call_tool("cad_status", {"app": "autocad"}))
             self.assertIn("autocad: đang chạy", status)
             reply = await cad.call_tool("cad_query", {"app": "autocad", "query": "layers", "limit": 3})

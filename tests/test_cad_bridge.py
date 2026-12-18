@@ -147,6 +147,55 @@ class ClientTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 self.client.progress(bad)
 
+    def test_execute_sends_command_config_document_and_token(self) -> None:
+        out = self.client.execute("delete_entities", {"handles": ["A"], "dryRun": True})
+        self.assertTrue(out["success"])
+        sent = json.loads(self.bridge.requests[-1]["body"])
+        self.assertEqual((sent["command"], sent["config"]["dryRun"]), ("delete_entities", True))
+        self.assertNotIn("previewToken", sent)  # chỉ gửi khi có
+        self.client.execute(
+            "delete_entities",
+            {"handles": ["A"], "dryRun": False},
+            document_id="doc-1",
+            preview_token=out["previewToken"],
+        )
+        sent = json.loads(self.bridge.requests[-1]["body"])
+        self.assertEqual((sent["documentId"], sent["previewToken"]), ("doc-1", out["previewToken"]))
+        with self.assertRaises(ValueError):
+            self.client.execute(" ", {})
+
+    def test_execute_returns_business_failure_but_raises_on_timeout(self) -> None:
+        out = self.client.execute(
+            "delete_entities", {"dryRun": False}
+        )  # thiếu token: bridge trả 500 success:false
+        self.assertFalse(out["success"])
+        self.assertIn("E-PREVIEW-REQUIRED", out["errors"][0])
+        self.bridge.commit_mode = "timeout"
+        token = self.client.execute("delete_entities", {"handles": ["Z"]})["previewToken"]
+        with self.assertRaises(BridgeError) as ctx:
+            self.client.execute(
+                "delete_entities",
+                {"handles": ["Z"], "dryRun": False},
+                document_id="doc-1",
+                preview_token=token,
+            )
+        self.assertEqual((ctx.exception.kind, ctx.exception.job_id), ("timeout", "job-1"))
+
+    def test_execute_plain_server_error_still_raises(self) -> None:
+        self.bridge.execute = lambda body: (500, {"error": "Lỗi nội bộ Bridge"})  # type: ignore[method-assign]
+        with self.assertRaises(BridgeError) as ctx:
+            self.client.execute("delete_entities", {})
+        self.assertEqual(ctx.exception.kind, "server")
+
+    def test_cancel(self) -> None:
+        running = self.client.cancel("job-1")  # 409: việc đã nhận, trả chi tiết thay vì ném
+        self.assertEqual(running["status"], "running")
+        with self.assertRaises(BridgeError) as ctx:
+            self.client.cancel("job-404")
+        self.assertEqual(ctx.exception.kind, "not_found")
+        with self.assertRaises(ValueError):
+            self.client.cancel("../x")
+
     def test_does_not_follow_redirects(self) -> None:
         self.bridge.query_handler = lambda body: (302, {"error": "chuyển hướng"})
         with self.assertRaises(BridgeError) as ctx:
