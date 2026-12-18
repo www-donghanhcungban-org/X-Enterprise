@@ -1,17 +1,17 @@
 # PROGRESS.md — X-MCP
 
-> Giai đoạn hiện tại: G0 nghiên cứu và lập kế hoạch · Cập nhật: 2026-12-18 16:00 UTC · Nhánh: claude/t-001-t-002
+> Giai đoạn hiện tại: G0 nghiên cứu và lập kế hoạch · Cập nhật: 2026-12-18 16:00 UTC · Nhánh: feat/t-010-store
 
 ## Đang làm
 
-- `T-001`, `T-002` đã xong, chờ PR/merge — trạng thái: Gate xanh cục bộ — chỗ dừng: nhánh claude/t-001-t-002
+- `T-001`, `T-002` đã merge (#2). `T-010` (`src/xmcp/store.py`) xong, Gate xanh cục bộ (coverage 99%) — chỗ dừng: nhánh feat/t-010-store, chưa mở PR. Máy Windows: cổng commit cần `.venv/bin` — đã tạo junction tới `.venv/Scripts` (cục bộ, bị ignore).
 - Chờ chủ dự án chạy `xmcp doctor` trên máy Windows/WSL (`T-003`) và trả lời 7 câu ở mục 5 của kế hoạch
 
 ## Tiếp theo
 
 1. `T-003` Chủ dự án chạy `python3 -m xmcp doctor --json` (cần `pip install -e .`), chọn phương án A/B/C, ghi ADR-0001 (Gate: `test -f docs/adr/0001-vi-tri-hub.md`)
 2. `T-004` Nối Claude Code và Codex CLI thật vào một máy chủ thử (Gate: `test -f docs/bang-chung/giai-doan-0/client-that.md`)
-3. `T-010` Kho SQLite của hub, bắt đầu giai đoạn 1 (Gate: `.venv/bin/python -m unittest tests.test_store`)
+3. `T-011` Token theo AI, kiểm `Host`/`Origin` (Gate: `python3 -m unittest tests.test_auth`), rồi `T-012` sổ repo
 
 ## Quyết định
 
