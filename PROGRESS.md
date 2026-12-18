@@ -1,6 +1,6 @@
 # PROGRESS.md — X-MCP
 
-> Giai đoạn hiện tại: giai đoạn 1 xong về mã, giai đoạn 2 (CAD chỉ đọc) xong phần mã · Cập nhật: 2026-12-18 · Nhánh: docs/bang-chung-codex
+> Giai đoạn hiện tại: giai đoạn 1 xong về mã, giai đoạn 2 (CAD chỉ đọc) xong phần mã · Cập nhật: 2026-12-19 · Nhánh: docs/progress-cuoi-phien
 
 ## Đang làm
 
@@ -10,13 +10,18 @@
 - Bridge riêng của X-MCP (hướng 1, theo yêu cầu chủ dự án 2026-12-19), lát 1: `src/xmcp/dxf_bridge.py`, app `dxf` trên `/mcp/cad`, đọc DXF văn bản không cần AutoCAD/Dhcb-Tools; chỉ đọc; bật bằng `XMCP_DXF_DIR=<thư mục>`, `document_id` = tên file `.dxf` (không nhận đường dẫn). Truy vấn: `drawing_info, layers, blocks, inserts, entities, text, stats`. Chưa chạy trên DXF xuất từ AutoCAD thật; DWG/DXF nhị phân chưa hỗ trợ. Lát sau (chưa làm): đọc AutoCAD đang mở qua COM (Windows), cần quyết định phụ thuộc `pywin32`.
 - Bằng chứng đọc AutoCAD thật qua bridge Dhcb-Tools (2026-12-19): `docs/bang-chung/giai-doan-3/doc-that.md`; `limit`/`offset` của `/query` đã xác minh.
 - `T-003` xong: ADR-0001 chọn hub chạy trên Windows (phương án C, `docs/adr/0001-vi-tri-hub.md`); `doctor` đã sửa để thấy CLI `.cmd` (codex, gemini).
-- Chờ chủ dự án: nối Claude Code thật, `T-020`, `T-034` (AutoCAD thật) và trả lời 7 câu ở mục 5 của kế hoạch.
+- Quản lý AI (2026-12-19): `xmcp token create-all [--cad-write]` (một AI cho mỗi client: claude-code, codex, antigravity, bỏ qua cái đã có) và `xmcp token grant (--all | tên…) [--revoke]` (cấp/thu hồi `cad_write`). Host lạ vẫn bị chặn 421 ở `/mcp` và `/mcp/cad`.
+- Cấu hình clone-là-dùng (#34): `.mcp.json` (Claude Code) và `.codex/config.toml` (Codex) nối tới hub `127.0.0.1:8930`, chỉ dùng biến `XMCP_TOKEN`, không có token; README có mục bắt đầu nhanh. Hub chạy riêng trên từng máy.
+- Đã nối trên máy này (2026-12-19), ngoài repo: ba token đã đổi và lưu ở `%LOCALAPPDATA%\xmcp\client-tokens\`; `XMCP_TOKEN` (người dùng) = token claude-code; Claude Code đăng ký `xmcp`, `xmcp-cad` mức người dùng; Antigravity ghi vào `~/.gemini/config/mcp_config.json` (có token, đừng commit); Codex qua launcher `%LOCALAPPDATA%\xmcp\bin\codex-xmcp.cmd`; hub tự chạy khi đăng nhập (`xmcp-hub.cmd` trong Startup). Đã kiểm bằng thư viện MCP client: cả ba AI thấy 10 tool `/mcp` và 6 tool `/mcp/cad`. CHƯA thử bằng chính Claude Code/Codex/Antigravity; chưa xác minh Antigravity đọc `serverUrl`/`headers` đúng mẫu.
+- Quyết định: không làm bridge COM (chậm vì gọi qua ranh giới tiến trình, thêm `pywin32`, không test được trên CI). Nếu cần bỏ Dhcb-Tools thì làm add-in C# chạy trong tiến trình.
+- Chờ chủ dự án: mở lại Claude Code để nhận `XMCP_TOKEN` rồi thử client thật, `T-020`, `T-053` (ghi thật trên bản sao bản vẽ) và trả lời 7 câu ở mục 5 của kế hoạch.
 
 ## Tiếp theo
 
-1. `T-034` Mở AutoCAD với Dhcb-Tools (bridge 8766), chạy lại `python -m xmcp doctor`, rồi thử `cad_status`/`cad_query` thật
+1. `T-034` còn lại: chạy qua `/mcp/cad` bằng một AI thật (đọc trực tiếp qua bridge đã có bằng chứng ở `docs/bang-chung/giai-doan-3/doc-that.md`)
 2. `T-020` Chạy thật: một AI bàn giao, AI khác nhận, trên một repo thật (Gate: `test -f docs/bang-chung/giai-doan-1/ban-giao-that.md`)
-3. `T-043` đã merge (ảnh chụp việc dở, `snapshot=true`, mặc định tắt). Việc máy còn làm được: `T-044` (tuyến chỉ đọc cho X-Office), `T-050`/`T-051` (CAD ghi có kiểm soát, thử bằng bridge giả) — nên chốt `T-003` và quyền `cad_write` trước vì đây là chỗ hub ghi vào mô hình thật; `T-033`/`T-045` cần quyết định từ `T-003`
+3. `T-053` Ghi thật 3 lệnh trên bản sao bản vẽ, đọc lại đối chiếu (cần chủ dự án cho phép; Gate `test -f docs/bang-chung/giai-doan-4/ghi-that.md`)
+4. Việc máy còn làm được nhưng chưa làm: `T-044` (tuyến chỉ đọc cho X-Office, kế hoạch chưa rõ giao diện), `T-033`/`T-045` (CAD qua WSL, hoãn tới khi có nhu cầu theo ADR-0001), thử DXF xuất từ AutoCAD thật cho bridge `dxf`
 
 ## Quyết định
 
