@@ -79,12 +79,13 @@ class ToolsOverMcpTest(unittest.IsolatedAsyncioTestCase):
         async with Client(build_server(self.store, fixed_agent=agent)) as client:
             return await client.call_tool(name, args or {})
 
-    async def test_lists_exactly_the_nine_tools(self) -> None:
+    async def test_lists_exactly_the_ten_tools(self) -> None:
         async with Client(build_server(self.store, fixed_agent=self.a)) as client:
             names = sorted(t.name for t in (await client.list_tools()).tools)
         self.assertEqual(
             names,
             [
+                "claim",
                 "handoff_accept",
                 "handoff_read",
                 "handoff_write",

@@ -77,7 +77,7 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("xin chào qua HTTP", inbox)
             self.assertIn("từ a", inbox)  # danh tính người gửi lấy từ token, không do client khai
             tools = {t.name for t in (await b.list_tools()).tools}
-            self.assertEqual(len(tools), 9)
+            self.assertEqual(len(tools), 10)
 
     async def test_bad_or_missing_token_is_rejected(self) -> None:
         for token in (None, "xmcp_sai"):
