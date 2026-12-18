@@ -1,0 +1,102 @@
+"""Kiểm xác thực và biên tin cậy (T-011)."""
+
+from __future__ import annotations
+
+import unittest
+from datetime import UTC, datetime
+
+from xmcp.auth import (
+    AuthError,
+    authenticate,
+    bearer_token,
+    check_request,
+    hash_token,
+    is_loopback,
+    issue_agent,
+    rotate_token,
+)
+from xmcp.store import Store
+
+
+class AuthTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.store = Store.open(":memory:")
+        self.addCleanup(self.store.close)
+
+    def test_issue_then_authenticate(self) -> None:
+        agent, token = issue_agent(self.store, " claude ", "claude-code", cad_write=True)
+        self.assertEqual(agent.name, "claude")
+        found = authenticate(self.store, token, now=datetime(2026, 12, 18, tzinfo=UTC))
+        self.assertEqual(found, agent)
+        self.assertTrue(found.cad_write)
+        seen = self.store.conn.execute("SELECT last_seen FROM agent").fetchone()[0]
+        self.assertEqual(seen, "2026-12-18T00:00:00Z")
+
+    def test_store_keeps_only_hash(self) -> None:
+        _, token = issue_agent(self.store, "a", "codex")
+        stored = self.store.conn.execute("SELECT token_hash FROM agent").fetchone()[0]
+        self.assertEqual(stored, hash_token(token))
+        self.assertNotIn(token, stored)
+
+    def test_bad_tokens_rejected_identically(self) -> None:
+        issue_agent(self.store, "a", "codex")
+        for bad in (None, "", "xmcp_sai", "không-tiền-tố", "xmcp_"):
+            with self.assertRaises(AuthError) as ctx:
+                authenticate(self.store, bad)
+            self.assertEqual((ctx.exception.status, ctx.exception.reason), (401, "token không hợp lệ"))
+
+    def test_issue_validation(self) -> None:
+        issue_agent(self.store, "a", "codex")
+        with self.assertRaises(ValueError):
+            issue_agent(self.store, "a", "codex")  # trùng tên
+        with self.assertRaises(ValueError):
+            issue_agent(self.store, "  ", "codex")
+        with self.assertRaises(ValueError):
+            issue_agent(self.store, "b", " ")
+
+    def test_rotate_invalidates_old_token(self) -> None:
+        _, old = issue_agent(self.store, "a", "codex")
+        new = rotate_token(self.store, "a")
+        authenticate(self.store, new)
+        with self.assertRaises(AuthError):
+            authenticate(self.store, old)
+        with self.assertRaises(ValueError):
+            rotate_token(self.store, "không-có")
+
+    def test_bearer_token(self) -> None:
+        self.assertEqual(bearer_token({"authorization": "Bearer abc"}), "abc")
+        self.assertEqual(bearer_token({"Authorization": "bearer  abc "}), "abc")
+        self.assertIsNone(bearer_token({"Authorization": "Basic abc"}))
+        self.assertIsNone(bearer_token({"Authorization": "Bearer "}))
+        self.assertIsNone(bearer_token({}))
+
+    def test_is_loopback(self) -> None:
+        for ok in ("127.0.0.1", "127.5.5.5", "::1", "[::1]"):
+            self.assertTrue(is_loopback(ok), ok)
+        wildcard = ".".join(["0"] * 4)  # đầu vào kiểm thử, không phải địa chỉ bind
+        for bad in ("192.168.1.5", wildcard, "8.8.8.8", "localhost", "", "::ffff:8.8.8.8"):
+            self.assertFalse(is_loopback(bad), bad)
+
+    def test_check_request_accepts_local(self) -> None:
+        for host in ("127.0.0.1:8765", "localhost", "LOCALHOST:80", "[::1]:8765", "[::1]"):
+            check_request({"Host": host}, "127.0.0.1")
+        check_request({"Host": "localhost:1", "Origin": "http://localhost:3000"}, "::1")
+
+    def test_check_request_rejects_foreign(self) -> None:
+        cases = [
+            ({"Host": "127.0.0.1"}, "10.0.0.2", 403),  # nguồn không phải loopback
+            ({}, "127.0.0.1", 421),  # thiếu Host
+            ({"Host": "evil.example"}, "127.0.0.1", 421),  # DNS rebinding
+            ({"Host": "localhost.evil.example"}, "127.0.0.1", 421),
+            ({"Host": "127.0.0.1", "Origin": "https://evil.example"}, "127.0.0.1", 403),
+            ({"Host": "127.0.0.1", "Origin": "null"}, "127.0.0.1", 403),
+            ({"Host": "[::1"}, "127.0.0.1", 421),  # IPv6 hỏng ngoặc
+        ]
+        for headers, ip, status in cases:
+            with self.assertRaises(AuthError, msg=str(headers)) as ctx:
+                check_request(headers, ip)
+            self.assertEqual(ctx.exception.status, status, str(headers))
+
+
+if __name__ == "__main__":
+    unittest.main()
