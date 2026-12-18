@@ -54,6 +54,25 @@ class CliStoreTest(unittest.TestCase):
         self.assertEqual(self.run_cli("token", "create", "claude", "--program", "x")[0], 2)  # trùng tên
         self.assertEqual(self.run_cli("token", "rotate", "không-có")[0], 2)
 
+    def test_token_grant_and_revoke(self) -> None:
+        self.run_cli("token", "create", "a", "--program", "codex")
+        self.run_cli("token", "create", "b", "--program", "claude-code")
+        code, out, _ = self.run_cli("token", "grant", "a")
+        self.assertEqual(code, 0)
+        self.assertIn("cấp cad_write cho 1 AI: a", out)
+        listing = self.run_cli("token", "list")[1]
+        self.assertIn("a\tcodex\tcad_write=1", listing)
+        self.assertIn("b\tclaude-code\tcad_write=0", listing)
+        code, out, _ = self.run_cli("token", "grant", "--all")
+        self.assertIn("2 AI", out)
+        self.assertNotIn("cad_write=0", self.run_cli("token", "list")[1])
+        code, out, _ = self.run_cli("token", "grant", "--all", "--revoke")
+        self.assertIn("thu hồi", out)
+        self.assertNotIn("cad_write=1", self.run_cli("token", "list")[1])
+        self.assertEqual(self.run_cli("token", "grant", "không-có")[0], 2)  # tên lạ: không đổi gì
+        self.assertEqual(self.run_cli("token", "grant")[0], 2)  # thiếu cả tên lẫn --all
+        self.assertEqual(self.run_cli("token", "grant", "a", "--all")[0], 2)  # chọn cả hai
+
     def test_repo_add_list_import(self) -> None:
         self.assertEqual(self.run_cli("repo", "add", "own/x", "/home/u/x", "--distro", "Ubuntu")[0], 0)
         code, out, _ = self.run_cli("repo", "list")

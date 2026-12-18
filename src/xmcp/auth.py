@@ -72,6 +72,24 @@ def rotate_token(store: Store, name: str) -> str:
     return token
 
 
+def set_cad_write(store: Store, names: list[str] | None, allowed: bool) -> list[str]:
+    """Cấp/thu hồi quyền ghi CAD cho AI đã có. `names=None` = mọi AI đang đăng ký. Trả tên các AI bị đổi.
+
+    Token giữ nguyên. Không có AI nào trùng tên → ValueError (không đổi gì)."""
+    rows = store.conn.execute("SELECT name FROM agent ORDER BY name").fetchall()
+    known = [r["name"] for r in rows]
+    if names is None:
+        targets = known
+    else:
+        missing = [n for n in names if n not in known]
+        if missing:
+            raise ValueError(f"không có AI tên {', '.join(map(repr, missing))}")
+        targets = sorted(set(names))
+    for name in targets:
+        store.conn.execute("UPDATE agent SET cad_write = ? WHERE name = ?", (int(allowed), name))
+    return targets
+
+
 def authenticate(store: Store, token: str | None, *, now: datetime | None = None) -> Agent:
     """Tra token → AI, cập nhật `last_seen`. Sai/thiếu → AuthError 401 (cùng một thông điệp)."""
     if not token or not token.startswith(TOKEN_PREFIX):
