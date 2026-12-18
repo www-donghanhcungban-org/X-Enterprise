@@ -258,6 +258,11 @@
           "title": "Repo",
           "type": "string"
         },
+        "snapshot": {
+          "default": false,
+          "title": "Snapshot",
+          "type": "boolean"
+        },
         "state_summary": {
           "title": "State Summary",
           "type": "string"
