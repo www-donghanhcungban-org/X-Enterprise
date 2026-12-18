@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from . import __version__, handoff, messages, precommit, repos, tools
-from .auth import AuthError, authenticate, issue_agent, rotate_token
+from .auth import AuthError, authenticate, issue_agent, rotate_token, set_cad_write
 from .client_config import CLIENTS, agents_snippet, render_hook
 from .client_config import render as render_config
 from .config import DEFAULT_HOST, DEFAULT_PORT, ENV_TOKEN, ConfigError, data_dir, db_path, validate_listen
@@ -81,6 +81,10 @@ def build_parser() -> argparse.ArgumentParser:
     rotate = token.add_parser("rotate", help="cấp token mới, token cũ hết hiệu lực")
     rotate.add_argument("name")
     token.add_parser("list", help="liệt kê AI (không có token)")
+    grant = token.add_parser("grant", help="cấp quyền ghi CAD (cad_write) cho AI đã có; --revoke để thu hồi")
+    grant.add_argument("names", nargs="*", help="tên AI; bỏ trống thì phải dùng --all")
+    grant.add_argument("--all", action="store_true", help="mọi AI đang đăng ký (host lạ vẫn bị chặn)")
+    grant.add_argument("--revoke", action="store_true", help="thu hồi thay vì cấp")
 
     repo = sub.add_parser("repo", help="sổ repo").add_subparsers(dest="action", required=True)
     add = repo.add_parser("add")
@@ -116,6 +120,12 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
             print(f"đã tạo AI {agent.name}. Token (chỉ hiện một lần, hãy lưu ngay):\n{tok}")
         elif args.action == "rotate":
             print(f"token mới (chỉ hiện một lần):\n{rotate_token(store, args.name)}")
+        elif args.action == "grant":
+            if args.all == bool(args.names):
+                raise ConfigError("chọn đúng một: danh sách tên AI hoặc --all")
+            changed = set_cad_write(store, None if args.all else args.names, not args.revoke)
+            verb = "thu hồi" if args.revoke else "cấp"
+            print(f"đã {verb} cad_write cho {len(changed)} AI: {', '.join(changed) or '(không có)'}")
         else:
             for r in store.conn.execute(
                 "SELECT name, program, cad_write, last_seen FROM agent ORDER BY name"

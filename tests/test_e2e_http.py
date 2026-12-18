@@ -127,16 +127,17 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
 
     async def test_foreign_host_header_is_rejected(self) -> None:
         async with httpx2.AsyncClient() as http:
-            reply = await http.post(
-                f"http://127.0.0.1:{self.port}/mcp",
-                headers={
-                    "Host": "evil.example",
-                    "Authorization": f"Bearer {self.tok_a}",
-                    "Content-Type": "application/json",
-                },
-                content=b"{}",
-            )
-        self.assertEqual(reply.status_code, 421)
+            for path in ("/mcp", "/mcp/cad"):  # host lạ bị chặn cả khi token hợp lệ, cả ở đường CAD
+                reply = await http.post(
+                    f"http://127.0.0.1:{self.port}{path}",
+                    headers={
+                        "Host": "evil.example",
+                        "Authorization": f"Bearer {self.tok_a}",
+                        "Content-Type": "application/json",
+                    },
+                    content=b"{}",
+                )
+                self.assertEqual(reply.status_code, 421, path)
 
 
 def _text(result: Any) -> str:
