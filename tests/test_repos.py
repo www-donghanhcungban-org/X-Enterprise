@@ -1,0 +1,149 @@
+"""Kiểm sổ repo (T-012)."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from xmcp.repos import (
+    RepoError,
+    add_repo,
+    detect_xt,
+    find_repo,
+    get_repo,
+    import_ai_launch,
+    list_repos,
+    make_slug,
+    windows_to_wsl,
+    wsl_to_windows,
+)
+from xmcp.store import Store
+
+
+class PathMappingTest(unittest.TestCase):
+    def test_wsl_to_windows(self) -> None:
+        self.assertEqual(wsl_to_windows("/mnt/c/Users/a b", None), "C:\\Users\\a b")
+        self.assertEqual(wsl_to_windows("/mnt/d", None), "D:\\")
+        self.assertEqual(wsl_to_windows("/home/u/x/", "Ubuntu"), "\\\\wsl.localhost\\Ubuntu\\home\\u\\x")
+        self.assertEqual(wsl_to_windows("/", "Ubuntu"), "\\\\wsl.localhost\\Ubuntu")
+        self.assertIsNone(wsl_to_windows("/home/u", None))
+        self.assertIsNone(wsl_to_windows("/home/u", "a\\b"))
+
+    def test_wsl_to_windows_rejects_bad_paths(self) -> None:
+        for bad in ("relative/x", "/a/../b", "C:\\x", "/a\x00b"):
+            with self.assertRaises(RepoError, msg=bad):
+                wsl_to_windows(bad, "U")
+
+    def test_windows_to_wsl(self) -> None:
+        self.assertEqual(windows_to_wsl("C:\\Users\\a"), ("/mnt/c/Users/a", None))
+        self.assertEqual(windows_to_wsl("d:/"), ("/mnt/d", None))
+        self.assertEqual(windows_to_wsl("\\\\wsl.localhost\\Ubuntu\\home\\u"), ("/home/u", "Ubuntu"))
+        self.assertEqual(windows_to_wsl("\\\\wsl$\\Ubuntu"), ("/", "Ubuntu"))
+        with self.assertRaises(RepoError):
+            windows_to_wsl("/home/u")
+        with self.assertRaises(RepoError):
+            windows_to_wsl("C:\\a\\..\\b")
+
+    def test_round_trip(self) -> None:
+        for path, distro in (("/home/u/p", "Ubuntu"), ("/mnt/c/x/y", None)):
+            win = wsl_to_windows(path, distro)
+            assert win is not None
+            self.assertEqual(windows_to_wsl(win)[0], path)
+
+    def test_make_slug(self) -> None:
+        self.assertEqual(make_slug("  Dhcb Tools! "), "dhcb-tools")
+        with self.assertRaises(RepoError):
+            make_slug("!!!")
+
+
+class RepoBookTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.store = Store.open(":memory:")
+        self.addCleanup(self.store.close)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_add_get_list(self) -> None:
+        repo = add_repo(self.store, "own/x-mcp", "/home/u/x-mcp/", distro="Ubuntu")
+        self.assertEqual(repo.path, "/home/u/x-mcp")
+        self.assertEqual(repo.win_path, "\\\\wsl.localhost\\Ubuntu\\home\\u\\x-mcp")
+        self.assertEqual(repo.source, "thu-cong")
+        self.assertEqual(get_repo(self.store, repo.id), repo)
+        self.assertEqual(find_repo(self.store, "own/x-mcp"), repo)
+        self.assertIsNone(find_repo(self.store, "khac"))
+        add_repo(self.store, "a/b", "/mnt/c/b")
+        self.assertEqual([r.slug for r in list_repos(self.store)], ["a/b", "own/x-mcp"])
+        with self.assertRaises(RepoError):
+            get_repo(self.store, 999)
+
+    def test_add_rejects_duplicates_and_bad_input(self) -> None:
+        add_repo(self.store, "a", "/x")
+        with self.assertRaises(RepoError):
+            add_repo(self.store, "a", "/y")
+        with self.assertRaises(RepoError):
+            add_repo(self.store, "Bad Slug", "/y")
+        with self.assertRaises(RepoError):
+            add_repo(self.store, "", "/y")
+        with self.assertRaises(RepoError):
+            add_repo(self.store, "b", "/y", source="lạ")
+
+    def test_detect_xt(self) -> None:
+        root = Path(self.tmp.name)
+        self.assertFalse(detect_xt(root))
+        (root / ".xtemplates").mkdir()
+        self.assertTrue(detect_xt(root))
+        self.assertFalse(detect_xt(root / "không-có"))
+
+    def _config(self, payload: object) -> Path:
+        path = Path(self.tmp.name) / "config.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    def test_import_ai_launch(self) -> None:
+        cfg = self._config(
+            {
+                "version": 1,
+                "projects": [
+                    {
+                        "name": "X MCP",
+                        "path": "/home/u/x-mcp",
+                        "distro": "Ubuntu",
+                        "commands": [{"secret": "t"}],
+                    },
+                    {"name": "X MCP", "path": "/home/u/other", "distro": "Ubuntu"},  # trùng tên, khác path
+                    {"name": "Dhcb", "path": "/mnt/c/dhcb"},
+                    {"name": "hỏng", "path": "tương-đối"},
+                    {"path": "/thiếu/tên"},
+                    "không-phải-object",
+                    {"name": "x", "path": "/a", "distro": 5},
+                ],
+            }
+        )
+        self.assertEqual(import_ai_launch(self.store, cfg), {"added": 3, "skipped": 0, "invalid": 4})
+        self.assertEqual([r.slug for r in list_repos(self.store)], ["dhcb", "x-mcp", "x-mcp-2"])
+        self.assertTrue(all(r.source == "ai-launch" for r in list_repos(self.store)))
+        # chạy lại: không thêm trùng
+        self.assertEqual(import_ai_launch(self.store, cfg), {"added": 0, "skipped": 3, "invalid": 4})
+
+    def test_import_failures(self) -> None:
+        with self.assertRaises(RepoError):
+            import_ai_launch(self.store, Path(self.tmp.name) / "không-có.json")
+        bad = Path(self.tmp.name) / "bad.json"
+        bad.write_text("{không phải json", encoding="utf-8")
+        with self.assertRaises(RepoError):
+            import_ai_launch(self.store, bad)
+        payloads: list[object] = [[], {"projects": "x"}, {}]
+        for payload in payloads:
+            with self.assertRaises(RepoError):
+                import_ai_launch(self.store, self._config(payload))
+
+    def test_import_caps_at_200(self) -> None:
+        projects = [{"name": f"p{i}", "path": f"/p/{i}"} for i in range(250)]
+        counts = import_ai_launch(self.store, self._config({"projects": projects}))
+        self.assertEqual(counts["added"], 200)
+
+
+if __name__ == "__main__":
+    unittest.main()
