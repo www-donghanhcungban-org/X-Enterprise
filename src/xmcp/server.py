@@ -1,4 +1,4 @@
-"""Máy chủ MCP của hub (T-017): 9 tool trên `/mcp`, xác thực theo token, chỉ loopback.
+"""Máy chủ MCP của hub (T-017, T-040): 10 tool trên `/mcp`, xác thực theo token, chỉ loopback.
 
 Danh tính lấy từ `Authorization: Bearer` của từng request (HTTP) hoặc từ `XMCP_TOKEN` lúc khởi động (stdio).
 Mọi tool chạy trong luồng của vòng lặp sự kiện nên dùng chung một kết nối SQLite an toàn.
@@ -10,13 +10,13 @@ import functools
 import json
 from collections.abc import Awaitable, Callable, MutableMapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 
-from . import __version__, handoff, messages, tools
+from . import __version__, claims, handoff, messages, tools
 from .auth import Agent, AuthError, authenticate, bearer_token, check_request
 from .config import validate_listen
 from .repo_reader import local_path
@@ -189,7 +189,47 @@ def build_server(store: Store, *, fixed_agent: Agent | None = None) -> MCPServer
         got = handoff.accept(store, who(ctx).id, handoff_id)
         return "đã nhận.\n" + render_handoff(got)
 
+    @server.tool(
+        description="Giữ/gia hạn/nhả/xem vùng việc và file có hạn (action=acquire|renew|release|list). Chỉ là lời hứa phối hợp, không khoá cứng."
+    )
+    @friendly
+    async def claim(
+        action: Literal["acquire", "renew", "release", "list"], ctx: Context, repo: str | None = None,
+        path_globs: list[str] | None = None, task_ref: str | None = None, branch: str | None = None,
+        worktree: str | None = None, exclusive: bool = True, ttl_minutes: int = claims.DEFAULT_TTL_MINUTES,
+        claim_id: int | None = None,
+    ) -> str:  # fmt: skip
+        agent = who(ctx)
+        if action == "list":
+            return render_claims(claims.list_active(store, repo))
+        if action == "acquire":
+            if repo is None:
+                raise ToolFailure("acquire cần repo")
+            got = claims.acquire(
+                store, agent.id, repo, path_globs=path_globs, task_ref=task_ref, branch=branch,
+                worktree=worktree, exclusive=exclusive, ttl_minutes=ttl_minutes,
+            )  # fmt: skip
+            return "đã giữ:\n" + render_claims([got])
+        if claim_id is None:
+            raise ToolFailure(f"{action} cần claim_id")
+        if action == "renew":
+            return "đã gia hạn:\n" + render_claims(
+                [claims.renew(store, agent.id, claim_id, ttl_minutes=ttl_minutes)]
+            )
+        done = claims.release(store, agent.id, claim_id)
+        return f"đã nhả #{claim_id}" if done else f"#{claim_id} đã được nhả từ trước"
+
     return server
+
+
+def render_claims(items: list[claims.Claim]) -> str:
+    if not items:
+        return "(không có claim còn hạn)"
+    return "\n".join(
+        f"#{c.id} {c.repo} {c.agent} {c.task_ref or '-'} {c.path_globs} "
+        f"{'độc quyền' if c.exclusive else 'chia sẻ'} đến {c.expires_at}"
+        for c in items
+    )
 
 
 class HubGuard:

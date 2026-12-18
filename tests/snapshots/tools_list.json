@@ -1,5 +1,113 @@
 [
   {
+    "description": "Giữ/gia hạn/nhả/xem vùng việc và file có hạn (action=acquire|renew|release|list). Chỉ là lời hứa phối hợp, không khoá cứng.",
+    "inputSchema": {
+      "properties": {
+        "action": {
+          "enum": [
+            "acquire",
+            "renew",
+            "release",
+            "list"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "claim_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Claim Id"
+        },
+        "exclusive": {
+          "default": true,
+          "title": "Exclusive",
+          "type": "boolean"
+        },
+        "path_globs": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Globs"
+        },
+        "repo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repo"
+        },
+        "task_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task Ref"
+        },
+        "ttl_minutes": {
+          "default": 120,
+          "title": "Ttl Minutes",
+          "type": "integer"
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Worktree"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "claimArguments",
+      "type": "object"
+    },
+    "name": "claim"
+  },
+  {
     "description": "Nhận một bản bàn giao (mỗi bản chỉ nhận một lần). Claim của người giao chuyển sang bạn.",
     "inputSchema": {
       "properties": {
