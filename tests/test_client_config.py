@@ -32,6 +32,12 @@ class RenderTest(unittest.TestCase):
             {"url": "http://127.0.0.1:9000/mcp", "bearer_token_env_var": ENV_TOKEN},
         )
 
+    def test_codex_auto_approve_is_opt_in_comment_only(self) -> None:
+        text = render("codex")
+        self.assertIn('# default_tools_approval_mode = "approve"', text)
+        parsed = tomllib.loads(text)  # cả file (kể cả comment) vẫn là TOML hợp lệ
+        self.assertNotIn("default_tools_approval_mode", parsed["mcp_servers"]["xmcp"])
+
     def test_antigravity_leaves_token_blank_and_warns(self) -> None:
         text = render("antigravity")
         server = json.loads(_strip_comments(text))["mcpServers"]["xmcp"]

@@ -1,17 +1,18 @@
 # PROGRESS.md — X-MCP
 
-> Giai đoạn hiện tại: G4 giai đoạn 1 (lõi hub) · Cập nhật: 2026-12-18 · Nhánh: feat/t-019-client-config
+> Giai đoạn hiện tại: giai đoạn 1 xong về mã, giai đoạn 2 (CAD chỉ đọc) xong phần mã · Cập nhật: 2026-12-18 · Nhánh: docs/bang-chung-codex
 
 ## Đang làm
 
-- Giai đoạn 1 đã merge: `T-010`…`T-018` (kho SQLite, token, sổ repo, bộ đọc repo, hộp thư, bàn giao, prime/search, máy chủ MCP 9 tool + CLI, snapshot `tools/list`). `T-019` (bộ sinh cấu hình client) đang làm trên nhánh này.
-- Chờ chủ dự án: chạy `xmcp doctor` trên máy thật (`T-003`), nối client thật (`T-004`, `T-020`) và trả lời 7 câu ở mục 5 của kế hoạch.
+- Đã merge: `T-010`…`T-019` (lõi hub, máy chủ MCP, CLI, snapshot, cấu hình client), `T-030` (bộ nối bridge Dhcb-Tools), `T-032` (`/mcp/cad` chỉ đọc), `T-040` (claim), `T-041` (cảnh báo trước commit), `T-042` (hook đầu phiên).
+- Đã chạy thật một phần `T-004`: Codex CLI 0.178.0 nói chuyện được với hub (bằng chứng ở `docs/bang-chung/giai-doan-0/client-that.md`). Claude Code chưa được nối như client thật.
+- Chờ chủ dự án: `T-003` (chạy `xmcp doctor` trên máy thật, chọn A/B/C), nối Claude Code thật, `T-020`, `T-034` (AutoCAD thật) và trả lời 7 câu ở mục 5 của kế hoạch.
 
 ## Tiếp theo
 
 1. `T-003` Chủ dự án chạy `python3 -m xmcp doctor --json`, chọn phương án A/B/C, ghi ADR-0001 (Gate: `test -f docs/adr/0001-vi-tri-hub.md`)
 2. `T-020` Chạy thật: một AI bàn giao, AI khác nhận, trên một repo thật (Gate: `test -f docs/bang-chung/giai-doan-1/ban-giao-that.md`)
-3. `T-040` Tool `claim` (giữ việc/vùng file); sau đó giai đoạn 2 (CAD) cần quyết định từ `T-003`
+3. Việc máy làm được tiếp: `T-043` (ảnh chụp việc dở vào `refs/xmcp/handoff`), `T-044` (tuyến chỉ đọc cho X-Office), `T-050`/`T-051` (CAD ghi có kiểm soát, thử bằng bridge giả); `T-033`/`T-045` cần quyết định từ `T-003`
 
 ## Quyết định
 
