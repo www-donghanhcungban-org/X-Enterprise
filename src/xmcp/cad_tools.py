@@ -1,0 +1,145 @@
+"""Lớp logic của tool CAD chỉ đọc (T-032): `cad_status`, `cad_catalog`, `cad_query`. Trả văn bản có trần ký tự.
+
+Chỉ dùng `/health`, `/tools`, `/query` của bridge; `/query` là đường chỉ đọc của Dhcb-Tools (ghi đi qua `/execute`, chưa
+nối ở đây). `limit` bắt buộc ở cả hai lớp: gửi cho bridge qua `params.limit` (tên tham số CHƯA xác minh với mọi query)
+và hub tự cắt danh sách trả về theo `limit`, nên dù bridge bỏ qua tham số, đầu ra vẫn bị chặn.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping
+from typing import Any
+
+from .cad_bridge import BridgeClient, BridgeError, load_token
+
+DEFAULT_MAX_CHARS = 6000
+MIN_MAX_CHARS = 500
+HARD_MAX_CHARS = 20000
+MAX_LIMIT = 500
+MAX_PARAMS_BYTES = 64 * 1024
+_QUERY_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,63}$")
+_TRUNC = "\n… (đã cắt theo trần ký tự)"
+
+
+class CadToolError(ValueError):
+    """Đầu vào tool CAD sai."""
+
+
+def _cap(max_chars: int) -> int:
+    return max(MIN_MAX_CHARS, min(max_chars, HARD_MAX_CHARS))
+
+
+def _fit(text: str, budget: int) -> str:
+    return text if len(text) <= budget else text[: max(0, budget - len(_TRUNC))] + _TRUNC
+
+
+def _has_token(client: BridgeClient) -> bool:
+    if client.token:
+        return True
+    try:
+        load_token()
+    except BridgeError:
+        return False
+    return True
+
+
+def status(clients: Mapping[str, BridgeClient]) -> str:
+    """Mỗi ứng dụng: có đang mở không (qua `/health`, không cần token), phiên bản, và có token để truy vấn không."""
+    lines = []
+    for app, client in clients.items():
+        try:
+            info = client.health()
+        except BridgeError as exc:
+            lines.append(f"{app}: không nối được ({exc.kind}) — {exc.message}")
+            continue
+        token = "có token" if _has_token(client) else "THIẾU token bridge (không truy vấn được)"
+        lines.append(f"{app}: đang chạy, phiên bản {info.get('version', '?')}, {token}")
+    return "\n".join(lines) if lines else "(không có ứng dụng nào được cấu hình)"
+
+
+def _params_summary(schema: Any) -> str:
+    props = schema.get("properties", {}) if isinstance(schema, dict) else {}
+    return ", ".join(f"{name}:{p.get('type', '?')}" for name, p in props.items() if isinstance(p, dict))
+
+
+def catalog(
+    client: BridgeClient, *, search: str | None = None, limit: int = 20, max_chars: int = DEFAULT_MAX_CHARS
+) -> str:
+    """Tìm lệnh/truy vấn theo từ khoá. Lệnh ghi mô hình đánh dấu [GHI]: hiện chưa gọi được qua hub (T-050)."""
+    limit = max(1, min(limit, 100))
+    data = client.tools()
+    tools = data.get("tools")
+    if not isinstance(tools, list):
+        raise CadToolError("bridge trả về danh mục không đúng dạng")
+    needle = (search or "").strip().lower()
+    matched = []
+    for tool in tools:
+        if not isinstance(tool, dict):
+            continue
+        haystack = " ".join(
+            [
+                str(tool.get("name", "")),
+                str(tool.get("description", "")),
+                *map(str, tool.get("aliases") or []),
+            ]
+        )
+        if not needle or needle in haystack.lower():
+            matched.append(tool)
+    rows = [
+        f"- {t.get('name')}{' [GHI]' if t.get('writesModel') else ''}: {str(t.get('description', ''))[:160]}"
+        f" ({_params_summary(t.get('inputSchema'))})"
+        for t in matched[:limit]
+    ]
+    head = f"{client.app}: {len(matched)}/{len(tools)} mục khớp" + (f" «{search}»" if needle else "")
+    return _fit("\n".join([head, *rows]), _cap(max_chars))
+
+
+MAX_CLIP_DEPTH = 20  # sâu hơn nữa thì để trần ký tự chặn
+
+
+def _clip_lists(value: Any, limit: int, notes: list[str], path: str = "", depth: int = 0) -> Any:
+    """Cắt mọi danh sách (ở mọi tầng của object/list lồng nhau) về `limit` phần tử, ghi chú nơi đã cắt."""
+    if depth >= MAX_CLIP_DEPTH:
+        return value
+    if isinstance(value, list):
+        if len(value) > limit:
+            notes.append(f"{path or 'gốc'}: {len(value)} mục, chỉ giữ {limit}")
+        return [_clip_lists(v, limit, notes, f"{path}[]", depth + 1) for v in value[:limit]]
+    if isinstance(value, dict):
+        return {
+            k: _clip_lists(v, limit, notes, f"{path}.{k}" if path else str(k), depth + 1)
+            for k, v in value.items()
+        }
+    return value
+
+
+def run_query(
+    client: BridgeClient,
+    query: str,
+    *,
+    limit: int,
+    params: dict[str, Any] | None = None,
+    document_id: str | None = None,
+    max_chars: int = DEFAULT_MAX_CHARS,
+) -> str:
+    """Chạy truy vấn chỉ đọc. `limit` bắt buộc trong [1, 500]."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIMIT:
+        raise CadToolError(f"limit bắt buộc, là số nguyên trong [1, {MAX_LIMIT}]")
+    if not _QUERY_NAME.match(query):
+        raise CadToolError("tên truy vấn chỉ gồm chữ thường, số, '_' (tra bằng cad_catalog)")
+    sent = dict(params or {})
+    try:
+        if len(json.dumps(sent, ensure_ascii=False).encode("utf-8")) > MAX_PARAMS_BYTES:
+            raise CadToolError("params quá lớn")
+    except (TypeError, ValueError) as exc:
+        raise CadToolError("params phải là JSON hợp lệ") from exc
+    sent["limit"] = limit
+    result = client.query(query, params=sent, document_id=document_id)
+    notes: list[str] = []
+    clipped = _clip_lists(result, limit, notes)
+    text = json.dumps(clipped, ensure_ascii=False, indent=1)
+    if notes:
+        text += "\n[hub đã cắt: " + "; ".join(notes) + "]"
+    return _fit(text, _cap(max_chars))
