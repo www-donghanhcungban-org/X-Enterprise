@@ -1,0 +1,186 @@
+"""Kiểm prime, repo_list, search (T-016)."""
+
+from __future__ import annotations
+
+import subprocess
+import tempfile
+import unittest
+from datetime import UTC, datetime
+from pathlib import Path
+
+from xmcp import handoff, messages
+from xmcp.auth import issue_agent
+from xmcp.repos import add_repo
+from xmcp.store import Store
+from xmcp.tools import (
+    DATA_NOTICE,
+    HARD_MAX_CHARS,
+    MIN_MAX_CHARS,
+    ToolError,
+    active_claims,
+    prime,
+    repo_list,
+    search,
+    unread_count,
+)
+
+T0 = datetime(2026, 12, 18, 10, 0, 0, tzinfo=UTC)
+_ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+
+
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(["git", *_ID, "-C", str(root), *args], capture_output=True, check=True)  # noqa: S603, S607
+
+
+class ToolsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.store = Store.open(":memory:")
+        self.addCleanup(self.store.close)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        _git(self.root, "init", "-q", "-b", "main")
+        (self.root / "PROGRESS.md").write_text(
+            "## Đang làm\n- việc một\n\n## Tiếp theo\n1. việc hai\n", encoding="utf-8"
+        )
+        _git(self.root, "add", "PROGRESS.md")
+        _git(self.root, "commit", "-q", "-m", "đầu")
+        self.repo = add_repo(self.store, "own/x", "/x")
+        self.a = issue_agent(self.store, "a", "claude-code")[0].id
+        self.b = issue_agent(self.store, "b", "codex")[0].id
+        self.c = issue_agent(self.store, "c", "antigravity")[0].id
+
+    def _claim(self, agent: int, expires: str = "2099-01-01T00:00:00Z", released: str | None = None) -> None:
+        self.store.conn.execute(
+            "INSERT INTO claim(repo_id, agent_id, task_ref, path_globs, expires_at, released_at) VALUES (?, ?, 'T-1', '[\"src/\"]', ?, ?)",
+            (self.repo.id, agent, expires, released),
+        )
+
+    def test_prime_empty_repo_context(self) -> None:
+        text = prime(self.store, self.b, "own/x", root=self.root, now=T0)
+        for part in (
+            "## Tin chưa xác nhận\n(không có)",
+            "(không có)",
+            "(không ai giữ)",
+            "nhánh main @",
+            "- việc một",
+            "1. việc hai",
+            DATA_NOTICE,
+            "[chưa đọc: 0]",
+        ):
+            self.assertIn(part, text)
+
+    def test_prime_shows_messages_handoff_claims(self) -> None:
+        messages.send(self.store, self.a, to=["b"], body="xin chào b", repo="own/x", task_ref="T-012", now=T0)
+        messages.send(self.store, self.a, to=["b"], body="tin repo khác không có repo", now=T0)
+        handoff.write(
+            self.store,
+            self.a,
+            "own/x",
+            self.root,
+            {"goal": "mục tiêu M", "state_summary": "tình trạng S", "next_steps": ["làm N"]},
+            to_agent="b",
+            now=T0,
+        )
+        self._claim(self.a)
+        text = prime(self.store, self.b, "own/x", root=self.root, now=T0)
+        self.assertIn("xin chào b", text)
+        self.assertNotIn("tin repo khác", text)  # tin không gắn repo này không vào prime
+        self.assertIn("mục tiêu: mục tiêu M", text)
+        self.assertIn("việc kế: làm N", text)
+        self.assertNotIn("cần người:", text)  # danh sách rỗng không in dòng trống
+        self.assertIn("a T-1", text)
+        self.assertIn("[chưa đọc: 1]", text)  # tin thứ hai chưa đọc, tin repo đã được đánh dấu đọc
+
+    def test_prime_flags_stale_handoff(self) -> None:
+        handoff.write(self.store, self.a, "own/x", self.root, {"goal": "g", "state_summary": "s"}, now=T0)
+        (self.root / "f.txt").write_text("f", encoding="utf-8")
+        _git(self.root, "add", "f.txt")
+        _git(self.root, "commit", "-q", "-m", "chen giữa")
+        text = prime(self.store, self.b, "own/x", root=self.root, now=T0)
+        self.assertIn("⚠ CŨ", text)
+        self.assertIn("chen giữa", text)
+
+    def test_prime_accepted_handoff_not_shown_as_open(self) -> None:
+        hid = handoff.write(
+            self.store, self.a, "own/x", self.root, {"goal": "g", "state_summary": "s"}, now=T0
+        )
+        handoff.accept(self.store, self.b, hid, now=T0)
+        self.assertIn(
+            "## Bàn giao đang mở\n(không có)", prime(self.store, self.b, "own/x", root=self.root, now=T0)
+        )
+
+    def test_prime_degraded_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as plain:
+            text = prime(self.store, self.b, "own/x", root=Path(plain), now=T0)
+        self.assertIn("không đọc được repo", text)
+        self.assertIn("## PROGRESS.md\n(không có)", text)
+        with self.assertRaises(ToolError):
+            prime(self.store, self.b, "không/có", root=self.root)
+
+    def test_prime_respects_cap_and_keeps_footer(self) -> None:
+        messages.send(self.store, self.a, to=["b"], body="đ" * 3000, repo="own/x", now=T0)
+        (self.root / "PROGRESS.md").write_text("## Đang làm\n" + "p" * 3500 + "\n", encoding="utf-8")
+        text = prime(self.store, self.b, "own/x", root=self.root, max_chars=MIN_MAX_CHARS, now=T0)
+        self.assertLessEqual(len(text), MIN_MAX_CHARS)
+        self.assertTrue(text.rstrip().endswith(DATA_NOTICE))
+        self.assertIn("đã cắt", text)
+        big = prime(self.store, self.b, "own/x", root=self.root, max_chars=10**9, now=T0)
+        self.assertLessEqual(len(big), HARD_MAX_CHARS)
+
+    def test_active_claims_ignore_expired_and_released(self) -> None:
+        self._claim(self.a, expires="2020-01-01T00:00:00Z")
+        self._claim(self.a, released="2026-01-01T00:00:00Z")
+        self._claim(self.b)
+        self.assertEqual([c["name"] for c in active_claims(self.store, self.repo.id, now=T0)], ["b"])
+        self.assertEqual(len(active_claims(self.store, self.repo.id)), 1)
+
+    def test_repo_list(self) -> None:
+        self.assertIn("(chưa có repo nào)", repo_list(Store.open(":memory:"), 1))
+        handoff.write(self.store, self.a, "own/x", self.root, {"goal": "g", "state_summary": "s"}, now=T0)
+        self._claim(self.a)
+        add_repo(self.store, "own/y", "/y", has_xt=True, source="ai-launch")
+        text = repo_list(self.store, self.b, now=T0)
+        self.assertIn("- own/x (thu-cong) xt=không bàn giao mở=1 claim=1", text)
+        self.assertIn("- own/y (ai-launch) xt=có bàn giao mở=0 claim=0", text)
+        self.assertIn("[chưa đọc: 0]", text)
+
+    def test_search_only_returns_own_messages(self) -> None:
+        messages.send(self.store, self.a, to=["b"], body="bí mật của a gửi b: mật khẩu cá heo", now=T0)
+        handoff.write(
+            self.store,
+            self.a,
+            "own/x",
+            self.root,
+            {"goal": "cá heo trong bàn giao", "state_summary": "s"},
+            now=T0,
+        )
+        for who, expect_message in ((self.a, True), (self.b, True), (self.c, False)):
+            text = search(self.store, who, "cá heo")
+            self.assertEqual("message #" in text, expect_message, who)
+            self.assertIn("handoff #", text)  # bàn giao cả hub thấy
+        self.assertIn("(không có kết quả)", search(self.store, self.a, "không tồn tại"))
+
+    def test_search_validation_limit_and_cap(self) -> None:
+        with self.assertRaises(ToolError):
+            search(self.store, self.a, "   ")
+        for i in range(5):
+            messages.send(
+                self.store, self.a, to=["b"], body=f"từ khoá chung số {i}", now=T0.replace(second=i)
+            )
+        self.assertEqual(search(self.store, self.a, "từ khoá chung", limit=2).count("- message #"), 2)
+        self.assertEqual(search(self.store, self.a, "từ khoá chung", limit=0).count("- message #"), 1)
+        self.assertLessEqual(
+            len(search(self.store, self.a, "từ khoá chung", max_chars=MIN_MAX_CHARS)), MIN_MAX_CHARS
+        )
+
+    def test_unread_count(self) -> None:
+        self.assertEqual(unread_count(self.store, self.b), 0)
+        mid = messages.send(self.store, self.a, to=["b"], body="x", now=T0)
+        self.assertEqual(unread_count(self.store, self.b), 1)
+        messages.ack(self.store, self.b, mid)
+        self.assertEqual(unread_count(self.store, self.b), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
