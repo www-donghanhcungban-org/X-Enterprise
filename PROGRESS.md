@@ -12,7 +12,7 @@
 
 1. `T-003` Chủ dự án chạy `python3 -m xmcp doctor --json`, chọn phương án A/B/C, ghi ADR-0001 (Gate: `test -f docs/adr/0001-vi-tri-hub.md`)
 2. `T-020` Chạy thật: một AI bàn giao, AI khác nhận, trên một repo thật (Gate: `test -f docs/bang-chung/giai-doan-1/ban-giao-that.md`)
-3. Việc máy làm được tiếp: `T-043` (ảnh chụp việc dở vào `refs/xmcp/handoff`), `T-044` (tuyến chỉ đọc cho X-Office), `T-050`/`T-051` (CAD ghi có kiểm soát, thử bằng bridge giả); `T-033`/`T-045` cần quyết định từ `T-003`
+3. `T-043` đã merge (ảnh chụp việc dở, `snapshot=true`, mặc định tắt). Việc máy còn làm được: `T-044` (tuyến chỉ đọc cho X-Office), `T-050`/`T-051` (CAD ghi có kiểm soát, thử bằng bridge giả) — nên chốt `T-003` và quyền `cad_write` trước vì đây là chỗ hub ghi vào mô hình thật; `T-033`/`T-045` cần quyết định từ `T-003`
 
 ## Quyết định
 
