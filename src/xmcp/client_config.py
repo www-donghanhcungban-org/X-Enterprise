@@ -90,6 +90,9 @@ def render(client: str, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, n
             f"[mcp_servers.{name}]\n"
             f'url = "{url}"\n'
             f'bearer_token_env_var = "{ENV_TOKEN}"\n'
+            "# Chỉ bỏ dấu # khi chạy `codex exec` không tương tác (không có người duyệt thì tool MCP bị hủy).\n"
+            "# Dòng này cho phép MỌI tool của máy chủ này chạy không hỏi; xác minh bằng chạy thật trên Codex 0.178.0.\n"
+            '# default_tools_approval_mode = "approve"\n'
         )
     body = {
         "mcpServers": {name: {"serverUrl": url, "headers": {"Authorization": f"Bearer {TOKEN_PLACEHOLDER}"}}}
