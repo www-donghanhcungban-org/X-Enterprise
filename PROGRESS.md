@@ -6,6 +6,7 @@
 
 - Đã merge: `T-010`…`T-019` (lõi hub, máy chủ MCP, CLI, snapshot, cấu hình client), `T-030` (bộ nối bridge Dhcb-Tools), `T-032` (`/mcp/cad` chỉ đọc), `T-040` (claim), `T-041` (cảnh báo trước commit), `T-042` (hook đầu phiên).
 - Đã chạy thật một phần `T-004`: Codex CLI 0.178.0 nói chuyện được với hub (bằng chứng ở `docs/bang-chung/giai-doan-0/client-that.md`). Claude Code chưa được nối như client thật.
+- `T-050`/`T-051` xong phần mã (bridge giả, chưa AutoCAD thật): `cad_preview` → `cad_commit` → `cad_job` trên `/mcp/cad`. Ghi cần `cad_write` (cấp bằng `xmcp token create --cad-write`); chỉ nhận lệnh bridge khai `writesModel`; `dryRun` do hub đặt; mỗi token ghi một lần, dòng `commit` vào sổ `cad_op` trước khi gửi; timeout/mất kết nối = "chưa rõ", cấm gửi lại, đối soát bằng `cad_job`. Kho lên schema v2.
 - `T-003` xong: ADR-0001 chọn hub chạy trên Windows (phương án C, `docs/adr/0001-vi-tri-hub.md`); `doctor` đã sửa để thấy CLI `.cmd` (codex, gemini).
 - Chờ chủ dự án: nối Claude Code thật, `T-020`, `T-034` (AutoCAD thật) và trả lời 7 câu ở mục 5 của kế hoạch.
 

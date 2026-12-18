@@ -26,7 +26,7 @@ MAX_DESCRIPTION_CHARS = 300
 
 
 CAD_SNAPSHOT = Path(__file__).parent / "snapshots" / "tools_list_cad.json"
-MAX_CAD_TOKENS = 900  # điểm cuối /mcp/cad có ngân sách riêng (K-05)
+MAX_CAD_TOKENS = 1300  # 6 tool (3 đọc + 3 ghi); điểm cuối /mcp/cad có ngân sách riêng (K-05)
 
 
 async def current_tools(cad: bool = False) -> list[dict[str, Any]]:
@@ -59,7 +59,14 @@ class CadToolsSnapshotTest(unittest.IsolatedAsyncioTestCase):
         tools = await current_tools(cad=True)
         estimated = len(json.dumps(tools, ensure_ascii=False, separators=(",", ":"))) / 4
         self.assertLessEqual(estimated, MAX_CAD_TOKENS, f"/mcp/cad ~{estimated:.0f} token")
-        self.assertEqual([t["name"] for t in tools], ["cad_catalog", "cad_query", "cad_status"])
+        self.assertEqual(
+            [t["name"] for t in tools],
+            ["cad_catalog", "cad_commit", "cad_job", "cad_preview", "cad_query", "cad_status"],
+        )
+        commit = next(t for t in tools if t["name"] == "cad_commit")
+        self.assertEqual(
+            sorted(commit["inputSchema"]["required"]), ["app", "preview_token"]
+        )  # chỉ token, không config
         query = next(t for t in tools if t["name"] == "cad_query")
         self.assertIn("limit", query["inputSchema"]["required"])  # limit bắt buộc ở mức lược đồ
         for tool in tools:

@@ -1,4 +1,6 @@
-"""Bộ nối tới HTTP bridge của Dhcb-Tools (T-030): `/health`, `/tools`, `/query`, `/progress/<id>`. Chỉ đọc.
+"""Bộ nối tới HTTP bridge của Dhcb-Tools (T-030, T-050): `/health`, `/tools`, `/query`, `/progress`, `/cancel`, `/execute`.
+
+Bộ nối chỉ là ống dẫn: quyền ghi, bắt buộc xem trước và sổ kiểm toán nằm ở `cad_write`, không ở đây.
 
 Giao thức theo mã nguồn Dhcb-Tools (đọc 2026-12-18): AutoCAD cổng 8766, Revit 8765, chỉ `127.0.0.1`; xác thực
 `Authorization: Bearer <token>`; token từ biến `DHCB_BRIDGE_TOKEN` hoặc file `%APPDATA%\\DHCB\\bridge-token.txt`.
@@ -32,13 +34,20 @@ class BridgeError(Exception):
     """Lỗi khi nói chuyện với bridge. `kind` ổn định để tầng tool quyết định; `message` đã lọc token."""
 
     def __init__(
-        self, kind: str, message: str, *, status: int | None = None, job_id: str | None = None
+        self,
+        kind: str,
+        message: str,
+        *,
+        status: int | None = None,
+        job_id: str | None = None,
+        detail: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(f"{kind}: {message}")
         self.kind = kind
         self.status = status
         self.job_id = job_id
         self.message = message
+        self.detail = detail or {}  # thân JSON của lỗi HTTP (đã parse), để lệnh ghi đọc success/errors
 
 
 def token_file() -> Path:
@@ -153,7 +162,7 @@ class BridgeClient:
         job_id = detail.get("id") if isinstance(detail.get("id"), str) else None
         kinds = {400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "protocol",
                  413: "too_large", 415: "protocol", 429: "locked_or_busy", 503: "busy", 504: "timeout"}  # fmt: skip
-        return BridgeError(kinds.get(status, "server"), message, status=status, job_id=job_id)
+        return BridgeError(kinds.get(status, "server"), message, status=status, job_id=job_id, detail=detail)
 
     def health(self, *, timeout: float = 3.0) -> dict[str, Any]:
         """Không cần token; dùng để biết ứng dụng có đang mở không."""
@@ -180,9 +189,52 @@ class BridgeClient:
         # Không gửi timeoutSeconds: chưa xác minh /query có nhận trường này; chỉ đặt hạn ở phía socket.
         return self._request("POST", "/query", body=body, timeout=timeout_seconds + 5)
 
-    def progress(self, job_id: str) -> dict[str, Any]:
+    def execute(
+        self,
+        command: str,
+        config: dict[str, Any],
+        *,
+        document_id: str | None = None,
+        preview_token: str | None = None,
+        timeout_seconds: float = 120.0,
+    ) -> dict[str, Any]:
+        """POST /execute đồng bộ. `config["dryRun"]` do người gọi đặt (mặc định của bridge là true).
+
+        Lỗi nghiệp vụ (E-PREVIEW-*, E-DOCUMENT-CHANGED…) bridge trả HTTP 500 kèm `success:false`: trả lại như kết quả
+        thường để tầng trên ghi sổ. Lỗi giao thức/mạng/504 vẫn là BridgeError (504 mang `job_id`, không được gửi lại)."""
+        if not command.strip():
+            raise ValueError("command rỗng")
+        body: dict[str, Any] = {"command": command, "config": config, "timeoutSeconds": int(timeout_seconds)}
+        if document_id:
+            body["documentId"] = document_id
+        if preview_token:
+            body["previewToken"] = preview_token
+        try:
+            return self._request("POST", "/execute", body=body, timeout=timeout_seconds + 5)
+        except BridgeError as exc:
+            if exc.status == 500 and "success" in exc.detail:
+                return exc.detail
+            raise
+
+    def cancel(self, job_id: str) -> dict[str, Any]:
+        """Chỉ huỷ được việc còn xếp hàng; việc đã nhận thì bridge giữ chạy (phía bridge quyết)."""
+        self._check_job_id(job_id)
+        try:
+            return self._request("POST", f"/cancel/{job_id}", body={})
+        except BridgeError as exc:
+            if (
+                exc.status == 409 and exc.detail
+            ):  # việc đã nhận, đang chạy: không huỷ được; detail nói rõ trạng thái
+                return exc.detail
+            raise
+
+    @staticmethod
+    def _check_job_id(job_id: str) -> None:
         if not job_id or not job_id.replace("-", "").isalnum():
             raise ValueError("job_id không hợp lệ")
+
+    def progress(self, job_id: str) -> dict[str, Any]:
+        self._check_job_id(job_id)
         return self._request("GET", f"/progress/{job_id}")
 
 

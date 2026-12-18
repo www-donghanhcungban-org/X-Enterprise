@@ -155,10 +155,12 @@ class OverMcpTest(unittest.IsolatedAsyncioTestCase):
         async with Client(self.server) as client:
             return await client.call_tool(name, args)
 
-    async def test_lists_only_the_three_read_tools(self) -> None:
+    async def test_lists_read_tools_and_the_guarded_write_tools(self) -> None:
         async with Client(self.server) as client:
             names = sorted(t.name for t in (await client.list_tools()).tools)
-        self.assertEqual(names, ["cad_catalog", "cad_query", "cad_status"])
+        self.assertEqual(
+            names, ["cad_catalog", "cad_commit", "cad_job", "cad_preview", "cad_query", "cad_status"]
+        )
 
     async def test_status_catalog_query(self) -> None:
         self.assertIn("autocad: đang chạy", _text(await self._call("cad_status", {"app": "autocad"})))

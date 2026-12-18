@@ -1,6 +1,6 @@
 [
   {
-    "description": "Tìm lệnh/truy vấn của bridge theo từ khoá; [GHI] = sửa mô hình (chưa gọi được qua hub).",
+    "description": "Tìm lệnh/truy vấn của bridge theo từ khoá; [GHI] = sửa mô hình (đi qua cad_preview/cad_commit).",
     "inputSchema": {
       "properties": {
         "app": {
@@ -41,6 +41,114 @@
       "type": "object"
     },
     "name": "cad_catalog"
+  },
+  {
+    "description": "GHI THẬT bằng previewToken của cad_preview (dùng một lần, 10 phút). Chỉ gọi khi người dùng đã duyệt bản xem trước. Cần quyền cad_write. Kết quả 'chưa rõ' thì KHÔNG gọi lại.",
+    "inputSchema": {
+      "properties": {
+        "app": {
+          "enum": [
+            "autocad",
+            "revit"
+          ],
+          "title": "App",
+          "type": "string"
+        },
+        "preview_token": {
+          "title": "Preview Token",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "preview_token"
+      ],
+      "title": "cad_commitArguments",
+      "type": "object"
+    },
+    "name": "cad_commit"
+  },
+  {
+    "description": "Tiến độ hoặc huỷ một job nền của bridge (id lấy từ kết quả 'chưa rõ'). Đối soát sổ khi job đã xong.",
+    "inputSchema": {
+      "properties": {
+        "app": {
+          "enum": [
+            "autocad",
+            "revit"
+          ],
+          "title": "App",
+          "type": "string"
+        },
+        "cancel": {
+          "default": false,
+          "title": "Cancel",
+          "type": "boolean"
+        },
+        "job_id": {
+          "title": "Job Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "job_id"
+      ],
+      "title": "cad_jobArguments",
+      "type": "object"
+    },
+    "name": "cad_job"
+  },
+  {
+    "description": "Xem trước (dry-run) một lệnh GHI; chưa ghi gì. Trả tóm tắt, số phần tử ảnh hưởng và previewToken. Cần quyền cad_write.",
+    "inputSchema": {
+      "properties": {
+        "app": {
+          "enum": [
+            "autocad",
+            "revit"
+          ],
+          "title": "App",
+          "type": "string"
+        },
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "config": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Config"
+        },
+        "document_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Document Id"
+        }
+      },
+      "required": [
+        "app",
+        "command"
+      ],
+      "title": "cad_previewArguments",
+      "type": "object"
+    },
+    "name": "cad_preview"
   },
   {
     "description": "Chạy một truy vấn CHỈ ĐỌC trên tài liệu đang mở. limit (1-500) bắt buộc; kết quả bị cắt theo limit.",
