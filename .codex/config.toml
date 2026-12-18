@@ -1,0 +1,8 @@
+# Kết nối Codex CLI tới hub X-MCP chạy trên máy này (không chứa token; đặt biến XMCP_TOKEN trước khi mở codex).
+[mcp_servers.xmcp]
+url = "http://127.0.0.1:8930/mcp"
+bearer_token_env_var = "XMCP_TOKEN"
+
+[mcp_servers.xmcp-cad]
+url = "http://127.0.0.1:8930/mcp/cad"
+bearer_token_env_var = "XMCP_TOKEN"

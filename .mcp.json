@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "xmcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:8930/mcp",
+      "headers": {
+        "Authorization": "Bearer ${XMCP_TOKEN}"
+      }
+    },
+    "xmcp-cad": {
+      "type": "http",
+      "url": "http://127.0.0.1:8930/mcp/cad",
+      "headers": {
+        "Authorization": "Bearer ${XMCP_TOKEN}"
+      }
+    }
+  }
+}

@@ -2,7 +2,28 @@
 
 Máy chủ MCP cục bộ cho một máy làm việc: nối AI với AutoCAD và Revit, cho các AI CLI khác hãng nhắn cho nhau, và giữ ngữ cảnh khi AI này bàn giao việc cho AI kia giữa các repo.
 
-**Trạng thái (2026-12-18): đang lập kế hoạch. Chưa có mã, chưa cài được gì.**
+**Trạng thái (2026-12-19): hub chạy được (nhắn tin, bàn giao, claim, CAD đọc/ghi có kiểm soát). Chưa thử trên Revit.**
+
+## Bắt đầu nhanh (máy mới: clone là dùng được)
+
+Cần Python 3.13 trở lên. Hub chạy trên chính máy bạn, chỉ nghe `127.0.0.1`; repo không chứa token nào.
+
+```
+git clone https://github.com/www-donghanhcungban-org/X-MCP
+cd X-MCP
+python -m venv .venv
+.venv/Scripts/python -m pip install -e .      # Linux/macOS: .venv/bin/python -m pip install -e .
+.venv/Scripts/python -m xmcp token create-all --cad-write   # in token một lần; lưu lại, bỏ --cad-write nếu chỉ cho đọc
+.venv/Scripts/python -m xmcp serve            # giữ cửa sổ này mở
+```
+
+Mở client **trong thư mục repo** sau khi đặt token của đúng client đó vào biến `XMCP_TOKEN`:
+
+- Claude Code: đọc `.mcp.json` (hai máy chủ `xmcp` và `xmcp-cad`); lần đầu nó hỏi tin cậy máy chủ.
+- Codex CLI: đọc `.codex/config.toml` (thư mục phải được Codex tin cậy).
+- Antigravity: chưa xác minh đọc token từ biến môi trường; in mẫu bằng `python -m xmcp config antigravity` rồi dán token vào file cấu hình riêng (đừng commit).
+
+Đọc bản vẽ không cần AutoCAD: đặt `XMCP_DXF_DIR` trỏ tới thư mục chứa file `.dxf` rồi dùng app `dxf`. Với AutoCAD thật cần Dhcb-Tools bridge đang chạy; kiểm bằng `python -m xmcp doctor`.
 
 ## Đọc gì trước
 
@@ -18,7 +39,7 @@ Máy chủ MCP cục bộ cho một máy làm việc: nối AI với AutoCAD và
 | Các AI nhắn cho nhau | Hộp thư trong SQLite; mỗi AI một token; tin là dữ liệu, không phải lệnh |
 | Bàn giao không mất ngữ cảnh | Đọc `PROGRESS.md`, PLAN và git của từng repo; bản ghi bàn giao do máy điền phần sự thật |
 
-X-MCP không viết add-in CAD mới, không tự khởi chạy AI và không thay `PROGRESS.md`.
+X-MCP không viết add-in CAD mới, không tự khởi chạy AI và không thay `PROGRESS.md`. Ngoài bridge Dhcb-Tools, hub có bridge riêng đọc DXF (`dxf_bridge.py`).
 
 ## Lịch sử repo
 
