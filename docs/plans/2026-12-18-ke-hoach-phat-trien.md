@@ -15,7 +15,7 @@ Một máy chủ MCP chạy trên máy làm việc của bạn, chỉ nghe `127.
 ### Không làm
 
 - **Không viết add-in Revit/AutoCAD mới.** Dhcb-Tools đã có.
-- **Không điều phối hay tự khởi chạy AI.** Hub thụ động: AI gọi nó. Phần chạy nhiều CLI theo DAG là việc của X-Orchestra (commit `2fd4801`) và `xt.py loop run`.
+- **Không điều phối hay tự khởi chạy AI.** Hub thụ động: AI gọi nó. Phần chạy nhiều CLI theo DAG là việc của công cụ điều phối cũ (commit `2fd4801`) và `xt.py loop run`.
 - **Không thay `PROGRESS.md`, PLAN hay `.autopilot/`.** Hub chỉ đọc và lập chỉ mục. Việc mang mã `T-NNN` vẫn do repo quản.
 - **Không dựng cổng LLM.** Hermes (cổng 8100) và X-Studio (cổng 1123) đã có.
 - **Không A2A, không mạng ngoài máy** ở các giai đoạn dưới đây.
@@ -245,7 +245,7 @@ Test trên Linux với bridge giả không chứng minh add-in chạy đúng tro
 1. **Các AI CLI của bạn chạy ở đâu:** trong WSL, trực tiếp trên Windows, hay cả hai? `T-003` sẽ đo, nhưng câu trả lời của bạn giúp chọn phương án thử trước.
 2. **Máy có Revit 2027 và AutoCAD phiên bản nào?** Dhcb-Tools ghi máy hiện tại không có `Revit.exe`. Nếu chưa có Revit 2027, phần Revit dừng ở mức test với bridge giả.
 3. **Vì sao bạn gỡ daemon và hàng đợi `devq` khỏi X-DevQueu?** Hub cũng là tiến trình thường trực; tôi muốn tránh lặp lại đúng vấn đề đó.
-4. **X-Orchestra:** để yên trong lịch sử repo này, hay tách sang repo riêng? README cũ của nó trỏ tới `X-Orchestra`, một repo không có trong danh sách repo của bạn.
+4. **Công cụ điều phối cũ:** đã quyết định (2026-12-18, chủ dự án): để yên trong lịch sử repo này, mọi tên gọi trong repo đã đổi sang X-MCP.
 5. **Sửa Dhcb-Tools:** bạn có đồng ý cho mở PR ở Dhcb-Tools cho các thay đổi ở `T-052` không?
 6. **Thứ tự client:** tôi đề xuất Claude Code và Codex CLI trước, Antigravity và Hermes sau. Có client nào cần ưu tiên hơn không?
 7. **Quyền ghi CAD:** mặc định mọi AI chỉ đọc, bạn bật quyền ghi cho từng AI. Có AI nào bạn muốn cho ghi ngay từ đầu không?
