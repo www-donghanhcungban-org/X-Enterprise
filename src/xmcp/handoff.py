@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from . import snapshot as snapshot_mod
 from .repo_reader import commits_between, snapshot
 from .store import Store
 
@@ -54,6 +55,7 @@ class Handoff:
     gotchas: list[str]
     verification: list[dict[str, Any]]
     human_questions: list[str]
+    snapshot_ref: str | None = None
     stale: bool = False
     stale_reasons: tuple[str, ...] = ()
     commits_since: tuple[str, ...] = ()
@@ -193,6 +195,7 @@ def _load(store: Store, row: Any) -> Handoff:
         decisions=json.loads(row["decisions"]), next_steps=json.loads(row["next_steps"]),
         open_questions=json.loads(row["open_questions"]), gotchas=json.loads(row["gotchas"]),
         verification=json.loads(row["verification"]), human_questions=json.loads(row["human_questions"]),
+        snapshot_ref=row["snapshot_ref"],
     )  # fmt: skip
 
 
@@ -228,6 +231,26 @@ def read(
     if now.progress.sha256 != result.progress_sha256:
         reasons.append("PROGRESS.md đã đổi từ lúc bàn giao")
     return replace(result, stale=bool(reasons), stale_reasons=tuple(reasons), commits_since=tuple(commits))
+
+
+def attach_snapshot(store: Store, handoff_id: int, repo_root: Path) -> str:
+    """Chụp việc dở của repo vào `refs/xmcp/handoff/<id>` và ghi ref vào bản bàn giao (T-043). Trả tên ref.
+
+    Chỉ gọi khi người viết bàn giao yêu cầu rõ (`snapshot=true`): đây là chỗ duy nhất hub ghi vào repo, xem `snapshot`.
+    Lỗi chụp (repo quá bẩn, git lỗi) thành HandoffError; bản bàn giao đã tạo vẫn còn, chỉ thiếu ảnh chụp."""
+    row = store.conn.execute("SELECT id, snapshot_ref FROM handoff WHERE id = ?", (handoff_id,)).fetchone()
+    if row is None:
+        raise HandoffError("không có bản bàn giao này")
+    if row["snapshot_ref"]:
+        return str(row["snapshot_ref"])
+    try:
+        ref, _sha = snapshot_mod.create(repo_root, handoff_id, label=f"bàn giao #{handoff_id}")
+    except snapshot_mod.SnapshotError as exc:
+        raise HandoffError(f"không chụp được ảnh chụp: {exc}") from exc
+    with store.transaction():
+        store.conn.execute("UPDATE handoff SET snapshot_ref = ? WHERE id = ?", (ref, handoff_id))
+        store.append_event("hub", "handoff.snapshot", str(handoff_id), _stamp(datetime.now(UTC)), ref)
+    return ref
 
 
 def accept(store: Store, agent_id: int, handoff_id: int, *, now: datetime | None = None) -> Handoff:

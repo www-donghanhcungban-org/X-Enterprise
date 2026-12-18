@@ -81,6 +81,8 @@ def render_handoff(h: handoff.Handoff) -> str:
         lines.append("quyết định: " + "; ".join(f"{d['what']} (vì {d['why']})" for d in h.decisions))
     if h.verification:
         lines.append("kiểm: " + "; ".join(f"{v['cmd']} → {v['exit_code']}" for v in h.verification))
+    if h.snapshot_ref:
+        lines.append(f"ảnh chụp việc dở: {h.snapshot_ref} (xem: git diff HEAD {h.snapshot_ref})")
     if h.stale:
         lines.append("⚠ CŨ: " + "; ".join(h.stale_reasons))
         lines.extend(f"  chen giữa: {c}" for c in h.commits_since)
@@ -167,18 +169,25 @@ def build_server(store: Store, *, fixed_agent: Agent | None = None) -> MCPServer
         done: list[str] | None = None, decisions: list[dict[str, str]] | None = None,
         next_steps: list[str] | None = None, open_questions: list[str] | None = None,
         gotchas: list[str] | None = None, verification: list[dict[str, Any]] | None = None,
-        human_questions: list[str] | None = None, to_agent: str | None = None,
+        human_questions: list[str] | None = None, to_agent: str | None = None, snapshot: bool = False,
     ) -> str:  # fmt: skip
         fields: dict[str, Any] = {
             "task_ref": task_ref, "goal": goal, "state_summary": state_summary, "done": done,
             "decisions": decisions, "next_steps": next_steps, "open_questions": open_questions,
             "gotchas": gotchas, "verification": verification, "human_questions": human_questions,
         }  # fmt: skip
+        root = repo_root(repo)
         hid = handoff.write(
-            store, who(ctx).id, repo, repo_root(repo), {k: v for k, v in fields.items() if v is not None},
+            store, who(ctx).id, repo, root, {k: v for k, v in fields.items() if v is not None},
             to_agent=to_agent,
         )  # fmt: skip
-        return f"đã tạo bản bàn giao #{hid}"
+        if not snapshot:
+            return f"đã tạo bản bàn giao #{hid}"
+        try:
+            ref = handoff.attach_snapshot(store, hid, root)
+        except handoff.HandoffError as exc:  # bản bàn giao vẫn có; báo rõ để AI quyết định
+            return f"đã tạo bản bàn giao #{hid} nhưng {exc}"
+        return f"đã tạo bản bàn giao #{hid} kèm ảnh chụp việc dở ở {ref}"
 
     @server.tool(
         description="Đọc bản bàn giao mới nhất của repo (hoặc task). Báo CŨ nếu HEAD hay PROGRESS.md đã đổi."
