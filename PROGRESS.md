@@ -1,19 +1,24 @@
 # PROGRESS.md — X-MCP
 
-> Giai đoạn hiện tại: G0 nghiên cứu và lập kế hoạch · Cập nhật: 2026-12-18 16:00 UTC · Nhánh: feat/t-010-store
+> Giai đoạn hiện tại: G4 giai đoạn 1 (lõi hub) · Cập nhật: 2026-12-18 · Nhánh: feat/t-019-client-config
 
 ## Đang làm
 
-- `T-001`, `T-002` đã merge (#2). `T-010` (`src/xmcp/store.py`) xong, Gate xanh cục bộ (coverage 99%) — chỗ dừng: nhánh feat/t-010-store, chưa mở PR. Máy Windows: cổng commit cần `.venv/bin` — đã tạo junction tới `.venv/Scripts` (cục bộ, bị ignore).
-- Chờ chủ dự án chạy `xmcp doctor` trên máy Windows/WSL (`T-003`) và trả lời 7 câu ở mục 5 của kế hoạch
+- Giai đoạn 1 đã merge: `T-010`…`T-018` (kho SQLite, token, sổ repo, bộ đọc repo, hộp thư, bàn giao, prime/search, máy chủ MCP 9 tool + CLI, snapshot `tools/list`). `T-019` (bộ sinh cấu hình client) đang làm trên nhánh này.
+- Chờ chủ dự án: chạy `xmcp doctor` trên máy thật (`T-003`), nối client thật (`T-004`, `T-020`) và trả lời 7 câu ở mục 5 của kế hoạch.
 
 ## Tiếp theo
 
-1. `T-003` Chủ dự án chạy `python3 -m xmcp doctor --json` (cần `pip install -e .`), chọn phương án A/B/C, ghi ADR-0001 (Gate: `test -f docs/adr/0001-vi-tri-hub.md`)
-2. `T-004` Nối Claude Code và Codex CLI thật vào một máy chủ thử (Gate: `test -f docs/bang-chung/giai-doan-0/client-that.md`)
-3. `T-011` Token theo AI, kiểm `Host`/`Origin` (Gate: `python3 -m unittest tests.test_auth`), rồi `T-012` sổ repo
+1. `T-003` Chủ dự án chạy `python3 -m xmcp doctor --json`, chọn phương án A/B/C, ghi ADR-0001 (Gate: `test -f docs/adr/0001-vi-tri-hub.md`)
+2. `T-020` Chạy thật: một AI bàn giao, AI khác nhận, trên một repo thật (Gate: `test -f docs/bang-chung/giai-doan-1/ban-giao-that.md`)
+3. `T-040` Tool `claim` (giữ việc/vùng file); sau đó giai đoạn 2 (CAD) cần quyết định từ `T-003`
 
 ## Quyết định
+
+- 2026-12-18 Hub không chạy script của repo khác: `loop_verdict` luôn `None` ở tầng đọc repo; git chạy với `core.fsmonitor` tắt (AGENTS.md §9).
+- 2026-12-18 `xmcp stdio` mở thẳng kho SQLite (WAL, `BEGIN IMMEDIATE`) thay vì làm cầu tới tiến trình HTTP — đơn giản hơn, ghi đồng thời vẫn an toàn; đổi sang cầu nếu cần một tiến trình ghi duy nhất (K-02).
+- 2026-12-18 `search` chỉ trả tin AI gọi gửi/nhận; bàn giao thì cả hub thấy.
+- 2026-12-18 Phụ thuộc `mcp==2.3.0` ghim đúng phiên bản (K-01).
 
 - 2026-12-18 `merge_hard_exceptions: auto` theo chọn trực tiếp của chủ dự án (LOOP-STOP-005): máy được merge PR chạm đường dẫn nhạy cảm (auth…) khi CI xanh. Rủi ro đã nêu: hub giữ token và sẽ ghi vào AutoCAD/Revit; lớp đỡ là CI + ruleset nhánh. Đổi lại thành `human` nếu hub bắt đầu giữ dữ liệu thật.
 - 2026-12-18 Gỡ toàn bộ mã của công cụ điều phối cũ theo yêu cầu của chủ dự án, giữ `LICENSE` — lý do: `stored/23-own-repos-lessons` §8b.3 ghi việc tái dùng repo từng làm mất giấy phép. Mã cũ còn ở commit `2fd4801`.
@@ -26,10 +31,10 @@
 
 ## Bàn giao phiên
 
-- Commit cuối trên nhánh chính: `2fd4801f8b21be288bd48c4e4988b3bc6ae28389` (mốc cũ, trước khi gỡ mã công cụ điều phối) · CI: `.github/workflows/ci.yml` chạy gate trên mỗi PR.
+- Commit cuối trên nhánh chính: `57d6b7ebd71335a64a73fc64a5784be1d7a9530c` (sau T-018; commit của PR này nằm sau mốc đó) · CI: `.github/workflows/ci.yml` chạy gate trên mỗi PR.
 - Lệnh kiểm nhanh: `.venv/bin/ruff check src tests && .venv/bin/mypy && .venv/bin/coverage run -m unittest discover -s tests -t . && .venv/bin/coverage report` → xem lần chạy gate cuối của phiên.
-- Đã chạy trong phiên: máy chủ thử bằng SDK `mcp` 2.3.0 trên Linux, hai client cùng nối qua HTTP, giao thức 2026-07-28, `Host` lạ bị từ chối 421. Mã thử nằm ngoài repo và không được giữ lại.
-- Chưa kiểm: mọi thứ trên Windows, AutoCAD, Revit; nhiều CLI khác hãng trên cùng một hub. Danh sách đầy đủ ở mục 6 của tài liệu nghiên cứu.
-- Đang chặn: không có điểm chặn kỹ thuật; chờ duyệt.
+- Đã chạy: test end-to-end qua uvicorn thật (`tests/test_e2e_http.py`): hai AI nhắn nhau bằng token riêng, token sai 401, `Host` lạ 421. CI Linux (Python 3.13) xanh; máy Windows cũng xanh.
+- Chưa kiểm: AutoCAD, Revit; client thật (Claude Code, Codex CLI) nối vào hub; nhiều CLI khác hãng cùng lúc; bộ conformance chính thức của MCP (npm) chưa chạy trong CI.
+- Đang chặn: `T-003`, `T-004`, `T-020` cần chủ dự án chạy trên máy thật. Máy Windows: `xt.py` đã vá khoá `msvcrt` (FB-001), cổng commit cần junction `.venv/bin` → `.venv/Scripts`.
 - Việc dở chưa commit: không.
 - Câu hỏi cần người: 7 câu ở mục 5 của kế hoạch; `LICENSE` đã đổi chủ bản quyền thành "X-MCP contributors" theo yêu cầu của chủ dự án.
