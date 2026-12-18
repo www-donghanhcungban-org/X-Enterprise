@@ -1,0 +1,186 @@
+"""Sổ repo (T-012): thêm thủ công, nhập từ AI-Launch, ánh xạ đường dẫn WSL ↔ Windows.
+
+Chỉ đọc `config.json` của AI-Launch và chỉ lấy `name`, `path`, `distro`; bỏ qua `commands` và mọi trường khác.
+Hub không ghi vào repo nào: `has_xt` chỉ là phép dò sự tồn tại của thư mục `.xtemplates`.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+from .store import Store
+
+_MNT = re.compile(r"^/mnt/([a-zA-Z])(?:/(.*))?$")
+_DRIVE = re.compile(r"^([a-zA-Z]):[\\/]*(.*)$")
+_UNC = re.compile(r"^\\\\(?:wsl\.localhost|wsl\$)\\([^\\]+)(?:\\(.*))?$", re.IGNORECASE)
+_SLUG_BAD = re.compile(r"[^a-z0-9._/-]+")
+_MAX_IMPORT = 200  # AI-Launch giới hạn 200 dự án; chặn file bất thường
+
+
+class RepoError(ValueError):
+    """Đầu vào sổ repo không hợp lệ."""
+
+
+@dataclass(frozen=True)
+class Repo:
+    id: int
+    slug: str
+    path: str
+    distro: str | None
+    win_path: str | None
+    default_branch: str | None
+    has_xt: bool
+    source: str
+
+
+def _check_posix(path: str) -> str:
+    if not path.startswith("/") or "\x00" in path:
+        raise RepoError(f"đường dẫn WSL phải tuyệt đối: {path!r}")
+    if ".." in PurePosixPath(path).parts:
+        raise RepoError(f"đường dẫn không được chứa '..': {path!r}")
+    return path.rstrip("/") or "/"
+
+
+def wsl_to_windows(path: str, distro: str | None) -> str | None:
+    """`/mnt/c/a/b` → `C:\\a\\b`; đường dẫn trong distro → `\\\\wsl.localhost\\<distro>\\…`; không biết distro → None."""
+    path = _check_posix(path)
+    mnt = _MNT.match(path)
+    if mnt:
+        rest = (mnt.group(2) or "").replace("/", "\\")
+        return f"{mnt.group(1).upper()}:\\{rest}"
+    if not distro or "\\" in distro or "/" in distro:
+        return None
+    tail = path.strip("/").replace("/", "\\")
+    return f"\\\\wsl.localhost\\{distro}" + (f"\\{tail}" if tail else "")
+
+
+def windows_to_wsl(win_path: str) -> tuple[str, str | None]:
+    """Ngược lại: trả `(đường dẫn WSL, distro hoặc None)`."""
+    unc = _UNC.match(win_path)
+    if unc:
+        return _check_posix("/" + (unc.group(2) or "").replace("\\", "/")), unc.group(1)
+    drive = _DRIVE.match(win_path)
+    if drive:
+        rest = drive.group(2).replace("\\", "/")
+        return _check_posix(f"/mnt/{drive.group(1).lower()}" + (f"/{rest}" if rest else "")), None
+    raise RepoError(f"không phải đường dẫn Windows: {win_path!r}")
+
+
+def make_slug(name: str) -> str:
+    slug = _SLUG_BAD.sub("-", name.strip().lower()).strip("-/.")
+    if not slug:
+        raise RepoError(f"không tạo được slug từ tên {name!r}")
+    return slug
+
+
+def detect_xt(path: Path) -> bool:
+    try:
+        return (path / ".xtemplates").is_dir()
+    except OSError:
+        return False
+
+
+def _row(r: sqlite3.Row) -> Repo:
+    return Repo(
+        r["id"],
+        r["slug"],
+        r["path"],
+        r["distro"],
+        r["win_path"],
+        r["default_branch"],
+        bool(r["has_xt"]),
+        r["source"],
+    )
+
+
+def add_repo(
+    store: Store,
+    slug: str,
+    path: str,
+    *,
+    distro: str | None = None,
+    source: str = "thu-cong",
+    default_branch: str | None = None,
+    has_xt: bool = False,
+) -> Repo:
+    """Thêm repo; trùng `slug` thì từ chối (dùng `update` nếu muốn đổi)."""
+    slug = slug.strip()
+    if not slug or slug != make_slug(slug):
+        raise RepoError(f"slug không hợp lệ (chữ thường, số, . _ - /): {slug!r}")
+    path = _check_posix(path)
+    win = wsl_to_windows(path, distro)
+    try:
+        cur = store.conn.execute(
+            "INSERT INTO repo(slug, path, distro, win_path, default_branch, has_xt, source) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (slug, path, distro, win, default_branch, int(has_xt), source),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise RepoError(f"repo {slug!r} đã có hoặc source sai") from exc
+    return get_repo(store, int(cur.lastrowid or 0))
+
+
+def get_repo(store: Store, repo_id: int) -> Repo:
+    r = store.conn.execute("SELECT * FROM repo WHERE id = ?", (repo_id,)).fetchone()
+    if r is None:
+        raise RepoError(f"không có repo id {repo_id}")
+    return _row(r)
+
+
+def find_repo(store: Store, slug: str) -> Repo | None:
+    r = store.conn.execute("SELECT * FROM repo WHERE slug = ?", (slug,)).fetchone()
+    return _row(r) if r else None
+
+
+def list_repos(store: Store) -> list[Repo]:
+    return [_row(r) for r in store.conn.execute("SELECT * FROM repo ORDER BY slug")]
+
+
+def _unique_slug(store: Store, base: str) -> str:
+    slug, n = base, 1
+    while find_repo(store, slug):
+        n += 1
+        slug = f"{base}-{n}"
+    return slug
+
+
+def import_ai_launch(store: Store, config_path: str | Path) -> dict[str, int]:
+    """Nhập dự án từ `config.json` của AI-Launch. Chạy lại an toàn: dự án đã nhập (cùng path+distro) bị bỏ qua.
+
+    Trả `{"added": n, "skipped": n, "invalid": n}`.
+    """
+    try:
+        data = json.loads(Path(config_path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RepoError(f"không đọc được {config_path}: {exc}") from exc
+    projects = data.get("projects") if isinstance(data, dict) else None
+    if not isinstance(projects, list):
+        raise RepoError("config.json thiếu mảng `projects`")
+    counts = {"added": 0, "skipped": 0, "invalid": 0}
+    with store.transaction():
+        for item in projects[:_MAX_IMPORT]:
+            try:
+                if not isinstance(item, dict):
+                    raise RepoError("mục không phải object")
+                name, path, distro = item.get("name"), item.get("path"), item.get("distro") or None
+                if (
+                    not isinstance(name, str)
+                    or not isinstance(path, str)
+                    or not (distro is None or isinstance(distro, str))
+                ):
+                    raise RepoError("thiếu name/path")
+                path = _check_posix(path)
+                dup = store.conn.execute(
+                    "SELECT 1 FROM repo WHERE path = ? AND distro IS ?", (path, distro)
+                ).fetchone()
+                if dup:
+                    counts["skipped"] += 1
+                    continue
+                add_repo(store, _unique_slug(store, make_slug(name)), path, distro=distro, source="ai-launch")
+                counts["added"] += 1
+            except RepoError:
+                counts["invalid"] += 1
+    return counts
