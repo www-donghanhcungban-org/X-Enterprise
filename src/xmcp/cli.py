@@ -8,12 +8,13 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, handoff, messages, repos, tools
+from . import __version__, handoff, messages, precommit, repos, tools
 from .auth import AuthError, authenticate, issue_agent, rotate_token
 from .client_config import CLIENTS, agents_snippet, render_hook
 from .client_config import render as render_config
 from .config import DEFAULT_HOST, DEFAULT_PORT, ENV_TOKEN, ConfigError, data_dir, db_path, validate_listen
 from .doctor import run_doctor
+from .repo_reader import staged_paths
 from .store import Store
 
 
@@ -47,6 +48,18 @@ def build_parser() -> argparse.ArgumentParser:
     hook.add_argument("--repo", required=True, help="slug repo trong sổ của hub")
     snippet = sub.add_parser("agents-snippet", help="IN đoạn chỉ dẫn ngắn để dán vào AGENTS.md")
     snippet.add_argument("--repo", required=True)
+
+    pre = sub.add_parser("precommit", help="cảnh báo file đã git add nằm trong vùng AI khác đang giữ")
+    pre.add_argument("--repo", required=True, help="slug repo trong sổ của hub")
+    pre.add_argument(
+        "--root", type=Path, default=Path.cwd(), help="thư mục repo (mặc định: thư mục hiện tại)"
+    )
+    pre.add_argument(
+        "--strict", action="store_true", help="thoát mã 1 khi có xung đột (mặc định chỉ cảnh báo)"
+    )
+    pre_hook = sub.add_parser("precommit-hook", help="IN nội dung .git/hooks/pre-commit (không ghi file)")
+    pre_hook.add_argument("--repo", required=True)
+    pre_hook.add_argument("--strict", action="store_true")
 
     prime = sub.add_parser(
         "prime", help=f"nạp ngữ cảnh đầu phiên cho một repo (AI xác định bằng ${ENV_TOKEN})"
@@ -151,10 +164,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"lỗi: {exc}", file=sys.stderr)
             return 2
         return 0
-    if args.command in ("hook", "agents-snippet"):
+    if args.command in ("hook", "agents-snippet", "precommit-hook"):
         try:
             if args.command == "hook":
                 print(render_hook(args.client, args.repo), end="")
+            elif args.command == "precommit-hook":
+                print(precommit.render_git_hook(args.repo, strict=args.strict), end="")
             else:
                 print(agents_snippet(args.repo), end="")
         except ValueError as exc:
@@ -175,12 +190,36 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _stdio(store)
         if args.command == "prime":
             return _prime(store, args.repo, args.max_chars)
+        if args.command == "precommit":
+            return _precommit(store, args.repo, args.root, args.strict)
         return _run_store_command(args, store)
     except (ValueError, OSError) as exc:  # ConfigError, RepoError, auth/ghi trùng… đều là ValueError
         print(f"lỗi: {exc}", file=sys.stderr)
         return 2
     finally:
         store.close()
+
+
+def _precommit(store: Store, repo: str, root: Path, strict: bool) -> int:
+    """Hook không được làm hỏng `git commit`: mọi lỗi (thiếu token, hub trống, git hỏng) chỉ báo và thoát 0 trừ `--strict`."""
+    fail = 1 if strict else 0
+    try:
+        agent = authenticate(store, os.environ.get(ENV_TOKEN))
+    except AuthError as exc:
+        print(f"xmcp precommit: bỏ qua ({exc.reason}; đặt {ENV_TOKEN})", file=sys.stderr)
+        return 0
+    if repos.find_repo(store, repo) is None:
+        print(f"xmcp precommit: repo {repo!r} chưa có trong sổ", file=sys.stderr)
+        return 0
+    paths = staged_paths(root)
+    if paths is None:
+        print("xmcp precommit: không đọc được danh sách file đã git add", file=sys.stderr)
+        return 0
+    conflicts = precommit.check(store, agent.id, repo, paths)
+    if conflicts:
+        print(precommit.render(conflicts), file=sys.stderr)
+        return fail
+    return 0
 
 
 def _prime(store: Store, repo: str, max_chars: int) -> int:

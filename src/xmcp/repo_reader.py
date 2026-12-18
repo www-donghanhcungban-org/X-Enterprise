@@ -124,6 +124,12 @@ def read_git(root: Path) -> GitState:
     return GitState(True, branch, head.strip(), main_sha, tuple(paths[:MAX_DIRTY]), len(paths) > MAX_DIRTY)
 
 
+def staged_paths(root: Path) -> list[str] | None:
+    """Đường dẫn (posix, tương đối gốc repo) của các file đã `git add`, kể cả file bị xoá/đổi tên. None nếu không đọc được."""
+    out = _git(root, "diff", "--cached", "--name-only", "-z", "--no-renames")
+    return None if out is None else [p for p in out.split("\0") if p]
+
+
 def commits_between(root: Path, old: str, new: str, limit: int = 20) -> list[str] | None:
     """Dòng tóm tắt (`sha7 tiêu đề`) các commit trong `old..new`, mới nhất trước. None nếu không tính được
     (SHA lạ, `old` không còn là tổ tiên, repo hỏng). `old`/`new` phải là SHA đầy đủ."""
