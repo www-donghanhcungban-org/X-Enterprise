@@ -12,3 +12,10 @@ dist/
 *.sqlite-wal
 *.sqlite-shm
 .autopilot/
+
+# Công cụ quy trình: trạng thái autopilot cục bộ, settings cá nhân
+.claude/settings.local.json
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/

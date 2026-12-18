@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "x-mcp"
+version = "0.0.1"
+description = "Hub MCP cục bộ: AI nhắn tin và bàn giao việc giữa các repo, nối AutoCAD và Revit"
+readme = "README.md"
+requires-python = ">=3.13"
+license = "MIT"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["ruff", "mypy"]
+
+[project.scripts]
+xmcp = "xmcp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+xmcp = ["py.typed"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+# Chuỗi tiếng Việt dài do người đọc; formatter vẫn giữ mã gọn.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S603", "S607"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+mypy_path = "src"
+
+[tool.coverage.run]
+branch = true
+source = ["src/xmcp"]
+omit = ["src/xmcp/__main__.py"]
+
+[tool.coverage.report]
+fail_under = 97
+show_missing = true
