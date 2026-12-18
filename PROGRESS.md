@@ -15,6 +15,8 @@
 
 ## Quyết định
 
+- 2026-12-18 `merge_hard_exceptions: auto` theo chọn trực tiếp của chủ dự án (LOOP-STOP-005): máy được merge PR chạm đường dẫn nhạy cảm (auth…) khi CI xanh. Rủi ro đã nêu: hub giữ token và sẽ ghi vào AutoCAD/Revit; lớp đỡ là CI + ruleset nhánh. Đổi lại thành `human` nếu hub bắt đầu giữ dữ liệu thật.
+
 - 2026-12-18 Gỡ toàn bộ mã X-Orchestra 0.1 theo yêu cầu của chủ dự án, giữ `LICENSE` — lý do: `stored/23-own-repos-lessons` §8b.3 ghi việc tái dùng repo từng làm mất giấy phép. Mã cũ còn ở commit `2fd4801`.
 - 2026-12-18 Phiên này chỉ nghiên cứu và lập kế hoạch, không viết mã hub — lý do: vị trí đặt hub (WSL hay Windows) và phạm vi cần chủ dự án chốt trước.
 - 2026-12-18 Đề xuất dùng lại HTTP bridge của Dhcb-Tools thay vì viết add-in CAD mới — lý do: bridge đã có token, luồng xem trước rồi ghi, 56 + 24 lệnh.
