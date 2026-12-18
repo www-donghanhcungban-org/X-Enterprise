@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 APP_PORTS = {"autocad": 8766, "revit": 8765}
 ENV_BRIDGE_TOKEN = "DHCB_BRIDGE_TOKEN"  # noqa: S105 - tên biến môi trường, không phải bí mật
@@ -236,6 +236,43 @@ class BridgeClient:
     def progress(self, job_id: str) -> dict[str, Any]:
         self._check_job_id(job_id)
         return self._request("GET", f"/progress/{job_id}")
+
+
+class Bridge(Protocol):
+    """Giao diện chung của mọi bridge: Dhcb-Tools qua HTTP (`BridgeClient`) và bridge riêng (`DxfBridge`)."""
+
+    @property
+    def app(self) -> str: ...
+
+    @property
+    def token(self) -> str | None: ...
+
+    def health(self, *, timeout: float = 3.0) -> dict[str, Any]: ...
+
+    def tools(self) -> dict[str, Any]: ...
+
+    def query(
+        self,
+        query: str,
+        *,
+        params: dict[str, Any] | None = None,
+        document_id: str | None = None,
+        timeout_seconds: float = DEFAULT_TIMEOUT,
+    ) -> dict[str, Any]: ...
+
+    def execute(
+        self,
+        command: str,
+        config: dict[str, Any],
+        *,
+        document_id: str | None = None,
+        preview_token: str | None = None,
+        timeout_seconds: float = 120.0,
+    ) -> dict[str, Any]: ...
+
+    def cancel(self, job_id: str) -> dict[str, Any]: ...
+
+    def progress(self, job_id: str) -> dict[str, Any]: ...
 
 
 def _scrub(text: str, token: str) -> str:

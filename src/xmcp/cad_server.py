@@ -15,7 +15,8 @@ from mcp.server.mcpserver import Context, MCPServer
 
 from . import __version__, cad_tools, cad_write
 from .auth import Agent
-from .cad_bridge import APP_PORTS, BridgeClient, BridgeError
+from .cad_bridge import APP_PORTS, Bridge, BridgeClient, BridgeError
+from .dxf_bridge import DxfBridge
 from .server import ToolFailure, friendly, make_who
 from .store import Store
 
@@ -24,7 +25,7 @@ INSTRUCTIONS = (
     "Đọc: cad_status, cad_catalog, cad_query (limit bắt buộc). "
     "Ghi (cần quyền cad_write): cad_preview → người dùng duyệt → cad_commit; không bao giờ ghi khi chưa xem trước."
 )
-App = Literal["autocad", "revit"]
+App = Literal["autocad", "revit", "dxf"]
 
 
 def _bridge_failure(fn: Callable[..., Awaitable[str]]) -> Callable[..., Awaitable[str]]:
@@ -49,18 +50,22 @@ def build_cad_server(
     store: Store,
     *,
     fixed_agent: Agent | None = None,
-    bridge_factory: Callable[[str], BridgeClient] | None = None,
+    bridge_factory: Callable[[str], Bridge] | None = None,
 ) -> MCPServer:
     server = MCPServer("xmcp-cad", version=__version__, instructions=INSTRUCTIONS)
     who = make_who(store, fixed_agent)
-    factory = bridge_factory or (lambda app: BridgeClient(app))
+
+    def default_factory(app: str) -> Bridge:
+        return DxfBridge() if app == "dxf" else BridgeClient(app)
+
+    factory = bridge_factory or default_factory
 
     @server.tool(description="Ứng dụng CAD nào đang mở (AutoCAD/Revit), phiên bản, bridge có sẵn sàng không.")
     @friendly
     @_bridge_failure
     async def cad_status(ctx: Context, app: App | None = None) -> str:
         who(ctx)
-        apps = [app] if app else list(APP_PORTS)
+        apps = [app] if app else [*APP_PORTS, "dxf"]
         return await asyncio.to_thread(cad_tools.status, {a: factory(a) for a in apps})
 
     @server.tool(

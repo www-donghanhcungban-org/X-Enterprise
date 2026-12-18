@@ -1,0 +1,265 @@
+"""Bridge DXF riêng của X-MCP: đọc DXF văn bản, chỉ đọc, chỉ trong thư mục cấu hình."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from xmcp.cad_bridge import BridgeError
+from xmcp.dxf_bridge import DxfBridge, parse
+
+SAMPLE = """0
+SECTION
+2
+HEADER
+9
+$ACADVER
+1
+AC1027
+9
+$INSUNITS
+70
+4
+9
+$EXTMIN
+10
+0.0
+20
+-5.5
+30
+0.0
+9
+$EXTMAX
+10
+100.0
+20
+50.0
+30
+0.0
+0
+ENDSEC
+0
+SECTION
+2
+TABLES
+0
+TABLE
+2
+LAYER
+0
+LAYER
+2
+0
+70
+0
+62
+7
+6
+Continuous
+0
+LAYER
+2
+DUCT
+70
+5
+62
+-3
+6
+DASHED
+0
+ENDTAB
+0
+ENDSEC
+0
+SECTION
+2
+BLOCKS
+0
+BLOCK
+2
+FAN
+8
+0
+0
+LINE
+8
+INSIDE
+0
+ENDBLK
+0
+ENDSEC
+0
+SECTION
+2
+ENTITIES
+0
+LINE
+8
+DUCT
+0
+LINE
+8
+DUCT
+0
+INSERT
+8
+0
+2
+FAN
+0
+INSERT
+8
+0
+2
+FAN
+0
+TEXT
+8
+DUCT
+1
+Ống gió 400x300
+0
+MTEXT
+8
+0
+3
+Hai dòng
+1
+ ba
+0
+ENDSEC
+0
+EOF
+"""
+
+
+class DxfBridgeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = Path(self._tmp.name)
+        (self.dir / "a.dxf").write_text(SAMPLE, encoding="utf-8")
+        self.bridge = DxfBridge(self.dir)
+
+    def test_parse_summary(self) -> None:
+        s = parse(self.dir / "a.dxf")
+        self.assertEqual(s.version, "AC1027")
+        self.assertEqual(s.units, 4)
+        self.assertEqual(s.extents_min, [0.0, -5.5, 0.0])
+        self.assertEqual([r["name"] for r in s.layers], ["0", "DUCT"])
+        duct = s.layers[1]
+        self.assertTrue(duct["isFrozen"] and duct["isLocked"] and duct["isOff"])
+        self.assertEqual((duct["colorIndex"], duct["linetype"]), (3, "DASHED"))
+        self.assertEqual(s.blocks, ["FAN"])
+        self.assertEqual(s.total, 6)  # LINE trong BLOCKS không tính
+        self.assertEqual(s.inserts["FAN"], 2)
+        self.assertEqual([t["text"] for t in s.texts], ["Ống gió 400x300", "Hai dòng ba"])
+
+    def test_health_tools_and_queries(self) -> None:
+        self.assertEqual(self.bridge.health()["files"], 1)
+        tools = self.bridge.tools()["tools"]
+        self.assertTrue(tools and not any(t["writesModel"] for t in tools))
+        info = self.bridge.query("drawing_info")  # một file → tự chọn
+        self.assertEqual(info["dwgVersion"], "AC1027")
+        self.assertEqual(self.bridge.query("stats")["entities"], 6)
+        self.assertEqual(self.bridge.query("inserts")["inserts"], [{"block": "FAN", "count": 2}])
+        self.assertEqual(len(self.bridge.query("entities")["entities"]), 6)  # 4 loại + 2 layer
+        self.assertEqual(self.bridge.query("blocks")["blocks"], [{"name": "FAN"}])
+
+    def test_paging_limit_offset(self) -> None:
+        first = self.bridge.query("layers", params={"limit": 1})
+        self.assertEqual((first["count"], first["hasMore"], first["nextOffset"]), (1, True, 1))
+        second = self.bridge.query("layers", params={"limit": 1, "offset": 1})
+        self.assertEqual(
+            (second["layers"][0]["name"], second["hasMore"], second["nextOffset"]), ("DUCT", False, None)
+        )
+        self.assertEqual(self.bridge.query("layers", params={"limit": "x"})["limit"], 2000)
+
+    def test_status_line_needs_no_token(self) -> None:
+        from xmcp import cad_tools
+
+        line = cad_tools.status({"dxf": self.bridge})
+        self.assertIn("dxf: đang chạy", line)
+        self.assertIn("không cần khoá", line)
+
+    def test_unknown_query(self) -> None:
+        self.assertIn("không xác định", self.bridge.query("nope")["error"])
+
+    def test_read_only(self) -> None:
+        with self.assertRaises(BridgeError):
+            self.bridge.execute("X", {})
+        with self.assertRaises(BridgeError):
+            self.bridge.cancel("j")
+        with self.assertRaises(BridgeError):
+            self.bridge.progress("j")
+        self.assertEqual(repr(self.bridge), "DxfBridge()")
+
+    def test_document_id_rejects_paths_and_unknown(self) -> None:
+        (self.dir / "b.dxf").write_text(SAMPLE, encoding="utf-8")
+        with self.assertRaises(BridgeError) as ctx:  # hai file, không nêu tên
+            self.bridge.query("stats")
+        self.assertIn("a.dxf", ctx.exception.message)
+        for bad in ("../a.dxf", "sub/a.dxf", "a.dxf\\..\\x", "a.txt", "", "C:\\a.dxf"):
+            with self.assertRaises(BridgeError, msg=bad) as bad_ctx:
+                self.bridge.query("stats", document_id=bad)
+            self.assertEqual(bad_ctx.exception.kind, "bad_request", bad)
+        with self.assertRaises(BridgeError) as missing:
+            self.bridge.query("stats", document_id="zzz.dxf")
+        self.assertEqual(missing.exception.kind, "not_found")
+        self.assertEqual(self.bridge.query("stats", document_id="A.DXF")["entities"], 6)
+
+    def test_directory_problems(self) -> None:
+        import os
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {"XMCP_DXF_DIR": ""}), self.assertRaises(BridgeError) as unset:
+            DxfBridge().health()
+        self.assertEqual(unset.exception.kind, "unreachable")
+        with self.assertRaises(BridgeError):
+            DxfBridge(self.dir / "khong-co").health()
+        with self.assertRaises(BridgeError):
+            DxfBridge(self.dir / "a.dxf").health()  # là file, không phải thư mục
+
+    def test_empty_directory_needs_document(self) -> None:
+        with tempfile.TemporaryDirectory() as empty, self.assertRaises(BridgeError) as ctx:
+            DxfBridge(Path(empty)).query("stats")
+        self.assertIn("trống", ctx.exception.message)
+
+    def test_binary_and_garbage_and_cp1252(self) -> None:
+        (self.dir / "bin.dxf").write_bytes(b"AutoCAD Binary DXF\r\n\x1a\x00rest")
+        with self.assertRaises(BridgeError) as binary:
+            self.bridge.query("stats", document_id="bin.dxf")
+        self.assertIn("nhị phân", binary.exception.message)
+        (self.dir / "bad.dxf").write_text("abc\nxyz\n", encoding="utf-8")
+        with self.assertRaises(BridgeError) as bad:
+            self.bridge.query("stats", document_id="bad.dxf")
+        self.assertEqual(bad.exception.kind, "protocol")
+        legacy = SAMPLE.replace("Ống gió", "Ong gió")
+        (self.dir / "old.dxf").write_bytes(legacy.encode("cp1252"))
+        texts = self.bridge.query("text", document_id="old.dxf")["text"]
+        self.assertEqual(texts[0]["text"], "Ong gió 400x300")
+
+    def test_symlink_outside_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as other:
+            target = Path(other) / "t.dxf"
+            target.write_text(SAMPLE, encoding="utf-8")
+            link = self.dir / "link.dxf"
+            try:
+                link.symlink_to(target)
+            except OSError:
+                self.skipTest("không tạo được symlink trên máy này")
+            with self.assertRaises(BridgeError) as ctx:
+                self.bridge.query("stats", document_id="link.dxf")
+            self.assertEqual(ctx.exception.kind, "forbidden")
+
+    def test_environment_directory(self) -> None:
+        import os
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {"XMCP_DXF_DIR": str(self.dir)}):
+            self.assertEqual(DxfBridge().health()["status"], "ok")
+
+
+if __name__ == "__main__":
+    unittest.main()

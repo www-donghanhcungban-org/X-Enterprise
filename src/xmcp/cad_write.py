@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .auth import Agent
-from .cad_bridge import BridgeClient, BridgeError
+from .cad_bridge import Bridge, BridgeError
 from .store import Store
 
 PREVIEW_TTL = timedelta(minutes=10)  # khớp BridgeCommitGuard.Lifetime; bridge vẫn là bên quyết định cuối
@@ -88,7 +88,7 @@ def prepare_preview(agent: Agent, command: str, config: dict[str, Any] | None) -
     return command, cfg
 
 
-def require_writing_command(client: BridgeClient, command: str) -> str:
+def require_writing_command(client: Bridge, command: str) -> str:
     """Chỉ nhận lệnh bridge khai `writesModel`; trả tên chuẩn. Lệnh chỉ đọc thì dùng cad_query, không đi đường ghi."""
     for tool in client.tools().get("tools", []):
         if command == tool.get("name") or command in (tool.get("aliases") or []):
@@ -99,7 +99,7 @@ def require_writing_command(client: BridgeClient, command: str) -> str:
 
 
 def run_preview(
-    client: BridgeClient, command: str, config: dict[str, Any], document_id: str | None
+    client: Bridge, command: str, config: dict[str, Any], document_id: str | None
 ) -> dict[str, Any]:
     return client.execute(require_writing_command(client, command), config, document_id=document_id)
 
@@ -201,7 +201,7 @@ def _already_used(result: str | None, job_id: str | None) -> str:
     )
 
 
-def run_commit(client: BridgeClient, pending: PendingCommit, preview_token: str) -> dict[str, Any]:
+def run_commit(client: Bridge, pending: PendingCommit, preview_token: str) -> dict[str, Any]:
     return client.execute(
         pending.command, pending.config, document_id=pending.document_id, preview_token=preview_token
     )
@@ -247,7 +247,7 @@ def record_commit(
 # --------------------------------------------------------------------------------------------------------- job
 
 
-def run_job(client: BridgeClient, job_id: str, cancel: bool) -> dict[str, Any]:
+def run_job(client: Bridge, job_id: str, cancel: bool) -> dict[str, Any]:
     return client.cancel(job_id) if cancel else client.progress(job_id)
 
 
