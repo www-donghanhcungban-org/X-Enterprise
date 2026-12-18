@@ -81,6 +81,10 @@ def build_parser() -> argparse.ArgumentParser:
     rotate = token.add_parser("rotate", help="cấp token mới, token cũ hết hiệu lực")
     rotate.add_argument("name")
     token.add_parser("list", help="liệt kê AI (không có token)")
+    create_all = token.add_parser(
+        "create-all", help=f"tạo AI cho mọi client hỗ trợ ({', '.join(CLIENTS)}); bỏ qua AI đã có"
+    )
+    create_all.add_argument("--cad-write", action="store_true", help="cho phép ghi CAD (mặc định: chỉ đọc)")
     grant = token.add_parser("grant", help="cấp quyền ghi CAD (cad_write) cho AI đã có; --revoke để thu hồi")
     grant.add_argument("names", nargs="*", help="tên AI; bỏ trống thì phải dùng --all")
     grant.add_argument("--all", action="store_true", help="mọi AI đang đăng ký (host lạ vẫn bị chặn)")
@@ -120,6 +124,14 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
             print(f"đã tạo AI {agent.name}. Token (chỉ hiện một lần, hãy lưu ngay):\n{tok}")
         elif args.action == "rotate":
             print(f"token mới (chỉ hiện một lần):\n{rotate_token(store, args.name)}")
+        elif args.action == "create-all":
+            existing = {r["name"] for r in store.conn.execute("SELECT name FROM agent")}
+            for client in CLIENTS:
+                if client in existing:
+                    print(f"{client}: đã có, bỏ qua (đổi token bằng `token rotate {client}`)")
+                    continue
+                _, tok = issue_agent(store, client, client, cad_write=args.cad_write)
+                print(f"{client}: đã tạo. Token (chỉ hiện một lần, hãy lưu ngay):\n{tok}")
         elif args.action == "grant":
             if args.all == bool(args.names):
                 raise ConfigError("chọn đúng một: danh sách tên AI hoặc --all")
