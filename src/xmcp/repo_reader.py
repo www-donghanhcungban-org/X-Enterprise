@@ -1,0 +1,128 @@
+"""Bộ đọc repo (T-013): 4 mục của `PROGRESS.md` và trạng thái git. Chỉ đọc, không ghi gì vào repo.
+
+Quyết định thiết kế (hub không chạy mã của repo khác):
+- Không chạy `xt.py loop status` hay bất kỳ script nào nằm trong repo được đọc; `loop_verdict` do tầng trên
+  điền khi có nguồn tin cậy, ở đây luôn là `None`.
+- Lệnh git dùng danh sách tham số cố định, tắt `core.fsmonitor` và khoá tuỳ chọn để cấu hình của repo lạ
+  không chạy được lệnh và `git status` không ghi vào `.git`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .repos import Repo
+
+SECTIONS = ("Đang làm", "Tiếp theo", "Quyết định", "Bàn giao phiên")
+MAX_SECTION_CHARS = 4000
+MAX_DIRTY = 200
+_MAIN_CANDIDATES = ("origin/main", "main", "origin/master", "master")
+_HEADING = re.compile(r"^##\s+(.*?)\s*$")
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+
+
+@dataclass(frozen=True)
+class ProgressInfo:
+    exists: bool
+    sha256: str | None = None
+    sections: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class GitState:
+    is_repo: bool
+    branch: str | None = None
+    head_sha: str | None = None
+    main_sha: str | None = None
+    dirty: tuple[str, ...] = ()
+    dirty_truncated: bool = False
+
+
+@dataclass(frozen=True)
+class RepoSnapshot:
+    path: str
+    progress: ProgressInfo
+    git: GitState
+    loop_verdict: str | None = None
+
+
+def local_path(repo: Repo, *, windows: bool | None = None) -> Path:
+    """Đường dẫn hub dùng để đọc: trên Windows ưu tiên `win_path` (UNC/ổ đĩa), nơi khác dùng `path`."""
+    on_windows = os.name == "nt" if windows is None else windows
+    if on_windows and repo.win_path:
+        return Path(repo.win_path)
+    return Path(repo.path)
+
+
+def read_progress(root: Path) -> ProgressInfo:
+    target = root / "PROGRESS.md"
+    try:
+        raw = target.read_bytes()
+    except OSError:
+        return ProgressInfo(exists=False)
+    text = raw.decode("utf-8", errors="replace")
+    found: dict[str, list[str]] = {}
+    current: str | None = None
+    for line in text.splitlines():
+        match = _HEADING.match(line)
+        if match:
+            title = match.group(1)
+            current = title if title in SECTIONS else None
+            if current:
+                found.setdefault(current, [])
+            continue
+        if current:
+            found[current].append(line)
+    sections: dict[str, str] = {}
+    for name in SECTIONS:
+        if name in found:
+            body = "\n".join(found[name]).strip()
+            if len(body) > MAX_SECTION_CHARS:
+                body = body[:MAX_SECTION_CHARS] + "\n… (đã cắt)"
+            sections[name] = body
+    return ProgressInfo(exists=True, sha256=hashlib.sha256(raw).hexdigest(), sections=sections)
+
+
+def _git(root: Path, *args: str, timeout: float = 5.0) -> str | None:
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
+    cmd = ["git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-C", str(root), *args]
+    try:
+        done = subprocess.run(  # noqa: S603 - tham số cố định, không qua shell
+            cmd, capture_output=True, timeout=timeout, env=env, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if done.returncode != 0:
+        return None
+    return done.stdout.decode("utf-8", errors="replace")
+
+
+def read_git(root: Path) -> GitState:
+    head = _git(root, "rev-parse", "HEAD")
+    if head is None or not _SHA.match(head.strip()):
+        # Repo mới chưa có commit vẫn là repo: phân biệt bằng rev-parse --git-dir.
+        return GitState(is_repo=_git(root, "rev-parse", "--git-dir") is not None)
+    branch = (_git(root, "rev-parse", "--abbrev-ref", "HEAD") or "").strip() or None
+    main_sha = None
+    for ref in _MAIN_CANDIDATES:
+        out = _git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+        if out and _SHA.match(out.strip()):
+            main_sha = out.strip()
+            break
+    status = _git(root, "status", "--porcelain=v1", "-z", "--untracked-files=normal") or ""
+    paths: list[str] = []
+    parts = iter(e for e in status.split("\0") if e)
+    for entry in parts:
+        paths.append(entry[3:])
+        if entry[:1] in "RC" or entry[1:2] in "RC":
+            next(parts, None)  # đường dẫn gốc của rename/copy nằm ở mục kế tiếp
+    return GitState(True, branch, head.strip(), main_sha, tuple(paths[:MAX_DIRTY]), len(paths) > MAX_DIRTY)
+
+
+def snapshot(root: Path) -> RepoSnapshot:
+    return RepoSnapshot(str(root), read_progress(root), read_git(root))
