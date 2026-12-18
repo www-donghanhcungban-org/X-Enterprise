@@ -1,0 +1,132 @@
+[
+  {
+    "description": "Tìm lệnh/truy vấn của bridge theo từ khoá; [GHI] = sửa mô hình (chưa gọi được qua hub).",
+    "inputSchema": {
+      "properties": {
+        "app": {
+          "enum": [
+            "autocad",
+            "revit"
+          ],
+          "title": "App",
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "max_chars": {
+          "default": 6000,
+          "title": "Max Chars",
+          "type": "integer"
+        },
+        "search": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Search"
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "title": "cad_catalogArguments",
+      "type": "object"
+    },
+    "name": "cad_catalog"
+  },
+  {
+    "description": "Chạy một truy vấn CHỈ ĐỌC trên tài liệu đang mở. limit (1-500) bắt buộc; kết quả bị cắt theo limit.",
+    "inputSchema": {
+      "properties": {
+        "app": {
+          "enum": [
+            "autocad",
+            "revit"
+          ],
+          "title": "App",
+          "type": "string"
+        },
+        "document_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Document Id"
+        },
+        "limit": {
+          "title": "Limit",
+          "type": "integer"
+        },
+        "max_chars": {
+          "default": 6000,
+          "title": "Max Chars",
+          "type": "integer"
+        },
+        "params": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Params"
+        },
+        "query": {
+          "title": "Query",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "query",
+        "limit"
+      ],
+      "title": "cad_queryArguments",
+      "type": "object"
+    },
+    "name": "cad_query"
+  },
+  {
+    "description": "Ứng dụng CAD nào đang mở (AutoCAD/Revit), phiên bản, bridge có sẵn sàng không.",
+    "inputSchema": {
+      "properties": {
+        "app": {
+          "anyOf": [
+            {
+              "enum": [
+                "autocad",
+                "revit"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "App"
+        }
+      },
+      "title": "cad_statusArguments",
+      "type": "object"
+    },
+    "name": "cad_status"
+  }
+]

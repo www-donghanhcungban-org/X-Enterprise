@@ -6,6 +6,7 @@ Mọi tool chạy trong luồng của vòng lặp sự kiện nên dùng chung m
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 from collections.abc import Awaitable, Callable, MutableMapping
@@ -87,14 +88,21 @@ def render_handoff(h: handoff.Handoff) -> str:
     return "\n".join(lines)
 
 
-def build_server(store: Store, *, fixed_agent: Agent | None = None) -> MCPServer:
-    """Dựng máy chủ MCP. `fixed_agent` dùng cho stdio (một AI cố định); HTTP thì để None."""
-    server = MCPServer("xmcp", version=__version__, instructions=INSTRUCTIONS)
+def make_who(store: Store, fixed_agent: Agent | None) -> Callable[[Context], Agent]:
+    """Hàm lấy AI đang gọi: cố định (stdio) hoặc theo token trong header của request (HTTP)."""
 
     def who(ctx: Context) -> Agent:
         if fixed_agent is not None:
             return fixed_agent
         return authenticate(store, bearer_token(ctx.headers or {}))  # AuthError → friendly → ToolFailure
+
+    return who
+
+
+def build_server(store: Store, *, fixed_agent: Agent | None = None) -> MCPServer:
+    """Dựng máy chủ MCP. `fixed_agent` dùng cho stdio (một AI cố định); HTTP thì để None."""
+    server = MCPServer("xmcp", version=__version__, instructions=INSTRUCTIONS)
+    who = make_who(store, fixed_agent)
 
     def repo_root(slug: str) -> Path:
         repo = find_repo(store, slug)
@@ -257,28 +265,59 @@ class HubGuard:
         await self.app(scope, receive, send)
 
 
-def build_app(store: Store, host: str = "127.0.0.1", port: int = 8930) -> Any:
-    """ASGI app cho `/mcp` (đã bọc HubGuard). Host/Origin lạ bị chặn ở cả HubGuard lẫn SDK."""
+CAD_PATH = "/mcp/cad"
+
+
+def build_app(
+    store: Store, host: str = "127.0.0.1", port: int = 8930, *, cad_bridge_factory: Any = None
+) -> Any:
+    """ASGI app cho `/mcp` (10 tool phối hợp) và `/mcp/cad` (tool CAD chỉ đọc), cùng bọc HubGuard.
+
+    Hai điểm cuối tách riêng (K-05): AI không làm CAD thì không nối `/mcp/cad`, `tools/list` của `/mcp` không phình.
+    Host/Origin lạ bị chặn ở cả HubGuard lẫn SDK.
+    """
+    from .cad_server import build_cad_server
+
     host, port = validate_listen(host, port)
-    server = build_server(store)
     security = TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
         allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"],
         allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"],
     )
-    inner = server.streamable_http_app(transport_security=security, host=host)
-    return _GuardedApp(inner, HubGuard(inner, store))
+    main = build_server(store).streamable_http_app(transport_security=security, host=host)
+    cad = build_cad_server(store, bridge_factory=cad_bridge_factory).streamable_http_app(
+        streamable_http_path=CAD_PATH, transport_security=security, host=host
+    )
+    return _GuardedApp({"/mcp": main, CAD_PATH: cad}, store)
 
 
 class _GuardedApp:
-    """Giữ `lifespan` của Starlette (cần cho trình quản lý phiên) nhưng mọi request HTTP qua HubGuard."""
+    """Điều phối theo đường dẫn tới từng ứng dụng MCP, mọi request HTTP đều qua HubGuard; gộp `lifespan` của các
+    ứng dụng (trình quản lý phiên của mỗi bên cần được khởi động)."""
 
-    def __init__(self, inner: Any, guard: HubGuard) -> None:
-        self.inner = inner
-        self.guard = guard
+    def __init__(self, apps: dict[str, Any], store: Store) -> None:
+        self.apps = apps
+        self.guards = {path: HubGuard(app, store) for path, app in apps.items()}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
-            await self.inner(scope, receive, send)
-        else:
-            await self.guard(scope, receive, send)
+            await self._lifespan(receive, send)
+            return
+        path = str(scope.get("path", ""))
+        guard = (
+            self.guards.get(path.rstrip("/") or "/") or self.guards["/mcp"]
+        )  # đường dẫn lạ: app chính trả 404
+        await guard(scope, receive, send)
+
+    async def _lifespan(self, receive: Receive, send: Send) -> None:
+        await receive()  # lifespan.startup
+        try:
+            async with contextlib.AsyncExitStack() as stack:
+                for app in self.apps.values():
+                    await stack.enter_async_context(app.router.lifespan_context(app))
+                await send({"type": "lifespan.startup.complete"})
+                await receive()  # lifespan.shutdown
+        except Exception as exc:  # noqa: BLE001 - báo cho máy chủ ASGI biết khởi động hỏng
+            await send({"type": "lifespan.startup.failed", "message": str(exc)})
+            return
+        await send({"type": "lifespan.shutdown.complete"})

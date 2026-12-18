@@ -15,6 +15,7 @@ from typing import Any
 from mcp import Client
 
 from xmcp.auth import Agent
+from xmcp.cad_server import build_cad_server
 from xmcp.server import build_server
 from xmcp.store import Store
 
@@ -24,10 +25,15 @@ MAX_TOKENS = 1500  # hiện ~1100; chừa chỗ cho `claim` (T-040)
 MAX_DESCRIPTION_CHARS = 300
 
 
-async def current_tools() -> list[dict[str, Any]]:
+CAD_SNAPSHOT = Path(__file__).parent / "snapshots" / "tools_list_cad.json"
+MAX_CAD_TOKENS = 900  # điểm cuối /mcp/cad có ngân sách riêng (K-05)
+
+
+async def current_tools(cad: bool = False) -> list[dict[str, Any]]:
     store = Store.open(":memory:")
     try:
-        server = build_server(store, fixed_agent=Agent(1, "snapshot", "snapshot", False))
+        agent = Agent(1, "snapshot", "snapshot", False)
+        server = build_cad_server(store, fixed_agent=agent) if cad else build_server(store, fixed_agent=agent)
         async with Client(server) as client:
             listed = (await client.list_tools()).tools
     finally:
@@ -40,6 +46,25 @@ async def current_tools() -> list[dict[str, Any]]:
 
 def render(tools: list[dict[str, Any]]) -> str:
     return json.dumps(tools, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+
+class CadToolsSnapshotTest(unittest.IsolatedAsyncioTestCase):
+    async def test_matches_snapshot(self) -> None:
+        text = render(await current_tools(cad=True))
+        if os.environ.get("XMCP_UPDATE_SNAPSHOT") == "1":  # pragma: no cover
+            CAD_SNAPSHOT.write_text(text, encoding="utf-8", newline="\n")
+        self.assertEqual(text, CAD_SNAPSHOT.read_text(encoding="utf-8").replace("\r\n", "\n"))
+
+    async def test_budget_bounded_and_read_only(self) -> None:
+        tools = await current_tools(cad=True)
+        estimated = len(json.dumps(tools, ensure_ascii=False, separators=(",", ":"))) / 4
+        self.assertLessEqual(estimated, MAX_CAD_TOKENS, f"/mcp/cad ~{estimated:.0f} token")
+        self.assertEqual([t["name"] for t in tools], ["cad_catalog", "cad_query", "cad_status"])
+        query = next(t for t in tools if t["name"] == "cad_query")
+        self.assertIn("limit", query["inputSchema"]["required"])  # limit bắt buộc ở mức lược đồ
+        for tool in tools:
+            self.assertLessEqual(len(str(tool["description"])), MAX_DESCRIPTION_CHARS)
+            self.assertNotIn("ctx", tool["inputSchema"].get("properties", {}))
 
 
 class ToolsSnapshotTest(unittest.IsolatedAsyncioTestCase):

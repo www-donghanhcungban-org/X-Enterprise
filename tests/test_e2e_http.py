@@ -16,7 +16,9 @@ import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
+from tests.fake_bridge import TOKEN, FakeBridge
 from xmcp.auth import issue_agent
+from xmcp.cad_bridge import BridgeClient
 from xmcp.server import build_app
 from xmcp.store import Store
 
@@ -38,12 +40,19 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
         seed.close()
         self.port = _free_port()
         self.server: uvicorn.Server | None = None
+        self.bridge = FakeBridge()
+        self.bridge.__enter__()
+        self.addCleanup(self.bridge.__exit__)
 
         def run() -> None:
             store = Store.open(db)  # kết nối SQLite phải tạo trong luồng dùng nó
-            config = uvicorn.Config(
-                build_app(store, "127.0.0.1", self.port), host="127.0.0.1", port=self.port, log_level="error"
+            app = build_app(
+                store,
+                "127.0.0.1",
+                self.port,
+                cad_bridge_factory=lambda name: BridgeClient(name, port=self.bridge.port, token=TOKEN),
             )
+            config = uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="error")
             self.server = uvicorn.Server(config)
             asyncio.run(self.server.serve())
             store.close()
@@ -63,10 +72,32 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
         self.server.should_exit = True
         self.thread.join(timeout=10)
 
-    def _client(self, token: str | None) -> Client:
+    def _client(self, token: str | None, path: str = "/mcp") -> Client:
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         http = httpx2.AsyncClient(headers=headers)
-        return Client(streamable_http_client(f"http://127.0.0.1:{self.port}/mcp", http_client=http))
+        return Client(streamable_http_client(f"http://127.0.0.1:{self.port}{path}", http_client=http))
+
+    async def test_cad_endpoint_is_separate_and_read_only(self) -> None:
+        async with self._client(self.tok_a, "/mcp/cad") as cad:
+            names = sorted(t.name for t in (await cad.list_tools()).tools)
+            self.assertEqual(names, ["cad_catalog", "cad_query", "cad_status"])
+            status = _text(await cad.call_tool("cad_status", {"app": "autocad"}))
+            self.assertIn("autocad: đang chạy", status)
+            reply = await cad.call_tool("cad_query", {"app": "autocad", "query": "layers", "limit": 3})
+            self.assertFalse(reply.is_error)
+        async with self._client(self.tok_a) as main:  # điểm cuối chính không lẫn tool CAD
+            self.assertFalse({t.name for t in (await main.list_tools()).tools} & {"cad_status", "cad_query"})
+        # token bridge không lộ ra phía client MCP
+        self.assertNotIn(TOKEN, status)
+
+    async def test_cad_endpoint_requires_hub_token(self) -> None:
+        for token in (None, "xmcp_sai"):
+            with self.assertRaises(Exception):  # noqa: B017
+                async with self._client(token, "/mcp/cad") as cad:
+                    await cad.list_tools()
+        self.assertTrue(
+            all("authorization" in r["headers"] or r["path"] == "/health" for r in self.bridge.requests)
+        )
 
     async def test_two_agents_exchange_message_over_http(self) -> None:
         async with self._client(self.tok_a) as a:

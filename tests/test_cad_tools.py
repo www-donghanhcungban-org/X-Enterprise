@@ -1,0 +1,218 @@
+"""Kiểm tool CAD chỉ đọc: logic, qua MCP trong tiến trình và đầu cuối `/mcp/cad` (T-032)."""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import unittest
+from typing import Any
+from unittest import mock
+
+from mcp import Client
+
+from tests.fake_bridge import TOKEN, FakeBridge
+from xmcp import cad_tools
+from xmcp.auth import issue_agent
+from xmcp.cad_bridge import ENV_BRIDGE_TOKEN, BridgeClient
+from xmcp.cad_server import build_cad_server
+from xmcp.cad_tools import CadToolError
+from xmcp.store import Store
+
+
+def _text(result: Any) -> str:
+    return "\n".join(getattr(b, "text", "") for b in result.content)
+
+
+class LogicTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.bridge = FakeBridge()
+        self.bridge.__enter__()
+        self.addCleanup(self.bridge.__exit__)
+        self.client = BridgeClient("autocad", port=self.bridge.port, token=TOKEN)
+
+    def test_status_running_and_down(self) -> None:
+        text = cad_tools.status({"autocad": self.client})
+        self.assertIn("autocad: đang chạy, phiên bản fake, có token", text)
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            free = int(sock.getsockname()[1])
+        down = BridgeClient("revit", port=free, token=TOKEN)
+        self.assertIn("revit: không nối được (unreachable)", cad_tools.status({"revit": down}))
+        self.assertEqual(cad_tools.status({}), "(không có ứng dụng nào được cấu hình)")
+
+    def test_status_reports_missing_token_without_leaking(self) -> None:
+        keyless = BridgeClient("autocad", port=self.bridge.port, token=None)
+        with (
+            mock.patch.dict(os.environ, {ENV_BRIDGE_TOKEN: ""}),
+            mock.patch("xmcp.cad_bridge.token_file") as tf,
+        ):
+            tf.return_value = type(
+                "P", (), {"read_text": lambda *_a, **_k: (_ for _ in ()).throw(OSError())}
+            )()
+            self.assertIn("THIẾU token bridge", cad_tools.status({"autocad": keyless}))
+        with mock.patch.dict(os.environ, {ENV_BRIDGE_TOKEN: "e" * 40}):
+            text = cad_tools.status({"autocad": keyless})
+        self.assertIn("có token", text)
+        self.assertNotIn("e" * 40, text)
+
+    def test_catalog_search_and_write_marker(self) -> None:
+        everything = cad_tools.catalog(self.client)
+        self.assertIn("2/2 mục khớp", everything)
+        self.assertIn("- list_layers: Liệt kê layer ()", everything)
+        self.assertIn("- delete_entities [GHI]: Xoá đối tượng (handles:array)", everything)
+        found = cad_tools.catalog(self.client, search="LAYER")
+        self.assertIn("1/2 mục khớp «LAYER»", found)
+        self.assertNotIn("delete_entities", found)
+        self.assertEqual(
+            cad_tools.catalog(self.client, search="zzz").splitlines()[0], "autocad: 0/2 mục khớp «zzz»"
+        )
+        self.assertEqual(len(cad_tools.catalog(self.client, limit=1).splitlines()), 2)
+
+    def test_catalog_rejects_malformed_reply(self) -> None:
+        with mock.patch.object(BridgeClient, "tools", return_value={"tools": "không phải list"}):
+            with self.assertRaises(CadToolError):
+                cad_tools.catalog(self.client)
+        with mock.patch.object(BridgeClient, "tools", return_value={"tools": ["x", {"name": "ok"}]}):
+            self.assertIn("1/2", cad_tools.catalog(self.client))  # mục hỏng bị bỏ qua
+
+    def test_query_requires_valid_limit(self) -> None:
+        for bad in (0, -1, 501, True, 1.5, None, "5"):
+            with self.assertRaises(CadToolError, msg=repr(bad)):
+                cad_tools.run_query(self.client, "layers", limit=bad)  # type: ignore[arg-type]
+
+    def test_query_name_validation(self) -> None:
+        for bad in ("../tools", "Layers", "a b", "", "x" * 65, "a;b", "1abc"):
+            with self.assertRaises(CadToolError, msg=repr(bad)):
+                cad_tools.run_query(self.client, bad, limit=5)
+
+    def test_limit_is_sent_and_overrides_params(self) -> None:
+        cad_tools.run_query(
+            self.client, "layers", limit=7, params={"limit": 9999, "layer": "A"}, document_id="d1"
+        )
+        sent = json.loads(self.bridge.requests[-1]["body"])
+        self.assertEqual(sent["params"], {"limit": 7, "layer": "A"})  # người gọi không lách được limit
+        self.assertEqual(sent["documentId"], "d1")
+
+    def test_hub_clips_lists_even_if_bridge_ignores_limit(self) -> None:
+        self.bridge.query_handler = lambda body: (200, {"layers": [f"L{i}" for i in range(50)], "total": 50})
+        text = cad_tools.run_query(self.client, "layers", limit=3)
+        self.assertIn('"L2"', text)
+        self.assertNotIn('"L3"', text)
+        self.assertIn("layers: 50 mục, chỉ giữ 3", text)
+
+    def test_clip_applies_at_every_depth(self) -> None:
+        deep = {"a": {"b": {"c": list(range(100))}}, "top": [list(range(100))] * 100}
+        self.bridge.query_handler = lambda body: (200, deep)
+        text = cad_tools.run_query(self.client, "x", limit=2)
+        self.assertIn("a.b.c: 100 mục, chỉ giữ 2", text)
+        self.assertIn("top: 100 mục, chỉ giữ 2", text)
+        self.assertIn("top[]: 100 mục, chỉ giữ 2", text)  # danh sách trong danh sách cũng bị cắt
+        self.assertNotIn("99", text)
+
+    def test_clip_stops_at_max_depth(self) -> None:
+        nested: Any = list(range(100))
+        for _ in range(cad_tools.MAX_CLIP_DEPTH + 2):
+            nested = {"k": nested}
+        self.bridge.query_handler = lambda body: (200, nested)
+        text = cad_tools.run_query(self.client, "x", limit=2, max_chars=cad_tools.HARD_MAX_CHARS)
+        self.assertLessEqual(
+            len(text), cad_tools.HARD_MAX_CHARS
+        )  # quá sâu: không cắt danh sách, trần ký tự lo
+
+    def test_params_validation(self) -> None:
+        with self.assertRaises(CadToolError):
+            cad_tools.run_query(
+                self.client, "x", limit=1, params={"k": "x" * (cad_tools.MAX_PARAMS_BYTES + 1)}
+            )
+        with self.assertRaises(CadToolError):
+            cad_tools.run_query(self.client, "x", limit=1, params={"k": object()})
+
+    def test_output_cap(self) -> None:
+        self.bridge.query_handler = lambda body: (200, {"blob": "y" * 50000})
+        text = cad_tools.run_query(self.client, "x", limit=5, max_chars=cad_tools.MIN_MAX_CHARS)
+        self.assertLessEqual(len(text), cad_tools.MIN_MAX_CHARS)
+        self.assertIn("đã cắt", text)
+        big = cad_tools.run_query(self.client, "x", limit=5, max_chars=10**9)
+        self.assertLessEqual(len(big), cad_tools.HARD_MAX_CHARS)
+
+
+class OverMcpTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        self.store = Store.open(":memory:")
+        self.addCleanup(self.store.close)
+        self.agent, _ = issue_agent(self.store, "a", "claude-code")
+        self.bridge = FakeBridge()
+        self.bridge.__enter__()
+        self.addCleanup(self.bridge.__exit__)
+        self.server = build_cad_server(
+            self.store,
+            fixed_agent=self.agent,
+            bridge_factory=lambda app: BridgeClient(app, port=self.bridge.port, token=TOKEN),
+        )
+
+    async def _call(self, name: str, args: dict[str, Any]) -> Any:
+        async with Client(self.server) as client:
+            return await client.call_tool(name, args)
+
+    async def test_lists_only_the_three_read_tools(self) -> None:
+        async with Client(self.server) as client:
+            names = sorted(t.name for t in (await client.list_tools()).tools)
+        self.assertEqual(names, ["cad_catalog", "cad_query", "cad_status"])
+
+    async def test_status_catalog_query(self) -> None:
+        self.assertIn("autocad: đang chạy", _text(await self._call("cad_status", {"app": "autocad"})))
+        self.assertIn(
+            "list_layers", _text(await self._call("cad_catalog", {"app": "autocad", "search": "layer"}))
+        )
+        result = await self._call("cad_query", {"app": "autocad", "query": "layers", "limit": 5})
+        self.assertFalse(result.is_error)
+        self.assertIn('"rows"', _text(result))
+
+    async def test_limit_is_mandatory_at_schema_level(self) -> None:
+        result = await self._call("cad_query", {"app": "autocad", "query": "layers"})
+        self.assertTrue(result.is_error)
+
+    async def test_errors_are_readable_tool_errors(self) -> None:
+        cases = [
+            ("cad_query", {"app": "autocad", "query": "layers", "limit": 0}, "limit bắt buộc"),
+            ("cad_query", {"app": "autocad", "query": "BAD NAME", "limit": 5}, "tên truy vấn"),
+            ("cad_query", {"app": "excel", "query": "layers", "limit": 5}, ""),
+        ]
+        for name, args, expect in cases:
+            result = await self._call(name, args)
+            self.assertTrue(result.is_error, str(args))
+            self.assertIn(expect, _text(result))
+
+    async def test_bridge_failures_map_to_hints(self) -> None:
+        self.bridge.query_handler = lambda body: (504, {"error": "quá hạn", "id": "job-7"})
+        result = await self._call("cad_query", {"app": "autocad", "query": "layers", "limit": 5})
+        text = _text(result)
+        self.assertTrue(result.is_error)
+        self.assertIn("job-7", text)
+        self.assertIn("KHÔNG gửi lại", text)
+        self.bridge.query_handler = lambda body: (401, {"error": "unauthorized"})
+        self.assertIn(
+            "token bridge",
+            _text(await self._call("cad_query", {"app": "autocad", "query": "layers", "limit": 5})),
+        )
+
+    async def test_unreachable_bridge_says_app_not_open(self) -> None:
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            free = int(sock.getsockname()[1])
+        server = build_cad_server(
+            self.store,
+            fixed_agent=self.agent,
+            bridge_factory=lambda app: BridgeClient(app, port=free, token=TOKEN),
+        )
+        async with Client(server) as client:
+            status = _text(await client.call_tool("cad_status", {}))  # status không lỗi: báo từng ứng dụng
+            query = await client.call_tool("cad_query", {"app": "autocad", "query": "layers", "limit": 1})
+        self.assertIn("không nối được", status)
+        self.assertTrue(query.is_error)
+        self.assertIn("ứng dụng chưa mở", _text(query))
+
+
+if __name__ == "__main__":
+    unittest.main()
