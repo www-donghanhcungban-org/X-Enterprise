@@ -54,6 +54,22 @@ class CliStoreTest(unittest.TestCase):
         self.assertEqual(self.run_cli("token", "create", "claude", "--program", "x")[0], 2)  # trùng tên
         self.assertEqual(self.run_cli("token", "rotate", "không-có")[0], 2)
 
+    def test_token_create_all_skips_existing(self) -> None:
+        self.run_cli("token", "create", "codex", "--program", "codex")
+        code, out, _ = self.run_cli("token", "create-all", "--cad-write")
+        self.assertEqual(code, 0)
+        self.assertIn("codex: đã có, bỏ qua", out)
+        self.assertIn("claude-code: đã tạo", out)
+        self.assertIn("antigravity: đã tạo", out)
+        listing = self.run_cli("token", "list")[1]
+        self.assertIn("claude-code\tclaude-code\tcad_write=1", listing)
+        self.assertIn("codex\tcodex\tcad_write=0", listing)  # AI có sẵn không bị đổi quyền
+        tokens = [line for line in out.splitlines() if line.startswith("xmcp_")]
+        self.assertEqual(len(tokens), 2)
+        self.assertNotIn("xmcp_", listing)
+        again = self.run_cli("token", "create-all")[1]
+        self.assertNotIn("xmcp_", again)  # chạy lại không tạo gì
+
     def test_token_grant_and_revoke(self) -> None:
         self.run_cli("token", "create", "a", "--program", "codex")
         self.run_cli("token", "create", "b", "--program", "claude-code")
