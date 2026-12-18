@@ -22,7 +22,7 @@ X-MCP không viết add-in CAD mới, không tự khởi chạy AI và không th
 
 ## Lịch sử repo
 
-Trước 2026-12-18 repo này chứa X-Orchestra 0.1 (điều phối nhiều CLI AI theo DAG). Mã đó đã được gỡ khỏi nhánh làm việc và vẫn nằm trong lịch sử git tại commit `2fd4801`.
+Trước 2026-12-18 repo này chứa một công cụ điều phối CLI AI theo DAG, không thuộc phạm vi X-MCP. Mã đó đã được gỡ và vẫn nằm trong lịch sử git tại commit `2fd4801`.
 
 ## Giấy phép
 

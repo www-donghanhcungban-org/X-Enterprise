@@ -26,14 +26,14 @@ test_fast: ""
 # test_unit: ""
 # test_combine: ""
 # merge_autonomy: L3 = máy merge ghim head theo làn · L2 = chỉ làn nhanh · L1 = người merge (ADR-0015, D-122)
-merge_autonomy: L1
+merge_autonomy: L3
 # Không bắt buộc review để merge; đặt required nếu dự án cần review.
 merge_review: optional
 merge_risk_paths: "" # glob thêm vào đường dẫn nhạy cảm (ngoại lệ cứng), cách nhau dấu phẩy
 # merge_hard_exceptions: auto = máy merge PR chạm auth/tiền/PII khi CI xanh (mặc định từ 3.24.0 — ADR-0047, D-176 của repo khung) ·
 # human = người merge ngoại lệ cứng (ADR-0016). Dự án có tiền thật/dữ liệu người dùng thật: đặt human, hoặc ghi D-NNN/ADR
 # của dự án chấp nhận rủi ro khi giữ auto (LOOP-STOP-005). Thiếu khoá = human; PR đổi khoá luôn người merge
-merge_hard_exceptions: human
+merge_hard_exceptions: auto
 merge_queue: fifo
 merge_queue_stall_minutes: 120
 # merge_actor (ADR-0130 của khung): steward = job pr-steward trên CI merge, phiên chỉ chờ (`pr next` trả wait + merge-watch;

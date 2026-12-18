@@ -88,7 +88,7 @@ Chưa có kế hoạch nào về hub liên repo trong `BLUEPRINT*`, `research/` 
 | **Hermes-Agents** | Bridge OpenAI-compatible ở `127.0.0.1:8100`; mẫu bảo vệ loopback (kiểm `Host`, `hmac.compare_digest`, giới hạn thân 2 MB). Hermes là một client MCP tiềm năng của hub | `đọc mã` |
 | **Base-AI-Coding** | `docs/dieu-phoi.md`: phiên chính phân việc, vùng ghi không chồng nhau, phiên chính tự kiểm tích hợp | `đọc mã` |
 | **stored** | Mục 04 (giao thức), 10 (bộ nhớ), 27 (CAD/BIM), 23 (bài học repo của mình). §4 mục 27 có sẵn đặc tả tool sửa mô hình: đọc năng lực → chạy thử → xác nhận gắn với bản xem trước → thực thi → đọc lại → khi hết giờ thì đối soát trước khi thử lại | `đọc mã` |
-| **X-Orchestra 0.1** (nội dung cũ của repo này, commit `2fd4801`) | Bộ chuyển cho `claude`, `codex`, `agy`, `gemini`; DAG; worktree mỗi lượt chạy. Không thuộc phạm vi hub, giữ trong lịch sử | `đọc mã` |
+| **Công cụ điều phối cũ** (nội dung cũ của repo này, commit `2fd4801`) | Bộ chuyển cho `claude`, `codex`, `agy`, `gemini`; DAG; worktree mỗi lượt chạy. Không thuộc phạm vi hub, giữ trong lịch sử | `đọc mã` |
 | **xboss** | Cụm CAD/BIM và plugin AutoCAD đã gỡ ngày 2026-09-04 (`docs/nang-cap/README.md:8-15`). Không còn API CAD để nối | `đọc mã` |
 
 Bài học đã ghi trong `stored/23-own-repos-lessons` áp dụng thẳng vào đây:
