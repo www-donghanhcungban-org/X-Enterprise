@@ -14,13 +14,14 @@
 - Cấu hình clone-là-dùng (#34): `.mcp.json` (Claude Code) và `.codex/config.toml` (Codex) nối tới hub `127.0.0.1:8930`, chỉ dùng biến `XMCP_TOKEN`, không có token; README có mục bắt đầu nhanh. Hub chạy riêng trên từng máy.
 - Đã nối trên máy này (2026-12-19), ngoài repo: ba token đã đổi và lưu ở `%LOCALAPPDATA%\xmcp\client-tokens\`; `XMCP_TOKEN` (người dùng) = token claude-code; Claude Code đăng ký `xmcp`, `xmcp-cad` mức người dùng; Antigravity ghi vào `~/.gemini/config/mcp_config.json` (có token, đừng commit); Codex qua launcher `%LOCALAPPDATA%\xmcp\bin\codex-xmcp.cmd`; hub tự chạy khi đăng nhập (`xmcp-hub.cmd` trong Startup). Đã kiểm bằng thư viện MCP client: cả ba AI thấy 10 tool `/mcp` và 6 tool `/mcp/cad`. CHƯA thử bằng chính Claude Code/Codex/Antigravity; chưa xác minh Antigravity đọc `serverUrl`/`headers` đúng mẫu.
 - Quyết định: không làm bridge COM (chậm vì gọi qua ranh giới tiến trình, thêm `pywin32`, không test được trên CI). Nếu cần bỏ Dhcb-Tools thì làm add-in C# chạy trong tiến trình.
-- Chờ chủ dự án: mở lại Claude Code để nhận `XMCP_TOKEN` rồi thử client thật, `T-020`, `T-053` (ghi thật trên bản sao bản vẽ) và trả lời 7 câu ở mục 5 của kế hoạch.
+- `T-053` xong (2026-12-19): ba lệnh ghi thật (`EntityEdit`, `TextReplace`, `LayerImport`) qua hub trên bản sao bản vẽ, đọc lại khớp, sổ `cad_op` đủ preview→commit; bằng chứng `docs/bang-chung/giai-doan-4/ghi-that.md`. Bản vẽ gốc không bị chạm.
+- Chờ chủ dự án: mở lại Claude Code để nhận `XMCP_TOKEN` rồi thử client thật, `T-020` và trả lời 7 câu ở mục 5 của kế hoạch.
 
 ## Tiếp theo
 
 1. `T-034` còn lại: chạy qua `/mcp/cad` bằng một AI thật (đọc trực tiếp qua bridge đã có bằng chứng ở `docs/bang-chung/giai-doan-3/doc-that.md`)
 2. `T-020` Chạy thật: một AI bàn giao, AI khác nhận, trên một repo thật (Gate: `test -f docs/bang-chung/giai-doan-1/ban-giao-that.md`)
-3. `T-053` Ghi thật 3 lệnh trên bản sao bản vẽ, đọc lại đối chiếu (cần chủ dự án cho phép; Gate `test -f docs/bang-chung/giai-doan-4/ghi-that.md`)
+3. Thử hoàn tác và `cad_job` với job chạy lâu thật trên bản sao; Revit khi có add-in
 4. Việc máy còn làm được nhưng chưa làm: `T-044` (tuyến chỉ đọc cho X-Office, kế hoạch chưa rõ giao diện), `T-033`/`T-045` (CAD qua WSL, hoãn tới khi có nhu cầu theo ADR-0001), thử DXF xuất từ AutoCAD thật cho bridge `dxf`
 
 ## Quyết định
