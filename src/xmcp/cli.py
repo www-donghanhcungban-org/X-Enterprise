@@ -10,6 +10,8 @@ from pathlib import Path
 
 from . import __version__, handoff, messages, repos
 from .auth import AuthError, authenticate, issue_agent, rotate_token
+from .client_config import CLIENTS
+from .client_config import render as render_config
 from .config import DEFAULT_HOST, DEFAULT_PORT, ENV_TOKEN, ConfigError, data_dir, db_path, validate_listen
 from .doctor import run_doctor
 from .store import Store
@@ -33,6 +35,12 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument(
         "--timeout", type=float, default=3.0, help="giây cho mỗi lệnh/kết nối con (mặc định 3)"
     )
+
+    cfg = sub.add_parser("config", help="IN cấu hình nối client vào hub (không ghi file, không in token)")
+    cfg.add_argument("client", choices=CLIENTS)
+    cfg.add_argument("--host", default=DEFAULT_HOST)
+    cfg.add_argument("--port", type=int, default=DEFAULT_PORT)
+    cfg.add_argument("--name", default="xmcp", help="tên máy chủ trong cấu hình client")
 
     serve = sub.add_parser("serve", help="chạy hub qua Streamable HTTP (chỉ loopback)")
     serve.add_argument("--host", default=DEFAULT_HOST)
@@ -124,6 +132,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = run_doctor(timeout=args.timeout)
         print(report.to_json() if args.json else report.to_text())
         return 1 if report.failed else 0
+    if args.command == "config":
+        try:
+            print(render_config(args.client, host=args.host, port=args.port, name=args.name), end="")
+        except ValueError as exc:  # ClientConfigError, ConfigError
+            print(f"lỗi: {exc}", file=sys.stderr)
+            return 2
+        return 0
     try:
         if args.command == "serve":
             validate_listen(args.host, args.port)  # từ chối trước khi mở kho
