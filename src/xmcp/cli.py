@@ -8,9 +8,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, handoff, messages, repos
+from . import __version__, handoff, messages, repos, tools
 from .auth import AuthError, authenticate, issue_agent, rotate_token
-from .client_config import CLIENTS
+from .client_config import CLIENTS, agents_snippet, render_hook
 from .client_config import render as render_config
 from .config import DEFAULT_HOST, DEFAULT_PORT, ENV_TOKEN, ConfigError, data_dir, db_path, validate_listen
 from .doctor import run_doctor
@@ -41,6 +41,18 @@ def build_parser() -> argparse.ArgumentParser:
     cfg.add_argument("--host", default=DEFAULT_HOST)
     cfg.add_argument("--port", type=int, default=DEFAULT_PORT)
     cfg.add_argument("--name", default="xmcp", help="tên máy chủ trong cấu hình client")
+
+    hook = sub.add_parser("hook", help="IN hook đầu phiên gọi `xmcp prime` (chỉ claude-code)")
+    hook.add_argument("client")
+    hook.add_argument("--repo", required=True, help="slug repo trong sổ của hub")
+    snippet = sub.add_parser("agents-snippet", help="IN đoạn chỉ dẫn ngắn để dán vào AGENTS.md")
+    snippet.add_argument("--repo", required=True)
+
+    prime = sub.add_parser(
+        "prime", help=f"nạp ngữ cảnh đầu phiên cho một repo (AI xác định bằng ${ENV_TOKEN})"
+    )
+    prime.add_argument("repo")
+    prime.add_argument("--max-chars", type=int, default=tools.DEFAULT_MAX_CHARS)
 
     serve = sub.add_parser("serve", help="chạy hub qua Streamable HTTP (chỉ loopback)")
     serve.add_argument("--host", default=DEFAULT_HOST)
@@ -139,6 +151,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"lỗi: {exc}", file=sys.stderr)
             return 2
         return 0
+    if args.command in ("hook", "agents-snippet"):
+        try:
+            if args.command == "hook":
+                print(render_hook(args.client, args.repo), end="")
+            else:
+                print(agents_snippet(args.repo), end="")
+        except ValueError as exc:
+            print(f"lỗi: {exc}", file=sys.stderr)
+            return 2
+        return 0
     try:
         if args.command == "serve":
             validate_listen(args.host, args.port)  # từ chối trước khi mở kho
@@ -151,12 +173,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _serve(store, args.host, args.port)
         if args.command == "stdio":
             return _stdio(store)
+        if args.command == "prime":
+            return _prime(store, args.repo, args.max_chars)
         return _run_store_command(args, store)
     except (ValueError, OSError) as exc:  # ConfigError, RepoError, auth/ghi trùng… đều là ValueError
         print(f"lỗi: {exc}", file=sys.stderr)
         return 2
     finally:
         store.close()
+
+
+def _prime(store: Store, repo: str, max_chars: int) -> int:
+    try:
+        agent = authenticate(store, os.environ.get(ENV_TOKEN))
+    except AuthError as exc:
+        print(f"lỗi: {exc.reason} (đặt biến môi trường {ENV_TOKEN})", file=sys.stderr)
+        return 2
+    print(tools.prime(store, agent.id, repo, max_chars=max_chars))
+    return 0
 
 
 def _serve(
