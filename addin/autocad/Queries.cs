@@ -23,6 +23,8 @@ public static class Queries
         ("text", "TEXT/MTEXT trong không gian mô hình kèm layer và vị trí"),
         ("stats", "Tổng số phần tử, theo loại và theo layer (không gian mô hình)"),
         ("block_quantity", "Đếm block trong không gian mô hình theo tên (và theo giá trị thuộc tính groupByAttribute); lọc nameContains; excludeAnonymous=true bỏ block ẩn danh (*U…); dùng để bóc khối lượng"),
+        ("xref_audit", "Mọi xref đã gắn: tên, đường dẫn đã lưu, trạng thái nạp (Resolved, FileNotFound, Unloaded…)"),
+        ("layer_standard_check", "Kiểm tên layer theo mảng regex patterns (khớp ít nhất một là hợp lệ; mặc định chuẩn AIA); trả layer sai chuẩn"),
         ("block_attributes", "Từng tham chiếu block (handle, tên, layer, vị trí) kèm thuộc tính; lọc nameContains; phân trang"),
     ];
 
@@ -47,6 +49,8 @@ public static class Queries
             "layers" => Page(query, Layers(db, tr), limit, offset),
             "blocks" => Page(query, Blocks(db, tr), limit, offset),
             "text" => Page(query, Texts(db, tr), limit, offset),
+            "xref_audit" => Page(query, Xrefs(db, tr), limit, offset),
+            "layer_standard_check" => LayerStandardCheck(db, tr, args, limit, offset),
             "block_quantity" => BlockQuantity(db, tr, args, limit, offset),
             "block_attributes" => BlockAttributes(db, tr, args, limit, offset),
             _ => Stats(db, tr),
@@ -145,6 +149,62 @@ public static class Queries
 
             yield return new JsonObject { ["name"] = block.Name, ["isFromExternalReference"] = block.IsFromExternalReference };
         }
+    }
+
+    /// <summary>Mọi xref đã gắn: tên, đường dẫn đã lưu, trạng thái nạp. Không dò đường dẫn trên đĩa/mạng (không chạm UNC).</summary>
+    private static IEnumerable<JsonNode> Xrefs(Database db, Transaction tr)
+    {
+        var table = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+        foreach (ObjectId id in table)
+        {
+            var block = (BlockTableRecord)tr.GetObject(id, OpenMode.ForRead);
+            if (!block.IsFromExternalReference)
+            {
+                continue;
+            }
+
+            yield return new JsonObject
+            {
+                ["name"] = block.Name,
+                ["path"] = block.PathName,
+                ["status"] = block.XrefStatus.ToString(),
+                ["isOverlay"] = block.IsFromOverlayReference,
+            };
+        }
+    }
+
+    /// <summary>Kiểm tên layer theo regex (<c>patterns</c>, mặc định chuẩn AIA); trả layer sai chuẩn, phân trang.</summary>
+    private static JsonObject LayerStandardCheck(Database db, Transaction tr, JsonObject? args, int limit, int offset)
+    {
+        List<string>? patterns = null;
+        if (args is not null && args.TryGetPropertyValue("patterns", out var node) && node is not null)
+        {
+            if (node is not JsonArray array || array.Any(p => p is not JsonValue v || !v.TryGetValue<string>(out _)))
+            {
+                return new JsonObject { ["error"] = "E-ARGS: patterns phải là mảng chuỗi (regex)" };
+            }
+
+            patterns = array.Select(p => p!.GetValue<string>()).ToList();
+        }
+
+        var table = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        var names = new List<string>();
+        foreach (ObjectId id in table)
+        {
+            names.Add(((LayerTableRecord)tr.GetObject(id, OpenMode.ForRead)).Name);
+        }
+
+        if (Pure.CheckLayerNames(names, patterns, out var invalid, out var unverified) is { } error)
+        {
+            return new JsonObject { ["error"] = error };
+        }
+
+        var page = Page("invalidLayers", invalid.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).Select(n => (JsonNode)JsonValue.Create(n)!), limit, offset);
+        page["totalLayers"] = names.Count;
+        page["invalidCount"] = invalid.Count;
+        page["unverifiedCount"] = unverified.Count;
+        page["usedDefaultPattern"] = patterns is not { Count: > 0 };
+        return page;
     }
 
     private const int MaxAttributesPerBlock = 50;
