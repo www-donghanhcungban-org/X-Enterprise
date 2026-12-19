@@ -139,6 +139,20 @@ _MIGRATIONS: list[str] = [
         PRIMARY KEY (repo_id, branch)
     );
     """,
+    # v4: ghi ý định publish bền trước khi gửi; còn dòng pending thì không đổi người giữ nhánh.
+    """
+    CREATE TABLE branch_publish (
+        op_id TEXT PRIMARY KEY,
+        repo_id INTEGER NOT NULL REFERENCES repo(id),
+        branch TEXT NOT NULL COLLATE NOCASE,
+        agent_id INTEGER NOT NULL REFERENCES agent(id),
+        expected_sha TEXT NOT NULL,
+        target_sha TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('pending','published','not_sent','rejected','reconciled')),
+        created_at INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX branch_publish_pending ON branch_publish(repo_id, branch) WHERE state='pending';
+    """,
 ]
 
 SCHEMA_VERSION = len(_MIGRATIONS)

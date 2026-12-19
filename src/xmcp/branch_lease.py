@@ -24,6 +24,7 @@ class LeaseStatus(TypedDict):
     checkpoint_sha: str | None
     checkpoint_note: str | None
     checkpoint_by: str | None
+    pending_publish: str | None
 
 
 def _state(row: sqlite3.Row | None, now: int) -> Literal["free", "held", "released", "expired"]:
@@ -36,8 +37,9 @@ def _state(row: sqlite3.Row | None, now: int) -> Literal["free", "held", "releas
 
 def _read(store: Store, repo_id: int, branch: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = store.conn.execute(
-        "SELECT l.*, a.name AS holder, c.name AS saved_by FROM branch_lease l "
+        "SELECT l.*, a.name AS holder, c.name AS saved_by, p.op_id AS pending FROM branch_lease l "
         "JOIN agent a ON a.id = l.agent_id LEFT JOIN agent c ON c.id = l.checkpoint_by "
+        "LEFT JOIN branch_publish p ON p.repo_id=l.repo_id AND p.branch=l.branch AND p.state='pending' "
         "WHERE l.repo_id = ? AND l.branch = ?",
         (repo_id, branch),
     ).fetchone()
@@ -54,6 +56,7 @@ def _status(repo: str, branch: str, row: sqlite3.Row | None, now: int) -> LeaseS
         "checkpoint_sha": row["checkpoint_sha"] if row else None,
         "checkpoint_note": row["checkpoint_note"] if row else None,
         "checkpoint_by": row["saved_by"] if row else None,
+        "pending_publish": row["pending"] if row else None,
     }
 
 
@@ -100,6 +103,8 @@ def run(
         issued: str | None = None
         if action == "status":
             return _status(repo, branch, row, now), None
+        if row and row["pending"] and action in ("acquire", "release"):
+            raise ValueError("nhánh có lần ghi chưa đối soát; không được bàn giao")
         if action == "acquire":
             if state == "held":
                 raise ValueError("nhánh đang được giữ; không tiếp quản trước khi nhả hoặc hết hạn")

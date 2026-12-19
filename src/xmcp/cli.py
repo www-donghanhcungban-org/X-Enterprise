@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, handoff, messages, precommit, repos, tools
+from . import __version__, branch_publish, handoff, messages, precommit, repos, tools
 from .auth import AuthError, authenticate, issue_agent, rotate_token, set_cad_write
 from .client_config import CLIENTS, agents_snippet, render_hook
 from .client_config import render as render_config
@@ -70,6 +70,12 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="chạy hub qua Streamable HTTP (chỉ loopback)")
     serve.add_argument("--host", default=DEFAULT_HOST)
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
+
+    recovery = sub.add_parser("branch-reconcile", help="quản trị: đối soát lần ghi GitHub chưa rõ")
+    recovery.add_argument("operation")
+    recovery.add_argument(
+        "--verified-head", required=True, help="SHA đích đã tự xác minh trực tiếp trên GitHub"
+    )
 
     sub.add_parser("stdio", help=f"chạy hub qua stdio cho client chỉ nói stdio (đọc token từ ${ENV_TOKEN})")
 
@@ -212,6 +218,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _serve(store, args.host, args.port)
         if args.command == "stdio":
             return _stdio(store)
+        if args.command == "branch-reconcile":
+            writer = branch_publish.GitHubWriter.configured()
+            if writer is None:
+                raise ValueError("chưa bật publish trên hub")
+            branch_publish.reconcile(store, writer, args.operation)
+            print("đã đối soát lần ghi")
+            return 0
         if args.command == "prime":
             return _prime(store, args.repo, args.max_chars)
         if args.command == "precommit":
