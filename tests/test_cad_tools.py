@@ -123,12 +123,14 @@ class LogicTest(unittest.TestCase):
         )  # quá sâu: không cắt danh sách, trần ký tự lo
 
     def test_params_validation(self) -> None:
-        with self.assertRaises(CadToolError):
+        with self.assertRaises(CadToolError) as big:
             cad_tools.run_query(
                 self.client, "x", limit=1, params={"k": "x" * (cad_tools.MAX_PARAMS_BYTES + 1)}
             )
-        with self.assertRaises(CadToolError):
+        self.assertIn("quá lớn", str(big.exception))  # không bị nhầm thành "JSON hợp lệ"
+        with self.assertRaises(CadToolError) as bad:
             cad_tools.run_query(self.client, "x", limit=1, params={"k": object()})
+        self.assertIn("JSON hợp lệ", str(bad.exception))
 
     def test_output_cap(self) -> None:
         self.bridge.query_handler = lambda body: (200, {"blob": "y" * 50000})
