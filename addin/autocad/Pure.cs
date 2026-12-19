@@ -255,6 +255,123 @@ public static class Pure
         return null;
     }
 
+    /// <summary>Quy tắc của <c>layer_translate</c>: layer nguồn (tên chính xác, hoặc tiền tố + '*' ở cuối) → layer đích.</summary>
+    public sealed record MapRule(string Source, string Target, int? ColorIndex)
+    {
+        public bool IsPrefix => Source.EndsWith('*');
+
+        public bool Matches(string layer) =>
+            IsPrefix ? layer.StartsWith(Source[..^1], StringComparison.OrdinalIgnoreCase)
+                     : string.Equals(layer, Source, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public const int MaxMapRules = 200;
+
+    /// <summary>Layer hệ thống: "0" và Defpoints (không hoa thường). Không làm nguồn của layer_translate.</summary>
+    public static bool IsSystemLayer(string name) =>
+        name.Equals("0", StringComparison.OrdinalIgnoreCase) || name.Equals("Defpoints", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Đọc mảng <c>map</c> ({source, target, colorIndex?}). Source: tên chính xác hoặc tiền tố kết thúc bằng một '*' (không '*' ở giữa,
+    /// không chỉ riêng '*'). Target: tên layer thường (không '|', không '*'). Cùng source hai đích khác nhau là lỗi; giống hệt thì bỏ bản lặp.
+    /// Layer "0" và Defpoints không bao giờ là nguồn. Trả null khi hợp lệ.
+    /// </summary>
+    public static string? ParseLayerMap(JsonNode? node, out List<MapRule> rules)
+    {
+        rules = [];
+        if (node is not JsonArray array || array.Count is 0 || array.Count > MaxMapRules)
+        {
+            return $"E-ARGS: map phải là mảng 1–{MaxMapRules} dòng";
+        }
+
+        var seen = new Dictionary<string, (int Index, MapRule Rule)>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < array.Count; i++)
+        {
+            var at = $"map[{i}]";
+            if (array[i] is not JsonObject o)
+            {
+                return $"E-ARGS: {at} phải là đối tượng";
+            }
+
+            var unknown = o.Select(p => p.Key).FirstOrDefault(k => k is not ("source" or "target" or "colorIndex"));
+            if (unknown is not null)
+            {
+                return $"E-ARGS: {at}.{unknown} không phải trường hợp lệ (source, target, colorIndex)";
+            }
+
+            var error = new[] { GetString(o, "source", out var rawSource), GetString(o, "target", out var rawTarget), GetInt(o, "colorIndex", out var color) }
+                .FirstOrDefault(e => e is not null);
+            if (error is not null)
+            {
+                return $"{error} ({at})";
+            }
+
+            var source = rawSource?.Trim() ?? "";
+            var target = rawTarget?.Trim() ?? "";
+            var stars = source.Count(c => c == '*');
+            if (source.Length is 0 or > 255 || source.Contains('|') || stars > 1 || (stars == 1 && !source.EndsWith('*')) || source == "*")
+            {
+                return $"E-MAP-SOURCE: {at}.source là tên chính xác hoặc tiền tố có đúng một '*' ở cuối (không chỉ '*', không '|')";
+            }
+
+            if (IsSystemLayer(source))
+            {
+                return $"E-MAP-SOURCE: {at}: layer \"{source}\" là layer hệ thống, không dùng làm nguồn";
+            }
+
+            if (target.Length is 0 or > 255 || target.Contains('|') || target.Contains('*'))
+            {
+                return $"E-LAYER-NAME: {at}.target bắt buộc, tối đa 255 ký tự, không chứa '|' hay '*'";
+            }
+
+            if (color is < 1 or > 255)
+            {
+                return $"E-LAYER-COLOR: {at}.colorIndex phải từ 1 đến 255";
+            }
+
+            var rule = new MapRule(source, target, color);
+            if (seen.TryGetValue(source, out var first))
+            {
+                if (!string.Equals(first.Rule.Target, target, StringComparison.OrdinalIgnoreCase) || first.Rule.ColorIndex != color)
+                {
+                    rules = [];
+                    return $"E-MAP-CONFLICT: nguồn \"{source}\" có hai dòng khác nhau (map[{first.Index}] và {at})";
+                }
+
+                continue;
+            }
+
+            seen[source] = (i, rule);
+            rules.Add(rule);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Đích của một layer theo bảng quy tắc: quy tắc tên chính xác thắng quy tắc tiền tố; nhiều quy tắc tiền tố khớp mà khác đích
+    /// là mơ hồ (lỗi, không chọn theo thứ tự dòng). Trả null + null nếu không quy tắc nào khớp; layer đã mang tên đích thì không đổi.
+    /// </summary>
+    public static string? ResolveLayer(string layer, IReadOnlyList<MapRule> rules, out MapRule? rule)
+    {
+        rule = null;
+        var exact = rules.FirstOrDefault(r => !r.IsPrefix && r.Matches(layer));
+        if (exact is not null)
+        {
+            rule = exact;
+            return null;
+        }
+
+        var prefixed = rules.Where(r => r.IsPrefix && r.Matches(layer)).ToList();
+        if (prefixed.Select(r => r.Target).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
+        {
+            return $"E-MAP-AMBIGUOUS: layer \"{layer}\" khớp nhiều quy tắc tiền tố có đích khác nhau ({string.Join(", ", prefixed.Select(r => r.Source + "→" + r.Target))})";
+        }
+
+        rule = prefixed.FirstOrDefault();
+        return null;
+    }
+
     /// <summary>Chuẩn tên layer mặc định (kiểu AIA, gồm layer hệ thống 0 và Defpoints): A-WALL, S-COLS-GRID, OG-PK-CO90-W400…</summary>
     public const string DefaultLayerPattern = @"^(0|Defpoints|[A-Za-z]{1,2}-[A-Za-z0-9]{2,6}(-[A-Za-z0-9._]{1,12})*)\z";
 
