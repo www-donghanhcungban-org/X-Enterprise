@@ -24,11 +24,14 @@ class ClientConfigError(ValueError):
 
 
 def token_env(client: str) -> str:
-    """Tên biến môi trường chứa token của `client`. Mỗi AI một biến riêng để AI này không mượn danh tính AI kia;
-    claude-code giữ `XMCP_TOKEN` (tương thích cấu hình cũ, hook `prime`/`precommit` đọc biến này)."""
+    """Tên biến môi trường chứa token của `client`: `XMCP_TOKEN_<TÊN AI>` (claude-code → XMCP_TOKEN_CLAUDE_CODE,
+    codex → XMCP_TOKEN_CODEX, antigravity → XMCP_TOKEN_ANTIGRAVITY). Mỗi AI một biến riêng để AI này không mượn danh tính AI kia.
+
+    `XMCP_TOKEN` (không hậu tố) là biến chung của các lệnh `xmcp prime|precommit|stdio|branch-run`: tiến trình nào
+    chạy chúng tự trỏ biến chung sang biến của AI đó (xem `render_hook`)."""
     if client not in CLIENTS:
         raise ClientConfigError(f"client phải là một trong {CLIENTS}")
-    return ENV_TOKEN if client == "claude-code" else f"{ENV_TOKEN}_{client.upper()}"
+    return f"{ENV_TOKEN}_{client.upper().replace('-', '_')}"
 
 
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9._/-]*$")
@@ -45,11 +48,13 @@ def render_hook(client: str, repo: str) -> str:
     Codex CLI: chưa xác minh cú pháp hook nên dùng đoạn chỉ dẫn `AGENTS.md` (`agents_snippet`)."""
     if client != "claude-code":
         raise ClientConfigError("hook chỉ hỗ trợ claude-code; client khác dùng agents-snippet")
-    command = f"xmcp prime {shlex.quote(_check_slug(repo))} || true"
+    own = token_env(client)
+    command = f'{ENV_TOKEN}="${own}" xmcp prime {shlex.quote(_check_slug(repo))} || true'
     body = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": command, "timeout": 20}]}]}}
     return (
         "# Claude Code: gộp vào .claude/settings.json (hoặc settings.local.json) của repo.\n"
-        f"# Cần biến môi trường {ENV_TOKEN} (token của AI này) và `xmcp` trên PATH; hub phải đang chạy (`xmcp serve`).\n"
+        f"# Cần biến môi trường {own} (token của AI này) và `xmcp` trên PATH; hub phải đang chạy (`xmcp serve`).\n"
+        f"# Lệnh tự trỏ {ENV_TOKEN} (biến chung của `xmcp prime`) sang {own}.\n"
         "# `|| true`: hub tắt thì phiên vẫn mở bình thường.\n" + json.dumps(body, indent=2) + "\n"
     )
 
@@ -82,12 +87,16 @@ def render(client: str, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, n
     if client == "claude-code":
         body = {
             "mcpServers": {
-                name: {"type": "http", "url": url, "headers": {"Authorization": f"Bearer ${{{ENV_TOKEN}}}"}}
+                name: {
+                    "type": "http",
+                    "url": url,
+                    "headers": {"Authorization": f"Bearer ${{{token_env('claude-code')}}}"},
+                }
             }
         }
         return (
             f"# Claude Code: gộp vào .mcp.json ở gốc dự án (hoặc ~/.claude.json)\n"
-            f"# Đặt biến môi trường {ENV_TOKEN} trước khi mở claude; file không chứa token.\n"
+            f"# Đặt biến môi trường {token_env('claude-code')} trước khi mở claude; file không chứa token.\n"
             + json.dumps(body, indent=2)
             + "\n"
         )
