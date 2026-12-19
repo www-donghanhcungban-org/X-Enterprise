@@ -201,6 +201,63 @@ public class ArgsTests
     public void KhoBlockNameLengthIsBounded() =>
         Assert.False(Pure.IsKhoBlockName("OG-PK-" + new string('A', 80)));
 
+    private static string? Rows(string json, out List<Pure.LayerRow> rows, out List<string> notes) =>
+        Pure.ParseLayerRows(JsonNode.Parse(json), out rows, out notes);
+
+    [Fact]
+    public void LayerRowsParseAllFields()
+    {
+        const string json = """[{"name":" A ","colorIndex":3,"linetype":"DASHED","lineWeight":25,"isPlottable":false,"description":"d","isFrozen":false,"isOff":true,"isLocked":false}]""";
+        Assert.Null(Rows(json, out var rows, out var notes));
+        var r = Assert.Single(rows);
+        Assert.Equal(new Pure.LayerRow("A", 3, "DASHED", 25, false, "d", false, true, false), r);
+        Assert.Empty(notes);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("[1]")]
+    [InlineData("""[{"colorIndex":1}]""")]
+    [InlineData("""[{"name":""}]""")]
+    [InlineData("""[{"name":"X|Y"}]""")]
+    [InlineData("""[{"name":"A","colorIndex":0}]""")]
+    [InlineData("""[{"name":"A","colorIndex":256}]""")]
+    [InlineData("""[{"name":"A","isOff":"yes"}]""")]
+    [InlineData("""[{"name":"A","lineWeight":"25"}]""")]
+    [InlineData("""[{"name":"A","bogus":1}]""")]
+    public void LayerRowsRejectBadInput(string json) =>
+        Assert.NotNull(Rows(json, out _, out _));
+
+    [Fact]
+    public void LayerRowsRejectMoreThanTheCap()
+    {
+        var many = "[" + string.Join(",", Enumerable.Range(0, Pure.MaxLayerRows + 1).Select(i => $$"""{"name":"L{{i}}"}""")) + "]";
+        Assert.StartsWith("E-ARGS", Rows(many, out _, out _));
+        var ok = "[" + string.Join(",", Enumerable.Range(0, Pure.MaxLayerRows).Select(i => $$"""{"name":"L{{i}}"}""")) + "]";
+        Assert.Null(Rows(ok, out var rows, out _));
+        Assert.Equal(Pure.MaxLayerRows, rows.Count);
+    }
+
+    [Fact]
+    public void IdenticalDuplicateLayerIsDroppedWithANote()
+    {
+        Assert.Null(Rows("""[{"name":"Wall","linetype":"Dashed"},{"name":"WALL","linetype":"DASHED"}]""", out var rows, out var notes));
+        Assert.Single(rows);
+        Assert.Equal("Wall", rows[0].Name); // giữ dòng đầu
+        Assert.Single(notes);
+    }
+
+    [Theory]
+    [InlineData("""[{"name":"Wall","colorIndex":1},{"name":"WALL","colorIndex":2}]""")]
+    [InlineData("""[{"name":"Wall","description":""},{"name":"wall"}]""")] // ô trống khác chuỗi rỗng
+    [InlineData("""[{"name":"Wall","description":"a"},{"name":"Wall","description":"A"}]""")] // mô tả so từng ký tự
+    public void ConflictingDuplicateRejectsEverything(string json)
+    {
+        Assert.StartsWith("E-LAYER-CONFLICT", Rows(json, out var rows, out _));
+        Assert.Empty(rows);
+    }
+
     [Fact]
     public void DuplicateKeysAreRejectedAtParseTime()
     {

@@ -155,6 +155,97 @@ public static class Pure
         return $"E-ARGS: {key} phải là số nguyên";
     }
 
+    /// <summary>Một dòng của <c>layer_import</c>; ô null = giữ nguyên (layer có sẵn) hoặc mặc định (layer mới).</summary>
+    public sealed record LayerRow(
+        string Name, int? ColorIndex, string? Linetype, int? LineWeight, bool? Plottable, string? Description,
+        bool? Frozen, bool? Off, bool? Locked);
+
+    public const int MaxLayerRows = 500;
+
+    /// <summary>
+    /// Đọc mảng <c>layers</c> của <c>layer_import</c>. Sai kiểu/ngoài khoảng là lỗi (không âm thầm đổi). Tên layer không phân biệt
+    /// hoa thường như AutoCAD: dòng lặp GIỐNG HỆT thì bỏ bản lặp (ghi chú), KHÁC nhau ở bất kỳ ô nào thì cả lệnh bị từ chối
+    /// (kết quả không được phụ thuộc thứ tự dòng, không tự trộn hai dòng). Trả null khi hợp lệ.
+    /// </summary>
+    public static string? ParseLayerRows(JsonNode? node, out List<LayerRow> rows, out List<string> notes)
+    {
+        rows = [];
+        notes = [];
+        if (node is not JsonArray array || array.Count is 0 || array.Count > MaxLayerRows)
+        {
+            return $"E-ARGS: layers phải là mảng 1–{MaxLayerRows} dòng";
+        }
+
+        var seen = new Dictionary<string, (int Index, LayerRow Row)>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < array.Count; i++)
+        {
+            var at = $"layers[{i}]";
+            if (array[i] is not JsonObject o)
+            {
+                return $"E-ARGS: {at} phải là đối tượng";
+            }
+
+            var unknown = o.Select(p => p.Key).FirstOrDefault(k => !LayerRowKeys.Contains(k));
+            if (unknown is not null)
+            {
+                return $"E-ARGS: {at}.{unknown} không phải trường hợp lệ ({string.Join(", ", LayerRowKeys)})";
+            }
+
+            var error = new[]
+            {
+                GetString(o, "name", out var rawName), GetInt(o, "colorIndex", out var color),
+                GetString(o, "linetype", out var linetype), GetInt(o, "lineWeight", out var weight),
+                GetBool(o, "isPlottable", out var plottable), GetString(o, "description", out var description),
+                GetBool(o, "isFrozen", out var frozen), GetBool(o, "isOff", out var off), GetBool(o, "isLocked", out var locked),
+            }.FirstOrDefault(e => e is not null);
+            if (error is not null)
+            {
+                return $"{error} ({at})";
+            }
+
+            var name = rawName?.Trim() ?? "";
+            if (name.Length is 0 or > 255 || name.Contains('|'))
+            {
+                return $"E-LAYER-NAME: {at}.name bắt buộc, tối đa 255 ký tự, không chứa '|' (layer xref không sửa qua lệnh này)";
+            }
+
+            if (color is < 1 or > 255)
+            {
+                return $"E-LAYER-COLOR: {at}.colorIndex phải từ 1 đến 255";
+            }
+
+            if (linetype is { Length: > 255 } || description is { Length: > 1000 })
+            {
+                return $"E-ARGS: {at}.linetype tối đa 255 ký tự, description tối đa 1000";
+            }
+
+            var row = new LayerRow(name, color, linetype?.Trim(), weight, plottable, description, frozen, off, locked);
+            if (seen.TryGetValue(name, out var first))
+            {
+                if (!SameLayerValues(first.Row, row))
+                {
+                    rows = [];
+                    return $"E-LAYER-CONFLICT: layer \"{name}\" có hai dòng khác nhau (layers[{first.Index}] và {at}); "
+                        + "không nhập dòng nào, sửa cho thống nhất";
+                }
+
+                notes.Add($"{at}: layer \"{name}\" lặp layers[{first.Index}] với cùng giá trị, bỏ bản lặp");
+                continue;
+            }
+
+            seen[name] = (i, row);
+            rows.Add(row);
+        }
+
+        return null;
+    }
+
+    private static readonly string[] LayerRowKeys =
+        ["name", "colorIndex", "linetype", "lineWeight", "isPlottable", "description", "isFrozen", "isOff", "isLocked"];
+
+    private static bool SameLayerValues(LayerRow a, LayerRow b) =>
+        a with { Name = "", Linetype = a.Linetype?.ToUpperInvariant() } == b with { Name = "", Linetype = b.Linetype?.ToUpperInvariant() };
+
     /// <summary>Số thực HỮU HẠN (từ chối NaN/Infinity và chuỗi); khoá vắng thì value = null.</summary>
     public static string? GetDouble(JsonObject config, string key, out double? value)
     {
