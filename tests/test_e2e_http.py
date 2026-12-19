@@ -92,7 +92,16 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
         async with self._client(self.tok_a, "/mcp/cad") as cad:
             names = sorted(t.name for t in (await cad.list_tools()).tools)
             self.assertEqual(
-                names, ["cad_catalog", "cad_commit", "cad_job", "cad_preview", "cad_query", "cad_status"]
+                names,
+                [
+                    "cad_block_catalog",
+                    "cad_catalog",
+                    "cad_commit",
+                    "cad_job",
+                    "cad_preview",
+                    "cad_query",
+                    "cad_status",
+                ],
             )
             status = _text(await cad.call_tool("cad_status", {"app": "autocad"}))
             self.assertIn("autocad: đang chạy", status)

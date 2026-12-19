@@ -12,6 +12,13 @@ Bộ cài chép add-in vào `ApplicationPlugins` (AutoCAD tự nạp, có tab **
 Bộ cài chưa ký số nên SmartScreen có thể cảnh báo lần đầu. Token cho từng AI vẫn tạo riêng:
 `%LOCALAPPDATA%\XMCP\python\python.exe -m xmcp token create-all --cad-write`. Dựng bộ cài: `scripts\build-installer.py`.
 
+## Kho block MEP (chép từ Dhcb-Tools)
+
+Hub mang theo kho block phụ kiện và ống MEP (ống gió OG, nước ngưng NN, ống đồng OD; 42 phụ kiện + 12 ống) ở
+`src/xmcp/data/kho_block_mep/` (giấy phép Apache-2.0, nguồn ở `NGUON.md`). Tool `cad_block_catalog` của `/mcp/cad` tra danh mục
+(`he`, `nhom`, `search`, kèm quy tắc nhận diện khi `include_rules`), chỉ đọc, không cần AutoCAD mở. Chèn block từ
+`KHO-BLOCK-MEP.dwg` vào bản vẽ chưa làm (cần lệnh ghi mới ở add-in). Script nhận diện nằm ở `tools/kho-block-mep/`.
+
 ## Bắt đầu nhanh (máy mới: clone là dùng được)
 
 Cần Python 3.13 trở lên. Hub chạy trên chính máy bạn, chỉ nghe `127.0.0.1`; repo không chứa token nào.

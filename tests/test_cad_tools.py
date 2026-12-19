@@ -171,7 +171,16 @@ class OverMcpTest(unittest.IsolatedAsyncioTestCase):
         async with Client(self.server) as client:
             names = sorted(t.name for t in (await client.list_tools()).tools)
         self.assertEqual(
-            names, ["cad_catalog", "cad_commit", "cad_job", "cad_preview", "cad_query", "cad_status"]
+            names,
+            [
+                "cad_block_catalog",
+                "cad_catalog",
+                "cad_commit",
+                "cad_job",
+                "cad_preview",
+                "cad_query",
+                "cad_status",
+            ],
         )
 
     async def test_status_catalog_query(self) -> None:
