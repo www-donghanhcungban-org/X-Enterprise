@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import json
+import os
 from collections.abc import Awaitable, Callable, MutableMapping
 from pathlib import Path
 from typing import Any, Literal
@@ -101,8 +102,19 @@ def make_who(store: Store, fixed_agent: Agent | None) -> Callable[[Context], Age
     return who
 
 
-def build_server(store: Store, *, fixed_agent: Agent | None = None) -> MCPServer:
-    """Dựng máy chủ MCP. `fixed_agent` dùng cho stdio (một AI cố định); HTTP thì để None."""
+ENV_ALLOW_SNAPSHOTS = "XMCP_ALLOW_SNAPSHOTS"
+
+
+def build_server(
+    store: Store, *, fixed_agent: Agent | None = None, allow_snapshots: bool | None = None
+) -> MCPServer:
+    """Dựng máy chủ MCP. `fixed_agent` dùng cho stdio (một AI cố định); HTTP thì để None.
+
+    `allow_snapshots`: ảnh chụp việc dở ghi vào `.git` của repo khác (K-09) nên chỉ chạy khi chủ máy bật tường minh:
+    hub khởi động với `XMCP_ALLOW_SNAPSHOTS=1` (mặc định lấy từ biến môi trường lúc dựng)."""
+    snapshots_on = (
+        allow_snapshots if allow_snapshots is not None else os.environ.get(ENV_ALLOW_SNAPSHOTS) == "1"
+    )
     server = MCPServer("xmcp", version=__version__, instructions=INSTRUCTIONS)
     who = make_who(store, fixed_agent)
 
@@ -183,6 +195,11 @@ def build_server(store: Store, *, fixed_agent: Agent | None = None) -> MCPServer
         )  # fmt: skip
         if not snapshot:
             return f"đã tạo bản bàn giao #{hid}"
+        if not snapshots_on:  # giữ bản bàn giao, nhưng không ghi gì vào repo khi chủ máy chưa bật
+            return (
+                f"đã tạo bản bàn giao #{hid} nhưng KHÔNG chụp việc dở: chủ máy chưa bật "
+                f"({ENV_ALLOW_SNAPSHOTS}=1 khi khởi động hub)"
+            )
         try:
             ref = handoff.attach_snapshot(store, hid, root)
         except handoff.HandoffError as exc:  # bản bàn giao vẫn có; báo rõ để AI quyết định

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from xmcp.cad_bridge import BridgeError
 from xmcp.dxf_bridge import DxfBridge, parse
@@ -252,6 +254,69 @@ class DxfBridgeTest(unittest.TestCase):
             with self.assertRaises(BridgeError) as ctx:
                 self.bridge.query("stats", document_id="link.dxf")
             self.assertEqual(ctx.exception.kind, "forbidden")
+
+    def test_single_file_without_document_id_still_gets_every_check(self) -> None:
+        with tempfile.TemporaryDirectory() as only, tempfile.TemporaryDirectory() as other:
+            target = Path(other) / "t.dxf"
+            target.write_text(SAMPLE, encoding="utf-8")
+            try:
+                (Path(only) / "a.dxf").symlink_to(target)
+            except OSError:
+                self.skipTest("không tạo được symlink trên máy này")
+            with self.assertRaises(BridgeError) as link:
+                DxfBridge(Path(only)).query("text")  # không document_id: trước đây lọt qua kiểm symlink
+            self.assertEqual(link.exception.kind, "forbidden")
+        with tempfile.TemporaryDirectory() as only:
+            (Path(only) / "a.dxf").write_text(SAMPLE, encoding="utf-8")
+            with mock.patch("xmcp.dxf_bridge.MAX_FILE_BYTES", 100), self.assertRaises(BridgeError) as big:
+                DxfBridge(Path(only)).query("stats")
+            self.assertEqual(big.exception.kind, "too_large")
+
+    def test_encoding_is_chosen_before_reading(self) -> None:
+        lines = "0\nLINE\n8\nL\n" * 2000  # > 8 KB ASCII trước khi gặp byte cp1252
+        text = f"0\nSECTION\n2\nENTITIES\n{lines}0\nTEXT\n8\nL\n1\ncafé\n0\nENDSEC\n0\nEOF\n"
+        (self.dir / "mixed.dxf").write_bytes(text.encode("cp1252"))
+        stats = self.bridge.query("entities", document_id="mixed.dxf", params={"limit": 50})["entities"]
+        self.assertEqual({"type": "LINE", "count": 2000}, stats[0])  # trước đây đếm trùng ~1,9 lần
+        self.assertEqual(self.bridge.query("text", document_id="mixed.dxf")["text"][0]["text"], "café")
+
+    def test_undecodable_file_is_an_error_not_an_empty_result(self) -> None:
+        (self.dir / "cjk.dxf").write_bytes(
+            b"0\nSECTION\n2\nENTITIES\n0\nTEXT\n1\n\x81\x8d\n0\nENDSEC\n0\nEOF\n"
+        )
+        with self.assertRaises(BridgeError) as ctx:
+            self.bridge.query("stats", document_id="cjk.dxf")
+        self.assertEqual(ctx.exception.kind, "protocol")
+        self.assertIn("bảng mã", ctx.exception.message)
+
+    def test_utf8_bom_is_accepted(self) -> None:
+        (self.dir / "bom.dxf").write_bytes(b"\xef\xbb\xbf" + SAMPLE.encode("utf-8"))
+        self.assertEqual(self.bridge.query("stats", document_id="bom.dxf")["entities"], 6)
+
+    def test_dependent_records_are_not_entities(self) -> None:
+        body = "0\nINSERT\n8\n0\n2\nB\n66\n1\n0\nATTRIB\n8\n0\n1\nx\n0\nSEQEND\n0\nPOLYLINE\n8\n0\n"
+        body += "0\nVERTEX\n8\n0\n0\nVERTEX\n8\n0\n0\nVERTEX\n8\n0\n0\nSEQEND\n8\n0\n"
+        (self.dir / "dep.dxf").write_text(
+            f"0\nSECTION\n2\nENTITIES\n{body}0\nENDSEC\n0\nEOF\n", encoding="utf-8"
+        )
+        by_type = self.bridge.query("entities", document_id="dep.dxf", params={"limit": 50})["entities"]
+        self.assertEqual(self.bridge.query("stats", document_id="dep.dxf")["entities"], 2)  # AutoCAD thấy 2
+        self.assertEqual({"type": "INSERT", "count": 1}, by_type[0])
+        self.assertEqual({"type": "POLYLINE", "count": 1}, by_type[1])
+
+    def test_non_ascii_digits_do_not_crash(self) -> None:
+        text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n²\n0\nENDSEC\n0\nEOF\n"
+        (self.dir / "sup.dxf").write_text(text, encoding="utf-8")
+        self.assertIsNone(self.bridge.query("drawing_info", document_id="sup.dxf")["unitsValue"])
+
+    def test_many_blocks_stay_linear(self) -> None:
+        blocks = "".join(f"0\nBLOCK\n2\nB{i}\n0\nENDBLK\n" for i in range(60000))
+        (self.dir / "many.dxf").write_text(
+            f"0\nSECTION\n2\nBLOCKS\n{blocks}0\nENDSEC\n0\nEOF\n", encoding="utf-8"
+        )
+        started = time.monotonic()
+        self.assertEqual(self.bridge.query("stats", document_id="many.dxf")["blocks"], 60000)
+        self.assertLess(time.monotonic() - started, 5.0)  # tra list trước đây mất > 12 giây
 
     def test_environment_directory(self) -> None:
         import os

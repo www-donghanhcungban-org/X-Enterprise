@@ -19,3 +19,8 @@ dist/
 htmlcov/
 .mypy_cache/
 .ruff_cache/
+
+# Build add-in C# (addin/)
+.build/
+addin/**/bin/
+addin/**/obj/

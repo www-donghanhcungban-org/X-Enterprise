@@ -15,7 +15,7 @@ from mcp.server.mcpserver import Context, MCPServer
 
 from . import __version__, cad_tools, cad_write
 from .auth import Agent
-from .cad_bridge import APP_PORTS, Bridge, BridgeClient, BridgeError
+from .cad_bridge import APP_PORTS, Bridge, BridgeError, pick_bridge
 from .dxf_bridge import DxfBridge
 from .server import ToolFailure, friendly, make_who
 from .store import Store
@@ -56,9 +56,13 @@ def build_cad_server(
     who = make_who(store, fixed_agent)
 
     def default_factory(app: str) -> Bridge:
-        return DxfBridge() if app == "dxf" else BridgeClient(app)
+        return DxfBridge() if app == "dxf" else pick_bridge(app)
+
+    def default_write_factory(app: str) -> Bridge:
+        return DxfBridge() if app == "dxf" else pick_bridge(app, write=True)
 
     factory = bridge_factory or default_factory
+    write_factory = bridge_factory or default_write_factory
 
     @server.tool(description="Ứng dụng CAD nào đang mở (AutoCAD/Revit), phiên bản, bridge có sẵn sàng không.")
     @friendly
@@ -81,9 +85,15 @@ def build_cad_server(
         max_chars: int = cad_tools.DEFAULT_MAX_CHARS,
     ) -> str:
         who(ctx)
-        return await asyncio.to_thread(
-            lambda: cad_tools.catalog(factory(app), search=search, limit=limit, max_chars=max_chars)
-        )
+
+        def build() -> str:
+            read, write = factory(app), write_factory(app)
+            text = cad_tools.catalog(read, search=search, limit=limit, max_chars=max_chars)
+            if repr(write) != repr(read):  # lệnh ghi nằm ở bridge khác bridge đọc: gộp để AI thấy cả hai
+                text += "\n" + cad_tools.catalog(write, search=search, limit=limit, max_chars=max_chars)
+            return text
+
+        return await asyncio.to_thread(build)
 
     @server.tool(
         description="Chạy một truy vấn CHỈ ĐỌC trên tài liệu đang mở. limit (1-500) bắt buộc; kết quả bị cắt theo limit."
@@ -113,7 +123,7 @@ def build_cad_server(
     ) -> str:  # fmt: skip
         agent = who(ctx)
         name, cfg = cad_write.prepare_preview(agent, command, config)
-        client = factory(app)
+        client = await asyncio.to_thread(write_factory, app)
         result = await asyncio.to_thread(cad_write.run_preview, client, name, cfg, document_id)
         return cad_write.record_preview(store, agent, app, name, cfg, result)
 
@@ -126,11 +136,18 @@ def build_cad_server(
     async def cad_commit(app: App, preview_token: str, ctx: Context) -> str:
         agent = who(ctx)
         pending = cad_write.prepare_commit(store, agent, app, preview_token)  # claim trước khi gửi
-        client = factory(app)
+        client = await asyncio.to_thread(write_factory, app)
         try:
             result = await asyncio.to_thread(cad_write.run_commit, client, pending, preview_token)
         except BridgeError as exc:
             return cad_write.record_commit(store, agent, app, pending, None, exc)
+        except asyncio.CancelledError:
+            # Client huỷ giữa chừng: luồng đã gửi lệnh vẫn chạy tiếp nên lệnh có thể đã ghi. Ghi "chưa rõ" vào sổ
+            # (giữ token, cấm gửi lại) rồi mới để việc huỷ đi tiếp; nếu không dòng claim sẽ treo result=NULL.
+            cad_write.record_commit(
+                store, agent, app, pending, None, BridgeError("cancelled", "client huỷ khi đang ghi")
+            )
+            raise
         return cad_write.record_commit(store, agent, app, pending, result, None)
 
     @server.tool(
@@ -142,7 +159,8 @@ def build_cad_server(
         agent = who(ctx)
         if cancel:
             cad_write.require_write(agent)
-        info = await asyncio.to_thread(cad_write.run_job, factory(app), job_id, cancel)
+        client = await asyncio.to_thread(write_factory, app)
+        info = await asyncio.to_thread(cad_write.run_job, client, job_id, cancel)
         return cad_write.record_job(store, agent, app, job_id, info, cancelled=cancel)
 
     return server

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import socket
 import unittest
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest import mock
 
 from mcp import Client
 
@@ -161,7 +163,28 @@ class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(cad_write.CadWriteError):
             cad_write.prepare_preview(self.writer, "delete_entities", {"x": "y" * 70000})
 
+    def test_config_size_counts_bytes_not_characters(self) -> None:
+        # 40 000 ký tự có dấu = 120 000 byte UTF-8: trước đây qua được trần 64 KB vì đếm ký tự.
+        with self.assertRaises(cad_write.CadWriteError):
+            cad_write.prepare_preview(self.writer, "delete_entities", {"x": "ế" * 40000})
+
     # ------------------------------------------------------------------ kết quả bất thường
+
+    async def test_client_cancel_during_commit_is_recorded_as_unknown(self) -> None:
+        token = await self.preview()
+        with mock.patch.object(cad_write, "run_commit", side_effect=asyncio.CancelledError):
+            try:
+                await asyncio.wait_for(
+                    self.call(self.writer, "cad_commit", {"app": "autocad", "preview_token": token}), 10
+                )
+            except (asyncio.CancelledError, Exception):  # noqa: S110 — kết quả phía client không quan trọng ở đây
+                pass
+        commit = self.ops("commit")[0]
+        self.assertIsNotNone(commit["result"])  # không còn treo NULL
+        self.assertTrue(commit["result"].startswith("chưa rõ"))
+        err, text = await self.call(self.writer, "cad_commit", {"app": "autocad", "preview_token": token})
+        self.assertTrue(err)  # token vẫn bị khoá: không gửi lại
+        self.assertIn("kết quả chưa rõ", text)
 
     async def test_timeout_is_recorded_as_unknown_and_blocks_resend(self) -> None:
         token = await self.preview()

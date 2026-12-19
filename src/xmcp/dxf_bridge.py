@@ -12,6 +12,7 @@ An toàn:
 
 from __future__ import annotations
 
+import codecs
 import os
 import re
 from collections import Counter
@@ -28,6 +29,8 @@ DEFAULT_LIMIT = 2000
 BRIDGE_VERSION = "xmcp-dxf-1"
 _FILE_NAME = re.compile(r"^[^/\\:*?\"<>|\x00-\x1f]{1,200}\.dxf$", re.IGNORECASE)
 _BINARY_MAGIC = b"AutoCAD Binary DXF"
+# Bản ghi phụ thuộc phần tử cha (thuộc tính của INSERT, đỉnh và kết thúc của POLYLINE): AutoCAD không tính là phần tử riêng.
+_NOT_ENTITIES = frozenset({"SECTION", "ENDSEC", "EOF", "ATTRIB", "VERTEX", "SEQEND"})
 
 QUERIES = {
     "drawing_info": "Phiên bản DXF, đơn vị, phạm vi bản vẽ",
@@ -61,12 +64,35 @@ def _pairs(path: Path) -> Iterator[tuple[int, str]]:
             raise BridgeError(
                 "bad_request", "DXF nhị phân chưa hỗ trợ; lưu lại dưới dạng DXF văn bản (ASCII)"
             )
-    for encoding in ("utf-8", "cp1252"):
-        try:
-            yield from _pairs_with(path, encoding)
-            return
-        except UnicodeDecodeError:
-            continue
+    yield from _pairs_with(path, _detect_encoding(path))
+
+
+def _decodes(path: Path, encoding: str) -> bool:
+    decoder = codecs.getincrementaldecoder(encoding)(errors="strict")
+    try:
+        with path.open("rb") as handle:
+            while chunk := handle.read(1 << 20):
+                decoder.decode(chunk)
+        decoder.decode(b"", final=True)
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def _detect_encoding(path: Path) -> str:
+    """Chọn bảng mã TRƯỚC khi đọc (đổi giữa chừng sẽ đếm trùng). DXF mới là UTF-8 (có thể có BOM), cũ là ANSI."""
+    for encoding in ("utf-8-sig", "cp1252"):
+        if _decodes(path, encoding):
+            return encoding
+    raise BridgeError("protocol", "không xác định được bảng mã của file DXF (chỉ hỗ trợ UTF-8 và cp1252)")
+
+
+_INT = re.compile(r"-?[0-9]+", re.ASCII)
+
+
+def _as_int(value: str) -> int | None:
+    text = value.strip()
+    return int(text) if _INT.fullmatch(text) else None
 
 
 def _pairs_with(path: Path, encoding: str) -> Iterator[tuple[int, str]]:
@@ -76,10 +102,9 @@ def _pairs_with(path: Path, encoding: str) -> Iterator[tuple[int, str]]:
             value_line = handle.readline()
             if not value_line:
                 return
-            try:
-                code = int(code_line.strip())
-            except ValueError:
-                raise BridgeError("protocol", "file không đúng định dạng DXF văn bản") from None
+            code = _as_int(code_line)
+            if code is None:
+                raise BridgeError("protocol", "file không đúng định dạng DXF văn bản")
             yield code, value_line.rstrip("\r\n")
 
 
@@ -92,6 +117,7 @@ def parse(path: Path) -> DxfSummary:
     layer_row: dict[str, Any] | None = None
     entity: dict[str, Any] | None = None
     expect_name = False
+    seen_blocks: set[str] = set()
     ext: dict[str, dict[int, float]] = {"$EXTMIN": {}, "$EXTMAX": {}}
 
     def flush_entity() -> None:
@@ -126,7 +152,7 @@ def parse(path: Path) -> DxfSummary:
             elif section == "TABLES" and value == "LAYER":
                 layer_row = {"name": "", "isOff": False, "isFrozen": False, "isLocked": False,
                              "colorIndex": 7, "linetype": "Continuous"}  # fmt: skip
-            elif section == "ENTITIES" and value not in ("SECTION", "ENDSEC", "EOF"):
+            elif section == "ENTITIES" and value not in _NOT_ENTITIES:
                 entity = {"type": value}
             continue
         if expect_name and code == 2:
@@ -139,7 +165,7 @@ def parse(path: Path) -> DxfSummary:
             elif header_var == "$ACADVER" and code == 1:
                 out.version = value
             elif header_var == "$INSUNITS" and code == 70:
-                out.units = int(value) if value.strip().lstrip("-").isdigit() else None
+                out.units = _as_int(value)
             elif header_var in ext and code in (10, 20, 30):
                 try:
                     ext[header_var][code] = float(value)
@@ -148,18 +174,17 @@ def parse(path: Path) -> DxfSummary:
         elif section == "TABLES" and layer_row is not None:
             if code == 2:
                 layer_row["name"] = value
-            elif code == 70 and value.strip().lstrip("-").isdigit():
-                flags = int(value)
+            elif code == 70 and (flags := _as_int(value)) is not None:
                 layer_row["isFrozen"] = bool(flags & 1)
                 layer_row["isLocked"] = bool(flags & 4)
-            elif code == 62 and value.strip().lstrip("-").isdigit():
-                color = int(value)
+            elif code == 62 and (color := _as_int(value)) is not None:
                 layer_row["isOff"] = color < 0
                 layer_row["colorIndex"] = abs(color)
             elif code == 6:
                 layer_row["linetype"] = value
         elif section == "BLOCKS" and kind == "BLOCK" and code == 2:
-            if value not in out.blocks:
+            if value not in seen_blocks:  # set: tra list là O(n²) với hàng chục nghìn block
+                seen_blocks.add(value)
                 out.blocks.append(value)
         elif section == "ENTITIES" and entity is not None:
             if code == 8:
@@ -231,10 +256,10 @@ class DxfBridge:
     def _resolve(self, document_id: str | None) -> Path:
         files = self._files()
         if document_id is None:
-            if len(files) == 1:
-                return files[0]
-            names = ", ".join(p.name for p in files[:20]) or "(thư mục trống)"
-            raise BridgeError("bad_request", f"cần document_id là tên file DXF; hiện có: {names}")
+            if len(files) != 1:
+                names = ", ".join(p.name for p in files[:20]) or "(thư mục trống)"
+                raise BridgeError("bad_request", f"cần document_id là tên file DXF; hiện có: {names}")
+            document_id = files[0].name  # một file duy nhất: vẫn đi qua các phép kiểm bên dưới
         if not _FILE_NAME.match(document_id) or document_id in (".", ".."):
             raise BridgeError("bad_request", "document_id phải là tên file .dxf, không có đường dẫn")
         for path in files:

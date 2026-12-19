@@ -23,6 +23,8 @@ Mở client **trong thư mục repo** sau khi đặt token của đúng client �
 - Codex CLI: đọc `.codex/config.toml` (thư mục phải được Codex tin cậy).
 - Antigravity: chưa xác minh đọc token từ biến môi trường; in mẫu bằng `python -m xmcp config antigravity` rồi dán token vào file cấu hình riêng (đừng commit).
 
+Ảnh chụp việc dở khi bàn giao (`handoff_write(..., snapshot=true)`) ghi vào `.git` của repo khác nên **tắt mặc định**: chủ máy bật bằng `XMCP_ALLOW_SNAPSHOTS=1` lúc khởi động hub.
+
 Đọc bản vẽ không cần AutoCAD: đặt `XMCP_DXF_DIR` trỏ tới thư mục chứa file `.dxf` rồi dùng app `dxf`. Với AutoCAD thật cần Dhcb-Tools bridge đang chạy; kiểm bằng `python -m xmcp doctor`.
 
 ## Giữ độc quyền một nhánh (nhiều máy)

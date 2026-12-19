@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import tempfile
 import unittest
@@ -150,8 +151,11 @@ class HandoffIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.a, _ = issue_agent(self.store, "a", "claude-code")
         self.b, _ = issue_agent(self.store, "b", "codex")
 
-    async def _call(self, agent: Any, name: str, args: dict[str, Any]) -> str:
-        async with Client(build_server(self.store, fixed_agent=agent)) as client:
+    async def _call(
+        self, agent: Any, name: str, args: dict[str, Any], *, allow_snapshots: bool = True
+    ) -> str:
+        server = build_server(self.store, fixed_agent=agent, allow_snapshots=allow_snapshots)
+        async with Client(server) as client:
             result = await client.call_tool(name, args)
         return "\n".join(getattr(b, "text", "") for b in result.content)
 
@@ -173,6 +177,25 @@ class HandoffIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("git diff HEAD refs/xmcp/handoff/1", read)
         events = [r["kind"] for r in self.store.conn.execute("SELECT kind FROM event ORDER BY seq")]
         self.assertIn("handoff.snapshot", events)
+
+    async def test_snapshot_flag_alone_does_not_write_without_the_owner_switch(self) -> None:
+        (self.root / "dở.txt").write_text("dở", encoding="utf-8")
+        args = {"repo": "own/x", "goal": "g", "state_summary": "s", "snapshot": True}
+        text = await self._call(self.a, "handoff_write", args, allow_snapshots=False)
+        self.assertIn("đã tạo bản bàn giao #1", text)
+        self.assertIn("KHÔNG chụp", text)
+        self.assertEqual(_git(self.root, "for-each-ref", "refs/xmcp"), "")  # repo không bị ghi
+        self.assertIsNotNone(handoff.read(self.store, "own/x"))  # bản bàn giao vẫn có
+
+    async def test_owner_switch_comes_from_the_environment_by_default(self) -> None:
+        (self.root / "dở.txt").write_text("dở", encoding="utf-8")
+        args = {"repo": "own/x", "goal": "g", "state_summary": "s", "snapshot": True}
+        for value, expected in (("1", True), ("0", False), ("", False)):
+            with mock.patch.dict(os.environ, {"XMCP_ALLOW_SNAPSHOTS": value}):
+                async with Client(build_server(self.store, fixed_agent=self.a)) as client:
+                    result = await client.call_tool("handoff_write", args)
+            text = "\n".join(getattr(c, "text", "") for c in result.content)
+            self.assertEqual("kèm ảnh chụp" in text, expected, value)
 
     async def test_snapshot_failure_keeps_the_handoff(self) -> None:
         with mock.patch("xmcp.snapshot.create", side_effect=SnapshotError("hỏng")):

@@ -13,7 +13,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from .cad_bridge import Bridge, BridgeError, load_token
+from .cad_bridge import Bridge, BridgeError, load_token, load_xmcp_token
 
 DEFAULT_MAX_CHARS = 6000
 MIN_MAX_CHARS = 500
@@ -40,7 +40,7 @@ def _has_token(client: Bridge) -> bool:
     if client.token:
         return True
     try:
-        load_token()
+        (load_xmcp_token if getattr(client, "flavor", "dhcb") == "xmcp" else load_token)()
     except BridgeError:
         return False
     return True
@@ -59,7 +59,9 @@ def status(clients: Mapping[str, Bridge]) -> str:
             auth_note = "có token" if _has_token(client) else "THIẾU token bridge (không truy vấn được)"
         else:
             auth_note = "chỉ đọc, không cần khoá"
-        lines.append(f"{app}: đang chạy, phiên bản {info.get('version', '?')}, {auth_note}")
+        origin = {"xmcp": "add-in X-MCP", "dhcb": "bridge Dhcb-Tools"}.get(getattr(client, "flavor", ""), "")
+        origin = f" ({origin})" if origin else ""
+        lines.append(f"{app}: đang chạy{origin}, phiên bản {info.get('version', '?')}, {auth_note}")
     return "\n".join(lines) if lines else "(không có ứng dụng nào được cấu hình)"
 
 
@@ -135,10 +137,13 @@ def run_query(
         raise CadToolError("tên truy vấn chỉ gồm chữ thường, số, '_' (tra bằng cad_catalog)")
     sent = dict(params or {})
     try:
-        if len(json.dumps(sent, ensure_ascii=False).encode("utf-8")) > MAX_PARAMS_BYTES:
-            raise CadToolError("params quá lớn")
+        encoded = json.dumps(sent, ensure_ascii=False).encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise CadToolError("params phải là JSON hợp lệ") from exc
+    if (
+        len(encoded) > MAX_PARAMS_BYTES
+    ):  # ngoài khối try: CadToolError là ValueError nên không được để except nuốt
+        raise CadToolError("params quá lớn")
     sent["limit"] = limit
     result = client.query(query, params=sent, document_id=document_id)
     notes: list[str] = []
