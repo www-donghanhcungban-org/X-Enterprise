@@ -7,7 +7,9 @@ import contextlib
 import json
 import os
 import re
+import signal
 import sys
+import time
 from collections.abc import Sequence
 from typing import Any
 
@@ -21,11 +23,16 @@ LEASE_SECONDS = 120
 RENEW_SECONDS = 30
 RPC_SECONDS = 8
 STOP_SECONDS = 3
+RETRY_SECONDS = 5
 _LEASE_ID = re.compile(r"[0-9a-f]{32}")
 
 
 class RunnerError(ValueError):
     """Lỗi launcher có thể hiện ra mà không in token hoặc nội dung tiến trình."""
+
+
+class HubUnreachable(RunnerError):
+    """Không liên lạc được với hub (khác với hub từ chối): gia hạn được thử lại tới gần hạn giữ."""
 
 
 async def _call(client: Client, action: str, options: dict[str, Any]) -> str:
@@ -34,7 +41,7 @@ async def _call(client: Client, action: str, options: dict[str, Any]) -> str:
             "branch_work", {"action": action, **options}, read_timeout_seconds=RPC_SECONDS
         )
     except Exception as exc:  # noqa: BLE001 - SDK bọc lỗi transport; không in exception vì có thể kèm header
-        raise RunnerError(f"không liên lạc được với hub khi {action}") from exc
+        raise HubUnreachable(f"không liên lạc được với hub khi {action}") from exc
     if reply.is_error:
         raise RunnerError(f"hub từ chối {action}; xem trạng thái nhánh bằng branch_work/status")
     return "".join(getattr(part, "text", "") for part in reply.content)
@@ -71,9 +78,20 @@ async def supervise(client: Client, repo: str, branch: str, argv: Sequence[str])
         raise RunnerError("không mở được chương trình; quyền giữ đã nhả") from exc
 
     done = asyncio.create_task(proc.wait())
+    last_ok = time.monotonic()
+    wait = RENEW_SECONDS
     try:
-        while not (await asyncio.wait({done}, timeout=RENEW_SECONDS))[0]:
-            await _call(client, "renew", target)
+        while not (await asyncio.wait({done}, timeout=wait))[0]:
+            try:
+                await _call(client, "renew", target)
+            except HubUnreachable:
+                # Hub khởi động lại hay mạng chập chờn: thử lại tới khi quyền giữ sắp hết hạn, đừng giết phiên vì một lần lỗi.
+                if time.monotonic() - last_ok >= LEASE_SECONDS - RENEW_SECONDS:
+                    raise
+                wait = RETRY_SECONDS
+            else:
+                last_ok = time.monotonic()
+                wait = RENEW_SECONDS
         code = done.result()
     except (RunnerError, asyncio.CancelledError):
         await _stop(proc, done)
@@ -111,6 +129,9 @@ def run(repo: str, branch: str, port: int, argv: Sequence[str]) -> int:
     if not token:
         raise RunnerError(f"thiếu {ENV_TOKEN}; chưa mở tiến trình")
     validate_listen(DEFAULT_HOST, port)
+    # Ctrl+C là của tiến trình con (Claude Code, Codex dùng nó để ngắt lượt đang chạy): launcher bỏ qua nó,
+    # chỉ dừng khi con thoát. Đặt trước asyncio.run để asyncio không tự đổi SIGINT thành huỷ.
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
     try:
         return asyncio.run(_connected(token, port, repo, branch, args))
     except KeyboardInterrupt:
@@ -120,3 +141,5 @@ def run(repo: str, branch: str, port: int, argv: Sequence[str]) -> int:
         raise
     except Exception as exc:  # noqa: BLE001 - transport có thể ném ExceptionGroup
         raise RunnerError("không chạy được phiên qua hub; kiểm token và cổng loopback") from exc
+    finally:
+        signal.signal(signal.SIGINT, previous)

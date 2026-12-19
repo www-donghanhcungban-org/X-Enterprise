@@ -92,7 +92,12 @@ def build_cad_server(
             read, write = factory(app), write_factory(app)
             text = cad_tools.catalog(read, search=search, limit=limit, max_chars=max_chars)
             if repr(write) != repr(read):  # lệnh ghi nằm ở bridge khác bridge đọc: gộp để AI thấy cả hai
-                text += "\n" + cad_tools.catalog(write, search=search, limit=limit, max_chars=max_chars)
+                try:
+                    text += "\n" + cad_tools.catalog(write, search=search, limit=limit, max_chars=max_chars)
+                except (
+                    BridgeError
+                ) as exc:  # bridge ghi không chạy (vd chỉ có add-in riêng): vẫn trả phần đọc được
+                    text += f"\n(Không lấy được danh mục lệnh ghi từ bridge còn lại: {exc.kind})"
             return text
 
         return await asyncio.to_thread(build)
