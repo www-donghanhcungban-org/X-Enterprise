@@ -9,14 +9,14 @@
 - Khoá nhánh (#40): `branch_work` ở `/mcp/branch` (`status/acquire/renew/checkpoint/release`, `lease_id`) và `xmcp branch-run` tự gia hạn. Chỉ là lời hứa phối hợp; hub không ghi lên GitHub.
 - CAD (`/mcp/cad`, 6 tool: `cad_status/catalog/query/preview/commit/job`): ghi cần quyền `cad_write` (`xmcp token create --cad-write`, `xmcp token grant`), `dryRun` do hub đặt, mỗi token ghi một lần, sổ `cad_op` ghi trước khi gửi, timeout = "chưa rõ" và cấm gửi lại. `cad_query` từ chối `show_entities` và `selection` có `handles` (đổi giao diện AutoCAD).
 - Quản lý AI: `xmcp token create-all [--cad-write]` (claude-code, codex, antigravity) và `xmcp token grant (--all | tên…) [--revoke]`. Clone là dùng: `.mcp.json` (Claude Code) và `.codex/config.toml` (Codex) nối tới hub `127.0.0.1:8930` bằng biến `XMCP_TOKEN`, repo không chứa token; README mục "Bắt đầu nhanh". Host lạ bị chặn 421 ở `/mcp`, `/mcp/cad`, `/mcp/branch`.
-- Ba bridge, hub chọn theo `XMCP_CAD_BRIDGE=auto|xmcp|dhcb`; khi ghi thì theo tên lệnh để xem trước và ghi tới cùng một bridge: (1) add-in C# riêng `addin/autocad` 0.2.0 (ADR-0002; AutoCAD 2026; cổng 8776; đọc 5 truy vấn, ghi `layer_create`/`text_replace`), (2) bridge Dhcb-Tools (cổng 8766), (3) `dxf_bridge.py` đọc DXF văn bản (`XMCP_DXF_DIR`). Build/cài add-in: `addin/README.md`.
+- Ba bridge, hub chọn theo `XMCP_CAD_BRIDGE=auto|xmcp|dhcb`; khi ghi thì theo tên lệnh để xem trước và ghi tới cùng một bridge: (1) add-in C# riêng `addin/autocad` 0.3.0 (ADR-0002; AutoCAD 2026; cổng 8776; đọc 5 truy vấn, ghi `layer_create`/`layer_set`/`text_replace`/`entity_delete`), (2) bridge Dhcb-Tools (cổng 8766), (3) `dxf_bridge.py` đọc DXF văn bản (`XMCP_DXF_DIR`). Build/cài add-in: `addin/README.md`.
 - Bằng chứng chạy thật: `docs/bang-chung/` — `giai-doan-0/client-that.md` (Codex CLI nối hub, `T-004` một phần), `giai-doan-1/ban-giao-that.md` (`T-020`: bàn giao Claude→Codex qua hub), `giai-doan-3/doc-that.md` (đọc AutoCAD), `giai-doan-4/ghi-that.md` (`T-053`, qua Dhcb-Tools) và `ghi-addin-rieng.md` (add-in riêng, qua hub). Đã chạy trên bản sao bản vẽ.
 - Rà độc lập (reviewer-alt) đã sửa xong: DXF, cổng snapshot, huỷ giữa `cad_commit`, đường dẫn repo, stdio xác thực lại token mỗi lần gọi, git của `prime`/`handoff_*` chạy ở luồng phụ.
 
 ## Tiếp theo
 
-1. Add-in: gộp lệnh ghi thành một bước UNDO và kiểm; thử `text_replace` với MText có mã định dạng chen giữa; đo thời gian ghi trên bản vẽ nặng; job dài và `/cancel`.
-2. Thêm lệnh ghi cho add-in (đổi layer có sẵn, xoá…) để bỏ hẳn Dhcb-Tools; add-in cho Revit và các năm AutoCAD khác (chưa có host thật để thử).
+1. Add-in: UNDO sau ghi chưa kiểm và chưa gộp một bước (API .NET không có đường gọn, cần thử); thử `text_replace` với MText có mã định dạng chen giữa; đo thời gian ghi trên bản vẽ nặng; job dài và `/cancel`.
+2. Lệnh ghi còn ở Dhcb-Tools (import layer CSV, sửa thuộc tính phần tử, vẽ) để bỏ hẳn nó; `layer_set` đã qua hub, `entity_delete` mới kiểm thẳng add-in; add-in cho Revit và các năm AutoCAD khác (chưa có host thật để thử).
 3. `T-034`: đọc `/mcp/cad` bằng client thật tương tác (Claude Code, Codex, Antigravity); thử `cad_job` với job chạy lâu; DXF xuất từ AutoCAD thật.
 4. Chưa làm có chủ ý: `T-044` (tuyến chỉ đọc cho X-Office, giao diện chưa rõ), `T-033`/`T-045` (CAD qua WSL, hoãn theo ADR-0001), bridge COM (chậm, thêm `pywin32`, không test được trên CI).
 
