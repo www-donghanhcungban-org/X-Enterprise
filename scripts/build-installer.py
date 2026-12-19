@@ -1,0 +1,100 @@
+"""Dựng XMCP-Setup-<phiên bản>.exe: add-in AutoCAD + hub (Python nhúng + mcp) trong một bộ cài Inno Setup.
+
+Chạy:  .venv\\Scripts\\python scripts\\build-installer.py
+Cần: AutoCAD 2026 + .NET SDK 10 (build add-in), Inno Setup 6 (iscc), mạng (tải Python nhúng, pip).
+Kết quả: .build\\installer\\XMCP-Setup-<phiên bản>.exe (không ký số: Windows SmartScreen có thể cảnh báo lần đầu).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / ".build" / "installer"
+STAGE = OUT / "stage"
+DL = OUT / "dl"
+ADDIN_OUT = ROOT / ".build" / "xmcp-addin"
+PYTHON_VERSION = sys.version.split()[0]  # nhúng đúng phiên bản của venv để wheel cp3xx khớp
+EMBED_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_VERSION}-embed-amd64.zip"
+
+
+def run(cmd: list[str], **kw: object) -> None:
+    print("+", " ".join(cmd), flush=True)
+    subprocess.run(cmd, check=True, **kw)  # noqa: S603
+
+
+def addin_version() -> str:
+    text = (ROOT / "addin" / "autocad" / "XmcpBridge.csproj").read_text(encoding="utf-8")
+    m = re.search(r"<Version>([^<]+)</Version>", text)
+    if not m:
+        raise SystemExit("không đọc được <Version> trong csproj")
+    return m.group(1)
+
+
+def find_iscc() -> str:
+    found = shutil.which("iscc")
+    if found:
+        return found
+    for cand in (r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe", r"C:\Program Files\Inno Setup 6\ISCC.exe"):
+        if Path(cand).exists():
+            return cand
+    raise SystemExit("không thấy iscc (Inno Setup 6)")
+
+
+def main() -> None:
+    version = addin_version()
+    if STAGE.exists():
+        shutil.rmtree(STAGE)
+    STAGE.mkdir(parents=True)
+    DL.mkdir(parents=True, exist_ok=True)
+
+    # 1) add-in
+    run(["dotnet", "build", str(ROOT / "addin" / "autocad"), "-c", "Release", "-o", str(ADDIN_OUT)])
+    bundle = STAGE / "addin" / "XmcpBridge.bundle"
+    contents = bundle / "Contents" / "2026"
+    contents.mkdir(parents=True)
+    for name in ("XmcpBridge.AutoCAD.dll", "XmcpBridge.AutoCAD.deps.json", "XmcpBridge.AutoCAD.runtimeconfig.json"):
+        shutil.copy2(ADDIN_OUT / name, contents / name)
+    shutil.copy2(ROOT / "addin" / "autocad" / "PackageContents.xml", bundle / "PackageContents.xml")
+
+    # 2) Python nhúng (tải một lần, giữ trong .build\installer\dl)
+    zip_path = DL / Path(EMBED_URL).name
+    if not zip_path.exists():
+        print("tải", EMBED_URL, flush=True)
+        urllib.request.urlretrieve(EMBED_URL, zip_path)  # noqa: S310  # https cố định python.org
+    print("sha256 Python nhúng:", hashlib.sha256(zip_path.read_bytes()).hexdigest(), flush=True)
+    py_dir = STAGE / "python"
+    with zipfile.ZipFile(zip_path) as z:
+        z.extractall(py_dir)
+    pth = next(py_dir.glob("python*._pth"))
+    stem = pth.name.split("._pth")[0]
+    pth.write_text(f"{stem}.zip\n.\nLib\\site-packages\nimport site\n", encoding="ascii")
+
+    # 3) hub + phụ thuộc vào site-packages của Python nhúng (cùng ABI với venv này)
+    site = py_dir / "Lib" / "site-packages"
+    site.mkdir(parents=True)
+    run([sys.executable, "-m", "pip", "install", "--target", str(site), "--no-compile", "--disable-pip-version-check", str(ROOT)])
+    for junk in ROOT.glob("build"):
+        shutil.rmtree(junk, ignore_errors=True)
+
+    # 4) script hub + đăng ký tác vụ
+    shutil.copy2(ROOT / "scripts" / "chay_hub.pyw", STAGE / "chay_hub.pyw")
+    shutil.copy2(ROOT / "installer" / "dang-ky-tac-vu.ps1", STAGE / "dang-ky-tac-vu.ps1")
+
+    # 5) .iss ghi lại kèm BOM UTF-8 (Inno đọc UTF-8 có dấu tiếng Việt chỉ khi có BOM)
+    iss = OUT / "xmcp.iss"
+    iss.write_text((ROOT / "installer" / "xmcp.iss").read_text(encoding="utf-8"), encoding="utf-8-sig")
+    run([find_iscc(), f"/DAppVersion={version}", f"/DStage={STAGE}", str(iss)])
+    exe = OUT / f"XMCP-Setup-{version}.exe"
+    print(exe, exe.stat().st_size, "byte; sha256", hashlib.sha256(exe.read_bytes()).hexdigest())
+
+
+if __name__ == "__main__":
+    main()

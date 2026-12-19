@@ -4,6 +4,14 @@ Máy chủ MCP cục bộ cho một máy làm việc: nối AI với AutoCAD và
 
 **Trạng thái (2026-12-19): hub chạy được (nhắn tin, bàn giao, claim, CAD đọc/ghi có kiểm soát). Chưa thử trên Revit.**
 
+## Cài một file (Windows + AutoCAD 2026)
+
+Tải `XMCP-Setup-<phiên bản>.exe` ở mục Releases, đóng AutoCAD rồi chạy. Không cần quyền quản trị, không cần cài Python hay .NET.
+Bộ cài chép add-in vào `ApplicationPlugins` (AutoCAD tự nạp, có tab **X-MCP**) và hub (Python nhúng) vào `%LOCALAPPDATA%\XMCP`,
+đăng ký tác vụ `XMCP-Hub` chạy ngầm không cửa sổ, tự bật khi đăng nhập và tự dựng lại khi chết. Gỡ bằng "Apps" của Windows.
+Bộ cài chưa ký số nên SmartScreen có thể cảnh báo lần đầu. Token cho từng AI vẫn tạo riêng:
+`%LOCALAPPDATA%\XMCP\python\python.exe -m xmcp token create-all --cad-write`. Dựng bộ cài: `scripts\build-installer.py`.
+
 ## Bắt đầu nhanh (máy mới: clone là dùng được)
 
 Cần Python 3.13 trở lên. Hub chạy trên chính máy bạn, chỉ nghe `127.0.0.1`; repo không chứa token nào.
