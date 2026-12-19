@@ -1,5 +1,59 @@
 [
   {
+    "description": "Tra kho block MEP (ống gió OG, nước ngưng NN, ống đồng OD; phụ kiện/ống): mã, nhóm, cỡ, đơn vị tính. Chỉ đọc, không cần AutoCAD mở. he=OG|NN|OD; include_rules kèm quy tắc nhận diện.",
+    "inputSchema": {
+      "properties": {
+        "he": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "include_rules": {
+          "default": false,
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 20,
+          "type": "integer"
+        },
+        "nhom": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "offset": {
+          "default": 0,
+          "type": "integer"
+        },
+        "search": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "name": "cad_block_catalog"
+  },
+  {
     "description": "Tìm lệnh/truy vấn của bridge theo từ khoá; [GHI] = sửa mô hình (đi qua cad_preview/cad_commit).",
     "inputSchema": {
       "properties": {

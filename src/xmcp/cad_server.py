@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
 
-from . import __version__, cad_tools, cad_write
+from . import __version__, cad_tools, cad_write, kho_block
 from .auth import Agent
 from .cad_bridge import APP_PORTS, Bridge, BridgeError, pick_bridge
 from .dxf_bridge import DxfBridge
@@ -22,7 +22,7 @@ from .store import Store
 
 INSTRUCTIONS = (
     "Đọc/sửa bản vẽ-mô hình đang mở trong AutoCAD hoặc Revit qua bridge Dhcb-Tools. "
-    "Đọc: cad_status, cad_catalog, cad_query (limit bắt buộc). "
+    "Đọc: cad_status, cad_catalog, cad_query (limit bắt buộc), cad_block_catalog (kho block MEP). "
     "Ghi (cần quyền cad_write): cad_preview → người dùng duyệt → cad_commit; không bao giờ ghi khi chưa xem trước."
 )
 App = Literal["autocad", "revit", "dxf"]
@@ -101,6 +101,25 @@ def build_cad_server(
             return text
 
         return await asyncio.to_thread(build)
+
+    @server.tool(
+        description="Tra kho block MEP (ống gió OG, nước ngưng NN, ống đồng OD; phụ kiện/ống): mã, nhóm, cỡ, đơn vị tính. "
+        "Chỉ đọc, không cần AutoCAD mở. he=OG|NN|OD; include_rules kèm quy tắc nhận diện."
+    )
+    @friendly
+    async def cad_block_catalog(
+        ctx: Context,
+        he: str | None = None,
+        nhom: str | None = None,
+        search: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+        include_rules: bool = False,
+    ) -> str:
+        who(ctx)
+        return kho_block.render(
+            he=he, nhom=nhom, text=search, limit=limit, offset=offset, include_rules=include_rules
+        )
 
     @server.tool(
         description="Chạy một truy vấn CHỈ ĐỌC trên tài liệu đang mở. limit (1-500) bắt buộc; kết quả bị cắt theo limit."

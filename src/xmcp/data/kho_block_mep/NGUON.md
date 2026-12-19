@@ -1,0 +1,10 @@
+# Nguồn của kho block MEP
+
+Chép nguyên từ `tools/kho-block-mep/` của repo Dhcb-Tools (https://github.com/seeker19110/Dhcb-Tools), commit `2b6ef74`,
+ngày 2026-12-19, cùng tác giả. Giấy phép của Dhcb-Tools là Apache-2.0 (`LICENSE-Apache-2.0` cạnh file này); các file trong
+thư mục này giữ giấy phép đó, phần còn lại của X-MCP theo `LICENSE` ở gốc repo.
+
+Không chép `KHO-BLOCK-MEP.bak` (bản sao lưu của AutoCAD, bị `.gitignore` ở nguồn). Script `nhan_dien_phu_kien.py` nằm ở
+`tools/kho-block-mep/` (ngoài `src/`, giữ nguyên mã gốc). Thư mục không chứa dữ liệu dự án.
+Sửa kho: sửa ở một nơi rồi chép sang nơi kia; hub chỉ đọc `danh-muc.json` và `quy-tac.json` (module `xmcp.kho_block`),
+file DWG dành cho việc chèn block vào bản vẽ.

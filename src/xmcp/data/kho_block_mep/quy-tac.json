@@ -1,0 +1,50 @@
+{
+  "_ghi_chu": "Quy tắc nhận diện phụ kiện MEP từ block gốc (họ Revit xuất DWG). Đọc bởi nhan_dien_phu_kien.py. Không chứa dữ liệu dự án.",
+  "mau_layer": {"OG": 131, "NN": 130, "OD": 1, "GIATREO": 50},
+  "lop_ong": {
+    "_ghi_chu": "Layer nét ống gốc -> hệ, dùng để gán giá treo tròn cho hệ của ống gần nhất.",
+    "P-PIPE-1": "OD",
+    "P-PIPE-2": "NN",
+    "M-HVAC-DUCT-1": "OG",
+    "M-HVAC-DUCT-2": "OG",
+    "M-HVAC-DUCT-3": "OG",
+    "M-HVAC-DUCT-4": "OG"
+  },
+  "ban_kinh_tim_ong": 800,
+  "co_upvc_theo_ban_kinh_elip": {"11": 21, "14": 27, "15": 27, "18": 34, "19": 34},
+  "goc_co_ong_gio_nguong": 67,
+  "theo_hinh_hoc": [
+    {"chua": "Dirit_uPVC TienPhong Elbow", "kieu": "co_upvc"},
+    {"chua": "uPVC_Union", "layer": "NN-PK-NOI"},
+    {"chua": "Rec_Union", "kieu": "canh_dai_nhat", "mau": "OG-PK-NOI-W{w}"},
+    {"chua": "Rec_Cap_End", "kieu": "canh_dai_nhat", "mau": "OG-PK-BIT-W{w}"},
+    {"chua": "Rec_Transition", "kieu": "hai_canh_vuong_truc", "mau": "OG-PK-GIAM-W{w1}-W{w2}"},
+    {"chua": "Rec_Tap_Round", "kieu": "mat_cuoi", "mau": "OG-PK-CHANRE-TRON-D{w}"},
+    {"chua": "Rec_Tap", "kieu": "mat_cuoi", "mau": "OG-PK-CHANRE-W{w}"},
+    {"chua": "Rec_C_Tap", "kieu": "mat_cuoi", "mau": "OG-PK-CHANRE-W{w}"},
+    {"chua": "Elbow", "bat_dau": "VHT_M_DF", "kieu": "co_ong_gio"},
+    {"chua": "KEY_Hanger_REC", "layer": "OG-PK-GIATREO"},
+    {"chua": "KEY_Hanger_RO", "kieu": "gia_treo_theo_ong"}
+  ],
+  "theo_ten": {
+    "_ghi_chu": "Tên block gốc (bỏ đuôi -số/-Vn) -> layer. Khớp chính xác trước, rồi khớp 'chứa'.",
+    "Mieng gio louver": "OG-PK-MIENGGIO-LOUVER",
+    "SAG 1200x150_KTC": "OG-PK-MIENGGIO-SAG1200x150",
+    "RAG 1200x150_KTC": "OG-PK-MIENGGIO-RAG1200x150",
+    "EAG-200X200": "OG-PK-MIENGGIO-EAG200x200",
+    "Mieng gio sot trung": "OG-PK-MIENGGIO-SOTTRUNG",
+    "Van gio tron": "OG-PK-VAN-TRON",
+    "PressureReliefDamper": "OG-PK-VAN-XAAP",
+    "PRD": "OG-PK-VAN-XAAP",
+    "MotorizedFireDamper": "OG-PK-VAN-CHANLUA",
+    "CANVAS L-200": "OG-PK-NOIMEM-L200",
+    "CANVAS L-150": "OG-PK-NOIMEM-L150",
+    "VUONG TRON": "OG-PK-VUONGTRON",
+    "GIÃM LỆCH": "OG-PK-GIAMLECH",
+    "GIAM": "OG-PK-GIAM",
+    "BOX HỒI": "OG-PK-HOPGIO-HOI",
+    "BOX CẤP": "OG-PK-HOPGIO-CAP",
+    "AD X SC50": "OG-PK-MIENGGIO-AD"
+  },
+  "bo_qua": ["SP CAP", "SP NGAN", "DAN NONG", "Ong gio tron", "nep C", "Dau Cat"]
+}
