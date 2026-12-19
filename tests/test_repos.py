@@ -78,6 +78,16 @@ class RepoBookTest(unittest.TestCase):
         with self.assertRaises(RepoError):
             get_repo(self.store, 999)
 
+    def test_add_accepts_windows_paths(self) -> None:
+        drive = add_repo(self.store, "w/drive", "C:\\Users\\u\\X-MCP")
+        self.assertEqual((drive.path, drive.win_path), ("/mnt/c/Users/u/X-MCP", "C:\\Users\\u\\X-MCP"))
+        slash = add_repo(self.store, "w/slash", "D:/dev/repo/")
+        self.assertEqual((slash.path, slash.win_path), ("/mnt/d/dev/repo", "D:\\dev\\repo"))
+        unc = add_repo(self.store, "w/unc", "\\\\wsl.localhost\\Ubuntu\\home\\u\\x")
+        self.assertEqual((unc.path, unc.distro), ("/home/u/x", "Ubuntu"))
+        with self.assertRaises(RepoError):
+            add_repo(self.store, "w/bad", "C:\\a\\..\\b")
+
     def test_add_rejects_duplicates_and_bad_input(self) -> None:
         add_repo(self.store, "a", "/x")
         with self.assertRaises(RepoError):
