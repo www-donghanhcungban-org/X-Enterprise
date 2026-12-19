@@ -93,7 +93,9 @@ def build_parser() -> argparse.ArgumentParser:
     repo = sub.add_parser("repo", help="sổ repo").add_subparsers(dest="action", required=True)
     add = repo.add_parser("add")
     add.add_argument("slug")
-    add.add_argument("path", help="đường dẫn WSL/Linux tuyệt đối")
+    add.add_argument(
+        "path", help="đường dẫn tuyệt đối: Windows (C:\\...), WSL/Linux hoặc \\\\wsl.localhost\\..."
+    )
     add.add_argument("--distro")
     repo.add_parser("list")
     imp = repo.add_parser("import", help="nhập dự án từ config.json của AI-Launch")

@@ -111,6 +111,11 @@ def add_repo(
     slug = slug.strip()
     if not slug or slug != make_slug(slug):
         raise RepoError(f"slug không hợp lệ (chữ thường, số, . _ - /): {slug!r}")
+    if _DRIVE.match(path) or _UNC.match(
+        path
+    ):  # hub chạy trên Windows: nhận thẳng `C:\...` hoặc `\\wsl.localhost\...`
+        path, unc_distro = windows_to_wsl(path)
+        distro = distro or unc_distro
     path = _check_posix(path)
     win = wsl_to_windows(path, distro)
     try:
