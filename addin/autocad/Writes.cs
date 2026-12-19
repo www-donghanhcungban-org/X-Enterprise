@@ -68,6 +68,12 @@ public static class Writes
             + "map [{source, target, colorIndex?}]; source là tên chính xác hoặc tiền tố kết thúc bằng '*'; tên chính xác thắng tiền tố; tiền tố mơ hồ là lỗi; tạo layer đích chưa có "
             + "(colorIndex chỉ dùng khi tạo); không xoá layer nguồn; từ chối nếu layer nguồn hoặc đích khoá/đóng băng; layer 0 và Defpoints không là nguồn; tối đa 100000 phần tử",
             Schema(("map", "objects"))),
+        (
+            "attribute_set",
+            "Đặt giá trị thuộc tính của tham chiếu block: edits [{handle, tag, value}] (tối đa 500; handle là tham chiếu block ở không gian mô hình/layout, tag không phân biệt hoa thường). "
+            + "Thay cho nhập/tăng/đánh số thuộc tính: AI tự tính dãy giá trị (vị trí lấy từ cad_query block_attributes) rồi gửi. Từ chối cả lệnh nếu handle không phải tham chiếu block, "
+            + "thiếu hoặc trùng thẻ, layer của block hoặc của thuộc tính khoá, một (handle, tag) hai giá trị",
+            Schema(("edits", "objects"))),
     ];
 
     private static JsonObject Schema(params (string Name, string Type)[] fields)
@@ -188,6 +194,7 @@ public static class Writes
                     "layer_import" => LayerImport(config, db, tr, commit, expectedDigest),
                     "entity_layer_assign" => EntityLayerAssign(config, db, tr, commit, expectedDigest),
                     "layer_translate" => LayerTranslate(config, db, tr, commit, expectedDigest),
+                    "attribute_set" => AttributeSet(config, db, tr, commit, expectedDigest),
                     _ => TextReplace(config, db, tr, commit, expectedDigest),
                 };
             }
@@ -676,6 +683,112 @@ public static class Writes
 
         var note = visibility ? new[] { "Đã đổi đóng băng/tắt layer: nếu màn hình chưa đổi, gõ REGEN" } : [];
         return Done("Đã nhập layer: " + summary, created + updated, ids, digest, messages.Concat(note));
+    }
+
+    private static string Clip(string text) => text.Length <= 60 ? text : text[..57] + "...";
+
+    private static JsonObject AttributeSet(JsonObject config, Database db, Transaction tr, bool commit, string? expected)
+    {
+        if (Pure.ParseAttrEdits(config["edits"], out var edits, out var notes) is { } parseError)
+        {
+            return Failure(parseError);
+        }
+
+        var layers = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        var problems = new List<string>();
+        var plan = new List<(Pure.AttrEdit Edit, ObjectId AttributeId, string Old)>();
+        var unchanged = 0;
+        foreach (var group in edits.GroupBy(e => e.Handle))
+        {
+            var first = group.First();
+            if (!db.TryGetObjectId(new Handle(first.Handle), out var id) || id.IsErased
+                || !id.ObjectClass.IsDerivedFrom(Autodesk.AutoCAD.Runtime.RXObject.GetClass(typeof(BlockReference))))
+            {
+                problems.Add($"{first.HandleText}: không phải tham chiếu block");
+                continue;
+            }
+
+            var reference = (BlockReference)tr.GetObject(id, OpenMode.ForRead);
+            if (reference.OwnerId.ObjectClass.DxfName != "BLOCK_RECORD"
+                || !((BlockTableRecord)tr.GetObject(reference.OwnerId, OpenMode.ForRead)).IsLayout)
+            {
+                problems.Add($"{first.HandleText}: tham chiếu block nằm trong định nghĩa block, không sửa qua lệnh này");
+                continue;
+            }
+
+            if (((LayerTableRecord)tr.GetObject(layers[reference.Layer], OpenMode.ForRead)).IsLocked)
+            {
+                problems.Add($"{first.HandleText}: layer \"{reference.Layer}\" đang khoá");
+                continue;
+            }
+
+            var attributes = new List<AttributeReference>();
+            foreach (ObjectId attId in reference.AttributeCollection)
+            {
+                attributes.Add((AttributeReference)tr.GetObject(attId, OpenMode.ForRead));
+            }
+
+            foreach (var edit in group)
+            {
+                var matches = attributes.Where(a => string.Equals(a.Tag, edit.Tag, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (matches.Count == 0)
+                {
+                    problems.Add($"{edit.HandleText}: không có thuộc tính \"{edit.Tag}\" (có: {string.Join(", ", attributes.Select(a => a.Tag).Take(15))})");
+                    continue;
+                }
+
+                if (matches.Count > 1)
+                {
+                    problems.Add($"{edit.HandleText}: thẻ \"{edit.Tag}\" trùng {matches.Count} thuộc tính, không biết sửa cái nào");
+                    continue;
+                }
+
+                var attribute = matches[0];
+                if (((LayerTableRecord)tr.GetObject(layers[attribute.Layer], OpenMode.ForRead)).IsLocked)
+                {
+                    problems.Add($"{edit.HandleText}/{edit.Tag}: layer \"{attribute.Layer}\" của thuộc tính đang khoá");
+                    continue;
+                }
+
+                if (string.Equals(attribute.TextString, edit.Value, StringComparison.Ordinal))
+                {
+                    unchanged++;
+                    continue;
+                }
+
+                plan.Add((edit, attribute.ObjectId, attribute.TextString));
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            return Failure("E-ATTR-REJECTED: " + string.Join("; ", problems.Take(10))
+                + (problems.Count > 10 ? $"; … (+{problems.Count - 10})" : "") + ". Chưa đổi gì");
+        }
+
+        var digest = Pure.PlanDigest(plan.OrderBy(p => p.Edit.Handle).ThenBy(p => p.Edit.Tag, StringComparer.OrdinalIgnoreCase)
+            .Select(p => $"attr:{p.Edit.HandleText}:{p.Edit.Tag.ToUpperInvariant()}:{Pure.Sha256(p.Old)}"));
+        if (Changed(digest, expected) is { } changed)
+        {
+            return changed;
+        }
+
+        var messages = plan.Select(p => $"{p.Edit.HandleText}/{p.Edit.Tag}: \"{Clip(p.Old)}\" → \"{Clip(p.Edit.Value)}\"")
+            .Concat(unchanged > 0 ? [$"{unchanged} thuộc tính đã đúng giá trị, giữ nguyên"] : []).Concat(notes);
+        var summary = $"{plan.Count} thuộc tính";
+        if (!commit)
+        {
+            return Done("Sẽ sửa " + summary, plan.Count, plan.Select(p => p.Edit.HandleText).Distinct(), digest, messages);
+        }
+
+        foreach (var p in plan)
+        {
+            var attribute = (AttributeReference)tr.GetObject(p.AttributeId, OpenMode.ForWrite);
+            attribute.TextString = p.Edit.Value;
+            attribute.AdjustAlignment(db);
+        }
+
+        return Done("Đã sửa " + summary, plan.Count, plan.Select(p => p.Edit.HandleText).Distinct(), digest, messages);
     }
 
     private const int MaxTranslateEntities = 100_000;

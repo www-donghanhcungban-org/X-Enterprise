@@ -255,6 +255,84 @@ public static class Pure
         return null;
     }
 
+    /// <summary>Một sửa thuộc tính: tham chiếu block (handle) + thẻ (tag) → giá trị mới.</summary>
+    public sealed record AttrEdit(long Handle, string HandleText, string Tag, string Value);
+
+    public const int MaxAttrEdits = 500;
+    public const int MaxAttrValueLength = 2000;
+
+    /// <summary>
+    /// Đọc mảng <c>edits</c> ({handle, tag, value}). Tag so không phân biệt hoa thường như AutoCAD, không khoảng trắng; value ≤ 2000 ký tự,
+    /// không ký tự điều khiển (xuống dòng làm hỏng thuộc tính một dòng). Cùng (handle, tag) lặp: giống hệt thì bỏ bản lặp, khác giá trị là lỗi.
+    /// </summary>
+    public static string? ParseAttrEdits(JsonNode? node, out List<AttrEdit> edits, out List<string> notes)
+    {
+        edits = [];
+        notes = [];
+        if (node is not JsonArray array || array.Count is 0 || array.Count > MaxAttrEdits)
+        {
+            return $"E-ARGS: edits phải là mảng 1–{MaxAttrEdits} dòng";
+        }
+
+        var seen = new Dictionary<(long, string), (int Index, AttrEdit Edit)>();
+        for (var i = 0; i < array.Count; i++)
+        {
+            var at = $"edits[{i}]";
+            if (array[i] is not JsonObject o)
+            {
+                return $"E-ARGS: {at} phải là đối tượng";
+            }
+
+            var unknown = o.Select(p => p.Key).FirstOrDefault(k => k is not ("handle" or "tag" or "value"));
+            if (unknown is not null)
+            {
+                return $"E-ARGS: {at}.{unknown} không phải trường hợp lệ (handle, tag, value)";
+            }
+
+            var error = new[] { GetString(o, "handle", out var handleText), GetString(o, "tag", out var rawTag), GetString(o, "value", out var value) }
+                .FirstOrDefault(e => e is not null);
+            if (error is not null)
+            {
+                return $"{error} ({at})";
+            }
+
+            if (!TryParseHandle(handleText, out var handle, out var canonical))
+            {
+                return $"E-ARGS: {at}.handle không phải handle hex 1–16 chữ số";
+            }
+
+            var tag = rawTag?.Trim() ?? "";
+            if (tag.Length is 0 or > 255 || tag.Any(char.IsWhiteSpace))
+            {
+                return $"E-ATTR-TAG: {at}.tag bắt buộc, tối đa 255 ký tự, không khoảng trắng";
+            }
+
+            if (value is null || value.Length > MaxAttrValueLength || value.Any(char.IsControl))
+            {
+                return $"E-ATTR-VALUE: {at}.value bắt buộc (được rỗng), tối đa {MaxAttrValueLength} ký tự, không ký tự điều khiển";
+            }
+
+            var edit = new AttrEdit(handle, canonical, tag, value);
+            var key = (handle, tag.ToUpperInvariant());
+            if (seen.TryGetValue(key, out var first))
+            {
+                if (!string.Equals(first.Edit.Value, value, StringComparison.Ordinal))
+                {
+                    edits = [];
+                    return $"E-ATTR-CONFLICT: {canonical}/{tag} có hai giá trị khác nhau (edits[{first.Index}] và {at})";
+                }
+
+                notes.Add($"{at}: {canonical}/{tag} lặp edits[{first.Index}], bỏ bản lặp");
+                continue;
+            }
+
+            seen[key] = (i, edit);
+            edits.Add(edit);
+        }
+
+        return null;
+    }
+
     /// <summary>Quy tắc của <c>layer_translate</c>: layer nguồn (tên chính xác, hoặc tiền tố + '*' ở cuối) → layer đích.</summary>
     public sealed record MapRule(string Source, string Target, int? ColorIndex)
     {

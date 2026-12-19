@@ -31,6 +31,10 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     block ẩn danh) theo `map` [{`source`, `target`, `colorIndex`?}] (tối đa 200 quy tắc, 100.000 phần tử). `source` là tên chính xác hoặc
     tiền tố kết thúc bằng `*`; tên chính xác thắng tiền tố, tiền tố chồng nhau mà khác đích là lỗi; layer `0` và Defpoints không là nguồn.
     Tạo layer đích chưa có; không xoá layer nguồn; từ chối nếu layer nguồn hoặc đích khoá/đóng băng. Đã chạy thật: `docs/bang-chung/giai-doan-4/layer-translate-that.md`.
+  - `attribute_set`: đặt giá trị thuộc tính của tham chiếu block, `edits` [{`handle`, `tag`, `value`}] (tối đa 500; tag không phân biệt hoa
+    thường). Thay cho nhập/tăng/đánh số thuộc tính của Dhcb-Tools: AI tự tính dãy giá trị (vị trí từ `block_attributes`) rồi gửi. Từ chối cả
+    lệnh nếu handle không phải tham chiếu block ở không gian mô hình/layout, thẻ thiếu hoặc trùng, layer của block hoặc thuộc tính khoá,
+    một (handle, tag) hai giá trị. Đã chạy thật (DXF thử có thuộc tính): `docs/bang-chung/giai-doan-4/attribute-set-that.md`.
   - `entity_delete`: xoá theo handle (tối đa 500); từ chối cả lệnh nếu có handle không thấy hoặc ở layer khoá.
   Mặc định `dryRun`: chỉ tính và cấp `previewToken`. Ghi thật cần token còn hạn 10 phút, dùng **một lần** (tiêu thụ trước khi
   ghi), khớp lệnh + cấu hình + tài liệu của lần xem trước; ghi trong một giao dịch, lỗi thì huỷ cả giao dịch.
