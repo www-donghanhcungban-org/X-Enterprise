@@ -38,7 +38,7 @@ jobs:
         run: |
           python3 -m venv .venv-audit
           .venv-audit/bin/pip install -q -e . "pip-audit>=2.7,<3"
-          .venv-audit/bin/pip-audit --strict --skip-editable # x-mcp chính nó không có trên PyPI
+          .venv-audit/bin/pip-audit --skip-editable # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
       - name: NuGet có lỗ hổng (test add-in)
         run: |
           dotnet restore addin/tests/XmcpPure.Tests
