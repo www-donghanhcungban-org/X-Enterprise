@@ -37,3 +37,10 @@ jobs:
         run: .venv/bin/python -m compileall -q src
       - name: test
         run: .venv/bin/coverage run -m unittest discover -s tests -t . && .venv/bin/coverage report
+      # Logic thuần của add-in C# (addin/autocad/Pure.cs) không cần AutoCAD nên kiểm được ở CI; phần gọi API AutoCAD thì không.
+      # Thêm vào job `gate` (không tách job) để giữ nguyên tên check bắt buộc của nhánh main.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - name: test add-in (logic thuần)
+        run: dotnet test addin/tests/XmcpPure.Tests --nologo
