@@ -22,6 +22,8 @@ public static class Queries
         ("blocks", "Tên các block đã định nghĩa"),
         ("text", "TEXT/MTEXT trong không gian mô hình kèm layer và vị trí"),
         ("stats", "Tổng số phần tử, theo loại và theo layer (không gian mô hình)"),
+        ("block_quantity", "Đếm block trong không gian mô hình theo tên (và theo giá trị thuộc tính groupByAttribute); lọc nameContains; excludeAnonymous=true bỏ block ẩn danh (*U…); dùng để bóc khối lượng"),
+        ("block_attributes", "Từng tham chiếu block (handle, tên, layer, vị trí) kèm thuộc tính; lọc nameContains; phân trang"),
     ];
 
     public static JsonNode Run(string query, JsonObject? args, string? documentId)
@@ -45,6 +47,8 @@ public static class Queries
             "layers" => Page(query, Layers(db, tr), limit, offset),
             "blocks" => Page(query, Blocks(db, tr), limit, offset),
             "text" => Page(query, Texts(db, tr), limit, offset),
+            "block_quantity" => BlockQuantity(db, tr, args, limit, offset),
+            "block_attributes" => BlockAttributes(db, tr, args, limit, offset),
             _ => Stats(db, tr),
         };
     }
@@ -141,6 +145,119 @@ public static class Queries
 
             yield return new JsonObject { ["name"] = block.Name, ["isFromExternalReference"] = block.IsFromExternalReference };
         }
+    }
+
+    private const int MaxAttributesPerBlock = 50;
+
+    private static string? ReadStr(JsonObject? args, string key) =>
+        args is not null && args[key] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s.Trim() : null;
+
+    /// <summary>Tên block của một tham chiếu; block động thì lấy tên định nghĩa gốc, không phải tên ẩn danh *U123.</summary>
+    private static string BlockNameOf(BlockReference reference, Transaction tr) =>
+        reference.IsDynamicBlock
+            ? ((BlockTableRecord)tr.GetObject(reference.DynamicBlockTableRecord, OpenMode.ForRead)).Name
+            : reference.Name;
+
+    private static string? AttributeValue(BlockReference reference, Transaction tr, string tag)
+    {
+        foreach (ObjectId id in reference.AttributeCollection)
+        {
+            if (tr.GetObject(id, OpenMode.ForRead) is AttributeReference att
+                && string.Equals(att.Tag, tag, StringComparison.OrdinalIgnoreCase))
+            {
+                return att.TextString;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Đếm block trong không gian mô hình theo (tên block, giá trị thuộc tính groupByAttribute nếu có).
+    /// Lọc <c>nameContains</c> (không phân biệt hoa thường). Xếp theo tên rồi giá trị để phân trang ổn định.
+    /// </summary>
+    private static JsonObject BlockQuantity(Database db, Transaction tr, JsonObject? args, int limit, int offset)
+    {
+        var contains = ReadStr(args, "nameContains");
+        var groupBy = ReadStr(args, "groupByAttribute");
+        var skipAnonymous = args is not null && args["excludeAnonymous"] is JsonValue ea && ea.TryGetValue<bool>(out var flag) && flag;
+        var counts = new Dictionary<(string Name, string Group), int>();
+        var total = 0;
+        foreach (var id in ModelSpace(db, tr))
+        {
+            if (tr.GetObject(id, OpenMode.ForRead) is not BlockReference reference)
+            {
+                continue;
+            }
+
+            var name = BlockNameOf(reference, tr);
+            if ((contains is not null && name.IndexOf(contains, StringComparison.OrdinalIgnoreCase) < 0)
+                || (skipAnonymous && name.StartsWith('*')))
+            {
+                continue;
+            }
+
+            var group = groupBy is null ? "" : AttributeValue(reference, tr, groupBy) ?? "";
+            var key = (name, group);
+            counts[key] = counts.GetValueOrDefault(key) + 1;
+            total++;
+        }
+
+        var rows = counts
+            .OrderBy(k => k.Key.Name, StringComparer.OrdinalIgnoreCase).ThenBy(k => k.Key.Group, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(k => k.Key.Name, StringComparer.Ordinal).ThenBy(k => k.Key.Group, StringComparer.Ordinal)
+            .Select(k => (JsonNode)new JsonObject { ["block"] = k.Key.Name, ["group"] = k.Key.Group, ["count"] = k.Value });
+        var result = Page("groups", rows, limit, offset);
+        result["totalBlocks"] = total;
+        result["totalGroups"] = counts.Count;
+        return result;
+    }
+
+    /// <summary>Từng tham chiếu block (handle, tên, layer, vị trí) kèm thuộc tính; lọc theo tên, tối đa 50 thuộc tính mỗi block.</summary>
+    private static JsonObject BlockAttributes(Database db, Transaction tr, JsonObject? args, int limit, int offset)
+    {
+        var contains = ReadStr(args, "nameContains");
+        IEnumerable<JsonNode> Rows()
+        {
+            foreach (var id in ModelSpace(db, tr))
+            {
+                if (tr.GetObject(id, OpenMode.ForRead) is not BlockReference reference)
+                {
+                    continue;
+                }
+
+                var name = BlockNameOf(reference, tr);
+                if (contains is not null && name.IndexOf(contains, StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    continue;
+                }
+
+                var attributes = new JsonObject();
+                foreach (ObjectId attId in reference.AttributeCollection)
+                {
+                    if (attributes.Count >= MaxAttributesPerBlock)
+                    {
+                        break;
+                    }
+
+                    if (tr.GetObject(attId, OpenMode.ForRead) is AttributeReference att)
+                    {
+                        attributes[att.Tag] = att.TextString; // tag trùng thì lấy cái sau, không ném lỗi
+                    }
+                }
+
+                yield return new JsonObject
+                {
+                    ["handle"] = reference.Handle.ToString(),
+                    ["block"] = name,
+                    ["layer"] = reference.Layer,
+                    ["position"] = Point(reference.Position),
+                    ["attributes"] = attributes,
+                };
+            }
+        }
+
+        return Page("blocks", Rows(), limit, offset);
     }
 
     private static IEnumerable<ObjectId> ModelSpace(Database db, Transaction tr)
