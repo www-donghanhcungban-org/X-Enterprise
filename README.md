@@ -27,6 +27,18 @@ Mở client **trong thư mục repo** sau khi đặt token của đúng client �
 
 Đọc bản vẽ không cần AutoCAD: đặt `XMCP_DXF_DIR` trỏ tới thư mục chứa file `.dxf` rồi dùng app `dxf`. Với AutoCAD thật cần Dhcb-Tools bridge đang chạy; kiểm bằng `python -m xmcp doctor`.
 
+## Giữ độc quyền một nhánh (nhiều máy)
+
+Một hub chung, mỗi phiên một token, hub chỉ nghe loopback (máy khác nối qua đường hầm riêng). Đây là lời hứa phối hợp, **không phải quyền ghi Git**: hub không đẩy gì lên GitHub.
+
+```sh
+xmcp branch-run --repo owner/repo --branch xmcp/handoff -- claude
+```
+
+Launcher lấy quyền rồi mới mở chương trình, tự gia hạn mỗi 30 giây (hạn 120 giây), thoát mã 0 thì nhả ngay. Gia hạn lỗi thì dừng tiến trình con và không nhả; thoát lỗi hay mất điện thì chờ hết hạn. Mã giữ nằm ở `XMCP_BRANCH_LEASE_ID` của tiến trình con, không in ra.
+
+Tool `branch_work` ở `/mcp/branch` (`status`, `acquire`, `renew`, `checkpoint`, `release`): `checkpoint` lưu SHA và ghi chú do người giữ báo (hub không kiểm commit đã lên Git; phiên nhận phải fetch và kiểm). Lượt mới vô hiệu mã lượt cũ. Không đặt SQLite hay `.git` trên ổ chia sẻ.
+
 ## Đọc gì trước
 
 - [Kế hoạch phát triển](docs/plans/2026-12-18-ke-hoach-phat-trien.md): phạm vi, kiến trúc, bộ tool, lộ trình 5 giai đoạn, rủi ro và 7 câu hỏi cần chủ dự án trả lời. Đề xuất, chưa duyệt.
