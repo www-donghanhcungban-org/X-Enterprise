@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Add-in riêng của X-MCP cho AutoCAD: bridge HTTP chạy TRONG tiến trình AutoCAD, không dùng Dhcb-Tools, không dùng COM.
+    Build cần AutoCAD đã cài (tham chiếu DLL của chính AutoCAD, không chép theo): dotnet build -c Release -p:AcadDir="..."
+    AutoCAD 2025-2026 chạy .NET 8/10 (xem acdbmgd.runtimeconfig.json trong thư mục cài); mặc định nhắm AutoCAD 2026 = net10.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AcadDir Condition="'$(AcadDir)' == ''">C:\Program Files\Autodesk\AutoCAD 2026</AcadDir>
+    <AssemblyName>XmcpBridge.AutoCAD</AssemblyName>
+    <RootNamespace>Xmcp</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- MSB3277: DLL phụ của AutoCAD cùng kéo acmgd khác phiên bản nhỏ; chạy trong AutoCAD dùng đúng bản của nó. -->
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
+    <Version>0.1.0</Version>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="acdbmgd"><HintPath>$(AcadDir)\acdbmgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="acmgd"><HintPath>$(AcadDir)\acmgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="accoremgd"><HintPath>$(AcadDir)\accoremgd.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+</Project>

@@ -35,7 +35,7 @@ class LogicTest(unittest.TestCase):
 
     def test_status_running_and_down(self) -> None:
         text = cad_tools.status({"autocad": self.client})
-        self.assertIn("autocad: đang chạy, phiên bản fake, có token", text)
+        self.assertIn("autocad: đang chạy (bridge Dhcb-Tools), phiên bản fake, có token", text)
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             free = int(sock.getsockname()[1])

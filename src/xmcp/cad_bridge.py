@@ -22,8 +22,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-APP_PORTS = {"autocad": 8766, "revit": 8765}
+APP_PORTS = {"autocad": 8766, "revit": 8765}  # bridge của Dhcb-Tools
+XMCP_PORTS = {"autocad": 8776}  # add-in riêng của X-MCP (addin/autocad), độc lập với Dhcb-Tools
 ENV_BRIDGE_TOKEN = "DHCB_BRIDGE_TOKEN"  # noqa: S105 - tên biến môi trường, không phải bí mật
+ENV_XMCP_BRIDGE_TOKEN = "XMCP_AUTOCAD_BRIDGE_TOKEN"  # noqa: S105 - tên biến môi trường, không phải bí mật
+ENV_CAD_BRIDGE = "XMCP_CAD_BRIDGE"  # auto (mặc định) | xmcp | dhcb
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 MIN_TOKEN_CHARS = 32  # bridge đòi tối thiểu 32 ký tự (BridgeTokenStore)
 DEFAULT_TIMEOUT = 30.0
@@ -70,6 +73,27 @@ def load_token(path: Path | None = None) -> str:
     return value
 
 
+def xmcp_token_file() -> Path:
+    base = os.environ.get("APPDATA") or str(Path.home() / ".config")
+    return Path(base) / "XMCP" / "autocad-bridge-token.txt"
+
+
+def load_xmcp_token(path: Path | None = None) -> str:
+    """Token của add-in riêng X-MCP (tạo lần chạy đầu của add-in). Env hoặc file; không in, không log."""
+    value = os.environ.get(ENV_XMCP_BRIDGE_TOKEN, "").strip()
+    if not value:
+        try:
+            value = (path or xmcp_token_file()).read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise BridgeError(
+                "no_token",
+                f"không đọc được token add-in X-MCP (mở AutoCAD một lần, hoặc đặt {ENV_XMCP_BRIDGE_TOKEN})",
+            ) from exc
+    if len(value) < MIN_TOKEN_CHARS or any(c.isspace() for c in value) or not value.isprintable():
+        raise BridgeError("no_token", "token add-in X-MCP không hợp lệ (quá ngắn hoặc có ký tự lạ)")
+    return value
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args: Any, **kwargs: Any) -> None:
         return None  # trả lỗi 3xx nguyên trạng thay vì đi theo
@@ -83,19 +107,27 @@ class BridgeClient:
     host: str = "127.0.0.1"
     port: int | None = None
     token: str | None = None
+    flavor: str = (
+        "dhcb"  # "dhcb" = bridge của Dhcb-Tools; "xmcp" = add-in riêng của X-MCP (cùng hợp đồng HTTP)
+    )
 
     def __post_init__(self) -> None:
-        if self.app not in APP_PORTS:
-            raise ValueError(f"app phải là một trong {tuple(APP_PORTS)}")
+        if self.flavor not in ("dhcb", "xmcp"):
+            raise ValueError("flavor phải là 'dhcb' hoặc 'xmcp'")
+        ports = XMCP_PORTS if self.flavor == "xmcp" else APP_PORTS
+        if self.app not in ports:
+            raise ValueError(f"app phải là một trong {tuple(ports)}")
         if self.host != "127.0.0.1":
             raise ValueError("bridge chỉ nghe 127.0.0.1")
 
     def __repr__(self) -> str:  # không để token lọt vào log qua repr
-        return f"BridgeClient(app={self.app!r}, port={self.effective_port})"
+        return f"BridgeClient(app={self.app!r}, flavor={self.flavor!r}, port={self.effective_port})"
 
     @property
     def effective_port(self) -> int:
-        return self.port if self.port is not None else APP_PORTS[self.app]
+        if self.port is not None:
+            return self.port
+        return (XMCP_PORTS if self.flavor == "xmcp" else APP_PORTS)[self.app]
 
     @property
     def base_url(self) -> str:
@@ -114,7 +146,7 @@ class BridgeClient:
         data = None
         token = ""
         if auth:
-            token = self.token or load_token()
+            token = self.token or (load_xmcp_token() if self.flavor == "xmcp" else load_token())
             headers["Authorization"] = f"Bearer {token}"
         if body is not None:
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -273,6 +305,35 @@ class Bridge(Protocol):
     def cancel(self, job_id: str) -> dict[str, Any]: ...
 
     def progress(self, job_id: str) -> dict[str, Any]: ...
+
+
+def _advertises_writes(client: BridgeClient) -> bool:
+    try:
+        tools = client.tools().get("tools")
+    except BridgeError:
+        return False
+    return isinstance(tools, list) and any(isinstance(t, dict) and t.get("writesModel") for t in tools)
+
+
+def pick_bridge(app: str, *, write: bool = False) -> BridgeClient:
+    """Chọn bridge cho `app`: add-in riêng của X-MCP nếu đang chạy, không thì Dhcb-Tools.
+
+    `XMCP_CAD_BRIDGE` = `auto` (mặc định) | `xmcp` | `dhcb` để ép. Với việc GHI (`write=True`), chế độ auto chỉ chọn
+    add-in riêng khi nó có lệnh ghi; bản 0.1 chỉ đọc nên việc ghi vẫn đi qua bridge nào có lệnh ghi (hiện là Dhcb)."""
+    mode = os.environ.get(ENV_CAD_BRIDGE, "auto").strip().lower()
+    dhcb = BridgeClient(app)
+    if app not in XMCP_PORTS or mode == "dhcb":
+        return dhcb
+    own = BridgeClient(app, flavor="xmcp")
+    if mode == "xmcp":
+        return own
+    try:
+        own.health(timeout=0.5)
+    except BridgeError:
+        return dhcb
+    if write and not _advertises_writes(own):
+        return dhcb
+    return own
 
 
 def _scrub(text: str, token: str) -> str:
