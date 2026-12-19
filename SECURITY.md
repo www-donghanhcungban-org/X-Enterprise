@@ -2,8 +2,9 @@
 
 ## Báo lỗ hổng
 
-Báo riêng tư qua **Security → Report a vulnerability** của repo này trên GitHub (đừng mở issue công khai). Nêu phiên bản
-(`xmcp --version`), cách tái hiện và tác động. Mục tiêu: phản hồi trong 7 ngày.
+Đừng mở issue công khai kèm chi tiết khai thác. Nếu tab **Security** của repo có nút **Report a vulnerability**, dùng nó
+(báo riêng tư). Chưa thấy nút này thì mở issue công khai chỉ ghi "cần báo lỗi bảo mật" (không kèm chi tiết) để chủ repo
+liên hệ lại. Khi báo, nêu phiên bản (`xmcp --version`), cách tái hiện và tác động.
 
 ## Phạm vi và mô hình tin cậy
 
@@ -16,5 +17,5 @@ Lỗi thuộc phạm vi này (ví dụ vượt qua kiểm `Host`/`Origin`, lộ 
 
 ## Quét tự động
 
-CI chạy `secret-scan` (gitleaks, toàn bộ lịch sử), `codeql` (Python), `dependency-audit` (pip-audit và NuGet, hằng tuần) và
+CI chạy `secret-scan` (gitleaks, toàn bộ lịch sử), `codeql` (Python và workflow), `dependency-audit` (pip-audit và NuGet, hằng tuần) và
 Dependabot cho GitHub Actions và pip. Action ghim theo SHA.

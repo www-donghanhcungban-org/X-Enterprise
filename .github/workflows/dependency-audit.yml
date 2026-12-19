@@ -41,6 +41,7 @@ jobs:
           .venv-audit/bin/pip-audit --skip-editable # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
       - name: NuGet có lỗ hổng (test add-in)
         run: |
+          set -euo pipefail
           dotnet restore addin/tests/XmcpPure.Tests
           dotnet list addin/tests/XmcpPure.Tests package --vulnerable --include-transitive | tee nuget-vuln.txt
           if grep -q "has the following vulnerable packages" nuget-vuln.txt; then
