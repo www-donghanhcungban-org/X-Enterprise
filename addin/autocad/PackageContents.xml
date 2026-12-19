@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Bundle tự nạp cho AutoCAD: đặt ở %APPDATA%\Autodesk\ApplicationPlugins\XmcpBridge.bundle\ thì AutoCAD nạp khi khởi động.
+  SeriesMin/Max theo internal version: 2025 = R25.0, 2026 = R25.1, 2027 = R26.0. Bản hiện tại build và thử cho 2026.
+  Độc lập với DhcbTools.bundle: khác tên, khác cổng (8776), khác token.
+-->
+<ApplicationPackage
+    SchemaVersion="1.0"
+    AppVersion="0.1.0"
+    ProductCode="{6F1D0C52-8A47-4E39-B2C6-5D9E3A71F0B8}"
+    Name="X-MCP Bridge"
+    Description="Bridge HTTP chỉ nghe 127.0.0.1 để hub X-MCP đọc bản vẽ AutoCAD đang mở."
+    Author="X-MCP"
+    ProductType="Application">
+
+  <CompanyDetails Name="X-MCP" Url="https://github.com/www-donghanhcungban-org/X-MCP" />
+
+  <Components Description="AutoCAD 2026">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R25.1" SeriesMax="R25.1" />
+    <ComponentEntry
+        AppName="XmcpBridge.AutoCAD"
+        ModuleName="./Contents/2026/XmcpBridge.AutoCAD.dll"
+        AppDescription="Bridge X-MCP cho AutoCAD 2026"
+        LoadOnAutoCADStartup="True" />
+  </Components>
+
+</ApplicationPackage>
