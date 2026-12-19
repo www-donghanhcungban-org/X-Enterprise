@@ -85,16 +85,20 @@ class PickBridgeTest(unittest.TestCase):
             with mock.patch.dict(os.environ, {"XMCP_CAD_BRIDGE": "auto"}):
                 read = pick_bridge("autocad")
                 self.assertEqual((read.flavor, read.effective_port), ("xmcp", own.port))
-                write = pick_bridge(
-                    "autocad", write=True
-                )  # add-in chỉ đọc → việc ghi sang bridge có lệnh ghi
+                # add-in không có lệnh ghi đó → việc ghi sang bridge có lệnh
+                write = pick_bridge("autocad", write=True, command="delete_entities")
                 self.assertEqual(write.flavor, "dhcb")
 
-    def test_auto_uses_own_addin_for_writes_once_it_has_write_commands(self) -> None:
-        with FakeBridge() as own, self._ports(own.port):  # CATALOG mặc định có lệnh ghi
+    def test_auto_picks_the_bridge_that_has_the_exact_write_command(self) -> None:
+        with FakeBridge() as own, self._ports(own.port):  # CATALOG mặc định có lệnh ghi delete_entities
             env = {"XMCP_CAD_BRIDGE": "auto", "XMCP_AUTOCAD_BRIDGE_TOKEN": TOKEN}
             with mock.patch.dict(os.environ, env):
-                self.assertEqual(pick_bridge("autocad", write=True).flavor, "xmcp")
+                self.assertEqual(pick_bridge("autocad", write=True, command="delete_entities").flavor, "xmcp")
+                self.assertEqual(pick_bridge("autocad", write=True, command="DELETE_ENTITIES").flavor, "xmcp")
+                # lệnh add-in không có (chỉ Dhcb có) và việc không nêu lệnh (job/huỷ) → Dhcb
+                self.assertEqual(pick_bridge("autocad", write=True, command="layer_import").flavor, "dhcb")
+                self.assertEqual(pick_bridge("autocad", write=True).flavor, "dhcb")
+                self.assertEqual(pick_bridge("autocad", write=True, command="list_layers").flavor, "dhcb")
 
     def test_auto_falls_back_to_dhcb_when_addin_is_not_running(self) -> None:
         with self._ports(free_port()), mock.patch.dict(os.environ, {"XMCP_CAD_BRIDGE": "auto"}):
@@ -125,7 +129,7 @@ class PickBridgeTest(unittest.TestCase):
         ):
             # Không có file token (thư mục XMCP không tồn tại) → /tools không gọi được → coi như không có lệnh ghi.
             with mock.patch.object(cad_bridge, "xmcp_token_file", return_value=Path("khong-co/token.txt")):
-                self.assertEqual(pick_bridge("autocad", write=True).flavor, "dhcb")
+                self.assertEqual(pick_bridge("autocad", write=True, command="delete_entities").flavor, "dhcb")
                 self.assertEqual(pick_bridge("autocad").flavor, "xmcp")
 
 

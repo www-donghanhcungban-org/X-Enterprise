@@ -307,19 +307,26 @@ class Bridge(Protocol):
     def progress(self, job_id: str) -> dict[str, Any]: ...
 
 
-def _advertises_writes(client: BridgeClient) -> bool:
+def _advertises_command(client: BridgeClient, command: str) -> bool:
     try:
         tools = client.tools().get("tools")
     except BridgeError:
         return False
-    return isinstance(tools, list) and any(isinstance(t, dict) and t.get("writesModel") for t in tools)
+    wanted = command.lower()
+    return isinstance(tools, list) and any(
+        isinstance(t, dict)
+        and t.get("writesModel")
+        and wanted in [str(t.get("name", "")).lower(), *(str(a).lower() for a in t.get("aliases") or [])]
+        for t in tools
+    )
 
 
-def pick_bridge(app: str, *, write: bool = False) -> BridgeClient:
+def pick_bridge(app: str, *, write: bool = False, command: str | None = None) -> BridgeClient:
     """Chọn bridge cho `app`: add-in riêng của X-MCP nếu đang chạy, không thì Dhcb-Tools.
 
     `XMCP_CAD_BRIDGE` = `auto` (mặc định) | `xmcp` | `dhcb` để ép. Với việc GHI (`write=True`), chế độ auto chỉ chọn
-    add-in riêng khi nó có lệnh ghi; bản 0.1 chỉ đọc nên việc ghi vẫn đi qua bridge nào có lệnh ghi (hiện là Dhcb)."""
+    add-in riêng khi chính nó khai lệnh `command` (xem trước và ghi phải tới cùng một bridge vì previewToken nằm ở đó);
+    không nêu lệnh (job, huỷ) thì đi Dhcb vì add-in riêng chưa có job."""
     mode = os.environ.get(ENV_CAD_BRIDGE, "auto").strip().lower()
     dhcb = BridgeClient(app)
     if app not in XMCP_PORTS or mode == "dhcb":
@@ -331,7 +338,7 @@ def pick_bridge(app: str, *, write: bool = False) -> BridgeClient:
         own.health(timeout=0.5)
     except BridgeError:
         return dhcb
-    if write and not _advertises_writes(own):
+    if write and (command is None or not _advertises_command(own, command)):
         return dhcb
     return own
 
