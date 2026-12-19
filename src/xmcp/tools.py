@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import handoff, messages
-from .repo_reader import local_path, read_git, read_progress
+from .repo_reader import local_path, snapshot
 from .repos import Repo, find_repo, list_repos
 from .store import Store
 
@@ -91,7 +91,8 @@ def prime(
     ]
     unread = "## Tin chưa xác nhận\n" + ("\n".join(lines) if lines else "(không có)")
 
-    held = handoff.read(store, repo_slug, repo_root=root)
+    current = snapshot(root)  # một lần chụp dùng cho cả bàn giao, git và PROGRESS
+    held = handoff.read(store, repo_slug, repo_root=root, current=current)
     if held is None or held.status != "open":
         hand = "## Bàn giao đang mở\n(không có)"
     else:
@@ -118,7 +119,7 @@ def prime(
         else "(không ai giữ)"
     )
 
-    git = read_git(root)
+    git = current.git
     if not git.is_repo:
         git_text = "## Git\n(không đọc được repo tại đường dẫn đã đăng ký)"
     else:
@@ -127,7 +128,7 @@ def prime(
             f"file bẩn: {len(git.dirty)}" + (" (đã cắt)" if git.dirty_truncated else "")
         )
 
-    progress = read_progress(root)
+    progress = current.progress
     if not progress.exists:
         prog_text = "## PROGRESS.md\n(không có)"
     else:

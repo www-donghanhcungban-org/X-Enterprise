@@ -288,7 +288,7 @@ def _stdio(store: Store) -> int:  # pragma: no cover - cầu stdio, kiểm bằn
     except AuthError as exc:
         print(f"lỗi: {exc.reason} (đặt biến môi trường {ENV_TOKEN})", file=sys.stderr)
         return 2
-    build_server(store, fixed_agent=agent).run("stdio")
+    build_server(store, fixed_agent=agent, fixed_token=os.environ.get(ENV_TOKEN)).run("stdio")
     return 0
 
 

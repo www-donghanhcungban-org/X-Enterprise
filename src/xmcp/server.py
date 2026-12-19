@@ -6,6 +6,7 @@ Mọi tool chạy trong luồng của vòng lặp sự kiện nên dùng chung m
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import functools
 import json
@@ -21,7 +22,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from . import __version__, branch_lease, claims, handoff, messages, tools
 from .auth import Agent, AuthError, authenticate, bearer_token, check_request
 from .config import validate_listen
-from .repo_reader import local_path
+from .repo_reader import local_path, prefetch
 from .repos import find_repo
 from .store import Store
 
@@ -91,12 +92,17 @@ def render_handoff(h: handoff.Handoff) -> str:
     return "\n".join(lines)
 
 
-def make_who(store: Store, fixed_agent: Agent | None) -> Callable[[Context], Agent]:
-    """Hàm lấy AI đang gọi: cố định (stdio) hoặc theo token trong header của request (HTTP)."""
+def make_who(
+    store: Store, fixed_agent: Agent | None, fixed_token: str | None = None
+) -> Callable[[Context], Agent]:
+    """Hàm lấy AI đang gọi: cố định (stdio) hoặc theo token trong header của request (HTTP).
+
+    stdio truyền thêm `fixed_token` để xác thực lại mỗi lần gọi: sau `token rotate` tiến trình cũ mất quyền ngay,
+    quyền `cad_write` cũng lấy lại từ sổ."""
 
     def who(ctx: Context) -> Agent:
         if fixed_agent is not None:
-            return fixed_agent
+            return authenticate(store, fixed_token) if fixed_token else fixed_agent
         return authenticate(store, bearer_token(ctx.headers or {}))  # AuthError → friendly → ToolFailure
 
     return who
@@ -106,7 +112,11 @@ ENV_ALLOW_SNAPSHOTS = "XMCP_ALLOW_SNAPSHOTS"
 
 
 def build_server(
-    store: Store, *, fixed_agent: Agent | None = None, allow_snapshots: bool | None = None
+    store: Store,
+    *,
+    fixed_agent: Agent | None = None,
+    fixed_token: str | None = None,
+    allow_snapshots: bool | None = None,
 ) -> MCPServer:
     """Dựng máy chủ MCP. `fixed_agent` dùng cho stdio (một AI cố định); HTTP thì để None.
 
@@ -116,7 +126,7 @@ def build_server(
         allow_snapshots if allow_snapshots is not None else os.environ.get(ENV_ALLOW_SNAPSHOTS) == "1"
     )
     server = MCPServer("xmcp", version=__version__, instructions=INSTRUCTIONS)
-    who = make_who(store, fixed_agent)
+    who = make_who(store, fixed_agent, fixed_token)
 
     def repo_root(slug: str) -> Path:
         repo = find_repo(store, slug)
@@ -124,12 +134,20 @@ def build_server(
             raise ToolFailure(f"repo {slug!r} chưa có trong sổ")
         return local_path(repo)
 
+    async def warm(slug: str) -> None:
+        """Chạy git ở luồng phụ trước khi phần đồng bộ cần tới nó, để repo chậm (UNC WSL) không làm hub đứng."""
+        repo = find_repo(store, slug)
+        if repo is not None:
+            await asyncio.to_thread(prefetch, local_path(repo))
+
     @server.tool(
         description="Nạp ngữ cảnh đầu phiên cho một repo: tin chưa xác nhận, bàn giao mở, ai đang giữ gì, PROGRESS.md, git."
     )
     @friendly
     async def prime(repo: str, ctx: Context, max_chars: int = tools.DEFAULT_MAX_CHARS) -> str:
-        return tools.prime(store, who(ctx).id, repo, max_chars=max_chars)
+        agent = who(ctx)
+        await warm(repo)
+        return tools.prime(store, agent.id, repo, max_chars=max_chars)
 
     @server.tool(description="Danh sách repo trong sổ kèm số bàn giao mở và claim còn hạn.")
     @friendly
@@ -189,6 +207,7 @@ def build_server(
             "gotchas": gotchas, "verification": verification, "human_questions": human_questions,
         }  # fmt: skip
         root = repo_root(repo)
+        await asyncio.to_thread(prefetch, root)
         hid = handoff.write(
             store, who(ctx).id, repo, root, {k: v for k, v in fields.items() if v is not None},
             to_agent=to_agent,
@@ -212,7 +231,9 @@ def build_server(
     @friendly
     async def handoff_read(repo: str, ctx: Context, task_ref: str | None = None) -> str:
         who(ctx)
-        found = handoff.read(store, repo, task_ref=task_ref, repo_root=repo_root(repo))
+        root = repo_root(repo)
+        await asyncio.to_thread(prefetch, root)
+        found = handoff.read(store, repo, task_ref=task_ref, repo_root=root)
         return render_handoff(found) if found else "(chưa có bản bàn giao)"
 
     @server.tool(

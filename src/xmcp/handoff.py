@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from . import snapshot as snapshot_mod
-from .repo_reader import commits_between, snapshot
+from .repo_reader import RepoSnapshot, commits_between, snapshot
 from .store import Store
 
 MAX_TEXT = 4000
@@ -200,7 +200,12 @@ def _load(store: Store, row: Any) -> Handoff:
 
 
 def read(
-    store: Store, repo_slug: str, *, task_ref: str | None = None, repo_root: Path | None = None
+    store: Store,
+    repo_slug: str,
+    *,
+    task_ref: str | None = None,
+    repo_root: Path | None = None,
+    current: RepoSnapshot | None = None,
 ) -> Handoff | None:
     """Bản bàn giao mới nhất chưa bị thay thế của repo (lọc theo `task_ref` nếu có). Có `repo_root` thì so với
     trạng thái hiện tại và gắn cờ `stale` kèm các commit chen giữa."""
@@ -218,7 +223,7 @@ def read(
     result = _load(store, row)
     if repo_root is None:
         return result
-    now = snapshot(repo_root)
+    now = current or snapshot(repo_root)
     reasons: list[str] = []
     commits: list[str] = []
     if now.git.head_sha and result.head_sha and now.git.head_sha != result.head_sha:

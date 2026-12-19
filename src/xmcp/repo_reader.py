@@ -13,6 +13,7 @@ import hashlib
 import os
 import re
 import subprocess
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -141,5 +142,19 @@ def commits_between(root: Path, old: str, new: str, limit: int = 20) -> list[str
     return None if out is None else [line for line in out.splitlines() if line]
 
 
+_PREFETCH_SECONDS = 5.0
+_prefetched: dict[str, tuple[float, RepoSnapshot]] = {}
+
+
+def prefetch(root: Path) -> None:
+    """Chụp trước ở luồng phụ (git chậm không được chặn vòng lặp sự kiện của hub); lần `snapshot(root)` kế tiếp dùng
+    đúng một lần bản này nếu còn mới. Không chạm SQLite."""
+    snap = RepoSnapshot(str(root), read_progress(root), read_git(root))
+    _prefetched[str(root)] = (time.monotonic(), snap)
+
+
 def snapshot(root: Path) -> RepoSnapshot:
+    cached = _prefetched.pop(str(root), None)
+    if cached is not None and time.monotonic() - cached[0] <= _PREFETCH_SECONDS:
+        return cached[1]
     return RepoSnapshot(str(root), read_progress(root), read_git(root))
