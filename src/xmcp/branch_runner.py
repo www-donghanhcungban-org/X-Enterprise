@@ -66,7 +66,6 @@ async def supervise(client: Client, repo: str, branch: str, argv: Sequence[str])
 
     target["lease_id"] = lease
     child_env = dict(os.environ)
-    child_env.pop("XMCP_GITHUB_INSTALLATION_TOKEN", None)
     child_env.update(XMCP_BRANCH_LEASE_ID=lease, XMCP_BRANCH_REPO=repo, XMCP_BRANCH_NAME=branch)
     try:
         proc = await asyncio.create_subprocess_exec(*argv, env=child_env)  # noqa: S603 - chính người dùng chọn lệnh

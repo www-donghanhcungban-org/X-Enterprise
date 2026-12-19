@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import sys
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -37,13 +36,11 @@ class BranchRunnerTest(unittest.IsolatedAsyncioTestCase):
         program = [
             sys.executable,
             "-c",
-            "import os,time; assert os.environ['XMCP_BRANCH_NAME']=='xmcp/runner'; "
-            "assert 'XMCP_GITHUB_INSTALLATION_TOKEN' not in os.environ; time.sleep(0.2)",
+            "import os,time; assert os.environ['XMCP_BRANCH_NAME']=='xmcp/runner'; time.sleep(0.2)",
         ]
         with (
             patch("xmcp.branch_runner.RENEW_SECONDS", 0.03),
             patch("xmcp.branch_runner._call", side_effect=track),
-            patch.dict(os.environ, {"XMCP_GITHUB_INSTALLATION_TOKEN": "not-passed"}),
         ):
             async with Client(self.server) as client:
                 self.assertEqual(await branch_runner.supervise(client, REPO, BRANCH, program), 0)

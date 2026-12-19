@@ -25,36 +25,17 @@ Mở client **trong thư mục repo** sau khi đặt token của đúng client �
 
 Đọc bản vẽ không cần AutoCAD: đặt `XMCP_DXF_DIR` trỏ tới thư mục chứa file `.dxf` rồi dùng app `dxf`. Với AutoCAD thật cần Dhcb-Tools bridge đang chạy; kiểm bằng `python -m xmcp doctor`.
 
-## Bàn giao độc quyền một nhánh (nhiều máy)
+## Giữ độc quyền một nhánh (nhiều máy)
 
-Dùng **một hub X-MCP chung**, các máy dùng checkout Git riêng và cùng một slug repo trên hub. Mỗi phiên dùng token XMCP riêng. Không đặt SQLite hoặc thư mục `.git` trên ổ chia sẻ. Máy khác có thể nối tới hub qua đường hầm riêng được quản trị viên thiết lập; hub vẫn chỉ nghe loopback. Không mở cổng hub ra Internet.
-
-Nối thêm MCP HTTP `http://127.0.0.1:8930/mcp/branch` (hoặc cổng loopback của đường hầm), cùng cơ chế Bearer token với `/mcp`. Tool `branch_work` nhận `repo`, `branch` (tên ngắn), và `action`:
-
-1. `status` xem ai đang giữ, thời điểm hết hạn (Unix giây) và checkpoint gần nhất; không trả mã quyền giữ. `acquire` lấy quyền khi nhánh chưa có người giữ, đã nhả hoặc hết hạn. Cất riêng `lease_id` trả về cho đúng phiên. Đừng commit hoặc gửi mã này trong bản bàn giao.
-2. Phiên giữ dùng `renew` với `lease_id` mỗi 30 giây khi chạy với TTL mặc định 120 giây (TTL cho phép 30–600 giây; nếu chọn giá trị khác, gia hạn sớm hơn). Client tự lập nhịp; hub không tự chạy agent. Mất gia hạn hoặc `check` bị từ chối thì dừng ghi/chuyển sang chỉ đọc.
-3. Sau khi đã lưu commit trên kho Git chung, gọi `checkpoint` với `lease_id`, `checkpoint_sha` đầy đủ và `checkpoint_note` (việc còn lại, test đã chạy). Hub lưu SHA do người giữ báo, **không xác minh commit đã lên Git**; phiên nhận phải fetch và kiểm tra trước khi tiếp tục. Không ghi token, mật khẩu hoặc nội dung `.env` trong ghi chú.
-4. Thoát bình thường: lưu checkpoint, gọi `release`, rồi phiên mới chủ động gọi `acquire`. Nếu máy mất kết nối, chờ hết TTL rồi mới nhận. Mã cũ không dùng lại được, kể cả khi cùng tài khoản nối lại. Chỉ phần đã đồng bộ mới chuyển được; file chưa đồng bộ vẫn nằm ở máy cũ.
-
-### Tự báo còn sống theo vòng đời tiến trình
-
-Khi hub đã chạy và máy này có token XMCP riêng, mở Claude Code từ đúng checkout bằng:
+Một hub chung, mỗi phiên một token, hub chỉ nghe loopback (máy khác nối qua đường hầm riêng). Đây là lời hứa phối hợp, **không phải quyền ghi Git**: hub không đẩy gì lên GitHub.
 
 ```sh
 xmcp branch-run --repo owner/repo --branch xmcp/handoff -- claude
 ```
 
-Dùng `--port` nếu nối qua cổng khác trên loopback, chẳng hạn đường hầm riêng. Launcher chỉ khởi động chương trình sau khi lấy được quyền. Khi tiến trình còn chạy, launcher tự gia hạn mỗi 30 giây với hạn 120 giây. Thoát mã 0 thì nhả ngay nếu không còn lần ghi chờ. Nếu gia hạn lỗi, launcher dừng tiến trình con mà nó mở và không nhả sớm; mất điện, ngắt và thoát lỗi cũng chờ hub hết hạn. Launcher không bảo đảm dừng mọi tiến trình con tách rời; cổng ghi GitHub vẫn kiểm mã giữ nhánh tại hub.
+Launcher lấy quyền rồi mới mở chương trình, tự gia hạn mỗi 30 giây (hạn 120 giây), thoát mã 0 thì nhả ngay. Gia hạn lỗi thì dừng tiến trình con và không nhả; thoát lỗi hay mất điện thì chờ hết hạn. Mã giữ nằm ở `XMCP_BRANCH_LEASE_ID` của tiến trình con, không in ra.
 
-Launcher không tự mở tài khoản khác, không tự đẩy commit và không lưu phiên Claude. Trước khi thoát sạch, phiên phải tự đồng bộ commit và ghi checkpoint nếu muốn bàn giao. Nếu dùng tool trong tiến trình con, lấy mã giữ từ `XMCP_BRANCH_LEASE_ID` mà không in ra. Tiến trình giữ token XMCP của chính nó, không nhận token cài đặt GitHub App qua launcher.
-
-### Ghi lên GitHub có kiểm quyền (tùy chọn, mặc định tắt)
-
-Dùng một nhánh thử nghiệm cố định, ví dụ `xmcp/handoff`, **không dùng nhánh chính**. Chủ repo tạo nhánh trước, cấu hình [ruleset hạn chế cập nhật](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#restrict-updates) đúng nhánh và chỉ cho **một GitHub App** ghi. Không cấp đường ghi trực tiếp cho các phiên, CI khác hay quản trị viên trong thử nghiệm. Một hub duy nhất giữ DB trên đĩa cục bộ; quyền hệ điều hành của tài khoản chạy hub bảo vệ DB và thông tin đăng nhập (không cùng tài khoản hệ điều hành với các agent). Không phục hồi DB cũ trong khi App còn khả năng ghi.
-
-Đặt `XMCP_BRANCH_PUBLISH_TARGET=owner/repo:xmcp/handoff`, `XMCP_BRANCH_PUBLISH_AGENTS=agent-a,agent-b` (tên trong sổ XMCP), và cấp `XMCP_GITHUB_INSTALLATION_TOKEN` **trong tiến trình hub**, từ [GitHub App installation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation) giới hạn đúng repo. Hub không tự gia hạn token. Agent đưa commit lên nhánh tạm của mình, rồi gọi `branch_publish_commit` với `lease_id`, `expected_sha` và `target_sha`. Hub đọc HEAD, đòi đúng `expected_sha`, rồi cập nhật ref [fast-forward, không force](https://docs.github.com/en/rest/git/refs#update-a-reference). GitHub không cung cấp trường CAS SHA cũ cho PATCH này: **ruleset và chỉ một đầu ghi là điều kiện bắt buộc**, không chỉ là khuyến nghị. GitHub cũng phải chặn tác nhân khác thay đổi/xóa nhánh trước khi thử.
-
-Hub ghi sổ trước khi gửi yêu cầu. Chừng nào còn lần ghi chưa rõ kết quả thì không cấp lượt khác, kể cả lượt cũ hết hạn. Không tự thử lại. Quản trị viên có thể chạy `xmcp branch-reconcile MÃ_LẦN_GHI` ngay trên máy hub; lệnh chỉ mở khóa nếu API xác nhận HEAD đúng SHA đích. Nếu chưa thấy SHA đích, giữ nguyên khóa, đối soát qua GitHub hoặc chuyển sang nhánh thử nghiệm mới theo quyết định của quản trị viên; không xóa dòng đang chờ để tiếp tục ghi. Tool không đổi quyền GitHub hay dịch chuyển tài khoản Claude; `claim` vùng file và `handoff_accept` cũ không cấp quyền giữ nhánh này.
+Tool `branch_work` ở `/mcp/branch` (`status`, `acquire`, `renew`, `checkpoint`, `release`): `checkpoint` lưu SHA và ghi chú do người giữ báo (hub không kiểm commit đã lên Git; phiên nhận phải fetch và kiểm). Lượt mới vô hiệu mã lượt cũ. Không đặt SQLite hay `.git` trên ổ chia sẻ.
 
 ## Đọc gì trước
 

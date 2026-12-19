@@ -10,7 +10,7 @@ from typing import Literal, TypedDict
 
 from .store import Store
 
-Action = Literal["status", "acquire", "renew", "check", "checkpoint", "release"]
+Action = Literal["status", "acquire", "renew", "checkpoint", "release"]
 _BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]{0,199}")
 _SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
@@ -24,7 +24,6 @@ class LeaseStatus(TypedDict):
     checkpoint_sha: str | None
     checkpoint_note: str | None
     checkpoint_by: str | None
-    pending_publish: str | None
 
 
 def _state(row: sqlite3.Row | None, now: int) -> Literal["free", "held", "released", "expired"]:
@@ -37,9 +36,8 @@ def _state(row: sqlite3.Row | None, now: int) -> Literal["free", "held", "releas
 
 def _read(store: Store, repo_id: int, branch: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = store.conn.execute(
-        "SELECT l.*, a.name AS holder, c.name AS saved_by, p.op_id AS pending FROM branch_lease l "
+        "SELECT l.*, a.name AS holder, c.name AS saved_by FROM branch_lease l "
         "JOIN agent a ON a.id = l.agent_id LEFT JOIN agent c ON c.id = l.checkpoint_by "
-        "LEFT JOIN branch_publish p ON p.repo_id=l.repo_id AND p.branch=l.branch AND p.state='pending' "
         "WHERE l.repo_id = ? AND l.branch = ?",
         (repo_id, branch),
     ).fetchone()
@@ -56,7 +54,6 @@ def _status(repo: str, branch: str, row: sqlite3.Row | None, now: int) -> LeaseS
         "checkpoint_sha": row["checkpoint_sha"] if row else None,
         "checkpoint_note": row["checkpoint_note"] if row else None,
         "checkpoint_by": row["saved_by"] if row else None,
-        "pending_publish": row["pending"] if row else None,
     }
 
 
@@ -103,8 +100,6 @@ def run(
         issued: str | None = None
         if action == "status":
             return _status(repo, branch, row, now), None
-        if row and row["pending"] and action in ("acquire", "release"):
-            raise ValueError("nhánh có lần ghi chưa đối soát; không được bàn giao")
         if action == "acquire":
             if state == "held":
                 raise ValueError("nhánh đang được giữ; không tiếp quản trước khi nhả hoặc hết hạn")
@@ -118,8 +113,6 @@ def run(
         else:
             if row is None or state != "held" or row["agent_id"] != agent_id or row["lease_id"] != lease_id:
                 raise ValueError("phiên này không có quyền giữ nhánh còn hiệu lực")
-            if action == "check":
-                return _status(repo, branch, row, now), None
             clause, values = {
                 "renew": ("expires_at=?", (now + ttl_seconds,)),
                 "checkpoint": (

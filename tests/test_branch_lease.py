@@ -62,7 +62,7 @@ class BranchLeaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "không có quyền"):
             self.act(self.b.id, "release", lease_id=grant)
         with self.assertRaisesRegex(ValueError, "không có quyền"):
-            self.act(self.a.id, "check")
+            self.act(self.a.id, "renew")  # thiếu lease_id
         sha = "a" * 40
         saved, _ = self.act(
             self.a.id, "checkpoint", lease_id=grant, checkpoint_sha=sha, checkpoint_note="Còn chạy test"
@@ -90,8 +90,8 @@ class BranchLeaseTest(unittest.TestCase):
             _, new = self.act(self.b.id, "acquire")
             self.assertNotEqual(old, new)
             with self.assertRaisesRegex(ValueError, "không có quyền"):
-                self.act(self.a.id, "check", lease_id=old)
-            self.assertEqual(self.act(self.b.id, "check", lease_id=new)[0]["state"], "held")
+                self.act(self.a.id, "checkpoint", lease_id=old, checkpoint_sha="c" * 40)
+            self.assertEqual(self.act(self.b.id, "renew", lease_id=new)[0]["state"], "held")
 
     def test_two_connections_race_for_one_branch(self) -> None:
         ready = Barrier(2)
