@@ -9,12 +9,12 @@ namespace Xmcp;
 /// <summary>
 /// Bridge HTTP của X-MCP chạy trong AutoCAD. Chỉ nghe 127.0.0.1, bắt buộc token, từ chối yêu cầu giống trình duyệt
 /// (Origin/Sec-Fetch-Site) và Host lạ (chống DNS rebinding). Hợp đồng cùng dạng bridge hiện có: /health, /tools, /query.
-/// Bản này CHỈ ĐỌC: /execute trả 501 cho tới khi có luồng xem trước → ghi.
+/// /execute chạy lệnh ghi có xem trước (xem Writes.cs); chưa có job/cancel.
 /// </summary>
 public sealed class BridgeServer(MainThread main) : IDisposable
 {
     public const int DefaultPort = 8776;
-    public const string Version = "0.3.0-xmcp";
+    public const string Version = "0.3.1-xmcp";
     private const int MaxBodyBytes = 1 << 20;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ExecuteTimeout = TimeSpan.FromSeconds(60);
@@ -185,9 +185,9 @@ public sealed class BridgeServer(MainThread main) : IDisposable
         JsonObject? input;
         try
         {
-            input = JsonNode.Parse(body) as JsonObject;
+            input = Pure.ParseObject(body);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or ArgumentException) // ArgumentException: khoá JSON trùng
         {
             input = null;
         }
@@ -203,9 +203,13 @@ public sealed class BridgeServer(MainThread main) : IDisposable
             var result = await main.Run(() => Writes.Run(input), ExecuteTimeout);
             TryWrite(context, 200, result);
         }
+        catch (NotStartedException)
+        {
+            TryWrite(context, 503, new JsonObject { ["error"] = "AutoCAD bận: việc ghi CHƯA được bắt đầu, chưa có gì thay đổi" });
+        }
         catch (TimeoutException)
         {
-            // Việc chưa tới lượt thì bị huỷ, nhưng việc đã bắt đầu vẫn chạy tới cùng: người gọi phải coi là CHƯA RÕ.
+            // Việc đã bắt đầu thì chạy tới cùng dù quá hạn: người gọi phải coi là CHƯA RÕ.
             TryWrite(context, 504, new JsonObject { ["error"] = "Timeout: kết quả ghi chưa rõ, đừng gửi lại; đọc lại mô hình để kiểm" });
         }
         catch (ApiException ex)
@@ -243,9 +247,9 @@ public sealed class BridgeServer(MainThread main) : IDisposable
         JsonObject? input;
         try
         {
-            input = JsonNode.Parse(body) as JsonObject;
+            input = Pure.ParseObject(body);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or ArgumentException) // ArgumentException: khoá JSON trùng
         {
             input = null;
         }

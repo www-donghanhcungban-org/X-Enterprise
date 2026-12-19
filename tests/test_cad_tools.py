@@ -183,6 +183,25 @@ class OverMcpTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.is_error)
         self.assertIn('"rows"', _text(result))
 
+    async def test_catalog_survives_a_dead_write_bridge(self) -> None:
+        """Chỉ có add-in riêng chạy: bridge ghi (Dhcb) không nối được, danh mục đọc vẫn phải trả."""
+        calls = {"n": 0}
+
+        def factory(app: str) -> BridgeClient:
+            calls["n"] += 1
+            port = (
+                self.bridge.port if calls["n"] % 2 == 1 else 1
+            )  # lần lẻ = bridge đọc, lần chẵn = bridge ghi (chết)
+            return BridgeClient(app, port=port, token=TOKEN)
+
+        server = build_cad_server(self.store, fixed_agent=self.agent, bridge_factory=factory)
+        async with Client(server) as client:
+            result = await client.call_tool("cad_catalog", {"app": "autocad"})
+        self.assertFalse(result.is_error)
+        text = _text(result)
+        self.assertIn("list_layers", text)
+        self.assertIn("Không lấy được danh mục lệnh ghi", text)
+
     async def test_limit_is_mandatory_at_schema_level(self) -> None:
         result = await self._call("cad_query", {"app": "autocad", "query": "layers"})
         self.assertTrue(result.is_error)
