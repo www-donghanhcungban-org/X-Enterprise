@@ -30,7 +30,7 @@ class RepoConfigTest(unittest.TestCase):
         self.assertEqual(servers["xmcp"]["url"], "http://127.0.0.1:8930/mcp")
         self.assertEqual(servers["xmcp-cad"]["url"], "http://127.0.0.1:8930/mcp/cad")
         for server in servers.values():
-            self.assertEqual(server["bearer_token_env_var"], "XMCP_TOKEN")
+            self.assertEqual(server["bearer_token_env_var"], "XMCP_TOKEN_CODEX")
         self.assertIsNone(TOKEN_SHAPE.search(text))
 
 

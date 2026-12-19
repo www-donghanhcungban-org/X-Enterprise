@@ -29,7 +29,7 @@ class RenderTest(unittest.TestCase):
         body = tomllib.loads(_strip_comments(render("codex", port=9000, name="hub")))
         self.assertEqual(
             body["mcp_servers"]["hub"],
-            {"url": "http://127.0.0.1:9000/mcp", "bearer_token_env_var": ENV_TOKEN},
+            {"url": "http://127.0.0.1:9000/mcp", "bearer_token_env_var": f"{ENV_TOKEN}_CODEX"},
         )
 
     def test_codex_auto_approve_is_opt_in_comment_only(self) -> None:

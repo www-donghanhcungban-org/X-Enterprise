@@ -25,11 +25,23 @@ python -m venv .venv
 .venv/Scripts/python -m xmcp serve            # giữ cửa sổ này mở
 ```
 
-Mở client **trong thư mục repo** sau khi đặt token của đúng client đó vào biến `XMCP_TOKEN`:
+Mỗi AI một biến token riêng (AI này không mượn danh tính AI kia): Claude Code `XMCP_TOKEN`, Codex `XMCP_TOKEN_CODEX`.
+Cấp token cho Codex hoặc Antigravity bằng một lệnh, **không in token** (AI điều phối chạy được mà không thấy token):
+
+```
+.venv/Scripts/python -m xmcp setup codex --cad-write         # bỏ --cad-write nếu chỉ cho đọc; --dry-run để xem trước
+.venv/Scripts/python -m xmcp setup antigravity --cad-write
+```
+
+`setup codex` đặt `XMCP_TOKEN_CODEX` ở mức người dùng (Windows, mở lại terminal để nhận) và ghi hai máy chủ vào `~/.codex/config.toml`.
+`setup antigravity` ghi token vào `~/.gemini/config/mcp_config.json` (file chứa bí mật; chưa xác minh đường dẫn này trên Windows).
+Cả hai sao lưu file cũ một lần (`*.xmcp-bak`); chạy lại = đổi token, token cũ hết hiệu lực. Client khác (Grok…) chưa hỗ trợ.
+
+Mở client sau khi có token:
 
 - Claude Code: đọc `.mcp.json` (hai máy chủ `xmcp` và `xmcp-cad`); lần đầu nó hỏi tin cậy máy chủ.
-- Codex CLI: đọc `.codex/config.toml` (thư mục phải được Codex tin cậy).
-- Antigravity: chưa xác minh đọc token từ biến môi trường; in mẫu bằng `python -m xmcp config antigravity` rồi dán token vào file cấu hình riêng (đừng commit).
+- Codex CLI: đọc `~/.codex/config.toml` do `setup` ghi, hoặc `.codex/config.toml` của repo (thư mục phải được Codex tin cậy).
+- Antigravity: `setup antigravity` ghi sẵn; hoặc in mẫu bằng `python -m xmcp config antigravity` rồi dán token (đừng commit).
 
 Ảnh chụp việc dở khi bàn giao (`handoff_write(..., snapshot=true)`) ghi vào `.git` của repo khác nên **tắt mặc định**: chủ máy bật bằng `XMCP_ALLOW_SNAPSHOTS=1` lúc khởi động hub.
 
