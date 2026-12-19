@@ -141,6 +141,13 @@ def build_cad_server(
             result = await asyncio.to_thread(cad_write.run_commit, client, pending, preview_token)
         except BridgeError as exc:
             return cad_write.record_commit(store, agent, app, pending, None, exc)
+        except asyncio.CancelledError:
+            # Client huỷ giữa chừng: luồng đã gửi lệnh vẫn chạy tiếp nên lệnh có thể đã ghi. Ghi "chưa rõ" vào sổ
+            # (giữ token, cấm gửi lại) rồi mới để việc huỷ đi tiếp; nếu không dòng claim sẽ treo result=NULL.
+            cad_write.record_commit(
+                store, agent, app, pending, None, BridgeError("cancelled", "client huỷ khi đang ghi")
+            )
+            raise
         return cad_write.record_commit(store, agent, app, pending, result, None)
 
     @server.tool(

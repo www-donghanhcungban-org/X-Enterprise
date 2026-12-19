@@ -137,10 +137,13 @@ def run_query(
         raise CadToolError("tên truy vấn chỉ gồm chữ thường, số, '_' (tra bằng cad_catalog)")
     sent = dict(params or {})
     try:
-        if len(json.dumps(sent, ensure_ascii=False).encode("utf-8")) > MAX_PARAMS_BYTES:
-            raise CadToolError("params quá lớn")
+        encoded = json.dumps(sent, ensure_ascii=False).encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise CadToolError("params phải là JSON hợp lệ") from exc
+    if (
+        len(encoded) > MAX_PARAMS_BYTES
+    ):  # ngoài khối try: CadToolError là ValueError nên không được để except nuốt
+        raise CadToolError("params quá lớn")
     sent["limit"] = limit
     result = client.query(query, params=sent, document_id=document_id)
     notes: list[str] = []

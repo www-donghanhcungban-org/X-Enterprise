@@ -82,7 +82,9 @@ def prepare_preview(agent: Agent, command: str, config: dict[str, Any] | None) -
     if not isinstance(command, str) or not _COMMAND.match(command):
         raise CadWriteError("command phải là tên lệnh (chữ, số, gạch dưới), tối đa 64 ký tự")
     cfg = {k: v for k, v in (config or {}).items() if k.lower() != "dryrun"}
-    if len(json.dumps(cfg, ensure_ascii=False)) > MAX_CONFIG_BYTES:
+    if (
+        len(json.dumps(cfg, ensure_ascii=False).encode("utf-8")) > MAX_CONFIG_BYTES
+    ):  # đếm byte, không đếm ký tự
         raise CadWriteError(f"config quá lớn (> {MAX_CONFIG_BYTES // 1024} KB)")
     cfg["dryRun"] = True
     return command, cfg
