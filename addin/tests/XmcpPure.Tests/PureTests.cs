@@ -243,6 +243,50 @@ public class ArgsTests
         Assert.Equal([evil], skipped); // chưa kiểm được, không tính là hợp lệ lẫn sai
     }
 
+    private static string? Assign(string json, out List<Pure.Assignment> rows, out List<string> notes) =>
+        Pure.ParseAssignments(JsonNode.Parse(json), out rows, out notes);
+
+    [Fact]
+    public void AssignmentsParseAndMergeColorPerTargetLayer()
+    {
+        Assert.Null(Assign("""[{"handle":"1A","layer":"M-DP"},{"handle":"1b","layer":"m-dp","colorIndex":3},{"handle":"1C","layer":"M-GAS"}]""",
+            out var rows, out var notes));
+        Assert.Equal(3, rows.Count);
+        Assert.Equal(26, rows[0].Handle);
+        Assert.Equal("1A", rows[0].HandleText);
+        Assert.All(rows.Where(r => r.Layer.Equals("M-DP", StringComparison.OrdinalIgnoreCase)), r => Assert.Equal(3, r.ColorIndex));
+        Assert.Null(rows[2].ColorIndex);
+        Assert.Empty(notes);
+    }
+
+    [Fact]
+    public void RepeatedHandleSameLayerIsDroppedDifferentLayerRejected()
+    {
+        Assert.Null(Assign("""[{"handle":"1A","layer":"X"},{"handle":"001a","layer":"x"}]""", out var rows, out var notes));
+        Assert.Single(rows);
+        Assert.Single(notes);
+        Assert.StartsWith("E-ASSIGN-CONFLICT", Assign("""[{"handle":"1A","layer":"X"},{"handle":"1a","layer":"Y"}]""", out var none, out _));
+        Assert.Empty(none);
+    }
+
+    [Fact]
+    public void TwoColorsForTheSameTargetLayerAreRejected() =>
+        Assert.StartsWith("E-LAYER-CONFLICT",
+            Assign("""[{"handle":"1","layer":"X","colorIndex":1},{"handle":"2","layer":"x","colorIndex":2}]""", out _, out _));
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("[3]")]
+    [InlineData("""[{"layer":"X"}]""")]
+    [InlineData("""[{"handle":"zz","layer":"X"}]""")]
+    [InlineData("""[{"handle":"1"}]""")]
+    [InlineData("""[{"handle":"1","layer":"X|Y"}]""")]
+    [InlineData("""[{"handle":"1","layer":"X","colorIndex":300}]""")]
+    [InlineData("""[{"handle":1,"layer":"X"}]""")]
+    [InlineData("""[{"handle":"1","layer":"X","extra":true}]""")]
+    public void BadAssignmentsAreRejected(string json) => Assert.NotNull(Assign(json, out _, out _));
+
     private static string? Rows(string json, out List<Pure.LayerRow> rows, out List<string> notes) =>
         Pure.ParseLayerRows(JsonNode.Parse(json), out rows, out notes);
 

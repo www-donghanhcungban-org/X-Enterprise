@@ -23,6 +23,10 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     cập nhật layer đã có theo các ô được cho (`colorIndex`, `linetype` đã nạp, `lineWeight`, `isPlottable`, `description`, `isFrozen`,
     `isOff`, `isLocked`); ô vắng giữ nguyên. Dòng lặp y hệt thì bỏ bản lặp; trùng tên mà khác nhau, linetype chưa nạp, lineWeight
     ngoài bảng chuẩn, đóng băng layer hiện hành thì từ chối cả lệnh; không đụng layer xref. Đã chạy thật: `docs/bang-chung/giai-doan-4/layer-import-that.md`.
+  - `entity_layer_assign`: chuyển từng phần tử sang layer đích, `assignments` [{`handle`, `layer`, `colorIndex`?}] (tối đa 500) và
+    `createMissingLayers` (mặc định true; `colorIndex` chỉ dùng khi tạo). Từ chối cả lệnh nếu handle không thấy, phần tử trong block/xref,
+    layer hiện tại hoặc layer đích khoá/đóng băng, một handle hai layer, hoặc một layer đích hai màu. Đã chạy thật:
+    `docs/bang-chung/giai-doan-4/entity-layer-assign-that.md`.
   - `entity_delete`: xoá theo handle (tối đa 500); từ chối cả lệnh nếu có handle không thấy hoặc ở layer khoá.
   Mặc định `dryRun`: chỉ tính và cấp `previewToken`. Ghi thật cần token còn hạn 10 phút, dùng **một lần** (tiêu thụ trước khi
   ghi), khớp lệnh + cấu hình + tài liệu của lần xem trước; ghi trong một giao dịch, lỗi thì huỷ cả giao dịch.

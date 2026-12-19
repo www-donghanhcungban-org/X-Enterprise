@@ -57,6 +57,11 @@ public static class Writes
             + "isPlottable, description, isFrozen, isOff, isLocked); ô vắng = giữ nguyên. Dòng trùng tên khác nhau thì từ chối cả lệnh; "
             + "linetype chưa nạp hoặc đóng băng layer hiện hành cũng từ chối; không đụng layer xref",
             Schema(("layers", "objects"))),
+        (
+            "entity_layer_assign",
+            "Chuyển từng phần tử (handle, tối đa 500) sang layer đích: assignments [{handle, layer, colorIndex?}]; tạo layer đích chưa có (createMissingLayers, mặc định true, "
+            + "colorIndex chỉ dùng khi tạo). Từ chối cả lệnh nếu handle không thấy, phần tử nằm trong block/xref, layer hiện tại hoặc layer đích khoá/đóng băng, hoặc một handle gán hai layer",
+            Schema(("assignments", "objects"), ("createMissingLayers", "boolean"))),
     ];
 
     private static JsonObject Schema(params (string Name, string Type)[] fields)
@@ -175,6 +180,7 @@ public static class Writes
                     "entity_delete" => EntityDelete(config, db, tr, commit, expectedDigest),
                     "block_insert" => BlockInsert(config, db, tr, commit, expectedDigest),
                     "layer_import" => LayerImport(config, db, tr, commit, expectedDigest),
+                    "entity_layer_assign" => EntityLayerAssign(config, db, tr, commit, expectedDigest),
                     _ => TextReplace(config, db, tr, commit, expectedDigest),
                 };
             }
@@ -663,6 +669,150 @@ public static class Writes
 
         var note = visibility ? new[] { "Đã đổi đóng băng/tắt layer: nếu màn hình chưa đổi, gõ REGEN" } : [];
         return Done("Đã nhập layer: " + summary, created + updated, ids, digest, messages.Concat(note));
+    }
+
+    private static JsonObject EntityLayerAssign(JsonObject config, Database db, Transaction tr, bool commit, string? expected)
+    {
+        if (Pure.GetBool(config, "createMissingLayers", out var createFlag) is { } argError)
+        {
+            return Failure(argError);
+        }
+
+        if (Pure.ParseAssignments(config["assignments"], out var rows, out var notes) is { } parseError)
+        {
+            return Failure(parseError);
+        }
+
+        var create = createFlag ?? true;
+        var layers = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        var problems = new List<string>();
+
+        // Layer đích: có sẵn thì dùng đúng cách viết của bản vẽ (không khoá/đóng băng), chưa có thì tạo (nếu được phép).
+        var targets = new Dictionary<string, (string Name, bool IsNew, int? Color)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            if (targets.ContainsKey(row.Layer))
+            {
+                continue;
+            }
+
+            try
+            {
+                SymbolUtilityServices.ValidateSymbolName(row.Layer, false);
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception)
+            {
+                problems.Add($"layer đích \"{row.Layer}\": tên chứa ký tự không hợp lệ");
+                continue;
+            }
+
+            if (layers.Has(row.Layer))
+            {
+                var existing = (LayerTableRecord)tr.GetObject(layers[row.Layer], OpenMode.ForRead);
+                if (existing.IsLocked || existing.IsFrozen)
+                {
+                    problems.Add($"layer đích \"{existing.Name}\" đang khoá hoặc đóng băng");
+                }
+
+                targets[row.Layer] = (existing.Name, false, null);
+            }
+            else if (!create)
+            {
+                problems.Add($"layer đích \"{row.Layer}\" chưa có và createMissingLayers=false");
+            }
+            else
+            {
+                targets[row.Layer] = (row.Layer, true, row.ColorIndex);
+            }
+        }
+
+        var plan = new List<(Pure.Assignment Row, ObjectId Id, string Current, string Target)>();
+        var unchanged = 0;
+        foreach (var row in rows)
+        {
+            if (!targets.TryGetValue(row.Layer, out var target))
+            {
+                continue;
+            }
+
+            if (!db.TryGetObjectId(new Handle(row.Handle), out var id) || id.IsErased
+                || !id.ObjectClass.IsDerivedFrom(Autodesk.AutoCAD.Runtime.RXObject.GetClass(typeof(Entity))))
+            {
+                problems.Add($"{row.HandleText}: không có phần tử này");
+                continue;
+            }
+
+            var entity = (Entity)tr.GetObject(id, OpenMode.ForRead);
+            if (entity.OwnerId.ObjectClass.DxfName != "BLOCK_RECORD"
+                || !((BlockTableRecord)tr.GetObject(entity.OwnerId, OpenMode.ForRead)).IsLayout)
+            {
+                problems.Add($"{row.HandleText}: không nằm trực tiếp trong không gian mô hình/layout (trong block, thuộc tính hoặc đỉnh)");
+                continue;
+            }
+
+            if (((LayerTableRecord)tr.GetObject(layers[entity.Layer], OpenMode.ForRead)).IsLocked)
+            {
+                problems.Add($"{row.HandleText}: layer hiện tại \"{entity.Layer}\" đang khoá");
+                continue;
+            }
+
+            if (string.Equals(entity.Layer, target.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                unchanged++;
+                continue;
+            }
+
+            plan.Add((row, id, entity.Layer, target.Name));
+        }
+
+        if (problems.Count > 0)
+        {
+            return Failure("E-ASSIGN-REJECTED: " + string.Join("; ", problems.Take(10))
+                + (problems.Count > 10 ? $"; … (+{problems.Count - 10})" : "") + ". Chưa đổi gì");
+        }
+
+        var newLayers = targets.Values.Where(t => t.IsNew).OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var digest = Pure.PlanDigest(
+            newLayers.Select(t => $"newlayer:{t.Name.ToUpperInvariant()}:{t.Color}")
+                .Concat(plan.OrderBy(p => p.Row.Handle).Select(p => $"asg:{p.Row.HandleText}:{p.Current.ToUpperInvariant()}>{p.Target.ToUpperInvariant()}")));
+        if (Changed(digest, expected) is { } changed)
+        {
+            return changed;
+        }
+
+        var perTarget = plan.GroupBy(p => p.Target, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => $"→ \"{g.Key}\": {g.Count()} phần tử");
+        var messages = newLayers.Select(t => $"tạo layer \"{t.Name}\"" + (t.Color is { } c ? $" (màu {c})" : ""))
+            .Concat(unchanged > 0 ? [$"{unchanged} phần tử đã ở đúng layer đích, giữ nguyên"] : [])
+            .Concat(perTarget).Concat(notes);
+        var summary = $"{plan.Count} phần tử sang layer đích, {newLayers.Count} layer tạo mới";
+        if (!commit)
+        {
+            return Done("Sẽ chuyển " + summary, plan.Count, plan.Select(p => p.Row.HandleText), digest, messages);
+        }
+
+        if (newLayers.Count > 0)
+        {
+            layers.UpgradeOpen();
+            foreach (var t in newLayers)
+            {
+                var record = new LayerTableRecord { Name = t.Name };
+                if (t.Color is { } color)
+                {
+                    record.Color = Color.FromColorIndex(ColorMethod.ByAci, (short)color);
+                }
+
+                layers.Add(record);
+                tr.AddNewlyCreatedDBObject(record, true);
+            }
+        }
+
+        foreach (var p in plan)
+        {
+            ((Entity)tr.GetObject(p.Id, OpenMode.ForWrite)).Layer = p.Target;
+        }
+
+        return Done("Đã chuyển " + summary, plan.Count, plan.Select(p => p.Row.HandleText), digest, messages);
     }
 
     private static JsonObject EntityDelete(JsonObject config, Database db, Transaction tr, bool commit, string? expected)

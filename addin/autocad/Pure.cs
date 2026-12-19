@@ -155,6 +155,106 @@ public static class Pure
         return $"E-ARGS: {key} phải là số nguyên";
     }
 
+    /// <summary>Một dòng của <c>entity_layer_assign</c>: phần tử (handle) sang layer đích; màu chỉ dùng khi phải tạo layer đích.</summary>
+    public sealed record Assignment(long Handle, string HandleText, string Layer, int? ColorIndex);
+
+    public const int MaxAssignments = 500;
+
+    /// <summary>
+    /// Đọc mảng <c>assignments</c> ({handle, layer, colorIndex?}). Một handle chỉ về MỘT layer: dòng lặp giống hệt (kể cả khác cách viết
+    /// handle hoặc hoa/thường của tên layer) bị bỏ kèm ghi chú; cùng handle mà khác layer là lỗi. Cùng layer đích mà khác colorIndex
+    /// cũng là lỗi (không đoán màu nào thắng). Sai kiểu/ngoài khoảng là lỗi cả lệnh. Trả null khi hợp lệ.
+    /// </summary>
+    public static string? ParseAssignments(JsonNode? node, out List<Assignment> rows, out List<string> notes)
+    {
+        rows = [];
+        notes = [];
+        if (node is not JsonArray array || array.Count is 0 || array.Count > MaxAssignments)
+        {
+            return $"E-ARGS: assignments phải là mảng 1–{MaxAssignments} dòng";
+        }
+
+        var byHandle = new Dictionary<long, (int Index, Assignment Row)>();
+        var colors = new Dictionary<string, (int Index, int? Color)>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < array.Count; i++)
+        {
+            var at = $"assignments[{i}]";
+            if (array[i] is not JsonObject o)
+            {
+                return $"E-ARGS: {at} phải là đối tượng";
+            }
+
+            var unknown = o.Select(p => p.Key).FirstOrDefault(k => k is not ("handle" or "layer" or "colorIndex"));
+            if (unknown is not null)
+            {
+                return $"E-ARGS: {at}.{unknown} không phải trường hợp lệ (handle, layer, colorIndex)";
+            }
+
+            var error = new[]
+            {
+                GetString(o, "handle", out var handleText), GetString(o, "layer", out var rawLayer), GetInt(o, "colorIndex", out var color),
+            }.FirstOrDefault(e => e is not null);
+            if (error is not null)
+            {
+                return $"{error} ({at})";
+            }
+
+            if (!TryParseHandle(handleText, out var handle, out var canonical))
+            {
+                return $"E-ARGS: {at}.handle không phải handle hex 1–16 chữ số";
+            }
+
+            var layer = rawLayer?.Trim() ?? "";
+            if (layer.Length is 0 or > 255 || layer.Contains('|'))
+            {
+                return $"E-LAYER-NAME: {at}.layer bắt buộc, tối đa 255 ký tự, không chứa '|'";
+            }
+
+            if (color is < 1 or > 255)
+            {
+                return $"E-LAYER-COLOR: {at}.colorIndex phải từ 1 đến 255";
+            }
+
+            if (colors.TryGetValue(layer, out var seenColor))
+            {
+                if (seenColor.Color != color && seenColor.Color is not null && color is not null)
+                {
+                    rows = [];
+                    return $"E-LAYER-CONFLICT: layer đích \"{layer}\" có hai colorIndex khác nhau (assignments[{seenColor.Index}] và {at})";
+                }
+
+                if (seenColor.Color is null && color is not null)
+                {
+                    colors[layer] = (seenColor.Index, color);
+                }
+            }
+            else
+            {
+                colors[layer] = (i, color);
+            }
+
+            var row = new Assignment(handle, canonical, layer, color);
+            if (byHandle.TryGetValue(handle, out var first))
+            {
+                if (!string.Equals(first.Row.Layer, layer, StringComparison.OrdinalIgnoreCase))
+                {
+                    rows = [];
+                    return $"E-ASSIGN-CONFLICT: handle {canonical} được gán hai layer khác nhau (assignments[{first.Index}] và {at})";
+                }
+
+                notes.Add($"{at}: handle {canonical} lặp assignments[{first.Index}], bỏ bản lặp");
+                continue;
+            }
+
+            byHandle[handle] = (i, row);
+            rows.Add(row);
+        }
+
+        // Màu hợp nhất theo layer đích (dòng nào có màu thì dùng, vì đã kiểm không xung đột).
+        rows = rows.Select(r => r with { ColorIndex = colors[r.Layer].Color }).ToList();
+        return null;
+    }
+
     /// <summary>Chuẩn tên layer mặc định (kiểu AIA, gồm layer hệ thống 0 và Defpoints): A-WALL, S-COLS-GRID, OG-PK-CO90-W400…</summary>
     public const string DefaultLayerPattern = @"^(0|Defpoints|[A-Za-z]{1,2}-[A-Za-z0-9]{2,6}(-[A-Za-z0-9._]{1,12})*)\z";
 
