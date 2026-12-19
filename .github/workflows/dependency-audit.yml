@@ -1,0 +1,49 @@
+# Quét dependency có lỗ hổng đã biết: Python (pip-audit trên môi trường cài từ pyproject) và NuGet của test add-in.
+# Không chạy trên mọi PR: advisory mới công bố sẽ làm đỏ cả PR không đụng dependency. Chỉ chạy khi PR/push đổi file khai
+# báo dependency, và hằng tuần để bắt advisory mới cho dependency đang dùng.
+name: dependency-audit
+
+on:
+  pull_request:
+    paths: ["pyproject.toml", "addin/tests/**/*.csproj", ".github/workflows/dependency-audit.yml"]
+  push:
+    branches: [main]
+    paths: ["pyproject.toml", "addin/tests/**/*.csproj", ".github/workflows/dependency-audit.yml"]
+  schedule:
+    - cron: "17 1 * * 1" # thứ Hai 08:17 giờ Việt Nam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - name: pip-audit (môi trường cài từ pyproject)
+        run: |
+          python3 -m venv .venv-audit
+          .venv-audit/bin/pip install -q -e . "pip-audit>=2.7,<3"
+          .venv-audit/bin/pip-audit --strict
+      - name: NuGet có lỗ hổng (test add-in)
+        run: |
+          dotnet restore addin/tests/XmcpPure.Tests
+          dotnet list addin/tests/XmcpPure.Tests package --vulnerable --include-transitive | tee nuget-vuln.txt
+          if grep -q "has the following vulnerable packages" nuget-vuln.txt; then
+            echo "::error::có gói NuGet với lỗ hổng đã biết"
+            exit 1
+          fi

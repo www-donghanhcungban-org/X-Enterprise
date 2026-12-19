@@ -1,0 +1,20 @@
+# Bảo mật
+
+## Báo lỗ hổng
+
+Báo riêng tư qua **Security → Report a vulnerability** của repo này trên GitHub (đừng mở issue công khai). Nêu phiên bản
+(`xmcp --version`), cách tái hiện và tác động. Mục tiêu: phản hồi trong 7 ngày.
+
+## Phạm vi và mô hình tin cậy
+
+- Hub chỉ nghe `127.0.0.1`, từ chối `Host`/`Origin` lạ (chống DNS rebinding); mỗi AI một token, kho chỉ giữ băm SHA-256.
+- Token của hub và của bridge không nằm trong repo, log hay commit; chỉ đọc từ biến môi trường hoặc file riêng của người dùng.
+- Ghi vào bản vẽ qua hai bước (xem trước rồi ghi), token xem trước dùng một lần, cần quyền `cad_write` cấp riêng.
+- Hub thụ động: không chạy mã tuỳ ý trong AutoCAD/Revit, không chạy script của repo khác.
+
+Lỗi thuộc phạm vi này (ví dụ vượt qua kiểm `Host`/`Origin`, lộ token, ghi CAD không qua xem trước) đều được coi là nghiêm trọng.
+
+## Quét tự động
+
+CI chạy `secret-scan` (gitleaks, toàn bộ lịch sử), `codeql` (Python), `dependency-audit` (pip-audit và NuGet, hằng tuần) và
+Dependabot cho GitHub Actions và pip. Action ghim theo SHA.

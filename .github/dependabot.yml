@@ -1,0 +1,28 @@
+# Dependabot: chỉ GitHub Actions và pip (theo cách làm của Dhcb-Tools).
+#
+# Action ghim theo SHA (chống action bị chiếm tag rồi chạy mã lạ trên runner): ghim SHA mà không ai cập nhật thì kẹt ở
+# bản cũ, nên Dependabot đẩy PR đổi SHA kèm chú thích phiên bản.
+# pip: `mcp` ghim đúng phiên bản (K-01) — nâng bản phải qua PR kèm chạy lại test tool; PR của Dependabot chính là đường đó.
+# KHÔNG bật cho NuGet: add-in tham chiếu DLL của chính AutoCAD (không phải gói NuGet); gói duy nhất là xunit của
+# test logic thuần, lỗ hổng của nó do dependency-audit.yml báo hằng tuần.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore(ci)
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore(deps)
