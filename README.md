@@ -25,6 +25,19 @@ Mở client **trong thư mục repo** sau khi đặt token của đúng client �
 
 Đọc bản vẽ không cần AutoCAD: đặt `XMCP_DXF_DIR` trỏ tới thư mục chứa file `.dxf` rồi dùng app `dxf`. Với AutoCAD thật cần Dhcb-Tools bridge đang chạy; kiểm bằng `python -m xmcp doctor`.
 
+## Bàn giao độc quyền một nhánh (nhiều máy)
+
+Dùng **một hub X-MCP chung**, các máy dùng checkout Git riêng và cùng một slug repo trên hub. Mỗi phiên dùng token XMCP riêng. Không đặt SQLite hoặc thư mục `.git` trên ổ chia sẻ. Máy khác có thể nối tới hub qua đường hầm riêng được quản trị viên thiết lập; hub vẫn chỉ nghe loopback. Không mở cổng hub ra Internet.
+
+Nối thêm MCP HTTP `http://127.0.0.1:8930/mcp/branch` (hoặc cổng loopback của đường hầm), cùng cơ chế Bearer token với `/mcp`. Tool `branch_work` nhận `repo`, `branch` (tên ngắn), và `action`:
+
+1. `status` xem ai đang giữ, thời điểm hết hạn (Unix giây) và checkpoint gần nhất; không trả mã quyền giữ. `acquire` lấy quyền khi nhánh chưa có người giữ, đã nhả hoặc hết hạn. Cất riêng `lease_id` trả về cho đúng phiên. Đừng commit hoặc gửi mã này trong bản bàn giao.
+2. Phiên giữ dùng `renew` với `lease_id` mỗi 30 giây khi chạy với TTL mặc định 120 giây (TTL cho phép 30–600 giây; nếu chọn giá trị khác, gia hạn sớm hơn). Client tự lập nhịp; hub không tự chạy agent. Mất gia hạn hoặc `check` bị từ chối thì dừng ghi/chuyển sang chỉ đọc.
+3. Sau khi đã lưu commit trên kho Git chung, gọi `checkpoint` với `lease_id`, `checkpoint_sha` đầy đủ và `checkpoint_note` (việc còn lại, test đã chạy). Hub lưu SHA do người giữ báo, **không xác minh commit đã lên Git**; phiên nhận phải fetch và kiểm tra trước khi tiếp tục. Không ghi token, mật khẩu hoặc nội dung `.env` trong ghi chú.
+4. Thoát bình thường: lưu checkpoint, gọi `release`, rồi phiên mới chủ động gọi `acquire`. Nếu máy mất kết nối, chờ hết TTL rồi mới nhận. Mã cũ không dùng lại được, kể cả khi cùng tài khoản nối lại. Chỉ phần đã đồng bộ mới chuyển được; file chưa đồng bộ vẫn nằm ở máy cũ.
+
+Tool này thực thi độc quyền **tại hub**, không khóa editor hoặc GitHub. Muốn chặn đẩy trực tiếp cần ruleset và một dịch vụ ghi riêng: dịch vụ phải kiểm quyền và tuần tự hóa đổi quyền với thao tác đẩy để tránh một lệnh đang chạy chen qua lúc bàn giao. Bản này không bật ruleset, không cung cấp dịch vụ push, không chuyển phiên hay thông tin đăng nhập AI. `claim` vùng file và `handoff_accept` cũ không cấp quyền giữ nhánh này.
+
 ## Đọc gì trước
 
 - [Kế hoạch phát triển](docs/plans/2026-12-18-ke-hoach-phat-trien.md): phạm vi, kiến trúc, bộ tool, lộ trình 5 giai đoạn, rủi ro và 7 câu hỏi cần chủ dự án trả lời. Đề xuất, chưa duyệt.

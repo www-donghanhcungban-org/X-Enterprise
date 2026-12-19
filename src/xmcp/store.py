@@ -124,6 +124,21 @@ _MIGRATIONS: list[str] = [
     CREATE INDEX cad_op_token ON cad_op(preview_token_hash, phase);
     CREATE INDEX cad_op_job ON cad_op(job_id) WHERE job_id IS NOT NULL;
     """,
+    # v3: khoá nhánh dùng chung tại một hub, độc lập với claim vùng file.
+    """
+    CREATE TABLE branch_lease (
+        repo_id INTEGER NOT NULL REFERENCES repo(id),
+        branch TEXT NOT NULL COLLATE NOCASE,
+        agent_id INTEGER NOT NULL REFERENCES agent(id),
+        lease_id TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        released INTEGER NOT NULL CHECK (released IN (0, 1)),
+        checkpoint_sha TEXT,
+        checkpoint_note TEXT,
+        checkpoint_by INTEGER REFERENCES agent(id),
+        PRIMARY KEY (repo_id, branch)
+    );
+    """,
 ]
 
 SCHEMA_VERSION = len(_MIGRATIONS)
