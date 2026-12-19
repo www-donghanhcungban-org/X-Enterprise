@@ -15,6 +15,7 @@ from .client_config import render as render_config
 from .config import DEFAULT_HOST, DEFAULT_PORT, ENV_TOKEN, ConfigError, data_dir, db_path, validate_listen
 from .doctor import run_doctor
 from .repo_reader import staged_paths
+from .setup_client import SETUP_CLIENTS, setup
 from .store import Store
 
 
@@ -96,6 +97,16 @@ def build_parser() -> argparse.ArgumentParser:
     grant.add_argument("--all", action="store_true", help="mọi AI đang đăng ký (host lạ vẫn bị chặn)")
     grant.add_argument("--revoke", action="store_true", help="thu hồi thay vì cấp")
 
+    setup_cmd = sub.add_parser(
+        "setup",
+        help="cấp token cho AI rồi lưu thẳng vào cấu hình client của nó (không in token); codex, antigravity",
+    )
+    setup_cmd.add_argument("client", choices=SETUP_CLIENTS)
+    setup_cmd.add_argument("--cad-write", action="store_true", help="cho phép ghi CAD (mặc định: chỉ đọc)")
+    setup_cmd.add_argument("--dry-run", action="store_true", help="chỉ nêu sẽ làm gì, không đổi gì")
+    setup_cmd.add_argument("--host", default=DEFAULT_HOST)
+    setup_cmd.add_argument("--port", type=int, default=DEFAULT_PORT)
+
     repo = sub.add_parser("repo", help="sổ repo").add_subparsers(dest="action", required=True)
     add = repo.add_parser("add")
     add.add_argument("slug")
@@ -153,6 +164,11 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
                 print(
                     f"{r['name']}\t{r['program']}\tcad_write={r['cad_write']}\tlast_seen={r['last_seen'] or '-'}"
                 )
+    elif args.command == "setup":
+        result = setup(
+            store, args.client, cad_write=args.cad_write, host=args.host, port=args.port, dry_run=args.dry_run
+        )
+        print(result.describe())
     elif args.command == "repo":
         if args.action == "add":
             added = repos.add_repo(store, args.slug, args.path, distro=args.distro)

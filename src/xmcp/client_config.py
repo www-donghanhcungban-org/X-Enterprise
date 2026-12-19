@@ -23,6 +23,14 @@ class ClientConfigError(ValueError):
     """Tên client hoặc địa chỉ không hợp lệ."""
 
 
+def token_env(client: str) -> str:
+    """Tên biến môi trường chứa token của `client`. Mỗi AI một biến riêng để AI này không mượn danh tính AI kia;
+    claude-code giữ `XMCP_TOKEN` (tương thích cấu hình cũ, hook `prime`/`precommit` đọc biến này)."""
+    if client not in CLIENTS:
+        raise ClientConfigError(f"client phải là một trong {CLIENTS}")
+    return ENV_TOKEN if client == "claude-code" else f"{ENV_TOKEN}_{client.upper()}"
+
+
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9._/-]*$")
 
 
@@ -86,10 +94,10 @@ def render(client: str, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, n
     if client == "codex":
         return (
             f"# Codex CLI: thêm vào ~/.codex/config.toml (hoặc .codex/config.toml của dự án đã tin cậy)\n"
-            f"# Đặt biến môi trường {ENV_TOKEN} trước khi mở codex; file không chứa token.\n"
+            f"# Đặt biến môi trường {token_env('codex')} trước khi mở codex (hoặc chạy `xmcp setup codex`); file không chứa token.\n"
             f"[mcp_servers.{name}]\n"
             f'url = "{url}"\n'
-            f'bearer_token_env_var = "{ENV_TOKEN}"\n'
+            f'bearer_token_env_var = "{token_env("codex")}"\n'
             "# Chỉ bỏ dấu # khi chạy `codex exec` không tương tác (không có người duyệt thì tool MCP bị hủy).\n"
             "# Dòng này cho phép MỌI tool của máy chủ này chạy không hỏi; xác minh bằng chạy thật trên Codex 0.178.0.\n"
             '# default_tools_approval_mode = "approve"\n'
