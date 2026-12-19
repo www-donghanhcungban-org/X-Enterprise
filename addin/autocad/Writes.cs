@@ -33,6 +33,14 @@ public static class Writes
             "text_replace",
             "Thay chuỗi trong TEXT/MTEXT của không gian mô hình (bỏ qua layer bị khoá)",
             Schema(("find", "string"), ("replace", "string"), ("maxChanges", "integer"))),
+        (
+            "layer_set",
+            "Đổi trạng thái layer ĐÃ CÓ (tắt/đóng băng/khoá/màu); không tạo, không xoá, không đụng layer xref",
+            Schema(("name", "string"), ("isOff", "boolean"), ("isFrozen", "boolean"), ("isLocked", "boolean"), ("colorIndex", "integer"))),
+        (
+            "entity_delete",
+            "Xoá phần tử theo handle (tối đa 500; từ chối nếu có handle không thấy hoặc ở layer khoá)",
+            Schema(("handles", "array"))),
     ];
 
     private static JsonObject Schema(params (string Name, string Type)[] fields)
@@ -40,7 +48,9 @@ public static class Writes
         var props = new JsonObject();
         foreach (var (name, type) in fields)
         {
-            props[name] = new JsonObject { ["type"] = type };
+            props[name] = type == "array"
+                ? new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } }
+                : new JsonObject { ["type"] = type };
         }
 
         return new JsonObject { ["type"] = "object", ["properties"] = props };
@@ -138,9 +148,23 @@ public static class Writes
         using (var tr = commit ? doc.Database.TransactionManager.StartTransaction()
                                : doc.Database.TransactionManager.StartOpenCloseTransaction())
         {
-            var result = command == "layer_create"
-                ? LayerCreate(config, doc.Database, tr, commit)
-                : TextReplace(config, doc.Database, tr, commit);
+            var db = doc.Database;
+            JsonObject result;
+            try
+            {
+                result = command switch
+                {
+                    "layer_create" => LayerCreate(config, db, tr, commit),
+                    "layer_set" => LayerSet(config, db, tr, commit),
+                    "entity_delete" => EntityDelete(config, db, tr, commit),
+                    _ => TextReplace(config, db, tr, commit),
+                };
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception ex)
+            {
+                // AutoCAD từ chối (layer hiện hành, đối tượng đang dùng…): giao dịch tự huỷ khi Dispose.
+                result = Failure("E-AUTOCAD: " + ex.ErrorStatus);
+            }
             if (commit && result["success"]?.GetValue<bool>() == true)
             {
                 tr.Commit(); // lỗi thì Dispose huỷ cả giao dịch: không ghi dở
@@ -201,6 +225,116 @@ public static class Writes
         table.Add(record);
         tr.AddNewlyCreatedDBObject(record, true);
         return Done($"Đã tạo layer \"{name}\" (màu {color})", 1, [record.Handle.ToString()]);
+    }
+
+    private static bool? Flag(JsonObject config, string key) =>
+        config[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
+
+    private static JsonObject LayerSet(JsonObject config, Database db, Transaction tr, bool commit)
+    {
+        var name = config["name"] is JsonValue n && n.TryGetValue<string>(out var nm) ? nm.Trim() : "";
+        if (name.Length is 0 or > 255)
+        {
+            return Failure("E-LAYER-NAME: name bắt buộc, tối đa 255 ký tự");
+        }
+
+        if (name.Contains('|'))
+        {
+            return Failure("E-LAYER-XREF: layer của xref không sửa qua lệnh này");
+        }
+
+        int? color = config["colorIndex"] is JsonValue cv && cv.TryGetValue<int>(out var ci) ? ci : null;
+        bool? off = Flag(config, "isOff"), frozen = Flag(config, "isFrozen"), locked = Flag(config, "isLocked");
+        if (color is < 1 or > 255)
+        {
+            return Failure("E-LAYER-COLOR: colorIndex phải từ 1 đến 255");
+        }
+
+        if (off is null && frozen is null && locked is null && color is null)
+        {
+            return Failure("E-LAYER-NOOP: cần ít nhất một trong isOff, isFrozen, isLocked, colorIndex");
+        }
+
+        var table = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        if (!table.Has(name))
+        {
+            return Failure($"E-LAYER-MISSING: không có layer \"{name}\"");
+        }
+
+        var id = table[name];
+        if (frozen == true && id == db.Clayer)
+        {
+            return Failure("E-LAYER-CURRENT: không đóng băng layer hiện hành");
+        }
+
+        var changes = new List<string>();
+        if (off is not null) { changes.Add($"isOff={off}"); }
+        if (frozen is not null) { changes.Add($"isFrozen={frozen}"); }
+        if (locked is not null) { changes.Add($"isLocked={locked}"); }
+        if (color is not null) { changes.Add($"colorIndex={color}"); }
+        var summary = $"layer \"{name}\": {string.Join(", ", changes)}";
+        if (!commit)
+        {
+            return Done("Sẽ đổi " + summary, 1, []);
+        }
+
+        var record = (LayerTableRecord)tr.GetObject(id, OpenMode.ForWrite);
+        if (off is not null) { record.IsOff = off.Value; }
+        if (frozen is not null) { record.IsFrozen = frozen.Value; }
+        if (locked is not null) { record.IsLocked = locked.Value; }
+        if (color is not null) { record.Color = Color.FromColorIndex(ColorMethod.ByAci, (short)color.Value); }
+        return Done("Đã đổi " + summary, 1, [record.Handle.ToString()]);
+    }
+
+    private static JsonObject EntityDelete(JsonObject config, Database db, Transaction tr, bool commit)
+    {
+        if (config["handles"] is not JsonArray array || array.Count is 0 or > 500)
+        {
+            return Failure("E-DELETE-ARGS: handles là mảng 1–500 chuỗi hex");
+        }
+
+        var table = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        var found = new List<(ObjectId Id, string Handle)>();
+        var problems = new List<string>();
+        foreach (var item in array)
+        {
+            var text = item is JsonValue v && v.TryGetValue<string>(out var s) ? s.Trim() : "";
+            if (!long.TryParse(text, System.Globalization.NumberStyles.AllowHexSpecifier, null, out var value)
+                || !db.TryGetObjectId(new Handle(value), out var id) || id.IsErased || !id.ObjectClass.IsDerivedFrom(Autodesk.AutoCAD.Runtime.RXObject.GetClass(typeof(Entity))))
+            {
+                problems.Add($"{text}: không có phần tử này");
+                continue;
+            }
+
+            var entity = (Entity)tr.GetObject(id, OpenMode.ForRead);
+            if (((LayerTableRecord)tr.GetObject(table[entity.Layer], OpenMode.ForRead)).IsLocked)
+            {
+                problems.Add($"{text}: layer \"{entity.Layer}\" đang khoá");
+                continue;
+            }
+
+            if (!found.Any(f => f.Id == id))
+            {
+                found.Add((id, entity.Handle.ToString()));
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            return Failure("E-DELETE-REJECTED: " + string.Join("; ", problems.Take(10)) + ". Chưa xoá gì");
+        }
+
+        if (!commit)
+        {
+            return Done($"Sẽ xoá {found.Count} phần tử", found.Count, found.Select(f => f.Handle));
+        }
+
+        foreach (var (id, _) in found)
+        {
+            tr.GetObject(id, OpenMode.ForWrite).Erase();
+        }
+
+        return Done($"Đã xoá {found.Count} phần tử", found.Count, found.Select(f => f.Handle));
     }
 
     private static JsonObject TextReplace(JsonObject config, Database db, Transaction tr, bool commit)
