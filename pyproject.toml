@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "x-mcp"
-version = "0.0.1"
+version = "0.3.0"
 description = "Hub MCP cục bộ: AI nhắn tin và bàn giao việc giữa các repo, nối AutoCAD và Revit"
 readme = "README.md"
 requires-python = ">=3.13"
