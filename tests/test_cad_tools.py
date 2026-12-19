@@ -122,6 +122,14 @@ class LogicTest(unittest.TestCase):
             len(text), cad_tools.HARD_MAX_CHARS
         )  # quá sâu: không cắt danh sách, trần ký tự lo
 
+    def test_queries_that_change_the_ui_are_refused(self) -> None:
+        before = len(self.bridge.requests)
+        for query, params in (("show_entities", {}), ("selection", {"handles": ["A1"]})):
+            with self.assertRaises(CadToolError, msg=query):
+                cad_tools.run_query(self.client, query, limit=1, params=params)
+        self.assertEqual(len(self.bridge.requests), before)  # không tới bridge
+        cad_tools.run_query(self.client, "selection", limit=1)  # đọc vùng chọn hiện tại thì vẫn được
+
     def test_params_validation(self) -> None:
         with self.assertRaises(CadToolError) as big:
             cad_tools.run_query(

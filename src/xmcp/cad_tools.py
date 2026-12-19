@@ -136,6 +136,10 @@ def run_query(
     if not _QUERY_NAME.match(query):
         raise CadToolError("tên truy vấn chỉ gồm chữ thường, số, '_' (tra bằng cad_catalog)")
     sent = dict(params or {})
+    # Hai truy vấn của bridge Dhcb-Tools đổi trạng thái giao diện (chọn đối tượng, zoom): không phải đọc thuần, và
+    # lệnh ERASE kế tiếp của người dùng sẽ xoá đúng thứ AI đã chọn sẵn.
+    if query == "show_entities" or (query == "selection" and sent.get("handles")):
+        raise CadToolError(f"{query!r} đổi vùng chọn/khung nhìn trên giao diện nên không chạy qua cad_query")
     try:
         encoded = json.dumps(sent, ensure_ascii=False).encode("utf-8")
     except (TypeError, ValueError) as exc:

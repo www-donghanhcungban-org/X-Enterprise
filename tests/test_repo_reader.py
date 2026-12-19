@@ -172,6 +172,30 @@ class GitTest(unittest.TestCase):
         self.assertIsNone(snap.loop_verdict)
 
 
+class PrefetchTest(unittest.TestCase):
+    def test_prefetched_snapshot_is_used_once_then_fresh(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo_reader.prefetch(root)
+            with mock.patch.object(repo_reader, "read_git") as git:
+                first = snapshot(root)  # dùng bản chụp trước, không chạy git lại
+                git.assert_not_called()
+                snapshot(root)  # bản chụp trước chỉ dùng một lần
+                git.assert_called_once()
+            self.assertEqual(first.path, str(root))
+
+    def test_stale_prefetch_is_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo_reader.prefetch(root)
+            with (
+                mock.patch("time.monotonic", return_value=1e12),
+                mock.patch.object(repo_reader, "read_git") as git,
+            ):
+                snapshot(root)
+                git.assert_called_once()
+
+
 class LocalPathTest(unittest.TestCase):
     def test_local_path(self) -> None:
         repo = Repo(

@@ -14,7 +14,7 @@ from unittest import mock
 from mcp import Client
 
 from xmcp import config, handoff
-from xmcp.auth import issue_agent
+from xmcp.auth import issue_agent, rotate_token
 from xmcp.config import ConfigError, data_dir, db_path, validate_listen
 from xmcp.repos import add_repo
 from xmcp.server import HubGuard, build_app, build_server, render_handoff
@@ -78,6 +78,15 @@ class ToolsOverMcpTest(unittest.IsolatedAsyncioTestCase):
     async def _call(self, agent: Any, name: str, args: dict[str, Any] | None = None) -> Any:
         async with Client(build_server(self.store, fixed_agent=agent)) as client:
             return await client.call_tool(name, args or {})
+
+    async def test_stdio_identity_is_rechecked_after_token_rotation(self) -> None:
+        agent, token = issue_agent(self.store, "stdio-ai", "claude-code")
+        async with Client(build_server(self.store, fixed_agent=agent, fixed_token=token)) as client:
+            ok = await client.call_tool("search", {"query": "x"})
+            self.assertFalse(ok.is_error)
+            rotate_token(self.store, "stdio-ai")  # tiến trình stdio đang chạy phải mất quyền ngay
+            denied = await client.call_tool("search", {"query": "x"})
+            self.assertTrue(denied.is_error)
 
     async def test_lists_exactly_the_ten_tools(self) -> None:
         async with Client(build_server(self.store, fixed_agent=self.a)) as client:
