@@ -6,7 +6,7 @@
 -->
 <ApplicationPackage
     SchemaVersion="1.0"
-    AppVersion="0.3.0"
+    AppVersion="0.4.0"
     ProductCode="{6F1D0C52-8A47-4E39-B2C6-5D9E3A71F0B8}"
     Name="X-MCP Bridge"
     Description="Bridge HTTP chỉ nghe 127.0.0.1 để hub X-MCP đọc bản vẽ AutoCAD đang mở."

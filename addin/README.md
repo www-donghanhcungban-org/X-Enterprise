@@ -35,7 +35,7 @@ Script build add-in, chép vào `ApplicationPlugins` (AutoCAD tự nạp mỗi l
 hub (`127.0.0.1:8930`) bật khi đăng nhập Windows, chạy bằng `pythonw.exe` + `scripts/chay_hub.pyw` (không cửa sổ nào), chết thì dựng lại sau 5 giây
 (Task Scheduler không tự chạy lại khi tiến trình con bị giết — đã thử). Nếu cả vòng lặp bị giết (đã gặp một lần: mã thoát
 `0xC000013A`, kiểu Ctrl+C/đóng console, chưa rõ nguyên nhân), trigger lặp mỗi 5 phút của tác vụ chạy lại hub. Log: `%LOCALAPPDATA%\xmcp\hub.log`.
-`cai-dat.ps1` chỉ dùng ASCII vì Windows PowerShell 5.1 đọc UTF-8 không BOM theo ANSI. Bản 0.3.0 là phiên bản gói (bundle);
+`cai-dat.ps1` chỉ dùng ASCII vì Windows PowerShell 5.1 đọc UTF-8 không BOM theo ANSI. Bản 0.4.0 là phiên bản gói (bundle);
 `0.3.1-xmcp` trong `cad_status` là phiên bản giao thức bridge.
 
 ## Build và cài thủ công (không cần quyền quản trị)

@@ -11,12 +11,12 @@ SHA_PIN = re.compile(r"^[0-9a-f]{40}$")
 
 
 class SecurityPolicyTest(unittest.TestCase):
-    def test_private_reporting_is_never_promised_unconditionally(self) -> None:
+    def test_security_md_names_the_private_reporting_channel(self) -> None:
+        # Kênh này phải được bật ở Settings của repo (kiểm tay: `gh api repos/<repo>/private-vulnerability-reporting` →
+        # enabled true; bật ngày 2026-12-19). Test chỉ giữ cho SECURITY.md không mất lời chỉ kênh và không dặn mở issue công khai.
         text = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
-        if "Report a vulnerability" in text:
-            # Repo chưa chắc đã bật tính năng này: câu chữ phải có điều kiện và có đường dự phòng.
-            self.assertIn("Nếu tab **Security**", text)
-            self.assertIn("Chưa thấy nút này", text)
+        self.assertIn("Report a vulnerability", text)
+        self.assertIn("Đừng mở issue công", text)
 
     def test_every_action_is_pinned_to_a_full_sha(self) -> None:
         workflows = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
