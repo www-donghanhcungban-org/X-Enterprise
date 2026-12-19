@@ -243,6 +243,50 @@ public class ArgsTests
         Assert.Equal([evil], skipped); // chưa kiểm được, không tính là hợp lệ lẫn sai
     }
 
+    private static string? Attrs(string json, out List<Pure.AttrEdit> edits, out List<string> notes) =>
+        Pure.ParseAttrEdits(JsonNode.Parse(json), out edits, out notes);
+
+    [Fact]
+    public void AttrEditsParseAndDedupe()
+    {
+        Assert.Null(Attrs("""[{"handle":"1a","tag":"NO","value":"01"},{"handle":"001A","tag":"no","value":"01"},{"handle":"1B","tag":"NO","value":""}]""",
+            out var edits, out var notes));
+        Assert.Equal(2, edits.Count);
+        Assert.Equal("1A", edits[0].HandleText);
+        Assert.Equal("", edits[1].Value); // giá trị rỗng hợp lệ (xoá nội dung)
+        Assert.Single(notes);
+    }
+
+    [Fact]
+    public void SameHandleAndTagWithTwoValuesIsAConflict()
+    {
+        Assert.StartsWith("E-ATTR-CONFLICT",
+            Attrs("""[{"handle":"1A","tag":"NO","value":"1"},{"handle":"1a","tag":"No","value":"2"}]""", out var edits, out _));
+        Assert.Empty(edits);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("[1]")]
+    [InlineData("""[{"tag":"NO","value":"1"}]""")]
+    [InlineData("""[{"handle":"1A","value":"1"}]""")]
+    [InlineData("""[{"handle":"1A","tag":"NO"}]""")]
+    [InlineData("""[{"handle":"1A","tag":"N O","value":"1"}]""")]
+    [InlineData("""[{"handle":"1A","tag":"","value":"1"}]""")]
+    [InlineData("""[{"handle":"zz","tag":"NO","value":"1"}]""")]
+    [InlineData("""[{"handle":"1A","tag":"NO","value":"a\nb"}]""")]
+    [InlineData("""[{"handle":"1A","tag":"NO","value":5}]""")]
+    [InlineData("""[{"handle":"1A","tag":"NO","value":"1","x":1}]""")]
+    public void BadAttrEditsAreRejected(string json) => Assert.NotNull(Attrs(json, out _, out _));
+
+    [Fact]
+    public void AttrValueLengthIsBounded()
+    {
+        Assert.Null(Attrs($$"""[{"handle":"1","tag":"T","value":"{{new string('x', Pure.MaxAttrValueLength)}}"}]""", out _, out _));
+        Assert.NotNull(Attrs($$"""[{"handle":"1","tag":"T","value":"{{new string('x', Pure.MaxAttrValueLength + 1)}}"}]""", out _, out _));
+    }
+
     private static string? Map(string json, out List<Pure.MapRule> rules) => Pure.ParseLayerMap(JsonNode.Parse(json), out rules);
 
     [Fact]
