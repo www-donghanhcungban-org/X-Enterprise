@@ -46,6 +46,25 @@ class PathMappingTest(unittest.TestCase):
         with self.assertRaises(RepoError):
             windows_to_wsl("C:\\a\\..\\b")
 
+    def test_backslash_cannot_hide_dot_dot(self) -> None:
+        # Trước đây `/mnt/c/a\..\..\Windows` qua phép kiểm '..' rồi thành `C:\a\..\..\Windows` = `C:\Windows`.
+        with self.assertRaises(RepoError):
+            wsl_to_windows("/mnt/c/a\\..\\..\\Windows", None)
+        with self.assertRaises(RepoError):
+            wsl_to_windows("/home/u\\x", "Ubuntu")
+
+    def test_distro_name_is_validated(self) -> None:
+        for bad in ("..", ".", "a b", "a:b", "", "x\\y"):
+            self.assertIsNone(wsl_to_windows("/home/u", bad), bad)
+        with self.assertRaises(RepoError):
+            windows_to_wsl("\\\\wsl.localhost\\..\\etc")
+        self.assertEqual(windows_to_wsl("\\\\wsl.localhost\\Ubuntu-22.04\\home"), ("/home", "Ubuntu-22.04"))
+
+    def test_drive_relative_path_is_not_absolute(self) -> None:
+        with self.assertRaises(RepoError):
+            windows_to_wsl("a:b")  # `a:b` là tương đối theo ổ A, không phải `A:\b`
+        self.assertEqual(windows_to_wsl("C:"), ("/mnt/c", None))
+
     def test_round_trip(self) -> None:
         for path, distro in (("/home/u/p", "Ubuntu"), ("/mnt/c/x/y", None)):
             win = wsl_to_windows(path, distro)
