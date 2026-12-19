@@ -36,6 +36,18 @@ Nối thêm MCP HTTP `http://127.0.0.1:8930/mcp/branch` (hoặc cổng loopback 
 3. Sau khi đã lưu commit trên kho Git chung, gọi `checkpoint` với `lease_id`, `checkpoint_sha` đầy đủ và `checkpoint_note` (việc còn lại, test đã chạy). Hub lưu SHA do người giữ báo, **không xác minh commit đã lên Git**; phiên nhận phải fetch và kiểm tra trước khi tiếp tục. Không ghi token, mật khẩu hoặc nội dung `.env` trong ghi chú.
 4. Thoát bình thường: lưu checkpoint, gọi `release`, rồi phiên mới chủ động gọi `acquire`. Nếu máy mất kết nối, chờ hết TTL rồi mới nhận. Mã cũ không dùng lại được, kể cả khi cùng tài khoản nối lại. Chỉ phần đã đồng bộ mới chuyển được; file chưa đồng bộ vẫn nằm ở máy cũ.
 
+### Tự báo còn sống theo vòng đời tiến trình
+
+Khi hub đã chạy và máy này có token XMCP riêng, mở Claude Code từ đúng checkout bằng:
+
+```sh
+xmcp branch-run --repo owner/repo --branch xmcp/handoff -- claude
+```
+
+Dùng `--port` nếu nối qua cổng khác trên loopback, chẳng hạn đường hầm riêng. Launcher chỉ khởi động chương trình sau khi lấy được quyền. Khi tiến trình còn chạy, launcher tự gia hạn mỗi 30 giây với hạn 120 giây. Thoát mã 0 thì nhả ngay nếu không còn lần ghi chờ. Nếu gia hạn lỗi, launcher dừng tiến trình con mà nó mở và không nhả sớm; mất điện, ngắt và thoát lỗi cũng chờ hub hết hạn. Launcher không bảo đảm dừng mọi tiến trình con tách rời; cổng ghi GitHub vẫn kiểm mã giữ nhánh tại hub.
+
+Launcher không tự mở tài khoản khác, không tự đẩy commit và không lưu phiên Claude. Trước khi thoát sạch, phiên phải tự đồng bộ commit và ghi checkpoint nếu muốn bàn giao. Nếu dùng tool trong tiến trình con, lấy mã giữ từ `XMCP_BRANCH_LEASE_ID` mà không in ra. Tiến trình giữ token XMCP của chính nó, không nhận token cài đặt GitHub App qua launcher.
+
 ### Ghi lên GitHub có kiểm quyền (tùy chọn, mặc định tắt)
 
 Dùng một nhánh thử nghiệm cố định, ví dụ `xmcp/handoff`, **không dùng nhánh chính**. Chủ repo tạo nhánh trước, cấu hình [ruleset hạn chế cập nhật](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#restrict-updates) đúng nhánh và chỉ cho **một GitHub App** ghi. Không cấp đường ghi trực tiếp cho các phiên, CI khác hay quản trị viên trong thử nghiệm. Một hub duy nhất giữ DB trên đĩa cục bộ; quyền hệ điều hành của tài khoản chạy hub bảo vệ DB và thông tin đăng nhập (không cùng tài khoản hệ điều hành với các agent). Không phục hồi DB cũ trong khi App còn khả năng ghi.

@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, branch_publish, handoff, messages, precommit, repos, tools
+from . import __version__, branch_publish, branch_runner, handoff, messages, precommit, repos, tools
 from .auth import AuthError, authenticate, issue_agent, rotate_token, set_cad_write
 from .client_config import CLIENTS, agents_snippet, render_hook
 from .client_config import render as render_config
@@ -70,6 +70,12 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="chạy hub qua Streamable HTTP (chỉ loopback)")
     serve.add_argument("--host", default=DEFAULT_HOST)
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
+
+    runner = sub.add_parser("branch-run", help="mở chương trình và tự gia hạn quyền giữ nhánh")
+    runner.add_argument("--repo", required=True)
+    runner.add_argument("--branch", required=True)
+    runner.add_argument("--port", type=int, default=DEFAULT_PORT)
+    runner.add_argument("argv", nargs=argparse.REMAINDER, help="-- chương trình [đối số ...]")
 
     recovery = sub.add_parser("branch-reconcile", help="quản trị: đối soát lần ghi GitHub chưa rõ")
     recovery.add_argument("operation")
@@ -206,6 +212,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"lỗi: {exc}", file=sys.stderr)
             return 2
         return 0
+    if args.command == "branch-run":
+        try:
+            return branch_runner.run(args.repo, args.branch, args.port, args.argv)
+        except ValueError as exc:
+            print(f"lỗi: {exc}", file=sys.stderr)
+            return 2
     try:
         if args.command == "serve":
             validate_listen(args.host, args.port)  # từ chối trước khi mở kho

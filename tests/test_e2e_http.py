@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -134,6 +136,60 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(released.is_error)
             takeover = await b.call_tool("branch_work", {"action": "acquire", **target})
             self.assertEqual(json.loads(_text(takeover))["holder"], "b")
+
+    async def test_two_real_launchers_share_one_lease(self) -> None:
+        ready = Path(self.tmp.name) / "ready"
+        leave = Path(self.tmp.name) / "leave"
+        branch = "xmcp/cli-pilot"
+
+        async def launch(token: str, code: str) -> asyncio.subprocess.Process:
+            return await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-m",
+                "xmcp",
+                "branch-run",
+                "--repo",
+                "owner/repo",
+                "--branch",
+                branch,
+                "--port",
+                str(self.port),
+                "--",
+                sys.executable,
+                "-c",
+                code,
+                env={**os.environ, "XMCP_TOKEN": token},
+                stderr=asyncio.subprocess.PIPE,
+            )
+
+        stop_code = (
+            "from pathlib import Path; import time; "
+            f"Path({str(ready)!r}).touch(); "
+            f"stop=Path({str(leave)!r}); "
+            "exec('while not stop.exists(): time.sleep(0.02)')"
+        )
+        first = await launch(self.tok_a, stop_code)
+        try:
+            for _ in range(150):
+                if ready.exists() or first.returncode is not None:
+                    break
+                await asyncio.sleep(0.02)
+            self.assertTrue(ready.exists())
+            second = await launch(self.tok_b, "raise SystemExit(77)")
+            _, error = await asyncio.wait_for(second.communicate(), 8)
+            self.assertEqual(second.returncode, 2)
+            self.assertIn("acquire", error.decode())
+            leave.touch()
+            _, error = await asyncio.wait_for(first.communicate(), 8)
+            self.assertEqual(first.returncode, 0, error.decode())
+            next_owner = await launch(self.tok_b, "pass")
+            _, error = await asyncio.wait_for(next_owner.communicate(), 8)
+            self.assertEqual(next_owner.returncode, 0, error.decode())
+        finally:
+            leave.touch()
+            if first.returncode is None:
+                first.kill()
+                await first.wait()
 
     async def test_bad_or_missing_token_is_rejected(self) -> None:
         for token in (None, "xmcp_sai"):
