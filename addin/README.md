@@ -35,6 +35,10 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     thường). Thay cho nhập/tăng/đánh số thuộc tính của Dhcb-Tools: AI tự tính dãy giá trị (vị trí từ `block_attributes`) rồi gửi. Từ chối cả
     lệnh nếu handle không phải tham chiếu block ở không gian mô hình/layout, thẻ thiếu hoặc trùng, layer của block hoặc thuộc tính khoá,
     một (handle, tag) hai giá trị. Đã chạy thật (DXF thử có thuộc tính): `docs/bang-chung/giai-doan-4/attribute-set-that.md`.
+  - `drawing_purge`: dọn đối tượng không dùng bằng chính API `Database.Purge` của AutoCAD; bật từng loại `layers`, `blocks`, `linetypes`,
+    `textStyles`, `dimStyles` (mặc định KHÔNG dọn gì, phải bật ít nhất một; khoá lạ là lỗi); `keepLayerNameContains` giữ layer theo tên. Không
+    đụng layer 0, Defpoints, layer hiện hành, layer/block xref, block ẩn danh, Continuous/ByLayer/ByBlock/Standard. Một lượt mỗi lần gọi:
+    thứ chỉ hết dùng sau lượt này cần chạy lại (xem trước + token mỗi lượt). Đã chạy thật: `docs/bang-chung/giai-doan-4/drawing-purge-that.md`.
   - `entity_delete`: xoá theo handle (tối đa 500); từ chối cả lệnh nếu có handle không thấy hoặc ở layer khoá.
   Mặc định `dryRun`: chỉ tính và cấp `previewToken`. Ghi thật cần token còn hạn 10 phút, dùng **một lần** (tiêu thụ trước khi
   ghi), khớp lệnh + cấu hình + tài liệu của lần xem trước; ghi trong một giao dịch, lỗi thì huỷ cả giao dịch.
