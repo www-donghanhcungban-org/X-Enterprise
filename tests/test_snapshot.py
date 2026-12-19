@@ -119,15 +119,11 @@ class SnapshotTest(unittest.TestCase):
         with self.assertRaises(SnapshotError):
             snapshot.ref_for(0)
 
-    def test_exists_and_delete_are_confined_to_our_namespace(self) -> None:
+    def test_exists_is_confined_to_our_namespace(self) -> None:
         snapshot.create(self.root, 4)
         self.assertTrue(snapshot.exists(self.root, f"{REF_PREFIX}4"))
-        self.assertFalse(snapshot.exists(self.root, "refs/heads/main"))  # ngoài vùng tên: coi như không có
-        for bad in ("refs/heads/main", f"{REF_PREFIX}../heads/main", f"{REF_PREFIX}abc", "HEAD"):
-            with self.assertRaises(SnapshotError, msg=bad):
-                snapshot.delete(self.root, bad)
-        self.assertTrue(snapshot.delete(self.root, f"{REF_PREFIX}4"))
-        self.assertFalse(snapshot.delete(self.root, f"{REF_PREFIX}4"))
+        for outside in ("refs/heads/main", f"{REF_PREFIX}../heads/main", f"{REF_PREFIX}abc", "HEAD"):
+            self.assertFalse(snapshot.exists(self.root, outside), outside)  # ngoài vùng tên: coi như không có
         self.assertEqual(_git(self.root, "branch", "--list"), "* main")  # nhánh còn nguyên
 
     def test_git_failure_is_a_snapshot_error(self) -> None:

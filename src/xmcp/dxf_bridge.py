@@ -13,6 +13,7 @@ An toàn:
 from __future__ import annotations
 
 import codecs
+import contextlib
 import os
 import re
 from collections import Counter
@@ -167,10 +168,8 @@ def parse(path: Path) -> DxfSummary:
             elif header_var == "$INSUNITS" and code == 70:
                 out.units = _as_int(value)
             elif header_var in ext and code in (10, 20, 30):
-                try:
+                with contextlib.suppress(ValueError):
                     ext[header_var][code] = float(value)
-                except ValueError:
-                    pass
         elif section == "TABLES" and layer_row is not None:
             if code == 2:
                 layer_row["name"] = value

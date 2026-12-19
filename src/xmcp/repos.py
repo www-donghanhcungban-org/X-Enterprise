@@ -118,9 +118,9 @@ def add_repo(
     distro: str | None = None,
     source: str = "thu-cong",
     default_branch: str | None = None,
-    has_xt: bool = False,
+    has_xt: bool | None = None,
 ) -> Repo:
-    """Thêm repo; trùng `slug` thì từ chối (dùng `update` nếu muốn đổi)."""
+    """Thêm repo; trùng `slug` thì từ chối (dùng `update` nếu muốn đổi). `has_xt=None` thì dò thư mục `.xtemplates`."""
     slug = slug.strip()
     if not slug or slug != make_slug(slug):
         raise RepoError(f"slug không hợp lệ (chữ thường, số, . _ - /): {slug!r}")
@@ -131,6 +131,8 @@ def add_repo(
         distro = distro or unc_distro
     path = _check_posix(path)
     win = wsl_to_windows(path, distro)
+    if has_xt is None:  # đường dẫn nào truy cập được từ máy chạy hub thì dò bằng đường đó
+        has_xt = any(detect_xt(Path(p)) for p in (win, path) if p)
     try:
         cur = store.conn.execute(
             "INSERT INTO repo(slug, path, distro, win_path, default_branch, has_xt, source) VALUES (?, ?, ?, ?, ?, ?, ?)",
