@@ -51,6 +51,12 @@ public static class Writes
             "Chèn block từ kho block MEP (tên Hệ-PK-Loại-Cỡ / Hệ-ONG-Cỡ, tra bằng cad_block_catalog) vào không gian mô hình tại x,y; "
             + "nhập định nghĩa từ KHO-BLOCK-MEP.dwg nếu bản vẽ chưa có; đặt trên layer cùng tên block (tạo nếu chưa có); từ chối layer khoá",
             Schema(("name", "string"), ("x", "number"), ("y", "number"), ("rotationDeg", "number"), ("scale", "number"), ("layer", "string"), ("colorIndex", "integer"))),
+        (
+            "layer_import",
+            "Nhập hàng loạt layer (tối đa 500 dòng): tạo layer chưa có, cập nhật layer đã có theo các ô được cho (màu ACI, linetype đã nạp, lineWeight, "
+            + "isPlottable, description, isFrozen, isOff, isLocked); ô vắng = giữ nguyên. Dòng trùng tên khác nhau thì từ chối cả lệnh; "
+            + "linetype chưa nạp hoặc đóng băng layer hiện hành cũng từ chối; không đụng layer xref",
+            Schema(("layers", "objects"))),
     ];
 
     private static JsonObject Schema(params (string Name, string Type)[] fields)
@@ -58,9 +64,12 @@ public static class Writes
         var props = new JsonObject();
         foreach (var (name, type) in fields)
         {
-            props[name] = type == "array"
-                ? new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } }
-                : new JsonObject { ["type"] = type };
+            props[name] = type switch
+            {
+                "array" => new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } },
+                "objects" => new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "object" } },
+                _ => new JsonObject { ["type"] = type },
+            };
         }
 
         return new JsonObject { ["type"] = "object", ["properties"] = props };
@@ -165,6 +174,7 @@ public static class Writes
                     "layer_set" => LayerSet(config, db, tr, commit, expectedDigest),
                     "entity_delete" => EntityDelete(config, db, tr, commit, expectedDigest),
                     "block_insert" => BlockInsert(config, db, tr, commit, expectedDigest),
+                    "layer_import" => LayerImport(config, db, tr, commit, expectedDigest),
                     _ => TextReplace(config, db, tr, commit, expectedDigest),
                 };
             }
@@ -528,6 +538,131 @@ public static class Writes
         if (locked is not null) { record.IsLocked = locked.Value; }
         if (color is not null) { record.Color = Color.FromColorIndex(ColorMethod.ByAci, (short)color.Value); }
         return Done("Đã đổi " + summary, 1, [record.Handle.ToString()], digest);
+    }
+
+    private static JsonObject LayerImport(JsonObject config, Database db, Transaction tr, bool commit, string? expected)
+    {
+        if (Pure.ParseLayerRows(config["layers"], out var rows, out var notes) is { } parseError)
+        {
+            return Failure(parseError);
+        }
+
+        var layers = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        var linetypes = (LinetypeTable)tr.GetObject(db.LinetypeTableId, OpenMode.ForRead);
+        var lines = new List<string>();
+        var plan = new List<(Pure.LayerRow Row, LayerTableRecord? Existing, ObjectId Linetype, List<string> Changes)>();
+        foreach (var row in rows)
+        {
+            try
+            {
+                SymbolUtilityServices.ValidateSymbolName(row.Name, false);
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception)
+            {
+                return Failure($"E-LAYER-NAME: tên layer \"{row.Name}\" chứa ký tự không hợp lệ");
+            }
+
+            var linetypeId = ObjectId.Null;
+            if (!string.IsNullOrEmpty(row.Linetype))
+            {
+                if (!linetypes.Has(row.Linetype))
+                {
+                    // Không tự nạp từ file .lin; thiếu thì từ chối cả lệnh, không im lặng giữ nét cũ rồi báo thành công.
+                    return Failure($"E-LINETYPE-MISSING: bản vẽ chưa có linetype \"{row.Linetype}\" (layer \"{row.Name}\")");
+                }
+
+                linetypeId = linetypes[row.Linetype];
+            }
+
+            if (row.LineWeight is { } w && (w == -3 ? false : w < 0 || !Enum.IsDefined(typeof(LineWeight), (LineWeight)w)))
+            {
+                return Failure($"E-LINEWEIGHT: lineWeight {w} (layer \"{row.Name}\") không thuộc bảng chuẩn của AutoCAD (0, 5, 9, 13, 15, 18, 20, 25 … 211, hoặc -3 mặc định)");
+            }
+
+            LayerTableRecord? existing = layers.Has(row.Name)
+                ? (LayerTableRecord)tr.GetObject(layers[row.Name], OpenMode.ForRead)
+                : null;
+            if (row.Frozen == true && existing is not null && existing.ObjectId == db.Clayer)
+            {
+                return Failure($"E-LAYER-CURRENT: layer \"{row.Name}\" đang hiện hành, AutoCAD không cho đóng băng");
+            }
+
+            var changes = new List<string>();
+            if (existing is null)
+            {
+                changes.Add("tạo mới");
+            }
+            else
+            {
+                if (row.ColorIndex is { } c && !(existing.Color.IsByAci && existing.Color.ColorIndex == c)) { changes.Add($"màu {c}"); }
+                if (!linetypeId.IsNull && existing.LinetypeObjectId != linetypeId) { changes.Add($"linetype {row.Linetype}"); }
+                if (row.LineWeight is { } lw && existing.LineWeight != (LineWeight)lw) { changes.Add($"lineWeight {lw}"); }
+                if (row.Plottable is { } p && existing.IsPlottable != p) { changes.Add($"isPlottable {p}"); }
+                if (row.Description is { } d && !string.Equals(existing.Description ?? "", d, StringComparison.Ordinal)) { changes.Add("mô tả"); }
+                if (row.Frozen is { } f && existing.IsFrozen != f) { changes.Add($"isFrozen {f}"); }
+                if (row.Off is { } o && existing.IsOff != o) { changes.Add($"isOff {o}"); }
+                if (row.Locked is { } l && existing.IsLocked != l) { changes.Add($"isLocked {l}"); }
+            }
+
+            lines.Add(existing is null
+                ? $"new:{row.Name.ToUpperInvariant()}"
+                : $"upd:{existing.Name.ToUpperInvariant()}:{existing.Color.ColorIndex}:{existing.LinetypeObjectId.Handle}:{(int)existing.LineWeight}"
+                  + $":{existing.IsPlottable}:{existing.IsFrozen}:{existing.IsOff}:{existing.IsLocked}:{Pure.Sha256(existing.Description ?? "")}");
+            plan.Add((row, existing, linetypeId, changes));
+        }
+
+        var digest = Pure.PlanDigest(lines);
+        if (Changed(digest, expected) is { } changed)
+        {
+            return changed;
+        }
+
+        var created = plan.Count(x => x.Existing is null);
+        var updated = plan.Count(x => x.Existing is not null && x.Changes.Count > 0);
+        var same = plan.Count - created - updated;
+        var summary = $"{created} layer tạo mới, {updated} cập nhật, {same} giữ nguyên (đã trùng bản vẽ)";
+        var messages = plan.Where(x => x.Changes.Count > 0 && x.Existing is not null)
+            .Select(x => $"\"{x.Row.Name}\": {string.Join(", ", x.Changes)}").Concat(notes);
+        if (!commit)
+        {
+            return Done("Sẽ nhập layer: " + summary, created + updated, [], digest, messages);
+        }
+
+        var ids = new List<string>();
+        var visibility = false;
+        foreach (var (row, existing, linetypeId, changes) in plan)
+        {
+            if (existing is not null && changes.Count is 0)
+            {
+                continue;
+            }
+
+            LayerTableRecord record;
+            if (existing is null)
+            {
+                record = new LayerTableRecord { Name = row.Name };
+                layers.UpgradeOpen();
+                layers.Add(record);
+                tr.AddNewlyCreatedDBObject(record, true);
+            }
+            else
+            {
+                record = (LayerTableRecord)tr.GetObject(existing.ObjectId, OpenMode.ForWrite);
+            }
+
+            if (row.ColorIndex is { } color) { record.Color = Color.FromColorIndex(ColorMethod.ByAci, (short)color); }
+            if (!linetypeId.IsNull) { record.LinetypeObjectId = linetypeId; }
+            if (row.LineWeight is { } lw) { record.LineWeight = (LineWeight)lw; }
+            if (row.Plottable is { } plottable) { record.IsPlottable = plottable; }
+            if (row.Description is { } description) { record.Description = description; }
+            if (row.Frozen is { } frozen) { record.IsFrozen = frozen; visibility = true; }
+            if (row.Off is { } off) { record.IsOff = off; visibility = true; }
+            if (row.Locked is { } locked) { record.IsLocked = locked; }
+            ids.Add(record.Handle.ToString());
+        }
+
+        var note = visibility ? new[] { "Đã đổi đóng băng/tắt layer: nếu màn hình chưa đổi, gõ REGEN" } : [];
+        return Done("Đã nhập layer: " + summary, created + updated, ids, digest, messages.Concat(note));
     }
 
     private static JsonObject EntityDelete(JsonObject config, Database db, Transaction tr, bool commit, string? expected)
