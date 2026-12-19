@@ -24,7 +24,7 @@
 
 - ADR-0001: hub chạy trên Windows (phương án C). ADR-0002: X-MCP độc lập Dhcb-Tools bằng add-in chạy trong AutoCAD.
 - Hub thụ động: chỉ nghe `127.0.0.1`, không chạy script của repo khác (`loop_verdict` luôn `None`; git chạy với `core.fsmonitor` tắt), không ghi vào repo khác trừ ảnh chụp đã bật tường minh, không ghi lên GitHub.
-- `xmcp stdio` mở thẳng kho SQLite (WAL, `BEGIN IMMEDIATE`); `search` chỉ trả tin AI gọi gửi/nhận, bàn giao thì cả hub thấy; `mcp==2.3.0` ghim đúng phiên bản (K-01, K-02).
+- `xmcp stdio` mở thẳng kho SQLite (WAL, `BEGIN IMMEDIATE`); `search` chỉ trả tin AI gọi gửi/nhận, bàn giao thì cả hub thấy; `mcp==2.4.0` ghim đúng phiên bản (K-01, K-02; nâng từ 2.3.0 ngày 2026-12-19, snapshot tools bỏ các `title` sinh tự động).
 - `merge_hard_exceptions: auto` theo chọn của chủ dự án (LOOP-STOP-005): máy merge PR chạm auth khi CI xanh; lớp đỡ là CI + bảo vệ `main`. Đổi thành `human` nếu hub bắt đầu giữ dữ liệu thật.
 - `ai_attribution: forbid`: commit không ghi tên model/URL phiên. Mã công cụ điều phối cũ đã gỡ, giữ `LICENSE` (mã cũ ở commit `2fd4801`).
 - `xmcp doctor` chỉ đọc, không đọc nội dung token. K-03…K-14 trong kế hoạch vẫn là đề xuất.
