@@ -2,9 +2,8 @@
 
 ## Báo lỗ hổng
 
-Đừng mở issue công khai kèm chi tiết khai thác. Nếu tab **Security** của repo có nút **Report a vulnerability**, dùng nó
-(báo riêng tư). Chưa thấy nút này thì mở issue công khai chỉ ghi "cần báo lỗi bảo mật" (không kèm chi tiết) để chủ repo
-liên hệ lại. Khi báo, nêu phiên bản (`xmcp --version`), cách tái hiện và tác động.
+Báo riêng tư qua **Security → Report a vulnerability** của repo này trên GitHub (đã bật ngày 2026-12-19). Đừng mở issue công
+khai kèm chi tiết khai thác. Khi báo, nêu phiên bản (`xmcp --version`), cách tái hiện và tác động.
 
 ## Phạm vi và mô hình tin cậy
 
