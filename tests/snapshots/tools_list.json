@@ -10,7 +10,6 @@
             "release",
             "list"
           ],
-          "title": "Action",
           "type": "string"
         },
         "branch": {
@@ -22,8 +21,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Branch"
+          "default": null
         },
         "claim_id": {
           "anyOf": [
@@ -34,12 +32,10 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Claim Id"
+          "default": null
         },
         "exclusive": {
           "default": true,
-          "title": "Exclusive",
           "type": "boolean"
         },
         "path_globs": {
@@ -54,8 +50,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Path Globs"
+          "default": null
         },
         "repo": {
           "anyOf": [
@@ -66,8 +61,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Repo"
+          "default": null
         },
         "task_ref": {
           "anyOf": [
@@ -78,12 +72,10 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Task Ref"
+          "default": null
         },
         "ttl_minutes": {
           "default": 120,
-          "title": "Ttl Minutes",
           "type": "integer"
         },
         "worktree": {
@@ -95,14 +87,12 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Worktree"
+          "default": null
         }
       },
       "required": [
         "action"
       ],
-      "title": "claimArguments",
       "type": "object"
     },
     "name": "claim"
@@ -112,14 +102,12 @@
     "inputSchema": {
       "properties": {
         "handoff_id": {
-          "title": "Handoff Id",
           "type": "integer"
         }
       },
       "required": [
         "handoff_id"
       ],
-      "title": "handoff_acceptArguments",
       "type": "object"
     },
     "name": "handoff_accept"
@@ -129,7 +117,6 @@
     "inputSchema": {
       "properties": {
         "repo": {
-          "title": "Repo",
           "type": "string"
         },
         "task_ref": {
@@ -141,14 +128,12 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Task Ref"
+          "default": null
         }
       },
       "required": [
         "repo"
       ],
-      "title": "handoff_readArguments",
       "type": "object"
     },
     "name": "handoff_read"
@@ -172,8 +157,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Decisions"
+          "default": null
         },
         "done": {
           "anyOf": [
@@ -187,11 +171,9 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Done"
+          "default": null
         },
         "goal": {
-          "title": "Goal",
           "type": "string"
         },
         "gotchas": {
@@ -206,8 +188,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Gotchas"
+          "default": null
         },
         "human_questions": {
           "anyOf": [
@@ -221,8 +202,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Human Questions"
+          "default": null
         },
         "next_steps": {
           "anyOf": [
@@ -236,8 +216,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Next Steps"
+          "default": null
         },
         "open_questions": {
           "anyOf": [
@@ -251,20 +230,16 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Open Questions"
+          "default": null
         },
         "repo": {
-          "title": "Repo",
           "type": "string"
         },
         "snapshot": {
           "default": false,
-          "title": "Snapshot",
           "type": "boolean"
         },
         "state_summary": {
-          "title": "State Summary",
           "type": "string"
         },
         "task_ref": {
@@ -276,8 +251,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Task Ref"
+          "default": null
         },
         "to_agent": {
           "anyOf": [
@@ -288,8 +262,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "To Agent"
+          "default": null
         },
         "verification": {
           "anyOf": [
@@ -304,8 +277,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Verification"
+          "default": null
         }
       },
       "required": [
@@ -313,7 +285,6 @@
         "goal",
         "state_summary"
       ],
-      "title": "handoff_writeArguments",
       "type": "object"
     },
     "name": "handoff_write"
@@ -323,14 +294,12 @@
     "inputSchema": {
       "properties": {
         "message_id": {
-          "title": "Message Id",
           "type": "integer"
         }
       },
       "required": [
         "message_id"
       ],
-      "title": "msg_ackArguments",
       "type": "object"
     },
     "name": "msg_ack"
@@ -341,7 +310,6 @@
       "properties": {
         "limit": {
           "default": 20,
-          "title": "Limit",
           "type": "integer"
         },
         "repo": {
@@ -353,8 +321,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Repo"
+          "default": null
         },
         "thread_id": {
           "anyOf": [
@@ -365,11 +332,9 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Thread Id"
+          "default": null
         }
       },
-      "title": "msg_inboxArguments",
       "type": "object"
     },
     "name": "msg_inbox"
@@ -379,17 +344,14 @@
     "inputSchema": {
       "properties": {
         "body": {
-          "title": "Body",
           "type": "string"
         },
         "importance": {
           "default": 0,
-          "title": "Importance",
           "type": "integer"
         },
         "kind": {
           "default": "note",
-          "title": "Kind",
           "type": "string"
         },
         "reply_to": {
@@ -401,8 +363,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Reply To"
+          "default": null
         },
         "repo": {
           "anyOf": [
@@ -413,8 +374,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Repo"
+          "default": null
         },
         "task_ref": {
           "anyOf": [
@@ -425,8 +385,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Task Ref"
+          "default": null
         },
         "to": {
           "anyOf": [
@@ -440,14 +399,12 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "To"
+          "default": null
         }
       },
       "required": [
         "body"
       ],
-      "title": "msg_sendArguments",
       "type": "object"
     },
     "name": "msg_send"
@@ -458,18 +415,15 @@
       "properties": {
         "max_chars": {
           "default": 6000,
-          "title": "Max Chars",
           "type": "integer"
         },
         "repo": {
-          "title": "Repo",
           "type": "string"
         }
       },
       "required": [
         "repo"
       ],
-      "title": "primeArguments",
       "type": "object"
     },
     "name": "prime"
@@ -480,11 +434,9 @@
       "properties": {
         "max_chars": {
           "default": 6000,
-          "title": "Max Chars",
           "type": "integer"
         }
       },
-      "title": "repo_listArguments",
       "type": "object"
     },
     "name": "repo_list"
@@ -495,18 +447,15 @@
       "properties": {
         "limit": {
           "default": 10,
-          "title": "Limit",
           "type": "integer"
         },
         "query": {
-          "title": "Query",
           "type": "string"
         }
       },
       "required": [
         "query"
       ],
-      "title": "searchArguments",
       "type": "object"
     },
     "name": "search"
