@@ -31,7 +31,9 @@ class RenderTest(unittest.TestCase):
         body = _json(render_hook("claude-code", "own/x-mcp"))
         entry = body["hooks"]["SessionStart"][0]["hooks"][0]
         self.assertEqual(entry["type"], "command")
-        self.assertEqual(entry["command"], "xmcp prime own/x-mcp || true")
+        self.assertEqual(
+            entry["command"], 'XMCP_TOKEN="$XMCP_TOKEN_CLAUDE_CODE" xmcp prime own/x-mcp || true'
+        )
         self.assertGreater(entry["timeout"], 0)
 
     def test_hook_never_contains_token(self) -> None:
@@ -48,7 +50,10 @@ class RenderTest(unittest.TestCase):
         command = _json(render_hook("claude-code", "own/x"))["hooks"]["SessionStart"][0]["hooks"][0][
             "command"
         ]
-        self.assertEqual(shlex.split(command), ["xmcp", "prime", "own/x", "||", "true"])
+        self.assertEqual(
+            shlex.split(command),
+            ["XMCP_TOKEN=$XMCP_TOKEN_CLAUDE_CODE", "xmcp", "prime", "own/x", "||", "true"],
+        )
 
     def test_other_clients_have_no_hook(self) -> None:
         for client in ("codex", "antigravity", "vscode"):

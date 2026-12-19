@@ -25,7 +25,9 @@ python -m venv .venv
 .venv/Scripts/python -m xmcp serve            # giữ cửa sổ này mở
 ```
 
-Mỗi AI một biến token riêng (AI này không mượn danh tính AI kia): Claude Code `XMCP_TOKEN`, Codex `XMCP_TOKEN_CODEX`.
+Mỗi AI một biến token riêng, tên `XMCP_TOKEN_<TÊN AI>` (AI này không mượn danh tính AI kia): `XMCP_TOKEN_CLAUDE_CODE`,
+`XMCP_TOKEN_CODEX`, `XMCP_TOKEN_ANTIGRAVITY`. `XMCP_TOKEN` (không hậu tố) chỉ là biến chung của `xmcp prime|precommit|stdio|branch-run`;
+hook `prime` của Claude Code tự trỏ nó sang `XMCP_TOKEN_CLAUDE_CODE`.
 Cấp token cho Codex hoặc Antigravity bằng một lệnh, **không in token** (AI điều phối chạy được mà không thấy token):
 
 ```

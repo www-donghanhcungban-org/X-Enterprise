@@ -36,7 +36,7 @@ class SetupTest(unittest.TestCase):
         return dict(row) if row else None
 
     def test_token_env_is_per_client(self) -> None:
-        self.assertEqual(token_env("claude-code"), "XMCP_TOKEN")
+        self.assertEqual(token_env("claude-code"), "XMCP_TOKEN_CLAUDE_CODE")
         self.assertEqual(token_env("codex"), "XMCP_TOKEN_CODEX")
         self.assertEqual(token_env("antigravity"), "XMCP_TOKEN_ANTIGRAVITY")
         with self.assertRaises(ClientConfigError):

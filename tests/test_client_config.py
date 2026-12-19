@@ -23,7 +23,7 @@ class RenderTest(unittest.TestCase):
         server = body["mcpServers"]["xmcp"]
         self.assertEqual(server["type"], "http")
         self.assertEqual(server["url"], "http://127.0.0.1:8930/mcp")
-        self.assertEqual(server["headers"]["Authorization"], f"Bearer ${{{ENV_TOKEN}}}")
+        self.assertEqual(server["headers"]["Authorization"], "Bearer ${XMCP_TOKEN_CLAUDE_CODE}")
 
     def test_codex_toml_uses_bearer_env_var(self) -> None:
         body = tomllib.loads(_strip_comments(render("codex", port=9000, name="hub")))
