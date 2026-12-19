@@ -19,6 +19,7 @@ public sealed class Plugin : IExtensionApplication
         try
         {
             _server.Start();
+            XmcpUi.BridgePrefix = _server.Prefix;
             Log($"bridge nghe tại {_server.Prefix}");
         }
         catch (System.Exception ex)
@@ -26,10 +27,19 @@ public sealed class Plugin : IExtensionApplication
             // Không để lỗi cổng bận làm AutoCAD khởi động lỗi; chỉ ghi ra dòng lệnh.
             Log("không khởi động được bridge: " + ex.Message);
         }
+        try
+        {
+            XmcpUi.Install();
+        }
+        catch (System.Exception ex)
+        {
+            Log("không dựng được tab ribbon: " + ex.Message);
+        }
     }
 
     public void Terminate()
     {
+        XmcpUi.Uninstall();
         _server?.Dispose();
         _main?.Dispose();
     }

@@ -37,13 +37,24 @@ if (-not $ChiHub) {
 $venvPy = Join-Path $repo '.venv\Scripts\python.exe'
 if (-not (Test-Path $venvPy)) { throw ('Thieu ' + $venvPy + ' - tao venv va pip install -e . truoc.') }
 
-$run = Join-Path $repo 'scripts\chay-hub.ps1'
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-    -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $run + '"')
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+# pythonw.exe + chay_hub.pyw: khong cua so nao (powershell -WindowStyle Hidden van co the nhay cua so luc khoi dong).
+$venvPyw = Join-Path $repo '.venv\Scripts\pythonw.exe'
+if (-not (Test-Path $venvPyw)) { throw ('Thieu ' + $venvPyw) }
+$run = Join-Path $repo 'scripts\chay_hub.pyw'
+$action = New-ScheduledTaskAction -Execute $venvPyw -Argument ('"' + $run + '"')
+# Hai trigger: luc dang nhap, va lap moi 5 phut. Lan lap chi co tac dung khi hub/vong lap da chet (IgnoreNew bo qua khi con chay).
+$trigger = @(
+    (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME),
+    (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650))
+)
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) `
     -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+# Dung ban cu truoc: dang ky lai khi dang chay lam Task Scheduler giet ban cu va tu choi Start (IgnoreNew) -> khong con hub.
+if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+}
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings `
     -Description 'Hub X-MCP (127.0.0.1:8930), tu bat khi dang nhap' -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName

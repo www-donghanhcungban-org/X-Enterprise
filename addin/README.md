@@ -14,6 +14,8 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
   Mặc định `dryRun`: chỉ tính và cấp `previewToken`. Ghi thật cần token còn hạn 10 phút, dùng **một lần** (tiêu thụ trước khi
   ghi), khớp lệnh + cấu hình + tài liệu của lần xem trước; ghi trong một giao dịch, lỗi thì huỷ cả giao dịch.
   Chưa có job dài/`/cancel`; chưa gộp thành một bước UNDO riêng.
+- **Giao diện (0.2.0)**: tab ribbon **X-MCP** với nút *Trạng thái* (lệnh `XMCPSTATUS`: bridge đang nghe ở đâu, hub 8930 có sống không)
+  và *Log hub* (lệnh `XMCPLOG`: mở `%LOCALAPPDATA%\xmcp\hub.log`). Chỉ đọc, không đổi bản vẽ. Tab dựng lại khi đổi workspace.
 - Chỉ AutoCAD 2026 (.NET 10), đã chạy thử thật trên AutoCAD 2026. Chưa có Revit, chưa có các năm AutoCAD khác.
 - Nghe `127.0.0.1:8776` (đổi bằng `XMCP_AUTOCAD_PORT`), token riêng, từ chối `Origin`/`Sec-Fetch-Site`, từ chối `Host` lạ.
 
@@ -26,9 +28,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\cai-dat.ps1 -Go     
 ```
 
 Script build add-in, chép vào `ApplicationPlugins` (AutoCAD tự nạp mỗi lần mở), rồi đăng ký tác vụ `XMCP-Hub`:
-hub (`127.0.0.1:8930`) bật khi đăng nhập Windows, chết thì `scripts/chay-hub.ps1` dựng lại sau 5 giây
-(Task Scheduler không tự chạy lại khi tiến trình con bị giết — đã thử). Log: `%LOCALAPPDATA%\xmcp\hub.log`.
-Hai script chỉ dùng ASCII vì Windows PowerShell 5.1 đọc UTF-8 không BOM theo ANSI. Bản 0.1.0 là phiên bản gói (bundle);
+hub (`127.0.0.1:8930`) bật khi đăng nhập Windows, chạy bằng `pythonw.exe` + `scripts/chay_hub.pyw` (không cửa sổ nào), chết thì dựng lại sau 5 giây
+(Task Scheduler không tự chạy lại khi tiến trình con bị giết — đã thử). Nếu cả vòng lặp bị giết (đã gặp một lần: mã thoát
+`0xC000013A`, kiểu Ctrl+C/đóng console, chưa rõ nguyên nhân), trigger lặp mỗi 5 phút của tác vụ chạy lại hub. Log: `%LOCALAPPDATA%\xmcp\hub.log`.
+`cai-dat.ps1` chỉ dùng ASCII vì Windows PowerShell 5.1 đọc UTF-8 không BOM theo ANSI. Bản 0.2.0 là phiên bản gói (bundle);
 `0.3.1-xmcp` trong `cad_status` là phiên bản giao thức bridge.
 
 ## Build và cài thủ công (không cần quyền quản trị)
