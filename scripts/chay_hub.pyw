@@ -62,9 +62,12 @@ def _assign(job: int, child: subprocess.Popen[bytes]) -> None:
     k32.AssignProcessToJobObject(job, int(child._handle))  # type: ignore[attr-defined]
 
 
-repo = Path(__file__).resolve().parent.parent
+here = Path(__file__).resolve().parent
+# Bản cài một file: python nhúng nằm cạnh file này. Chạy từ repo: .venv ở thư mục cha của scripts/.
+embedded = here / "python" / "python.exe"
+python = embedded if embedded.exists() else here.parent / ".venv" / "Scripts" / "python.exe"
+repo = here if embedded.exists() else here.parent
 JOB = _kill_on_close_job()
-python = repo / ".venv" / "Scripts" / "python.exe"
 log_dir = Path(os.environ["LOCALAPPDATA"]) / "xmcp"
 log_dir.mkdir(parents=True, exist_ok=True)
 log = log_dir / "hub.log"

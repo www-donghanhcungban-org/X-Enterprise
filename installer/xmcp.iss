@@ -1,0 +1,82 @@
+; X-MCP: một bản cài cho Windows — add-in AutoCAD 2026 + hub (Python nhúng) chạy nền, không cần quyền quản trị.
+; Dựng bằng scripts\build-installer.py (chuẩn bị thư mục Stage rồi gọi iscc). Tham số dòng lệnh khi cài:
+;   /SKIPSYSTEM=1  chỉ chép file vào thư mục cài (không đụng ApplicationPlugins, không đăng ký tác vụ) — dùng để thử.
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+#ifndef Stage
+  #error "Thiếu /DStage=<thư mục chuẩn bị>"
+#endif
+
+[Setup]
+AppId={{6F1D0C52-8A47-4E39-B2C6-5D9E3A71F0B9}
+AppName=X-MCP
+AppVersion={#AppVersion}
+AppPublisher=X-MCP
+DefaultDirName={localappdata}\XMCP
+DisableProgramGroupPage=yes
+DisableDirPage=auto
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+OutputBaseFilename=XMCP-Setup-{#AppVersion}
+OutputDir={#Stage}\..
+UninstallFilesDir={app}\uninstall
+CloseApplications=no
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Files]
+Source: "{#Stage}\python\*"; DestDir: "{app}\python"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#Stage}\chay_hub.pyw"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Stage}\dang-ky-tac-vu.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Stage}\addin\XmcpBridge.bundle\*"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\XmcpBridge.bundle"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: TouchSystem
+
+[Run]
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\dang-ky-tac-vu.ps1"" -App ""{app}"""; Flags: runhidden waituntilterminated; Check: TouchSystem; StatusMsg: "Đăng ký hub chạy nền..."
+
+[UninstallRun]
+Filename: "schtasks.exe"; Parameters: "/End /TN XMCP-Hub"; Flags: runhidden waituntilterminated; RunOnceId: "EndHub"
+Filename: "schtasks.exe"; Parameters: "/Delete /TN XMCP-Hub /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelHub"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}"
+Type: filesandordirs; Name: "{userappdata}\Autodesk\ApplicationPlugins\XmcpBridge.bundle"
+
+[Code]
+function TouchSystem: Boolean;
+begin
+  Result := ExpandConstant('{param:SKIPSYSTEM|0}') <> '1';
+end;
+
+function AcadRunning: Boolean;
+var
+  Code: Integer;
+begin
+  // tasklist trả 0 và in tên tiến trình nếu thấy; dùng find để ra mã thoát 0/1.
+  Result := Exec(ExpandConstant('{sys}\cmd.exe'), '/C tasklist /FI "IMAGENAME eq acad.exe" | find /I "acad.exe"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+function InitializeSetup: Boolean;
+begin
+  Result := True;
+  if TouchSystem and AcadRunning then
+  begin
+    MsgBox('Hãy đóng AutoCAD trước khi cài add-in, rồi chạy lại bộ cài.', mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  // Dừng hub cũ trước khi chép file (python.exe đang chạy sẽ khoá file).
+  if (CurStep = ssInstall) and TouchSystem then
+    Exec('schtasks.exe', '/End /TN XMCP-Hub', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
