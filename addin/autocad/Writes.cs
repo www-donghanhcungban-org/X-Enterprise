@@ -62,6 +62,12 @@ public static class Writes
             "Chuyển từng phần tử (handle, tối đa 500) sang layer đích: assignments [{handle, layer, colorIndex?}]; tạo layer đích chưa có (createMissingLayers, mặc định true, "
             + "colorIndex chỉ dùng khi tạo). Từ chối cả lệnh nếu handle không thấy, phần tử nằm trong block/xref, layer hiện tại hoặc layer đích khoá/đóng băng, hoặc một handle gán hai layer",
             Schema(("assignments", "objects"), ("createMissingLayers", "boolean"))),
+        (
+            "layer_translate",
+            "Đổi layer của MỌI phần tử (cả trong định nghĩa block thường và thuộc tính block; không xref, không block ẩn danh) từ layer nguồn sang layer đích theo bảng "
+            + "map [{source, target, colorIndex?}]; source là tên chính xác hoặc tiền tố kết thúc bằng '*'; tên chính xác thắng tiền tố; tiền tố mơ hồ là lỗi; tạo layer đích chưa có "
+            + "(colorIndex chỉ dùng khi tạo); không xoá layer nguồn; từ chối nếu layer nguồn hoặc đích khoá/đóng băng; layer 0 và Defpoints không là nguồn; tối đa 100000 phần tử",
+            Schema(("map", "objects"))),
     ];
 
     private static JsonObject Schema(params (string Name, string Type)[] fields)
@@ -181,6 +187,7 @@ public static class Writes
                     "block_insert" => BlockInsert(config, db, tr, commit, expectedDigest),
                     "layer_import" => LayerImport(config, db, tr, commit, expectedDigest),
                     "entity_layer_assign" => EntityLayerAssign(config, db, tr, commit, expectedDigest),
+                    "layer_translate" => LayerTranslate(config, db, tr, commit, expectedDigest),
                     _ => TextReplace(config, db, tr, commit, expectedDigest),
                 };
             }
@@ -669,6 +676,175 @@ public static class Writes
 
         var note = visibility ? new[] { "Đã đổi đóng băng/tắt layer: nếu màn hình chưa đổi, gõ REGEN" } : [];
         return Done("Đã nhập layer: " + summary, created + updated, ids, digest, messages.Concat(note));
+    }
+
+    private const int MaxTranslateEntities = 100_000;
+
+    private static JsonObject LayerTranslate(JsonObject config, Database db, Transaction tr, bool commit, string? expected)
+    {
+        if (Pure.ParseLayerMap(config["map"], out var rules) is { } parseError)
+        {
+            return Failure(parseError);
+        }
+
+        var layers = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+
+        // 1) Layer nguồn thật có trong bản vẽ → đích. Mơ hồ, nguồn khoá, đích khoá/đóng băng: từ chối cả lệnh.
+        var problems = new List<string>();
+        var plan = new Dictionary<string, Pure.MapRule>(StringComparer.OrdinalIgnoreCase); // tên layer hiện có → quy tắc
+        foreach (ObjectId id in layers)
+        {
+            var layer = (LayerTableRecord)tr.GetObject(id, OpenMode.ForRead);
+            if (Pure.IsSystemLayer(layer.Name) || layer.Name.Contains('|'))
+            {
+                continue; // layer hệ thống và layer xref không bao giờ là nguồn
+            }
+
+            if (Pure.ResolveLayer(layer.Name, rules, out var rule) is { } ambiguity)
+            {
+                problems.Add(ambiguity);
+                continue;
+            }
+
+            if (rule is null || string.Equals(layer.Name, rule.Target, StringComparison.OrdinalIgnoreCase))
+            {
+                continue; // không quy tắc nào, hoặc đã mang tên đích
+            }
+
+            if (layer.IsLocked)
+            {
+                problems.Add($"layer nguồn \"{layer.Name}\" đang khoá (mở khoá rồi chạy lại)");
+                continue;
+            }
+
+            plan[layer.Name] = rule;
+        }
+
+        // 2) Layer đích: có sẵn (không khoá/đóng băng) hoặc sẽ tạo; màu chỉ dùng khi tạo.
+        var targets = new Dictionary<string, (string Name, bool IsNew, int? Color)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rule in plan.Values.DistinctBy(r => r.Target, StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                SymbolUtilityServices.ValidateSymbolName(rule.Target, false);
+            }
+            catch (Autodesk.AutoCAD.Runtime.Exception)
+            {
+                problems.Add($"layer đích \"{rule.Target}\": tên chứa ký tự không hợp lệ");
+                continue;
+            }
+
+            if (layers.Has(rule.Target))
+            {
+                var existing = (LayerTableRecord)tr.GetObject(layers[rule.Target], OpenMode.ForRead);
+                if (existing.IsLocked || existing.IsFrozen)
+                {
+                    problems.Add($"layer đích \"{existing.Name}\" đang khoá hoặc đóng băng");
+                }
+
+                targets[rule.Target] = (existing.Name, false, null);
+                continue;
+            }
+
+            var colors = plan.Values.Where(r => string.Equals(r.Target, rule.Target, StringComparison.OrdinalIgnoreCase) && r.ColorIndex is not null)
+                .Select(r => r.ColorIndex!.Value).Distinct().ToList();
+            if (colors.Count > 1)
+            {
+                problems.Add($"layer đích mới \"{rule.Target}\" có nhiều colorIndex khác nhau ({string.Join(", ", colors)})");
+            }
+
+            targets[rule.Target] = (rule.Target, true, colors.Count == 1 ? colors[0] : null);
+        }
+
+        if (problems.Count > 0)
+        {
+            return Failure("E-TRANSLATE-REJECTED: " + string.Join("; ", problems.Take(10))
+                + (problems.Count > 10 ? $"; … (+{problems.Count - 10})" : "") + ". Chưa đổi gì");
+        }
+
+        // 2b) Đếm và gom phần tử cần đổi: không gian mô hình, layout, định nghĩa block thường (không xref, không ẩn danh) và thuộc tính của tham chiếu block.
+        var perSource = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var work = new List<ObjectId>();
+        var blocks = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+        void Consider(ObjectId id, Entity entity)
+        {
+            if (plan.ContainsKey(entity.Layer))
+            {
+                perSource[entity.Layer] = perSource.GetValueOrDefault(entity.Layer) + 1;
+                if (work.Count <= MaxTranslateEntities)
+                {
+                    work.Add(id);
+                }
+            }
+        }
+
+        foreach (ObjectId blockId in blocks)
+        {
+            var block = (BlockTableRecord)tr.GetObject(blockId, OpenMode.ForRead);
+            if (block.IsFromExternalReference || block.IsFromOverlayReference || (!block.IsLayout && block.IsAnonymous))
+            {
+                continue;
+            }
+
+            foreach (ObjectId entityId in block)
+            {
+                var entity = (Entity)tr.GetObject(entityId, OpenMode.ForRead);
+                Consider(entityId, entity);
+                if (entity is BlockReference reference)
+                {
+                    foreach (ObjectId attId in reference.AttributeCollection)
+                    {
+                        Consider(attId, (Entity)tr.GetObject(attId, OpenMode.ForRead));
+                    }
+                }
+            }
+        }
+
+        if (work.Count > MaxTranslateEntities)
+        {
+            return Failure($"E-TRANSLATE-TOO-MANY: hơn {MaxTranslateEntities} phần tử cần đổi; chia bảng map thành nhiều lần");
+        }
+
+        var newLayers = targets.Values.Where(t => t.IsNew).OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var digest = Pure.PlanDigest(
+            newLayers.Select(t => $"newlayer:{t.Name.ToUpperInvariant()}:{t.Color}")
+                .Concat(perSource.Select(p => $"tr:{p.Key.ToUpperInvariant()}:{p.Value}>{plan[p.Key].Target.ToUpperInvariant()}")));
+        if (Changed(digest, expected) is { } changed)
+        {
+            return changed;
+        }
+
+        var messages = newLayers.Select(t => $"tạo layer \"{t.Name}\"" + (t.Color is { } c ? $" (màu {c})" : ""))
+            .Concat(perSource.Select(p => $"\"{p.Key}\" → \"{targets[plan[p.Key].Target].Name}\": {p.Value} phần tử"));
+        var summary = $"{work.Count} phần tử từ {perSource.Count} layer nguồn, {newLayers.Count} layer đích tạo mới";
+        if (!commit)
+        {
+            return Done("Sẽ đổi layer của " + summary, work.Count, [], digest, messages);
+        }
+
+        if (newLayers.Count > 0)
+        {
+            layers.UpgradeOpen();
+            foreach (var t in newLayers)
+            {
+                var record = new LayerTableRecord { Name = t.Name };
+                if (t.Color is { } color)
+                {
+                    record.Color = Color.FromColorIndex(ColorMethod.ByAci, (short)color);
+                }
+
+                layers.Add(record);
+                tr.AddNewlyCreatedDBObject(record, true);
+            }
+        }
+
+        foreach (var id in work)
+        {
+            var entity = (Entity)tr.GetObject(id, OpenMode.ForWrite);
+            entity.Layer = targets[plan[entity.Layer].Target].Name;
+        }
+
+        return Done("Đã đổi layer của " + summary, work.Count, [], digest, messages);
     }
 
     private static JsonObject EntityLayerAssign(JsonObject config, Database db, Transaction tr, bool commit, string? expected)

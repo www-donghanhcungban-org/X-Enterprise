@@ -27,6 +27,10 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     `createMissingLayers` (mặc định true; `colorIndex` chỉ dùng khi tạo). Từ chối cả lệnh nếu handle không thấy, phần tử trong block/xref,
     layer hiện tại hoặc layer đích khoá/đóng băng, một handle hai layer, hoặc một layer đích hai màu. Đã chạy thật:
     `docs/bang-chung/giai-doan-4/entity-layer-assign-that.md`.
+  - `layer_translate`: đổi layer của MỌI phần tử (không gian mô hình, layout, định nghĩa block thường, thuộc tính block; không xref, không
+    block ẩn danh) theo `map` [{`source`, `target`, `colorIndex`?}] (tối đa 200 quy tắc, 100.000 phần tử). `source` là tên chính xác hoặc
+    tiền tố kết thúc bằng `*`; tên chính xác thắng tiền tố, tiền tố chồng nhau mà khác đích là lỗi; layer `0` và Defpoints không là nguồn.
+    Tạo layer đích chưa có; không xoá layer nguồn; từ chối nếu layer nguồn hoặc đích khoá/đóng băng. Đã chạy thật: `docs/bang-chung/giai-doan-4/layer-translate-that.md`.
   - `entity_delete`: xoá theo handle (tối đa 500); từ chối cả lệnh nếu có handle không thấy hoặc ở layer khoá.
   Mặc định `dryRun`: chỉ tính và cấp `previewToken`. Ghi thật cần token còn hạn 10 phút, dùng **một lần** (tiêu thụ trước khi
   ghi), khớp lệnh + cấu hình + tài liệu của lần xem trước; ghi trong một giao dịch, lỗi thì huỷ cả giao dịch.

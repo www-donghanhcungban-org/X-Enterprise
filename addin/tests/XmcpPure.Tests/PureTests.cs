@@ -243,6 +243,69 @@ public class ArgsTests
         Assert.Equal([evil], skipped); // chưa kiểm được, không tính là hợp lệ lẫn sai
     }
 
+    private static string? Map(string json, out List<Pure.MapRule> rules) => Pure.ParseLayerMap(JsonNode.Parse(json), out rules);
+
+    [Fact]
+    public void ExactRuleBeatsPrefixRule()
+    {
+        Assert.Null(Map("""[{"source":"WALL*","target":"A-WALL"},{"source":"wall-old","target":"A-OLD"}]""", out var rules));
+        Assert.Null(Pure.ResolveLayer("WALL-OLD", rules, out var rule));
+        Assert.Equal("A-OLD", rule!.Target);
+        Assert.Null(Pure.ResolveLayer("Wall-1", rules, out var prefix));
+        Assert.Equal("A-WALL", prefix!.Target);
+        Assert.Null(Pure.ResolveLayer("DOOR", rules, out var none));
+        Assert.Null(none);
+    }
+
+    [Fact]
+    public void OverlappingPrefixesWithDifferentTargetsAreAmbiguous()
+    {
+        Assert.Null(Map("""[{"source":"W*","target":"A"},{"source":"WA*","target":"B"}]""", out var rules));
+        Assert.StartsWith("E-MAP-AMBIGUOUS", Pure.ResolveLayer("WALL", rules, out _));
+        Assert.Null(Pure.ResolveLayer("WX", rules, out var ok)); // chỉ khớp W*
+        Assert.Equal("A", ok!.Target);
+    }
+
+    [Fact]
+    public void OverlappingPrefixesWithSameTargetAreFine()
+    {
+        Assert.Null(Map("""[{"source":"W*","target":"A"},{"source":"WA*","target":"a"}]""", out var rules));
+        Assert.Null(Pure.ResolveLayer("WALL", rules, out var rule));
+        Assert.NotNull(rule);
+    }
+
+    [Fact]
+    public void MapRuleDuplicatesAndConflicts()
+    {
+        Assert.Null(Map("""[{"source":"X","target":"A"},{"source":"x","target":"a"}]""", out var rules));
+        Assert.Single(rules);
+        Assert.StartsWith("E-MAP-CONFLICT", Map("""[{"source":"X","target":"A"},{"source":"x","target":"B"}]""", out var none));
+        Assert.Empty(none);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("""[{"source":"*","target":"A"}]""")]
+    [InlineData("""[{"source":"A*B","target":"A"}]""")]
+    [InlineData("""[{"source":"A**","target":"A"}]""")]
+    [InlineData("""[{"source":"0","target":"A"}]""")]
+    [InlineData("""[{"source":"defpoints","target":"A"}]""")]
+    [InlineData("""[{"source":"X|Y","target":"A"}]""")]
+    [InlineData("""[{"source":"X","target":"A*"}]""")]
+    [InlineData("""[{"source":"X","target":""}]""")]
+    [InlineData("""[{"source":"X","target":"A","colorIndex":0}]""")]
+    [InlineData("""[{"source":"X","target":"A","deleteSource":true}]""")]
+    public void BadMapRulesAreRejected(string json) => Assert.NotNull(Map(json, out _));
+
+    [Fact]
+    public void SystemLayersAreRecognised()
+    {
+        Assert.True(Pure.IsSystemLayer("0"));
+        Assert.True(Pure.IsSystemLayer("DEFPOINTS"));
+        Assert.False(Pure.IsSystemLayer("00"));
+    }
+
     private static string? Assign(string json, out List<Pure.Assignment> rows, out List<string> notes) =>
         Pure.ParseAssignments(JsonNode.Parse(json), out rows, out notes);
 
