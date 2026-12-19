@@ -16,7 +16,7 @@ Kế hoạch gốc dùng lại HTTP bridge của Dhcb-Tools. Chủ dự án yêu
 
 - Add-in riêng, cổng `8776`, token riêng (`%APPDATA%\XMCP\autocad-bridge-token.txt`), bundle riêng `XmcpBridge.bundle`; không đụng `DhcbTools.bundle`.
 - Hub chọn bridge theo `XMCP_CAD_BRIDGE`: `auto` (mặc định) ưu tiên add-in riêng, dự phòng Dhcb-Tools. Với việc ghi, `auto` chỉ chọn add-in riêng khi nó khai lệnh ghi.
-- Lát 1 chỉ đọc (5 truy vấn). Ghi (xem trước → ghi, token một lần, sổ kiểm toán) là lát sau; trong thời gian đó việc ghi vẫn cần bridge khác.
+- Lát 1 chỉ đọc (5 truy vấn). Lát 2 (0.2.0, 2026-12-19): lệnh ghi `layer_create`, `text_replace` với xem trước → token một lần (hợp đồng của hub, sổ `cad_op` ở hub). Lệnh khác (đổi layer, xoá, import…) vẫn ở Dhcb-Tools; `pick_bridge` đưa việc ghi sang bridge nào có đúng lệnh đó.
 
 ## Bằng chứng
 

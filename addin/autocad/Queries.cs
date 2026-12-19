@@ -49,7 +49,7 @@ public static class Queries
         };
     }
 
-    private static Document FindDocument(string? documentId)
+    internal static Document FindDocument(string? documentId)
     {
         var docs = Application.DocumentManager;
         if (!string.IsNullOrWhiteSpace(documentId))

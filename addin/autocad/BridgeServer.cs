@@ -14,9 +14,10 @@ namespace Xmcp;
 public sealed class BridgeServer(MainThread main) : IDisposable
 {
     public const int DefaultPort = 8776;
-    public const string Version = "0.1.0-xmcp";
+    public const string Version = "0.2.0-xmcp";
     private const int MaxBodyBytes = 1 << 20;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ExecuteTimeout = TimeSpan.FromSeconds(60);
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly CancellationTokenSource _stop = new();
@@ -155,18 +156,65 @@ public sealed class BridgeServer(MainThread main) : IDisposable
                 await HandleQuery(context);
                 break;
             case "/execute" when request.HttpMethod == "POST":
-                TryWrite(context, 501, new JsonObject
-                {
-                    ["success"] = false,
-                    ["errors"] = new JsonArray("E-NOT-IMPLEMENTED: bridge xmcp bản 0.1 chỉ đọc; chưa có lệnh ghi"),
-                });
+                await HandleExecute(context);
                 break;
             case "/tools" or "/query" or "/execute":
                 TryWrite(context, 405, new JsonObject { ["error"] = "Sai phương thức" });
                 break;
             default:
-                TryWrite(context, 404, new JsonObject { ["error"] = "Không có đường dẫn này (bridge xmcp bản 0.1 không có job)" });
+                TryWrite(context, 404, new JsonObject { ["error"] = "Không có đường dẫn này (bridge xmcp chưa có job/cancel)" });
                 break;
+        }
+    }
+
+    private async Task HandleExecute(HttpListenerContext context)
+    {
+        var request = context.Request;
+        if (request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) != true)
+        {
+            TryWrite(context, 415, new JsonObject { ["error"] = "Cần Content-Type: application/json" });
+            return;
+        }
+
+        if (request.ContentLength64 > MaxBodyBytes || await ReadBody(request) is not { } body)
+        {
+            TryWrite(context, 413, new JsonObject { ["error"] = "Thân yêu cầu quá lớn" });
+            return;
+        }
+
+        JsonObject? input;
+        try
+        {
+            input = JsonNode.Parse(body) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            input = null;
+        }
+
+        if (input is null)
+        {
+            TryWrite(context, 400, new JsonObject { ["error"] = "Thân phải là JSON có trường command" });
+            return;
+        }
+
+        try
+        {
+            var result = await main.Run(() => Writes.Run(input), ExecuteTimeout);
+            TryWrite(context, 200, result);
+        }
+        catch (TimeoutException)
+        {
+            // Việc chưa tới lượt thì bị huỷ, nhưng việc đã bắt đầu vẫn chạy tới cùng: người gọi phải coi là CHƯA RÕ.
+            TryWrite(context, 504, new JsonObject { ["error"] = "Timeout: kết quả ghi chưa rõ, đừng gửi lại; đọc lại mô hình để kiểm" });
+        }
+        catch (ApiException ex)
+        {
+            TryWrite(context, ex.Status, new JsonObject { ["error"] = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            TryWrite(context, 500, new JsonObject { ["success"] = false, ["errors"] = new JsonArray("E-EXECUTE: lỗi khi ghi (" + ex.GetType().Name + "); giao dịch đã huỷ") });
         }
     }
 
@@ -283,6 +331,18 @@ public sealed class BridgeServer(MainThread main) : IDisposable
                         ["offset"] = new JsonObject { ["type"] = "integer" },
                     },
                 },
+            });
+        }
+
+        foreach (var (name, description, schema) in Writes.Catalog)
+        {
+            tools.Add(new JsonObject
+            {
+                ["name"] = name,
+                ["aliases"] = new JsonArray(),
+                ["description"] = description,
+                ["writesModel"] = true,
+                ["inputSchema"] = schema.DeepClone(), // một JsonNode chỉ có một cha: dùng lại bản tĩnh sẽ lỗi từ lần gọi thứ hai
             });
         }
 
