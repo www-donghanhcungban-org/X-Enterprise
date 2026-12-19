@@ -17,7 +17,7 @@
 
 1. Add-in: UNDO sau ghi chưa kiểm và chưa gộp một bước (API .NET không có đường gọn, cần thử); thử `text_replace` với MText có mã định dạng chen giữa; đo thời gian ghi trên bản vẽ nặng; job dài và `/cancel`.
 2. Lệnh ghi còn ở Dhcb-Tools (import layer CSV, sửa thuộc tính phần tử, vẽ) để bỏ hẳn nó; `layer_set` đã qua hub, `entity_delete` mới kiểm thẳng add-in; add-in cho Revit và các năm AutoCAD khác (chưa có host thật để thử).
-3. `T-034`: đọc `/mcp/cad` bằng client thật tương tác (Claude Code, Codex, Antigravity); thử `cad_job` với job chạy lâu; DXF xuất từ AutoCAD thật.
+3. `T-034` còn lại: phiên Claude Code tương tác gọi tool CAD và Antigravity (Codex đã đọc/ghi thật, Claude Code đã nối: `docs/bang-chung/giai-doan-4/client-that-cad.md`); thử `cad_job` với job chạy lâu; DXF xuất từ AutoCAD thật.
 4. Chưa làm có chủ ý: `T-044` (tuyến chỉ đọc cho X-Office, giao diện chưa rõ), `T-033`/`T-045` (CAD qua WSL, hoãn theo ADR-0001), bridge COM (chậm, thêm `pywin32`, không test được trên CI).
 
 ## Quyết định
@@ -34,5 +34,5 @@
 - Commit cuối trên `main`: xem `git log -1 origin/main`. CI: `.github/workflows/ci.yml` chạy gate trên mỗi PR.
 - Lệnh kiểm nhanh (Windows: `.venv/Scripts/…`): `ruff format src tests`, `ruff check src tests`, `mypy`, `coverage run -m unittest discover -s tests -t .`, `coverage report` (fail_under 97). Lần cuối: 326 test OK, coverage 98%.
 - Phần C# của add-in không nằm trong CI (cần AutoCAD cài sẵn): kiểm bằng cách chạy thật, ghi ở `docs/bang-chung/`.
-- Chưa kiểm: Revit; AutoCAD ngoài 2026; client tương tác thật nối hub; nhiều CLI khác hãng cùng lúc; bộ conformance MCP chính thức.
+- Chưa kiểm: Revit; AutoCAD ngoài 2026; Antigravity nối hub; nhiều CLI khác hãng cùng lúc; bộ conformance MCP chính thức.
 - Câu hỏi cần người: 7 câu ở mục 5 của kế hoạch.
