@@ -23,6 +23,8 @@ BRIDGES = {"revit": 8765, "autocad": 8766}
 AI_CLIS = ("claude", "codex", "agy", "gemini", "hermes")
 WIN_SKIP_PROFILES = {"public", "default", "default user", "all users", "desktop.ini"}
 AUTODESK_NAME = re.compile(r"^(AutoCAD LT|AutoCAD|Revit) (\d{4})")
+_EXECUTABLE = {"AutoCAD": "acad.exe", "AutoCAD LT": "acadlt.exe", "Revit": "Revit.exe"}
+SUPPORTED_YEARS = frozenset(str(y) for y in range(2022, 2028))  # AutoCAD và Revit 2022–2027
 OK, WARN, FAIL, INFO = "ok", "warn", "fail", "info"
 
 
@@ -258,7 +260,8 @@ def _check_autodesk(env: Env, rep: Report, host: str) -> dict[str, bool]:
     versions: dict[str, list[str]] = {}
     for entry in env.listdir(adsk):
         m = AUTODESK_NAME.match(entry)
-        if m:
+        # Thư mục còn sót (log, lsp…) sau khi gỡ không tính là đã cài: phải có tệp chạy được.
+        if m and env.exists(f"{adsk}/{entry}/{_EXECUTABLE[m.group(1)]}"):
             versions.setdefault(m.group(1), []).append(m.group(2))
     if not versions:
         rep.add("autodesk", WARN, "Không thấy AutoCAD hay Revit", adsk)
@@ -271,10 +274,11 @@ def _check_autodesk(env: Env, rep: Report, host: str) -> dict[str, bool]:
             extra = " (LT không có đường plugin .NET; ngoài phạm vi)"
         else:
             have[key] = True
-        if product == "Revit" and "2027" not in years:
-            status, extra = WARN, " (Dhcb-Tools hiện chỉ hỗ trợ Revit 2027)"
-        if product == "AutoCAD" and not {"2025", "2026", "2027"} & set(years):
-            status, extra = WARN, " (Dhcb-Tools hỗ trợ AutoCAD 2025–2027)"
+        if product in ("Revit", "AutoCAD") and not SUPPORTED_YEARS & set(years):
+            status, extra = (
+                WARN,
+                f" (Dhcb-Tools hỗ trợ {product} {min(SUPPORTED_YEARS)}–{max(SUPPORTED_YEARS)})",
+            )
         ident = "autocad-lt" if product == "AutoCAD LT" else key
         rep.add(f"autodesk-{ident}", status, f"{product}: {', '.join(sorted(years))}", extra.strip())
     if appdata:
@@ -284,15 +288,20 @@ def _check_autodesk(env: Env, rep: Report, host: str) -> dict[str, bool]:
 
 def _check_dhcb_install(env: Env, rep: Report, appdata: str) -> None:
     bundle = f"{appdata}/Autodesk/ApplicationPlugins/DhcbTools.bundle"
-    revit_dir = f"{appdata}/Autodesk/Revit/Addins/2027"
-    revit_files = [n for n in env.listdir(revit_dir) if "dhcb" in n.lower()]
+    acad_years = sorted(n for n in env.listdir(f"{bundle}/Contents") if n in SUPPORTED_YEARS)
+    revit_years = sorted(
+        y
+        for y in SUPPORTED_YEARS
+        if any("dhcb" in n.lower() for n in env.listdir(f"{appdata}/Autodesk/Revit/Addins/{y}"))
+    )
     parts = [
-        "AutoCAD bundle: " + ("có" if env.exists(bundle) else "không"),
-        "Revit 2027 add-in: " + ("có" if revit_files else "không"),
+        "AutoCAD bundle: "
+        + (", ".join(acad_years) if acad_years else "có" if env.exists(bundle) else "không"),
+        "Revit add-in: " + (", ".join(revit_years) if revit_years else "không"),
     ]
     token = f"{appdata}/DHCB/bridge-token.txt"
     parts.append("file token bridge: " + ("có" if env.exists(token) else "chưa có"))
-    status = OK if env.exists(bundle) or revit_files else WARN
+    status = OK if env.exists(bundle) or revit_years else WARN
     rep.add("dhcb-install", status, "Dhcb-Tools đã cài", "; ".join(parts))
 
 

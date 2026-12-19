@@ -86,7 +86,14 @@ def wsl_env(**kw: Any) -> Env:
     }
     dirs.update(kw.pop("dirs", {}))
     which = kw.pop("which", GIT)
-    return make_env(environ=WSL_ENV, which=which, runs=kw.pop("runs", GIT_RUN), dirs=dirs, **kw)
+    files: dict[str, str] = dict(kw.pop("files", {}))
+    if not kw.pop("leftovers_only", False):  # mặc định: mỗi thư mục sản phẩm có tệp chạy được
+        exe = {"AutoCAD": "acad.exe", "AutoCAD LT": "acadlt.exe", "Revit": "Revit.exe"}
+        for entry in dirs[WIN_PF]:
+            name = entry.rsplit(" ", 1)[0]
+            if name in exe:
+                files.setdefault(f"{WIN_PF}/{entry}/{exe[name]}", "")
+    return make_env(environ=WSL_ENV, which=which, runs=kw.pop("runs", GIT_RUN), dirs=dirs, files=files, **kw)
 
 
 class WslTest(unittest.TestCase):
@@ -134,14 +141,21 @@ class WslTest(unittest.TestCase):
         lt = [c for c in rep.checks if c.title.startswith("AutoCAD LT")][0]
         self.assertIn("LT không có đường plugin", lt.detail)
 
-    def test_old_revit_only_warns(self) -> None:
-        rep = run_doctor(wsl_env(dirs={WIN_PF: ["Revit 2024"]}))
+    def test_unsupported_revit_only_warns(self) -> None:
+        rep = run_doctor(wsl_env(dirs={WIN_PF: ["Revit 2021"]}))
         self.assertEqual(status(rep, "autodesk-revit"), WARN)
-        self.assertIn("2027", detail(rep, "autodesk-revit"))
+        self.assertIn("2022–2027", detail(rep, "autodesk-revit"))
 
-    def test_old_autocad_only_warns(self) -> None:
-        rep = run_doctor(wsl_env(dirs={WIN_PF: ["AutoCAD 2022"]}))
+    def test_unsupported_autocad_only_warns_and_2022_is_supported(self) -> None:
+        rep = run_doctor(wsl_env(dirs={WIN_PF: ["AutoCAD 2021"]}))
         self.assertEqual(status(rep, "autodesk-autocad"), WARN)
+        rep = run_doctor(wsl_env(dirs={WIN_PF: ["AutoCAD 2022"]}))
+        self.assertEqual(status(rep, "autodesk-autocad"), "info")
+
+    def test_leftover_folder_without_executable_is_not_installed(self) -> None:
+        rep = run_doctor(wsl_env(dirs={WIN_PF: ["AutoCAD 2022"]}, leftovers_only=True))
+        self.assertIn("Không thấy AutoCAD hay Revit", [c.title for c in rep.checks])
+        self.assertEqual(status(rep, "cad"), WARN)
 
     def test_no_autodesk_dir_or_no_products(self) -> None:
         rep = run_doctor(make_env(environ=WSL_ENV, which=GIT, runs=GIT_RUN))
@@ -183,7 +197,13 @@ class WslTest(unittest.TestCase):
         text = rep.to_text() + rep.to_json()
         self.assertEqual(status(rep, "dhcb-install"), OK)
         self.assertIn("AutoCAD bundle: có", detail(rep, "dhcb-install"))
+        self.assertIn("Revit add-in: 2027", detail(rep, "dhcb-install"))
         self.assertNotIn("SECRET", text)
+
+    def test_dhcb_install_lists_bundle_years(self) -> None:
+        bundle = "/mnt/c/Users/an/AppData/Roaming/Autodesk/ApplicationPlugins/DhcbTools.bundle"
+        env = wsl_env(dirs={bundle: [], f"{bundle}/Contents": ["2026", "2022", "backup-2026-x"]})
+        self.assertIn("AutoCAD bundle: 2022, 2026;", detail(run_doctor(env), "dhcb-install"))
 
 
 class WindowsTest(unittest.TestCase):
@@ -196,7 +216,7 @@ class WindowsTest(unittest.TestCase):
             which=GIT,
             runs=GIT_RUN,
             dirs={adsk: ["Revit 2027"]},
-            files={f"{appdata}/AI-Launch/config.json": "{bad json"},
+            files={f"{appdata}/AI-Launch/config.json": "{bad json", f"{adsk}/Revit 2027/Revit.exe": ""},
             http={
                 "http://127.0.0.1:8766/health": HttpResult(200, "not json"),
                 "http://127.0.0.1:8765/health": HttpResult(500, error="HTTP 500"),
