@@ -28,5 +28,5 @@ Không dùng Dhcb-Tools cho các lệnh dưới đây.
 
 ## Chưa kiểm
 
-UNDO của AutoCAD sau ghi (chưa gộp một bước); `text_replace` trên MText có mã định dạng chen giữa chuỗi tìm; file lớn hơn
-65 000 phần tử đã thử, nhưng chưa đo thời gian ghi trên bản vẽ nặng hơn.
+UNDO của AutoCAD sau ghi (chưa gộp một bước); `text_replace` trên MText có mã định dạng chen giữa chuỗi tìm; thời gian
+ghi trên bản vẽ nặng hơn bản thử (65 170 phần tử, quét nhanh) chưa đo.
