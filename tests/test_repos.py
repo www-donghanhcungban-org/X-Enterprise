@@ -118,6 +118,14 @@ class RepoBookTest(unittest.TestCase):
         with self.assertRaises(RepoError):
             add_repo(self.store, "b", "/y", source="lạ")
 
+    def test_add_repo_detects_xtemplates_unless_told(self) -> None:
+        root = Path(self.tmp.name)
+        (root / ".xtemplates").mkdir()
+        self.assertTrue(add_repo(self.store, "co-xt", str(root)).has_xt)
+        self.assertFalse(add_repo(self.store, "ep-khong", str(root), has_xt=False).has_xt)
+        with tempfile.TemporaryDirectory() as plain:
+            self.assertFalse(add_repo(self.store, "khong-xt", plain).has_xt)
+
     def test_detect_xt(self) -> None:
         root = Path(self.tmp.name)
         self.assertFalse(detect_xt(root))

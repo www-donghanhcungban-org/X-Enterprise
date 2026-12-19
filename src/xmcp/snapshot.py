@@ -81,13 +81,3 @@ def create(root: Path, handoff_id: int, *, label: str = "") -> tuple[str, str]:
     # Giá trị cũ rỗng = chỉ tạo mới; ref đã có thì update-ref báo lỗi chứ không ghi đè.
     _git(root, "update-ref", ref, sha, "")
     return ref, sha
-
-
-def delete(root: Path, ref: str) -> bool:
-    """Xoá ref ảnh chụp (đối tượng git sẽ được `git gc` dọn sau). Chỉ xoá được ref dưới `refs/xmcp/handoff/`."""
-    if not ref.startswith(REF_PREFIX) or ".." in ref or not ref[len(REF_PREFIX) :].isdigit():
-        raise SnapshotError("chỉ xoá được refs/xmcp/handoff/<số>")
-    if not exists(root, ref):
-        return False
-    _git(root, "update-ref", "-d", ref)
-    return True

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import re
@@ -41,15 +42,11 @@ async def _call(client: Client, action: str, options: dict[str, Any]) -> str:
 
 async def _stop(proc: asyncio.subprocess.Process, done: asyncio.Task[int]) -> None:
     if not done.done():
-        try:
+        with contextlib.suppress(ProcessLookupError):
             proc.terminate()
-        except ProcessLookupError:
-            pass
         if not (await asyncio.wait({done}, timeout=STOP_SECONDS))[0]:
-            try:
+            with contextlib.suppress(ProcessLookupError):
                 proc.kill()
-            except ProcessLookupError:
-                pass
     await done
 
 
