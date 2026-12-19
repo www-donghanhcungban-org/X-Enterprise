@@ -14,6 +14,8 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
   Mặc định `dryRun`: chỉ tính và cấp `previewToken`. Ghi thật cần token còn hạn 10 phút, dùng **một lần** (tiêu thụ trước khi
   ghi), khớp lệnh + cấu hình + tài liệu của lần xem trước; ghi trong một giao dịch, lỗi thì huỷ cả giao dịch.
   Chưa có job dài/`/cancel`; chưa gộp thành một bước UNDO riêng.
+- **Giao diện (0.2.0)**: tab ribbon **X-MCP** với nút *Trạng thái* (lệnh `XMCPSTATUS`: bridge đang nghe ở đâu, hub 8930 có sống không)
+  và *Log hub* (lệnh `XMCPLOG`: mở `%LOCALAPPDATA%\xmcp\hub.log`). Chỉ đọc, không đổi bản vẽ. Tab dựng lại khi đổi workspace.
 - Chỉ AutoCAD 2026 (.NET 10), đã chạy thử thật trên AutoCAD 2026. Chưa có Revit, chưa có các năm AutoCAD khác.
 - Nghe `127.0.0.1:8776` (đổi bằng `XMCP_AUTOCAD_PORT`), token riêng, từ chối `Origin`/`Sec-Fetch-Site`, từ chối `Host` lạ.
 

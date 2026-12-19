@@ -17,13 +17,21 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- MSB3277: DLL phụ của AutoCAD cùng kéo acmgd khác phiên bản nhỏ; chạy trong AutoCAD dùng đúng bản của nó. -->
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
-    <Version>0.1.0</Version>
+    <UseWPF>true</UseWPF>
+    <Version>0.2.0</Version>
     <DebugType>none</DebugType>
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- UseWPF bỏ System.IO và System.Net.Http khỏi using ngầm định. -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="acdbmgd"><HintPath>$(AcadDir)\acdbmgd.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="acmgd"><HintPath>$(AcadDir)\acmgd.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="AdWindows"><HintPath>$(AcadDir)\AdWindows.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="accoremgd"><HintPath>$(AcadDir)\accoremgd.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
