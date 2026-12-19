@@ -255,6 +255,62 @@ public static class Pure
         return null;
     }
 
+    /// <summary>Loại đối tượng <c>drawing_purge</c> được phép dọn (mỗi loại phải bật tường minh).</summary>
+    public static readonly string[] PurgeKinds = ["layers", "blocks", "linetypes", "textStyles", "dimStyles"];
+
+    public const int MaxKeepPatterns = 50;
+
+    /// <summary>
+    /// Đọc cấu hình <c>drawing_purge</c>: các cờ loại (mặc định tắt hết, phải bật ít nhất một) và <c>keepLayerNameContains</c>
+    /// (layer có tên chứa chuỗi này, không phân biệt hoa thường, luôn được giữ). Khoá lạ là lỗi (gõ nhầm tên cờ thì không âm thầm bỏ qua).
+    /// </summary>
+    public static string? ParsePurge(JsonObject config, out HashSet<string> kinds, out List<string> keep)
+    {
+        kinds = new(StringComparer.Ordinal);
+        keep = [];
+        var allowed = PurgeKinds.Concat(["keepLayerNameContains", "dryRun"]).ToHashSet();
+        var unknown = config.Select(p => p.Key).FirstOrDefault(k => !allowed.Contains(k));
+        if (unknown is not null)
+        {
+            return $"E-ARGS: {unknown} không phải trường hợp lệ ({string.Join(", ", PurgeKinds)}, keepLayerNameContains)";
+        }
+
+        foreach (var kind in PurgeKinds)
+        {
+            if (GetBool(config, kind, out var flag) is { } error)
+            {
+                return error;
+            }
+
+            if (flag == true)
+            {
+                kinds.Add(kind);
+            }
+        }
+
+        if (kinds.Count == 0)
+        {
+            return $"E-PURGE-NONE: bật ít nhất một loại cần dọn ({string.Join(", ", PurgeKinds)}); mặc định không dọn gì";
+        }
+
+        if (config.TryGetPropertyValue("keepLayerNameContains", out var node) && node is not null)
+        {
+            if (node is not JsonArray array || array.Count > MaxKeepPatterns
+                || array.Any(p => p is not JsonValue v || !v.TryGetValue<string>(out var s) || string.IsNullOrWhiteSpace(s) || s.Length > 255))
+            {
+                return $"E-ARGS: keepLayerNameContains phải là mảng tối đa {MaxKeepPatterns} chuỗi không rỗng";
+            }
+
+            keep = array.Select(p => p!.GetValue<string>().Trim()).ToList();
+        }
+
+        return null;
+    }
+
+    /// <summary>Layer có được giữ không: layer hệ thống, layer xref (có '|') hoặc tên chứa một chuỗi trong danh sách giữ.</summary>
+    public static bool KeepLayer(string name, IReadOnlyList<string> keep) =>
+        IsSystemLayer(name) || name.Contains('|') || keep.Any(k => name.Contains(k, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Một sửa thuộc tính: tham chiếu block (handle) + thẻ (tag) → giá trị mới.</summary>
     public sealed record AttrEdit(long Handle, string HandleText, string Tag, string Value);
 

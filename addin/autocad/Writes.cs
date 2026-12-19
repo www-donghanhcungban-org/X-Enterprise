@@ -74,6 +74,12 @@ public static class Writes
             + "Thay cho nhập/tăng/đánh số thuộc tính: AI tự tính dãy giá trị (vị trí lấy từ cad_query block_attributes) rồi gửi. Từ chối cả lệnh nếu handle không phải tham chiếu block, "
             + "thiếu hoặc trùng thẻ, layer của block hoặc của thuộc tính khoá, một (handle, tag) hai giá trị",
             Schema(("edits", "objects"))),
+        (
+            "drawing_purge",
+            "Dọn đối tượng không dùng bằng chính API Purge của AutoCAD: bật từng loại layers, blocks, linetypes, textStyles, dimStyles (mặc định không dọn gì; phải bật ít nhất một); "
+            + "keepLayerNameContains là mảng chuỗi, layer có tên chứa chuỗi đó được giữ. Không đụng layer 0, Defpoints, layer hiện hành, layer/block xref, block ẩn danh, Continuous/ByLayer/ByBlock/Standard. "
+            + "Một lượt: thứ chỉ hết dùng sau khi xoá lượt này cần chạy lại",
+            Schema(("layers", "boolean"), ("blocks", "boolean"), ("linetypes", "boolean"), ("textStyles", "boolean"), ("dimStyles", "boolean"), ("keepLayerNameContains", "array"))),
     ];
 
     private static JsonObject Schema(params (string Name, string Type)[] fields)
@@ -195,6 +201,7 @@ public static class Writes
                     "entity_layer_assign" => EntityLayerAssign(config, db, tr, commit, expectedDigest),
                     "layer_translate" => LayerTranslate(config, db, tr, commit, expectedDigest),
                     "attribute_set" => AttributeSet(config, db, tr, commit, expectedDigest),
+                    "drawing_purge" => DrawingPurge(config, db, tr, commit, expectedDigest),
                     _ => TextReplace(config, db, tr, commit, expectedDigest),
                 };
             }
@@ -683,6 +690,117 @@ public static class Writes
 
         var note = visibility ? new[] { "Đã đổi đóng băng/tắt layer: nếu màn hình chưa đổi, gõ REGEN" } : [];
         return Done("Đã nhập layer: " + summary, created + updated, ids, digest, messages.Concat(note));
+    }
+
+    /// <summary>
+    /// Dọn đối tượng KHÔNG dùng bằng chính API <c>Database.Purge</c> của AutoCAD (AutoCAD quyết cái gì xoá được, không tự suy).
+    /// Một lượt: thứ chỉ hết dùng sau khi xoá lượt này (phụ thuộc lồng nhau) cần chạy lại.
+    /// </summary>
+    private static JsonObject DrawingPurge(JsonObject config, Database db, Transaction tr, bool commit, string? expected)
+    {
+        if (Pure.ParsePurge(config, out var kinds, out var keep) is { } parseError)
+        {
+            return Failure(parseError);
+        }
+
+        var ids = new ObjectIdCollection();
+        var info = new Dictionary<ObjectId, (string Kind, string Name)>();
+        void Add(string kind, ObjectId id, string name)
+        {
+            ids.Add(id);
+            info[id] = (kind, name);
+        }
+
+        static bool Builtin(string name) =>
+            name.Equals("Continuous", StringComparison.OrdinalIgnoreCase) || name.Equals("ByLayer", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("ByBlock", StringComparison.OrdinalIgnoreCase) || name.Equals("Standard", StringComparison.OrdinalIgnoreCase);
+
+        if (kinds.Contains("layers"))
+        {
+            foreach (ObjectId id in (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead))
+            {
+                var layer = (LayerTableRecord)tr.GetObject(id, OpenMode.ForRead);
+                if (id != db.Clayer && !Pure.KeepLayer(layer.Name, keep))
+                {
+                    Add("layers", id, layer.Name);
+                }
+            }
+        }
+
+        if (kinds.Contains("blocks"))
+        {
+            foreach (ObjectId id in (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead))
+            {
+                var block = (BlockTableRecord)tr.GetObject(id, OpenMode.ForRead);
+                if (!block.IsLayout && !block.IsAnonymous && !block.IsFromExternalReference && !block.IsFromOverlayReference
+                    && !block.Name.StartsWith('*'))
+                {
+                    Add("blocks", id, block.Name);
+                }
+            }
+        }
+
+        if (kinds.Contains("linetypes"))
+        {
+            foreach (ObjectId id in (LinetypeTable)tr.GetObject(db.LinetypeTableId, OpenMode.ForRead))
+            {
+                var linetype = (LinetypeTableRecord)tr.GetObject(id, OpenMode.ForRead);
+                if (!Builtin(linetype.Name) && !linetype.Name.Contains('|'))
+                {
+                    Add("linetypes", id, linetype.Name);
+                }
+            }
+        }
+
+        if (kinds.Contains("textStyles"))
+        {
+            foreach (ObjectId id in (TextStyleTable)tr.GetObject(db.TextStyleTableId, OpenMode.ForRead))
+            {
+                var style = (TextStyleTableRecord)tr.GetObject(id, OpenMode.ForRead);
+                if (!Builtin(style.Name) && !style.Name.Contains('|') && !style.IsShapeFile)
+                {
+                    Add("textStyles", id, style.Name);
+                }
+            }
+        }
+
+        if (kinds.Contains("dimStyles"))
+        {
+            foreach (ObjectId id in (DimStyleTable)tr.GetObject(db.DimStyleTableId, OpenMode.ForRead))
+            {
+                var style = (DimStyleTableRecord)tr.GetObject(id, OpenMode.ForRead);
+                if (!Builtin(style.Name) && !style.Name.Contains('|'))
+                {
+                    Add("dimStyles", id, style.Name);
+                }
+            }
+        }
+
+        db.Purge(ids); // bỏ khỏi bộ sưu tập mọi thứ còn được dùng
+        var purgeable = ids.Cast<ObjectId>().Select(id => (Id: id, info[id].Kind, info[id].Name))
+            .OrderBy(x => Array.IndexOf(Pure.PurgeKinds, x.Kind)).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Name, StringComparer.Ordinal).ToList();
+        var digest = Pure.PlanDigest(purgeable.Select(x => $"purge:{x.Kind}:{x.Name.ToUpperInvariant()}"));
+        if (Changed(digest, expected) is { } changed)
+        {
+            return changed;
+        }
+
+        var perKind = purgeable.GroupBy(x => x.Kind).Select(g =>
+            $"{g.Key}: {g.Count()}" + " (" + string.Join(", ", g.Take(15).Select(x => x.Name)) + (g.Count() > 15 ? ", …" : "") + ")");
+        var summary = $"{purgeable.Count} đối tượng không dùng";
+        var messages = perKind.Concat(purgeable.Count > 0 ? ["Một lượt: thứ chỉ hết dùng sau lượt này cần chạy lại để dọn tiếp"] : []);
+        if (!commit)
+        {
+            return Done("Sẽ dọn " + summary, purgeable.Count, [], digest, messages);
+        }
+
+        foreach (var x in purgeable)
+        {
+            tr.GetObject(x.Id, OpenMode.ForWrite).Erase();
+        }
+
+        return Done("Đã dọn " + summary, purgeable.Count, [], digest, messages);
     }
 
     private static string Clip(string text) => text.Length <= 60 ? text : text[..57] + "...";

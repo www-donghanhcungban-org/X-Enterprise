@@ -243,6 +243,40 @@ public class ArgsTests
         Assert.Equal([evil], skipped); // chưa kiểm được, không tính là hợp lệ lẫn sai
     }
 
+    [Fact]
+    public void PurgeNeedsAtLeastOneKindAndRejectsTypos()
+    {
+        Assert.StartsWith("E-PURGE-NONE", Pure.ParsePurge(Obj("{}"), out _, out _));
+        Assert.StartsWith("E-PURGE-NONE", Pure.ParsePurge(Obj("""{"layers":false}"""), out _, out _));
+        Assert.StartsWith("E-ARGS", Pure.ParsePurge(Obj("""{"layer":true}"""), out _, out _)); // gõ nhầm tên cờ
+        Assert.StartsWith("E-ARGS", Pure.ParsePurge(Obj("""{"layers":"yes"}"""), out _, out _));
+    }
+
+    [Fact]
+    public void PurgeParsesKindsAndKeepList()
+    {
+        Assert.Null(Pure.ParsePurge(Obj("""{"layers":true,"blocks":true,"textStyles":false,"keepLayerNameContains":[" ANNO ","x"]}"""),
+            out var kinds, out var keep));
+        Assert.Equal(["blocks", "layers"], kinds.Order().ToArray());
+        Assert.Equal(["ANNO", "x"], keep);
+    }
+
+    [Theory]
+    [InlineData("""{"layers":true,"keepLayerNameContains":"x"}""")]
+    [InlineData("""{"layers":true,"keepLayerNameContains":[""]}""")]
+    [InlineData("""{"layers":true,"keepLayerNameContains":[1]}""")]
+    public void BadKeepListIsRejected(string json) => Assert.StartsWith("E-ARGS", Pure.ParsePurge(Obj(json), out _, out _));
+
+    [Fact]
+    public void KeepLayerProtectsSystemXrefAndListedNames()
+    {
+        Assert.True(Pure.KeepLayer("0", []));
+        Assert.True(Pure.KeepLayer("DEFPOINTS", []));
+        Assert.True(Pure.KeepLayer("Xref|Wall", []));
+        Assert.True(Pure.KeepLayer("M-HVAC-ANNO", ["anno"]));
+        Assert.False(Pure.KeepLayer("M-HVAC-DUCT", ["anno"]));
+    }
+
     private static string? Attrs(string json, out List<Pure.AttrEdit> edits, out List<string> notes) =>
         Pure.ParseAttrEdits(JsonNode.Parse(json), out edits, out notes);
 
