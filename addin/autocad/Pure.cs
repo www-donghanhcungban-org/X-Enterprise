@@ -155,6 +155,64 @@ public static class Pure
         return $"E-ARGS: {key} phải là số nguyên";
     }
 
+    /// <summary>Chuẩn tên layer mặc định (kiểu AIA, gồm layer hệ thống 0 và Defpoints): A-WALL, S-COLS-GRID, OG-PK-CO90-W400…</summary>
+    public const string DefaultLayerPattern = @"^(0|Defpoints|[A-Za-z]{1,2}-[A-Za-z0-9]{2,6}(-[A-Za-z0-9._]{1,12})*)\z";
+
+    public const int MaxPatterns = 20;
+    public const int MaxPatternLength = 200;
+
+    /// <summary>
+    /// Kiểm tên layer theo danh sách regex: hợp lệ nếu khớp ÍT NHẤT một mẫu. Mẫu do AI đưa nên: tối đa 20 mẫu × 200 ký tự, mỗi lần
+    /// khớp có timeout 250 ms (chống ReDoS kiểu (A+)+$); mẫu sai cú pháp hoặc rỗng là LỖI cả lệnh (không bỏ qua im lặng: một mẫu
+    /// rỗng khớp mọi tên sẽ làm phép kiểm báo "0 sai chuẩn" dù có sai). Hết giờ ở một tên thì tên đó tính là chưa kiểm được.
+    /// </summary>
+    public static string? CheckLayerNames(
+        IEnumerable<string> names, IReadOnlyList<string>? patterns, out List<string> invalid, out List<string> unchecked_)
+    {
+        invalid = [];
+        unchecked_ = [];
+        var sources = patterns is { Count: > 0 } ? patterns : [DefaultLayerPattern];
+        if (sources.Count > MaxPatterns)
+        {
+            return $"E-ARGS: tối đa {MaxPatterns} mẫu";
+        }
+
+        var compiled = new List<System.Text.RegularExpressions.Regex>();
+        foreach (var source in sources)
+        {
+            if (string.IsNullOrWhiteSpace(source) || source.Length > MaxPatternLength)
+            {
+                return $"E-PATTERN: mẫu rỗng hoặc dài quá {MaxPatternLength} ký tự";
+            }
+
+            try
+            {
+                compiled.Add(new(source, System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)));
+            }
+            catch (ArgumentException)
+            {
+                return $"E-PATTERN: mẫu không phải regex hợp lệ: {source}";
+            }
+        }
+
+        foreach (var name in names)
+        {
+            try
+            {
+                if (!compiled.Any(r => r.IsMatch(name)))
+                {
+                    invalid.Add(name);
+                }
+            }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+            {
+                unchecked_.Add(name);
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Một dòng của <c>layer_import</c>; ô null = giữ nguyên (layer có sẵn) hoặc mặc định (layer mới).</summary>
     public sealed record LayerRow(
         string Name, int? ColorIndex, string? Linetype, int? LineWeight, bool? Plottable, string? Description,

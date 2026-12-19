@@ -201,6 +201,48 @@ public class ArgsTests
     public void KhoBlockNameLengthIsBounded() =>
         Assert.False(Pure.IsKhoBlockName("OG-PK-" + new string('A', 80)));
 
+    [Fact]
+    public void DefaultPatternAcceptsStandardNamesAndRejectsOthers()
+    {
+        string[] good = ["0", "Defpoints", "A-WALL", "S-COLS-GRID", "OG-PK-CO90-W400", "OG-ONG-W150", "M-EQPM-1"];
+        string[] bad = ["8", "Layer1", "wall", "A-", "TOOLONGPREFIX-WALL", "A-WALL\n", "A-W"];
+        Assert.Null(Pure.CheckLayerNames(good.Concat(bad), null, out var invalid, out var skipped));
+        Assert.Equal(bad, invalid);
+        Assert.Empty(skipped);
+    }
+
+    [Fact]
+    public void ANameMatchingAnyPatternIsValid()
+    {
+        Assert.Null(Pure.CheckLayerNames(["X1", "Y2", "Z3"], ["^X", "^Y"], out var invalid, out _));
+        Assert.Equal(["Z3"], invalid);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("([")]
+    public void BadPatternRejectsTheWholeCommand(string pattern) =>
+        Assert.StartsWith("E-PATTERN", Pure.CheckLayerNames(["A"], [pattern], out _, out _));
+
+    [Fact]
+    public void TooManyOrTooLongPatternsAreRejected()
+    {
+        Assert.StartsWith("E-ARGS", Pure.CheckLayerNames(["A"], Enumerable.Repeat("a", Pure.MaxPatterns + 1).ToList(), out _, out _));
+        Assert.StartsWith("E-PATTERN", Pure.CheckLayerNames(["A"], [new string('a', Pure.MaxPatternLength + 1)], out _, out _));
+    }
+
+    [Fact]
+    public void CatastrophicPatternTimesOutInsteadOfHanging()
+    {
+        var evil = new string('A', 40) + "!";
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Null(Pure.CheckLayerNames([evil], ["^(A+)+$"], out var invalid, out var skipped));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+        Assert.Empty(invalid);
+        Assert.Equal([evil], skipped); // chưa kiểm được, không tính là hợp lệ lẫn sai
+    }
+
     private static string? Rows(string json, out List<Pure.LayerRow> rows, out List<string> notes) =>
         Pure.ParseLayerRows(JsonNode.Parse(json), out rows, out notes);
 
