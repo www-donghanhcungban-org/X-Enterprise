@@ -17,7 +17,21 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
 - Chỉ AutoCAD 2026 (.NET 10), đã chạy thử thật trên AutoCAD 2026. Chưa có Revit, chưa có các năm AutoCAD khác.
 - Nghe `127.0.0.1:8776` (đổi bằng `XMCP_AUTOCAD_PORT`), token riêng, từ chối `Origin`/`Sec-Fetch-Site`, từ chối `Host` lạ.
 
-## Build và cài (không cần quyền quản trị)
+## Cài một lệnh (add-in + hub chạy nền)
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\cai-dat.ps1          # đóng AutoCAD trước
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\cai-dat.ps1 -ChiHub  # chỉ hub
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\cai-dat.ps1 -Go      # gỡ cả hai
+```
+
+Script build add-in, chép vào `ApplicationPlugins` (AutoCAD tự nạp mỗi lần mở), rồi đăng ký tác vụ `XMCP-Hub`:
+hub (`127.0.0.1:8930`) bật khi đăng nhập Windows, chết thì `scripts/chay-hub.ps1` dựng lại sau 5 giây
+(Task Scheduler không tự chạy lại khi tiến trình con bị giết — đã thử). Log: `%LOCALAPPDATA%\xmcp\hub.log`.
+Hai script chỉ dùng ASCII vì Windows PowerShell 5.1 đọc UTF-8 không BOM theo ANSI. Bản 0.1.0 là phiên bản gói (bundle);
+`0.3.1-xmcp` trong `cad_status` là phiên bản giao thức bridge.
+
+## Build và cài thủ công (không cần quyền quản trị)
 
 Cần .NET SDK 10 và AutoCAD 2026 (build tham chiếu DLL của chính AutoCAD). Đóng AutoCAD trước khi cài.
 
