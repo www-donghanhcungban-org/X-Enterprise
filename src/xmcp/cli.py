@@ -8,7 +8,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__, branch_runner, handoff, messages, precommit, repos, tools
+from . import __version__, branch_runner, handoff, messages, precommit, repos, tidy, tools
 from .auth import AuthError, authenticate, issue_agent, rotate_token, set_cad_write
 from .client_config import CLIENTS, agents_snippet, render_hook
 from .client_config import render as render_config
@@ -106,6 +106,29 @@ def build_parser() -> argparse.ArgumentParser:
     setup_cmd.add_argument("--dry-run", action="store_true", help="chỉ nêu sẽ làm gì, không đổi gì")
     setup_cmd.add_argument("--host", default=DEFAULT_HOST)
     setup_cmd.add_argument("--port", type=int, default=DEFAULT_PORT)
+
+    tidy_cmd = sub.add_parser(
+        "tidy", help="dọn rác bản vẽ DWG hàng loạt, nền, nhẹ máy, chỉ trong thư mục được cho phép"
+    ).add_subparsers(dest="action", required=True)
+    tidy_allow = tidy_cmd.add_parser(
+        "allow", help="cho phép dọn mọi DWG trong thư mục này (không nhận ổ gốc hay thư mục cá nhân)"
+    )
+    tidy_allow.add_argument("directory")
+    tidy_forget = tidy_cmd.add_parser("forget", help="bỏ một thư mục khỏi danh sách được phép")
+    tidy_forget.add_argument("directory")
+    tidy_cmd.add_parser("list", help="liệt kê thư mục được phép")
+    tidy_run = tidy_cmd.add_parser("run", help="dọn các DWG trong thư mục được phép; mặc định chỉ liệt kê")
+    tidy_run.add_argument("--apply", action="store_true", help="dọn thật (sao lưu trước, hỏng thì khôi phục)")
+    tidy_run.add_argument(
+        "--max-cpu", type=float, default=tidy.DEFAULT_MAX_CPU, help="đợi khi CPU cả máy vượt %% này"
+    )
+    tidy_run.add_argument(
+        "--max-mem", type=float, default=tidy.DEFAULT_MAX_MEM, help="đợi khi RAM cả máy vượt %% này"
+    )
+    tidy_run.add_argument("--passes", type=int, default=tidy.DEFAULT_PASSES, help="số lượt purge mỗi file")
+    tidy_run.add_argument(
+        "--timeout", type=int, default=tidy.DEFAULT_TIMEOUT, help="giây tối đa cho mỗi file"
+    )
 
     repo = sub.add_parser("repo", help="sổ repo").add_subparsers(dest="action", required=True)
     add = repo.add_parser("add")
@@ -222,6 +245,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"lỗi: {exc}", file=sys.stderr)
             return 2
         return 0
+    if args.command == "tidy":
+        return _tidy(args)
     if args.command == "branch-run":
         try:
             return branch_runner.run(args.repo, args.branch, args.port, args.argv)
@@ -250,6 +275,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     finally:
         store.close()
+
+
+def _tidy(args: argparse.Namespace) -> int:
+    try:
+        if args.action == "allow":
+            print(f"đã cho phép: {tidy.allow(args.directory)}")
+        elif args.action == "forget":
+            print("đã bỏ" if tidy.forget(args.directory) else "thư mục này không có trong danh sách")
+        elif args.action == "list":
+            for root in tidy.load_roots():
+                print(root)
+        else:
+            return tidy.main_run(args.apply, args.max_cpu, args.max_mem, args.passes, args.timeout)
+    except ValueError as exc:  # TidyError
+        print(f"lỗi: {exc}", file=sys.stderr)
+        return 2
+    return 0
 
 
 def _precommit(store: Store, repo: str, root: Path, strict: bool) -> int:
