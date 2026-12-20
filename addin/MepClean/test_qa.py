@@ -4,9 +4,39 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import qa
+from context import plan_marks, translated
 
 
 class Checks(unittest.TestCase):
+    def test_plan_marks_require_unique_translated_position(self):
+        def note(h, x, y, text, layer="0 TEST KL"):
+            return dict(handle=h, layer=layer, shape=dict(position=[x, y, 0], annotation=text))
+
+        rows = [
+            note("t1", 0, 10, "MẶT BẰNG ỐNG GIÓ TẦNG 1", "0 GHI CHU KL"),
+            note("t2", 100, 10, "MẶT BẰNG ỐNG GIÓ FAD TẦNG 1", "0 GHI CHU KL"),
+            note("a", 5, 1, "1"),
+            note("b", 105, 1, "1"),
+            note("c", 5, 6, "1"),
+        ]
+        pairs, pending = plan_marks(rows)
+        self.assertEqual([p[3:5] for p in pairs], [["a", "b"]])
+        self.assertEqual(pending[0][0], "c")
+        rows.append(note("d", 105, 1, "1"))
+        self.assertEqual(plan_marks(rows)[0], [])
+        self.assertEqual(len(plan_marks(rows)[1]), 4)
+
+    def test_repeated_region_requires_distinct_evidence(self):
+        rows = []
+        for i in range(10):
+            for x in [0, 360000]:
+                shape = dict(position=[x, i, 0], name=f"B{i}")
+                rows.append(dict(handle=f"{i}-{x}", layer="0", type="BlockReference", shape=shape))
+        self.assertEqual(list(translated(rows)), [])
+        for row in rows[-2:]:
+            row["shape"].update(annotation="BOD=FFL+4270", rotation=0)
+        self.assertEqual(next(translated(rows))[0], (360000, 0, 0))
+
     def test_overlap_not_gap(self):
         rows = [
             dict(
