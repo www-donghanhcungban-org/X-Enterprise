@@ -34,7 +34,7 @@ jobs:
       - name: pip-audit (môi trường cài từ pyproject)
         run: |
           python3 -m venv .venv-audit
-          .venv-audit/bin/pip install -q -e ".[dev]" coverage openpyxl==3.1.5 Pillow==12.3.0 "pip-audit>=2.7,<3"
+          .venv-audit/bin/pip install -q -e ".[dev]" "pip-audit>=2.7,<3"
           .venv-audit/bin/pip-audit --skip-editable # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
       - name: NuGet có lỗ hổng (test add-in)
         run: |

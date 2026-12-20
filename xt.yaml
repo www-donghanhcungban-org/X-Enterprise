@@ -9,7 +9,7 @@ typecheck: ".venv/bin/mypy"
 test: ".venv/bin/coverage run -m unittest discover -s tests -t . && .venv/bin/coverage report && .venv/bin/python scripts/check_project.py --extras-only"
 build: ".venv/bin/python -m compileall -q src"
 format: ".venv/bin/ruff format src tests launcher office scripts/check_project.py"
-setup: "python3 -m venv .venv && .venv/bin/pip install -q -e .[dev] coverage openpyxl==3.1.5 Pillow==12.3.0"
+setup: "python3 -m venv .venv && .venv/bin/pip install -q -e .[dev] coverage"
 format_check: ".venv/bin/ruff format --check src tests launcher office scripts/check_project.py"
 # Formatter Markdown (prettier, markdownlint…): thêm `GO-NO-GO*.md` vào file ignore của nó (`.prettierignore`,
 # `.markdownlintignore`) — `dev-task.sh format` không ghi file này (dòng ký §5 của người), cổng kiểm sẽ đỏ (AUD-SEC-649).
