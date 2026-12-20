@@ -146,7 +146,10 @@ def read(root, project, name, question, vision=False):
         for row in data:
             value = clean(str(row.get("text", row.get("value", ""))))
             ref = " ".join(f"{k} {v}" for k, v in row.items() if k not in {"text", "value"})
-            for start in range(0, min(len(value), 50000), 600):
+            if len(value) > 50000:
+                more = True
+                value = value[:50000]
+            for start in range(0, len(value), 600):
                 rows.append((ref, value[start : start + 700]))
         hits = retrieve(question, rows) if normalized(question) else rows[:4]
         body = (

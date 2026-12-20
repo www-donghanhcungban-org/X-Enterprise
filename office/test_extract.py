@@ -39,6 +39,14 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(rows[0]["text"], "two")
         self.assertTrue(more)
 
+    def test_slide_after_limit_is_never_parsed(self):
+        data = archive({"ppt/slides/slide1.xml": "<p/>", "ppt/slides/slide2.xml": "<invalid>"})
+        original = zipfile.ZipFile
+        with patch("extract.zipfile.ZipFile", side_effect=lambda _: original(data)):
+            rows, more = extract(Path("source.pptx"), 1)
+        self.assertTrue(more)
+        self.assertEqual(len(rows), 1)
+
     def test_word_rejects_dtd(self):
         data = archive({"word/document.xml": b'<!DOCTYPE x [<!ENTITY x "value">]><x>&x;</x>'})
         original = zipfile.ZipFile

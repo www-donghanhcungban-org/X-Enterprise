@@ -53,7 +53,7 @@ def extract(path, limit):
                     key=lambda n: int(re.search(r"slide(\d+)", n).group(1)),
                 )
             )
-            for name in names:
+            for name in names[:limit]:
                 info = archive.getinfo(name)
                 if info.file_size > 10_000_000:
                     raise ValueError(f"Phần XML quá lớn: {name}")
@@ -72,13 +72,15 @@ def extract(path, limit):
                         )
                         if value:
                             rows.append({"paragraph": number, "text": value})
+                            if len(rows) > limit:
+                                break
                 else:
                     value = "\n".join(
                         t.text or ""
                         for t in root.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t")
                     )
                     rows.append({"slide_part": name, "text": value})
-        more = len(rows) > limit
+        more = len(rows) > limit or len(names) > limit
         rows = rows[:limit]
     else:
         raise ValueError("Chỉ hỗ trợ PDF, DOCX, XLSX, XLSM và PPTX")

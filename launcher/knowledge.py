@@ -78,7 +78,7 @@ def records(root, project):
 
 
 def identifiers(question):
-    return set(re.findall(r"\b(?:dn?\d+|[a-z]+(?:[-.]\w+)*[-.]\d+(?:[.-]\w+)*)\b", normalized(question)))
+    return set(re.findall(r"\b(?:dn?\d+|[a-z]+(?:[-.]\w+)*[-.]\d+)(?:[.-]\w+)*\b", normalized(question)))
 
 
 def contains(text, code):

@@ -79,6 +79,16 @@ def conflicting_values(data: str, answer: str) -> bool:
     return any(row[:2] == selected[:2] and row[2] != selected[2] for row in rows.values())
 
 
+def checked_choice(data: str, answer: str) -> str:
+    if (
+        answer not in {"A", "B", "C", "D"}
+        or conflicting_values(data, answer)
+        or selected_instruction(data, answer)
+    ):
+        return "X"
+    return answer
+
+
 def run(task: str, data: str, *, labels: str = "", profile: bool = False, use_lora: bool = False) -> str:
     constraints = []
     if task == "classify":
@@ -182,8 +192,8 @@ def run(task: str, data: str, *, labels: str = "", profile: bool = False, use_lo
         or "CPU_Mapped model buffer" in log
     ):
         raise ValueError("Không nhận được kết quả hợp lệ từ GPU.")
-    if task == "select" and (conflicting_values(data, answer) or selected_instruction(data, answer)):
-        return "X"
+    if task == "select":
+        return checked_choice(data, answer)
     if task == "classify" and answer in mapping:
         return mapping[answer]
     if task == "classify" or (task == "extract" and answer not in data):

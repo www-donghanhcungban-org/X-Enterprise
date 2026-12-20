@@ -23,6 +23,8 @@ def run(source, output, gap=None, audit_only=False):
         raise ValueError("Cần tệp DWG")
     root = Path(__file__).resolve().parents[2]
     dll = (root / ".build/mep/MepClean.dll").resolve(strict=True)
+    if not dll.as_posix().isascii():
+        raise ValueError("AutoCAD NETLOAD cần đường dẫn DLL chỉ gồm ký tự ASCII.")
     original = digest(source)
     output.mkdir(exist_ok=False, parents=True)
     work = output / "work"

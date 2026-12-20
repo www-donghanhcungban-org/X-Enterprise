@@ -106,3 +106,17 @@
 - Chọn: Quy tắc rõ trước, Qwen gốc khi cần, LoRA theo yêu cầu, thêm kiểm tra launcher và Office
 - Lý do (tiêu chí chất lượng cuối): Trên 12 ca bảng 4B gốc đúng 11, LoRA đúng 9. Hai ca hỏi đường dẫn và xung đột đã tốn mỗi ca một lần nạp GPU dù có thể xử lý bằng mã.
 - Đường lùi: Giữ lệnh rõ, khôi phục chọn nguồn D-014. Không đổi quyền hay tệp model.
+
+### D-016 · 2026-12-20T10:21:55+00:00 · Chuẩn bị phát hành gói X-MCP sau 0.4.0 như thế nào?
+
+- Phương án: (1) 0.5.0 đồng bộ hub, add-in và bộ cài, xác minh trước khi công bố · (2) Bản vá 0.4.1
+- Chọn: 0.5.0 đồng bộ hub, add-in và bộ cài, xác minh trước khi công bố
+- Lý do (tiêu chí chất lượng cuối): Thêm công cụ MCP và launcher, vượt phạm vi sửa lỗi. Giữ dữ liệu người dùng khi gỡ và đóng gói từ mã đã kiểm.
+- Đường lùi: Giữ bản cài 0.4.0 và bản sao kho riêng, dừng trước công bố nếu chưa đủ điều kiện.
+
+### D-017 · 2026-12-20T10:27:48+00:00 · Xử lý hai cảnh báo về phạm vi quét phụ thuộc?
+
+- Phương án: (1) Giữ chặn cả phụ thuộc kiểm thử và công cụ, rà lại trước 15/01/2027 · (2) Tách môi trường và thay đổi tập gói ngay
+- Chọn: Giữ chặn cả phụ thuộc kiểm thử và công cụ, rà lại trước 15/01/2027
+- Lý do (tiêu chí chất lượng cuối): Giữ độ bao phủ khi phát hành, chấp nhận khả năng báo lỗi ở phụ thuộc gián tiếp, không bỏ qua advisory
+- Đường lùi: Tách báo cáo công cụ và sản phẩm nhưng vẫn quét cả hai

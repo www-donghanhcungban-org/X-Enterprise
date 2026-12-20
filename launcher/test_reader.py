@@ -98,6 +98,12 @@ class ReaderTests(unittest.TestCase):
             self.assertTrue(lookup.call_args.args[5])
         drawing.assert_not_called()
 
+    @patch("office.extract.extract")
+    def test_long_page_reports_truncation(self, extract):
+        (self.folder / "m.pdf").write_bytes(b"test")
+        extract.return_value = ([{"page": 1, "text": "A " * 26000 + "MTR-198"}], False)
+        self.assertIn("Chưa đọc hết tệp", media.read(self.root, "Demo", "m.pdf", "MTR-198"))
+
     def test_layers_not_just_first_page(self):
         import json
 
@@ -115,6 +121,9 @@ class ReaderTests(unittest.TestCase):
         self.assertIn("Chưa kết luận", asyncio.run(reader.layers(AsyncMock(side_effect=[doc, first, first]))))
 
     def test_revit_catalog_allowlist(self):
+        self.assertEqual(
+            reader.select_query("revit", "liet ke phong tang 2", "- levels: all\n- rooms: all"), "rooms"
+        )
         call = AsyncMock(side_effect=["revit: đang chạy", "- levels: Levels\n- delete [GHI]: change", "L1"])
 
         @asynccontextmanager

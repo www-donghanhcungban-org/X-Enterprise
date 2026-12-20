@@ -97,7 +97,11 @@ class Memory:
         if role not in {"read", "propose", "none"}:
             raise ValueError("Quyền không hợp lệ.")
         with self._disk(scope, write=True) as (db, row):
-            db.execute("INSERT OR REPLACE INTO access VALUES (?,?,?)", (row["uid"], agent, role))
+            db.execute(
+                "INSERT INTO access VALUES (?,?,?) ON CONFLICT(uid,agent) DO UPDATE SET role=excluded.role "
+                "WHERE access.role != excluded.role",
+                (row["uid"], agent, role),
+            )
 
     @contextmanager
     def _disk(self, scope: str, *, write: bool = False) -> Iterator[tuple[sqlite3.Connection, sqlite3.Row]]:
@@ -122,7 +126,7 @@ class Memory:
             if db.execute("SELECT marker FROM v.vault").fetchone()[0] != row["marker"]:
                 raise ValueError("Phiên bản kho không khớp. Cần rà bản phục hồi.")
             yield db, row
-            if write:
+            if write and db.total_changes:
                 marker = uuid4().hex
                 db.execute("UPDATE v.vault SET marker=?", (marker,))
                 db.execute("UPDATE scopes SET marker=? WHERE uid=?", (marker, row["uid"]))
@@ -134,9 +138,10 @@ class Memory:
             payload = disk.execute("SELECT payload FROM v.vault").fetchone()[0]
             db.deserialize(protect(payload, decrypt=True))
             db.execute("PRAGMA temp_store=MEMORY")
+            db.create_function("nfc", 1, lambda text: unicodedata.normalize("NFC", text))
             db.row_factory = sqlite3.Row
             yield db, row
-            if write:
+            if write and db.total_changes:
                 db.commit()
                 disk.execute("UPDATE v.vault SET payload=?", (protect(db.serialize()),))
 
@@ -144,6 +149,8 @@ class Memory:
         self, scope: str, topic: str, body: str, source: str, base: int = 0, expires: str = ""
     ) -> int:
         topic, body, source = (" ".join(s.split()) for s in (topic, body, source))
+        topic = unicodedata.normalize("NFC", topic)
+        body = unicodedata.normalize("NFC", body)
         if (
             not topic
             or len(topic) > 90
@@ -185,7 +192,7 @@ class Memory:
     @staticmethod
     def check_base(db: sqlite3.Connection, topic: str, base: int) -> None:
         current = db.execute(
-            "SELECT COALESCE(MAX(id),0) FROM fact WHERE topic=? AND approved IS NOT NULL", (topic,)
+            "SELECT COALESCE(MAX(id),0) FROM fact WHERE nfc(topic)=nfc(?) AND approved IS NOT NULL", (topic,)
         ).fetchone()[0]
         if current != base:
             raise ValueError("Xung đột phiên bản. Kiểm tra lại bản nền.")

@@ -1,5 +1,6 @@
 import sys
 import tempfile
+import unicodedata
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -98,6 +99,20 @@ class LongTermTest(unittest.TestCase):
         for value in ("file:../secret", "password=abcdef", "xmcp_fake"):
             with self.assertRaises(ValueError):
                 self.owner.propose(name, "another", "data", value)
+
+    def test_retries_preserve_backup_and_topic_identity(self) -> None:
+        topic = "Quạt"
+        nfd = unicodedata.normalize("NFD", topic)
+        self.owner.grant("global", "a", "read")
+        i = self.owner.propose("global", nfd, "model", "R1")
+        self.owner.review("global", i, "approve")
+        snap = self.owner.backup("global", self.root / "backup")
+        self.assertEqual(self.owner.propose("global", topic, "model", "R1"), i)
+        self.owner.grant("global", "a", "read")
+        self.owner.restore("global", snap)
+        with self.assertRaises(ValueError):
+            self.owner.propose("global", nfd, "new", "R2")
+        self.assertEqual(self.owner.history("global")[0]["topic"], topic)
 
     def test_restore(self) -> None:
         n = self.owner.propose("global", "topic", "value", "R1")

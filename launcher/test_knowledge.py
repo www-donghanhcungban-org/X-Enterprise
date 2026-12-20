@@ -114,6 +114,15 @@ class ProjectAnswers(unittest.TestCase):
         run.assert_not_called()
 
     @patch("launcher.knowledge.run")
+    def test_qualified_codes(self, run):
+        self.notes.write_text("DN20 dài 10 m\nDN20-1 dài 40 m\nD21.5 dài 8 m", encoding="utf-8")
+        for code, length in [("DN20-1", "40 m"), ("Ø21.5", "8 m")]:
+            answer = ask("Alpha", code, root=self.root, search_only=True)
+            self.assertIn(length, answer)
+            self.assertNotIn("10 m", answer)
+        run.assert_not_called()
+
+    @patch("launcher.knowledge.run")
     def test_related_identifier_is_not_exact(self, run):
         self.notes.write_text("P-24-1 lớn hơn P-240", encoding="utf-8")
         self.assertEqual(ask("Alpha", "P-24", root=self.root), UNKNOWN)

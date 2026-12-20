@@ -230,6 +230,8 @@ def run(project, revision, drawing, gap, clean, label, profile_name=None, order_
     sys.path.insert(0, str(REPO / "addin" / "MepClean"))
     from run import run as analyze
 
+    if not (project / "lan-chay" / revision).resolve().as_posix().isascii():
+        raise ValueError("Cần đường dẫn ASCII cho script AutoCAD. Chưa tạo lần chạy.")
     folder, files = start(project, revision, drawing)
     source = project / "nguon" / drawing
     report = folder / "kiem-tra"

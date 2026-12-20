@@ -107,7 +107,7 @@ def main():
                 if not np.isfinite(z).all():
                     raise ValueError("bad logits")
                 raw = "ABCDX"[z.argmax()]
-                got = "X" if delegate.conflicting_values(data, raw) else raw
+                got = delegate.checked_choice(data, raw)
                 result.append(dict(mode=mode, i=i, domain=domain, target=y, raw=raw, got=got))
                 if i % 16 == 15:
                     print(mode, i + 1, flush=True)

@@ -25,6 +25,10 @@ WizardStyle=modern
 OutputBaseFilename=XMCP-Setup-{#AppVersion}
 OutputDir={#Stage}\..
 UninstallFilesDir={app}\uninstall
+; Do not inherit the legacy recursive deletion of the user's data directory.
+UninstallLogMode=overwrite
+Uninstallable=TouchSystem
+CreateUninstallRegKey=TouchSystem
 CloseApplications=no
 
 [Languages]
@@ -38,7 +42,7 @@ Source: "{#Stage}\dang-ky-tac-vu.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\addin\XmcpBridge.bundle\*"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\XmcpBridge.bundle"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: TouchSystem
 
 [Icons]
-Name: "{userprograms}\X-MCP AI-Launch"; Filename: "{app}\launcher\AI-Launch.exe"; WorkingDir: "{app}\launcher"
+Name: "{userprograms}\X-MCP AI-Launch"; Filename: "{app}\launcher\AI-Launch.exe"; WorkingDir: "{app}\launcher"; Check: TouchSystem
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\dang-ky-tac-vu.ps1"" -App ""{app}"""; Flags: runhidden waituntilterminated; Check: TouchSystem; StatusMsg: "Đăng ký hub chạy nền..."
@@ -46,10 +50,6 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Win
 [UninstallRun]
 Filename: "schtasks.exe"; Parameters: "/End /TN XMCP-Hub"; Flags: runhidden waituntilterminated; RunOnceId: "EndHub"
 Filename: "schtasks.exe"; Parameters: "/Delete /TN XMCP-Hub /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelHub"
-
-[UninstallDelete]
-Type: filesandordirs; Name: "{app}"
-Type: filesandordirs; Name: "{userappdata}\Autodesk\ApplicationPlugins\XmcpBridge.bundle"
 
 [Code]
 function TouchSystem: Boolean;
