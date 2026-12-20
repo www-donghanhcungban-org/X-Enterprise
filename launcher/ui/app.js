@@ -330,6 +330,7 @@
     state.config = data.config;
     state.config.settings ||= {terminal: 'auto', keepOpen: true, theme: 'dark'};
     state.system = data.system || {};
+    $('#launcher-knowledge').hidden = !data.assistant;
     state.version = data.version || '1.4.1';
     state.configPath = data.configPath || '';
     render();
@@ -757,6 +758,21 @@
 
   // Main navigation and project selection.
   launcherCore.addEventListener('click', () => setLauncherExpanded(!launcherDeadline));
+  async function openAssistant(event) {
+    const button = event.currentTarget;
+    const project = button.id === 'launcher-knowledge';
+    button.disabled = true;
+    try {
+      await api(project ? 'ai/project' : 'ai/open', {});
+      toast(project ? 'Đang mở trợ lý hồ sơ trên máy.' : 'Đang mở Qwen3.5 4B trong cửa sổ riêng.');
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      setTimeout(() => { button.disabled = false; }, 2000);
+    }
+  }
+  $('#launcher-qwen').addEventListener('click', openAssistant);
+  $('#launcher-knowledge').addEventListener('click', openAssistant);
   launcherCells.addEventListener('focusout', () => {
     if (launcherDeadline && performance.now() >= launcherDeadline) queueMicrotask(collapseExpiredLauncher);
   });
@@ -786,7 +802,7 @@
     status.textContent = 'Đang đọc hồ sơ trên máy…';
     try {
       const {items, ai} = await api('vps');
-      status.textContent = ai ? 'AI ngoại tuyến · Qwen 2.5 · Hồ sơ lưu trên máy' : 'Chưa có AI cục bộ. Chạy python launcher/setup_ai.py để cài một lần.';
+      status.textContent = ai ? 'AI ngoại tuyến · Qwen3.5 4B · Hồ sơ lưu trên máy' : 'Chưa có AI cục bộ. Chạy python launcher/setup_ai.py để cài một lần.';
       list.replaceChildren(...items.map(item => {
         const row = document.createElement('article');
         const info = document.createElement('div'), name = document.createElement('strong'), detail = document.createElement('span');

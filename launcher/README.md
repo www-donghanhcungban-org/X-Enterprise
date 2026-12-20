@@ -1,5 +1,100 @@
 # AI-Launch trong X-MCP
 
+Trên màn hình chính, bấm **Mở Qwen3.5 4B** ở góc trên bên phải để trò chuyện trong cửa sổ riêng. Lối tắt này hoạt động ngoại tuyến, không cần chọn dự án hay hồ sơ VPS. Gõ `/exit` để đóng phiên và giải phóng VRAM.
+
+## Bộ nhớ dài hạn
+
+Mở **Hỏi hồ sơ** và chọn dự án. Dùng `/chung` cho X-MCP, `/office` cho tài liệu chung hoặc `/duan` cho dự án hiện tại. Nhập `/tim D21` để tra trong kho đang chọn và `/hoi` để trở về hỏi hồ sơ.
+
+Chủ máy có thể dùng `/nho` để soạn nháp hoặc `/goiy` để Qwen gợi ý từ câu trả lời vừa rồi. Kiểm tra nguồn, xem `/lichsu` rồi dùng `/duyet 1` hoặc `/bo 1` với đúng ID của kho đang chọn. Dùng `/rut 1` để thu hồi. Khi sửa một mục, nhập ID bản nền. Nguồn dạng `file:DU-AN.md#11` được kiểm theo nội dung cả tệp. Nếu tệp thay đổi, cần rà lại trước khi dùng bản mới.
+
+AI qua MCP dùng `memory_recall`. Kho mới mặc định chưa cấp quyền. Ví dụ lệnh PowerShell cho chủ máy ở thư mục gốc sau khi đăng ký dự án qua Hỏi hồ sơ
+
+```powershell
+.venv/Scripts/python.exe -m xmcp memory grant projects/DA01 codex read
+.venv/Scripts/python.exe -m xmcp memory grant projects/DA01 codex none
+```
+
+Hai lệnh lần lượt cấp và thu hồi quyền. Chỉ chạy lệnh cần dùng. Xem [cách lưu và phục hồi](../docs/adr/0004-bo-nho-dpapi.md).
+
+## Hỏi hồ sơ trên máy
+
+Hỏi bằng tiếng Việt hoặc chọn lệnh cụ thể. Ví dụ `File DWG B2 ở đâu?` tra tên tệp trực tiếp. `Tra bộ nhớ Revit hiện tại` chỉ tra bộ nhớ. `/cad` và `/revit` đọc tài liệu đang mở. Câu hỏi mơ hồ về tệp vẫn có thể dùng Qwen để phân loại.
+
+Ví dụ `Số lượng VT-19 tầng 6?` được tra trực tiếp nếu các dòng liên quan chỉ thuộc bảng Excel ba cột cùng cấu trúc Mã, Tầng, Số lượng và khớp duy nhất. Chương trình kiểm tra cả những dòng ngoài bốn trích đoạn đầu. Nhiều dòng trùng điều kiện sẽ hiện vị trí để rà lại. Dữ liệu Excel là giá trị khi lưu, cần đối chiếu công thức và tình trạng duyệt.
+
+Nếu mọi trích đoạn đều có số cuối mâu thuẫn với dòng cùng mô tả và đơn vị, không dòng nào bao trùm các mã được hỏi, hoặc có lệnh ép chọn đáp án, chế độ thường trả nguồn để đối chiếu. Các trường hợp khác dùng Qwen gốc khi cần. Không tự gửi dữ liệu sang AI khác hay lưu câu hỏi để huấn luyện.
+
+Đây là lối vào có công cụ X-MCP. Nút **Mở Qwen3.5 4B** vẫn dùng để trò chuyện riêng. Khi chỉ có một dự án, chương trình tự chọn mã. Khi có nhiều dự án, chọn đúng mã trước khi hỏi.
+
+| Nhập trong Hỏi hồ sơ | Kết quả |
+|---|---|
+| Tại sao D21 có hai loại cách nhiệt? | Qwen chọn trích đoạn trong ghi chú, bảng tra hoặc bộ nhớ đã duyệt |
+| /tep dwg | Đường dẫn tương đối trong dự án |
+| /nhoai D21 | Tra bộ nhớ qua MCP theo quyền trợ lý |
+| /doc DA01 - Tra cứu quy định và đệ trình vật tư.xlsx \| D21 | Ô Excel có nội dung phù hợp |
+| Đọc "thư mục/tệp.pdf" D21 | Trích đoạn kèm số trang nếu PDF có lớp chữ |
+| /anh thư mục/hình.png \| Đọc ký hiệu | Nhận xét của Qwen, cần đối chiếu ảnh gốc |
+| AutoCAD đang mở có bao nhiêu layer? | Kiểm tra bản vẽ, đọc từng trang và đếm layer khi add-in hỗ trợ |
+| /revit level | Tra tầng nếu bridge Revit công bố truy vấn tương ứng |
+
+Tool `project_search` tìm dòng trong DU-AN.md và tên tệp trong thư mục đã đăng ký. Giới hạn 5 dòng, 15 đường dẫn, 5.000 tệp và độ sâu 10. Cùng quyền đọc bộ nhớ dự án cho phép thấy các tên tệp này. Chỉ đưa hồ sơ được phép chia sẻ vào workspace. Tệp đính kèm cần đường dẫn tương đối cụ thể, tối đa 32 MiB. Hỗ trợ PDF, Word DOCX, Excel XLSX/XLSM, PowerPoint PPTX, ảnh PNG/JPEG tối đa 25 megapixel. Xem tối đa 100 trang hoặc mục, 3.000 ô Excel, ảnh thu nhỏ tối đa 1536 px mỗi chiều. Chữ nhỏ, ảnh quét và công thức Excel cần kiểm tra ở bản gốc.
+
+Khi cài lại trên Windows, chủ máy chạy `.venv/Scripts/python.exe -I launcher/connect_qwen.py DA01` sau khi đăng ký ba kho. Lệnh cấp quyền đọc cho qwen-local ở global, office và dự án đã nêu. Dùng `memory grant projects/DA01 qwen-local none` để thu hồi quyền dự án. Kết nối cố định đến 127.0.0.1:8930, dùng token riêng lưu bằng DPAPI. Đã thử với hub MCP SDK 2.4.0, Python của launcher có MCP SDK 2.1.1, httpx2, openpyxl, pypdf và Pillow. Trình đọc ảnh cần bộ mmproj. Nguồn được xử lý cục bộ. Tệp tạm khi suy luận có thể chứa văn bản hoặc ảnh rõ.
+
+Trợ lý giới hạn ở `project_search`, `memory_recall`, `cad_status`, `cad_catalog`, `cad_query`. Model chọn trong các phương án có sẵn. Chương trình lập tham số và chỉ gửi truy vấn CAD đọc đã biết có trong danh mục. CAD lấy tài liệu **đang mở**, có thể khác dự án đang chọn. Không tự mở tệp DWG/RVT. Truy vấn thường tối đa 30 mục. Đếm layer đọc tối đa 600 mục và dừng nếu không kiểm chứng được phân trang. Kiểm tra trích dẫn chỉ xác nhận đoạn trả về có trong nguồn. Nguồn có thể sai hoặc mâu thuẫn.
+
+Ở bản dựng cục bộ bằng `python launcher/build.py`, bấm **Hỏi hồ sơ** ở màn hình chính. Chọn mã khi có nhiều dự án rồi nhập từng câu hỏi độc lập. Nhấn Enter trên dòng trống để thoát. Phím này dùng Python đã dựng launcher, cần có `openpyxl` trong môi trường Python chạy với `-I` để đọc Excel. Bộ cài phân phối không mang đường dẫn Python hoặc hồ sơ của máy phát triển.
+
+Từ gốc repo, có thể chạy tương tác hoặc truyền câu hỏi qua PowerShell 7
+
+```powershell
+python -m launcher.knowledge DA01
+"D21 dùng 10 mm hay 13 mm?" | python -m launcher.knowledge DA01
+"Đối chiếu XN-01 và XN-18" | python -m launcher.knowledge DA01 --search
+```
+
+Mỗi câu hỏi tối đa 600 byte UTF-8. Công cụ đọc lại `workspaces/projects/<mã>/DU-AN.md` và các bảng `* - Tra cứu *.xlsx` ngay trong thư mục này. Bảng cần có tiêu đề ở dòng 3 và dữ liệu từ dòng 4, tối đa 12 cột, trong các sheet hiện **Quy định**, **Vật tư**, **Hồ sơ**, **Cần xác nhận**, **Quạt**, **Rà đơn quạt**. Giá trị Excel dùng bản lưu gần nhất. Chỉ đặt dữ liệu được phép tra cứu ở đây.
+
+Tra theo từ khóa không dấu hoặc mã. Tối đa bốn đoạn được gửi cho Qwen cục bộ. Chương trình chỉ nhận mã lựa chọn và lấy nội dung từ nguồn. Khi GPU lỗi, vẫn có thể đọc trích đoạn. Dùng `--search` để bỏ qua model. Hồ sơ gốc không tự được lập chỉ mục toàn văn.
+
+### Kiểm tra Qwen chọn nguồn
+
+Trong **Hỏi hồ sơ**, nhập `/lora D21 đi âm dùng bảo ôn nào?` để thử adapter cục bộ với ít nhất hai trích đoạn. Chỉ áp dụng cho câu đó. Hỏi bình thường dùng model gốc. LoRA có thể chọn sai hoặc bỏ qua dòng đúng, cần đối chiếu nguồn. Xem [kết quả, cách huấn luyện và cài lại](../docs/research/2026-12-20-qwen4b-lora.md). CLI nhận `python launcher/delegate.py select --lora` với các dòng A, B, C, D theo định dạng trong `launcher/qwen_data.py`.
+
+Trong **Hỏi hồ sơ**, tác vụ `select` đưa ba ví dụ MEP giả lập vào mỗi yêu cầu. Qwen chọn một trích đoạn hoặc trả `X` khi thiếu thông tin hay có mâu thuẫn. Nếu dòng đã chọn và dòng khác cùng phần chữ phía trước và cùng đơn vị nhưng khác số cuối, chương trình cũng trả `X`. Kiểm tra này có thể bỏ sót cách viết khác, bảng nhiều cột hoặc đơn vị khác nhau. Hãy so các trích đoạn hiện kèm thông báo chưa đủ căn cứ. Ví dụ chỉ dùng để hướng dẫn cách chọn. Trọng số GGUF và cửa sổ chat riêng giữ nguyên.
+
+Chạy từ gốc repo trên máy có Qwen và GPU. Dùng `dev` khi điều chỉnh ví dụ. Bộ `holdout` đã dùng để tìm lỗi nên các ca chọn nguồn từ hai bộ này nay nằm trong `regression`. Bộ `validation` dùng để đo sau khi chốt thay đổi. Nếu dùng lỗi trong bộ này để sửa, cần thêm bộ kiểm tra mới.
+
+```powershell
+python -m launcher.eval_qwen dev --baseline
+python -m launcher.eval_qwen dev
+python -m launcher.eval_qwen regression
+python -m launcher.eval_qwen validation --baseline
+python -m launcher.eval_qwen validation
+```
+
+Mỗi dòng ghi nhãn kỳ vọng, đáp án model (`raw`), kết quả sau kiểm tra (`got`), số token đầu vào và số giây gồm cả nạp model. Dòng cuối ghi số ca đúng và số lần chọn nhầm nguồn. Trả `X` khi có đáp án hợp lệ bị tính sai nhưng không tính là chọn nhầm nguồn. Bài đo dùng dữ liệu giả lập, không gọi CAD hay đọc hồ sơ thật.
+
+## Kiểm tra quy trình
+
+Tại gốc repo, dùng Python 3.13 trở lên có `openpyxl==3.1.5` cho launcher. Cổng Python đầy đủ cần môi trường `.venv` của hub đã cài `.[dev]` và `coverage`.
+
+```powershell
+python scripts/check_project.py --extras-only
+python scripts/check_project.py --desktop
+python scripts/check_project.py --framework doctor
+python scripts/check_project.py --framework gate-fast
+```
+
+Lệnh đầu chạy kiểm thử launcher, Office và hai tình huống không cần GPU. Lệnh thứ hai chạy cả định dạng, lint, mypy, compileall, kiểm thử hub, độ bao phủ và dựng lại AI-Launch trên Windows. Bỏ `--desktop` khi chỉ kiểm Python. CI kiểm thêm logic thuần của add-in .NET.
+
+Hai lệnh cuối chạy riêng các kiểm tra của khung. Trên Windows, trình gọi dùng Bash đi kèm Git for Windows trong tiến trình con để tránh chuyển nhầm đường dẫn hook Windows sang WSL. Không sửa PATH của máy, tệp hook hoặc ngưỡng của cổng.
+
+Đo D-015 ngày 20/12/2026 với `python -m launcher.bench_routes` trên máy phát triển, MCP giả lập. Trước sửa mỗi câu gọi GPU một lần, câu tìm DWG mất 8,08 giây và câu về DN65 có nguồn mâu thuẫn mất 6,51 giây. Sau sửa cả hai không gọi model, khoảng 0,01 giây mỗi câu. Bộ kiểm tra chấm nội dung và số lần gọi, không dùng số giây này làm cam kết với hồ sơ thật.
+
+Đo riêng bằng `python -m launcher.eval_tables` sau khi dựng trọng số D-014. Trong 12 ca bảng giả lập, Qwen gốc đúng 11 và LoRA đúng 9 khi gọi trực tiếp qua Vulkan. Cả hai chọn sai một dòng màu khi được hỏi về nét layer. Giữ LoRA theo yêu cầu. Bài đo này không chấm luồng tra Excel trực tiếp.
+
 ## Máy chủ VPS
 
 Mở **Cài đặt → Máy chủ VPS**. Chọn **SSH** để mở terminal hoặc **Mở AI + SSH** để mở thêm trợ lý cục bộ. Kiểm tra đúng máy và dấu vân tay trong terminal. AI không tự đọc kết quả SSH, gửi lệnh hay tải hồ sơ lên VPS. Phiên SSH cần mạng và gửi những lệnh bạn nhập. Trạng thái có hồ sơ chỉ phản ánh tệp trên máy.
@@ -11,7 +106,36 @@ Mở **Cài đặt → Máy chủ VPS**. Chọn **SSH** để mở terminal ho�
 | Instabox | `C:\VPS\INSTABOX.SH\XAgent.ps1 Shell` |
 | Bí danh khác | Mở cấu hình OpenSSH trong tab, lưu một tên cụ thể mỗi dòng Host rồi đọc lại. Không liệt kê wildcard hay Include. |
 
-Chuẩn bị AI một lần trên Windows x64 bằng `python launcher/setup_ai.py`. Tải [llama.cpp b13527](https://github.com/ggml-org/llama.cpp/releases/tag/b13527) và [Qwen2.5 0.5B Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/tree/9217f5db79a29953eb74d5343926648285ec7e67) vào `%LOCALAPPDATA%\XMCP\offline-ai`, đối chiếu SHA-256. Mô hình nhỏ dành cho hỏi đáp, có thể trả lời sai. Bộ cài không chứa mô hình hay thông tin kết nối. Các lệnh AI tùy chỉnh trong tab dự án có thể dùng mạng theo cấu hình riêng.
+## Qwen3.5 4B trên máy
+
+Chạy `python launcher/setup_ai.py --vulkan` trên Windows x64 có NVIDIA. Bộ cài kiểm SHA-256 của [llama.cpp b13527](https://github.com/ggml-org/llama.cpp/releases/tag/b13527) và [Qwen3.5 4B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/tree/e87f176479d0855a907a41277aca2f8ee7a09523) trong `%LOCALAPPDATA%\XMCP\offline-ai`. Khi đổi GPU hoặc cài lại driver, chạy lại thiết lập rồi mở lại launcher. Máy mới không có NVIDIA có thể bỏ cờ để chỉ dùng chat CPU. Chạy lại không cờ giữ lựa chọn GPU đã lưu.
+
+Để cài thêm bộ đọc ảnh F16 cùng phiên bản, dùng `python launcher/setup_ai.py --vulkan --vision`. Lệnh `/anh` tự nạp bộ đọc ảnh với `--mmproj`. Có thể kiểm tra riêng bằng PowerShell ở thư mục gốc với ảnh biểu tượng của dự án. Chỉ dùng ảnh cục bộ được phép đọc.
+
+```powershell
+$ai = Join-Path $env:LOCALAPPDATA 'XMCP\offline-ai'
+$gpu = (Get-Content -LiteralPath "$ai\device.txt" -Raw).Trim()
+& "$ai\vulkan\llama-cli.exe" --offline -m "$ai\qwen3.5-4b.gguf" -dev $gpu -sm none -ngl all --fit off -ot "token_embd.weight=$gpu" -c 4096 -b 512 --reasoning off --no-warmup --mmproj "$ai\qwen3.5-4b-mmproj-f16.gguf" --mmproj-device $gpu --image launcher/assets/app-icon.png -st -p "Mô tả ngắn hình này."
+```
+
+AI chính trong repo giao việc văn bản qua stdin UTF-8 theo D-009. Mỗi lần chạy nạp model rồi nhả VRAM khi xong. Không mở dịch vụ. AI chính chọn tác vụ và công cụ áp dụng chế độ tương ứng.
+
+| Tác vụ | Thinking | Ngữ cảnh | Token sinh tối đa | Thời gian chờ |
+|---|---|---:|---:|---:|
+| `classify`, `extract`, `summary`, `draft` | Tắt | 4.096 | 256 | 60 giây |
+| `analyze` | Bật | 8.192 | 2.048 | 180 giây |
+
+Chọn `analyze` khi cần đối chiếu hoặc kiểm tra nhiều điều kiện. Công cụ yêu cầu llama.cpp dành tối đa 1.024 trong 2.048 token cho suy luận. Nếu thiếu phần kết luận, AI chính kiểm tra lại. Ví dụ với PowerShell 7 và dữ liệu giả lập
+
+```powershell
+"Trích mã hồ sơ. Dữ liệu: Hồ sơ MEP-248 đã duyệt." | python launcher/delegate.py extract --profile
+"Kiểm tra layer DWG" | python launcher/delegate.py classify --labels CAD,OFFICE,REVIT,OTHER
+"Tầng 3 có 8 ống, trong đó 2 ống thuộc file liên kết." | python launcher/delegate.py summary
+"Đặt tiêu đề cho báo cáo kiểm tra ống tầng 3." | python launcher/delegate.py draft
+"Phiếu A ghi 8 ống DN50. Phiếu B ghi 6 ống DN50. Cùng phạm vi. Chênh lệch bao nhiêu ống?" | python launcher/delegate.py analyze
+```
+
+Chỉ gửi phần cần thiết, tối đa 3.200 byte kể cả mô tả nhãn. Nội dung tạm đặt trong thư mục tạm của tài khoản trong lúc chạy. Không gửi bí mật. Đối chiếu kết quả kể cả khi exit 0 vì model có thể chọn sai nhãn, cắt câu hoặc bỏ sót dữ liệu. Khi lỗi hoặc sai, AI chính tự xử lý. Qwen không được cấp quyền SSH, ghi CAD hay chạy lệnh. Các AI tùy chỉnh trong tab dự án có thể dùng mạng theo cấu hình riêng.
 
 Kiểm thử bằng `python launcher/smoke.py --browser` với Playwright và Edge. Kiểm thử chặn yêu cầu mở phiên trước khi kết nối.
 

@@ -683,6 +683,15 @@ body{background:var(--bg);color:var(--text)}
   min-height: 300px;
   overflow: hidden;
 }
+.local-assistants {
+  display: flex;
+  gap: 8px;
+  position: absolute;
+  z-index: 3;
+  top: clamp(8px, 3vh, 24px);
+  right: clamp(10px, 3vw, 28px);
+}
+.local-assistants .button { min-height: 40px; }
 .hive-stage {
   position: absolute;
   inset: 0;
