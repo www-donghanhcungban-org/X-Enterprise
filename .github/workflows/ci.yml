@@ -26,7 +26,11 @@ jobs:
         with:
           python-version: "3.13"
       - name: setup
-        run: python3 -m venv .venv && .venv/bin/pip install -q -e .[dev] coverage
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --only-binary=:all: --require-hashes -r requirements/build.txt -r requirements/dev.txt
+          .venv/bin/pip install --no-index --no-build-isolation -e '.[dev]'
+          .venv/bin/pip check
       - name: format
         run: .venv/bin/ruff format --check src tests launcher office scripts/check_project.py
       - name: lint
@@ -47,7 +51,9 @@ jobs:
         with:
           dotnet-version: "10.0.x"
       - name: test add-in (logic thuần)
-        run: dotnet test addin/tests/XmcpPure.Tests --nologo
+        run: |
+          dotnet restore addin/tests/XmcpPure.Tests --locked-mode
+          dotnet test addin/tests/XmcpPure.Tests --no-restore --nologo
 
   # Python mới nhất (máy dev chạy 3.15; `gate` ở trên giữ sàn 3.13). Job riêng để không đổi tên check bắt buộc `gate`.
   test-py-latest:
@@ -61,6 +67,10 @@ jobs:
         with:
           python-version: "3.15"
       - name: setup
-        run: python3 -m venv .venv && .venv/bin/pip install -q -e .[dev]
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --only-binary=:all: --require-hashes -r requirements/build.txt -r requirements/dev.txt
+          .venv/bin/pip install --no-index --no-build-isolation -e '.[dev]'
+          .venv/bin/pip check
       - name: test
         run: .venv/bin/python -m unittest discover -s tests -t .
