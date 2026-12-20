@@ -61,6 +61,19 @@ public static class Clean
                 }
                 tr.Commit();
             }
+            // Only references containing an edited definition can change derived extents.
+            var affected = remove.Select(r => r.Owner).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            bool added;
+            do
+            {
+                added = false;
+                foreach (var r in before.Values)
+                    if (r.Definition.Length > 0 && affected.Contains(r.Definition))
+                        added |= affected.Add(r.Owner);
+            } while (added);
+            var parents = before.Values.Where(r => affected.Contains(r.Definition))
+                .Select(r => r.Handle).ToArray();
+            File.WriteAllText(Path.Combine(output, "parents.json"), JsonSerializer.Serialize(parents));
             var candidate = Path.Combine(output, "candidate.dwg");
             if (File.Exists(candidate)) throw new IOException();
             db.SaveAs(candidate, DwgVersion.Current);

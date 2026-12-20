@@ -1,5 +1,7 @@
 # X-MCP
 
+[Quản lý dự án MEP](projects/README.md) · Khởi tạo nguồn, rà DWG, lọc nền Xref đã bind, in PDF và xuất hai bảng Excel theo lần chạy.
+
 Máy chủ MCP cục bộ cho một máy làm việc: nối AI với AutoCAD và Revit, cho các AI CLI khác hãng nhắn cho nhau, và giữ ngữ cảnh khi AI này bàn giao việc cho AI kia giữa các repo.
 
 **Trạng thái (2026-12-19): hub chạy được (nhắn tin, bàn giao, claim, CAD đọc/ghi có kiểm soát). Chưa thử trên Revit.**
