@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Xmcp;
 
@@ -31,6 +32,9 @@ public static class Pure
         }
         return before.Count == 0;
     }
+
+    private static readonly Regex MepPattern = new(@"(?:^|[^A-Z0-9])(?:MEP|HVAC|PCCC|FIRE|FP|ELV|ELEC|PLUMBING|DUCT|PIPE|SPRINKLER|SEAD|TEAD|FAD|RAD|SAD|EAD|CHWS|CHWR|FCU|AHU|CẤP NƯỚC|THOÁT NƯỚC|ĐIỆN)(?:$|[^A-Z0-9])|^(?:[0-9]+F[_-])?(?:VHT[_-])?(?:[MEP][_-]|(?:OG|NN|OD)[_-](?:PK|ONG)[_-])", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    public static bool IsMep(string value) => MepPattern.IsMatch(value.Trim().ToUpperInvariant().Split(" - ")[0]);
 
     /// <summary>Sắp khoá để cùng nội dung luôn cho cùng chuỗi, bất kể thứ tự client gửi.</summary>
     public static JsonNode? Canonical(JsonNode? node) => node switch

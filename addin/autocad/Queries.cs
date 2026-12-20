@@ -17,6 +17,7 @@ public static class Queries
 
     public static readonly (string Name, string Description)[] Catalog =
     [
+        ("nested_block_audit", "Block lồng MEP và proxy chưa xác minh. Bỏ qua Xref"),
         ("drawing_info", "Tên file, phiên bản DWG, đơn vị, phạm vi bản vẽ"),
         ("layers", "Danh sách layer (tắt/đóng băng/khoá, màu, linetype)"),
         ("blocks", "Tên các block đã định nghĩa"),
@@ -43,6 +44,10 @@ public static class Queries
         var offset = Math.Max(ReadInt(args, "offset", 0), 0);
         var db = doc.Database;
         using var tr = db.TransactionManager.StartOpenCloseTransaction();
+        if (query == "nested_block_audit")
+            return Page("violations", FlatBlocks.Inspect(db, tr), limit, offset);
+        if ((query is "block_quantity" or "block_attributes") && FlatBlocks.Blocked(db,tr))
+            throw new ApiException(409, "E-FLAT-BLOCK: nested_block_audit");
         return query switch
         {
             "drawing_info" => DrawingInfo(db),
@@ -310,6 +315,7 @@ public static class Queries
                 {
                     ["handle"] = reference.Handle.ToString(),
                     ["block"] = name,
+                    ["isXref"] = FlatBlocks.External((BlockTableRecord)tr.GetObject(reference.BlockTableRecord,OpenMode.ForRead)),
                     ["layer"] = reference.Layer,
                     ["position"] = Point(reference.Position),
                     ["attributes"] = attributes,

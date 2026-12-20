@@ -408,6 +408,7 @@ public static class Writes
         }
 
         var blocks = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+        if (FlatBlocks.Blocked(db,tr)) return Failure("E-FLAT-BLOCK: nested_block_audit");
         var hasDefinition = blocks.Has(name!);
         Database? source = null;
         var sourceId = ObjectId.Null;
@@ -434,6 +435,9 @@ public static class Writes
 
         using (source)
         {
+            if ((source is not null && FlatBlocks.InvalidImport(source, sourceId, layerName)) ||
+                (hasDefinition && FlatBlocks.Inspect(db, tr, blocks[name!], layerName).Any()))
+                return Failure("E-FLAT-BLOCK: source");
             var digest = Pure.PlanDigest([
                 $"block_insert:{name}:{Num(x)}:{Num(y)}:{Num(rotation)}:{Num(scale)}:{layerName.ToUpperInvariant()}"
                 + $":{(layerNew ? "layer+" + color : "layer")}:{(hasDefinition ? "def" : "import")}",
@@ -486,6 +490,7 @@ public static class Writes
             };
             modelSpace.AppendEntity(reference);
             tr.AddNewlyCreatedDBObject(reference, true);
+            if (FlatBlocks.Blocked(db, tr)) return Failure("E-FLAT-BLOCK: nested_block_audit");
             return Done($"Đã chèn block \"{name}\" tại {where}{tail}", 1, [reference.Handle.ToString()], digest);
         }
     }
