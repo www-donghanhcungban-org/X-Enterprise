@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -11,6 +12,16 @@ SHA_PIN = re.compile(r"^[0-9a-f]{40}$")
 
 
 class SecurityPolicyTest(unittest.TestCase):
+    def test_ci_and_audit_share_image_dependencies(self) -> None:
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+        dev = project["optional-dependencies"]["dev"]
+        for package in ("openpyxl", "Pillow"):
+            self.assertTrue(any(item.startswith(package + "==") for item in dev))
+        for path in ("xt.yaml", ".github/workflows/ci.yml", ".github/workflows/dependency-audit.yml"):
+            text = (ROOT / path).read_text(encoding="utf-8")
+            self.assertIn(".[dev]", text)
+            self.assertNotRegex(text, "(?i)(pillow|openpyxl)==")
+
     def test_dependency_audit_always_runs(self) -> None:
         text = (ROOT / ".github/workflows/dependency-audit.yml").read_text(encoding="utf-8")
         triggers = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]

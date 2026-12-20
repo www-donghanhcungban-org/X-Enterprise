@@ -36,3 +36,5 @@
 | AUD-XFEAT-001 | 🟠 | đã sửa | Phân trang layer có thể trộn tài liệu | đo được: đổi bản vẽ ở trang hai rồi quay lại khi đọc tên cho kết quả trộn trong mô phỏng | `python scripts/check_project.py --extras-only` | PR #88, ràng buộc tài liệu từng trang |
 | AUD-CODE-002 | 🟠 | đã sửa | Mã Ø21,5 bị tìm nhầm thành D21 | đo được: identifiers trả d21 trên 94ec7b7 | `python scripts/check_project.py --extras-only` | PR #88 |
 | AUD-CODE-003 | 🟠 | đã sửa | Tra bộ nhớ nhiều mã chỉ gửi một mã | đo được: XN-19 và XN-18 chỉ gửi xn-18 ở 94ec7b7 | `python scripts/check_project.py --extras-only` | PR #88, tra từng mã và đối chiếu lại từng nguồn |
+| AUD-DEP-002 | 🔴 | đã sửa | Pillow cũ có cảnh báo trong bộ kiểm thử ảnh | đo được: job 156269999337 báo 42 mục cho 12.3.0 | `gh pr checks 89` | b854276 cập nhật 13.0.0, nợ-review: #89 |
+| AUD-CI-003 | 🟠 | mở | Kiểm tra đồng bộ phụ thuộc ảnh giữa CI, máy phát triển và quét định kỳ | đo được: f7c9c2e lặp pin ở ba tệp, b854276 đã gom về dev, cần xác minh chống tái diễn | `.venv/Scripts/python.exe -m unittest tests.test_security_policy` | nợ-review: #89 |
