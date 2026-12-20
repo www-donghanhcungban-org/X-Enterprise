@@ -15,7 +15,9 @@ from xmcp.doctor import (
     HttpResult,
     Report,
     RunResult,
+    _bridge_hosts,
     _http_get,
+    _windows_profile,
     detect_host,
     run_doctor,
     suggest,
@@ -207,6 +209,17 @@ class WslTest(unittest.TestCase):
 
 
 class WindowsTest(unittest.TestCase):
+    def test_native_profile_is_explicit(self) -> None:
+        self.assertEqual(_windows_profile(make_env(), "windows"), (None, "thiếu USERPROFILE"))
+        home = "C:/Users/test"
+        env = make_env(environ={"USERPROFILE": home})
+        self.assertEqual(_windows_profile(env, "windows"), (home, ""))
+
+    def test_wsl_ignores_unknown_and_duplicate_gateways(self) -> None:
+        for route in ("default dev eth0", "default via 127.0.0.1"):
+            env = make_env(runs={"ip route show default": RunResult(0, route)})
+            self.assertEqual(_bridge_hosts(env, "wsl", 1), ["127.0.0.1"])
+
     def test_windows_host(self) -> None:
         appdata = r"C:\Users\an\AppData\Roaming"
         adsk = r"C:\Program Files\Autodesk"
@@ -265,6 +278,11 @@ class SuggestTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
+    def test_empty_report_has_counts_without_suggestion(self) -> None:
+        text = Report("linux").to_text()
+        self.assertNotIn("Gợi ý", text)
+        self.assertIn("0 đạt · 0 cảnh báo · 0 lỗi", text)
+
     def test_json_and_text_shape(self) -> None:
         rep = run_doctor(make_env(which=GIT, runs=GIT_RUN))
         data = json.loads(rep.to_json())

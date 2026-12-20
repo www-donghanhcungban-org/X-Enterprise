@@ -17,7 +17,7 @@ from xmcp import config, handoff
 from xmcp.auth import issue_agent, rotate_token
 from xmcp.config import ConfigError, data_dir, db_path, validate_listen
 from xmcp.repos import add_repo
-from xmcp.server import HubGuard, build_app, build_server, render_handoff
+from xmcp.server import HubGuard, _GuardedApp, build_app, build_server, render_handoff
 from xmcp.store import Store
 
 _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
@@ -194,6 +194,12 @@ class RenderTest(unittest.TestCase):
                 },
             )
             text = render_handoff(handoff.read(store, "r") or _fail())
+            (root / "f").write_text("y", encoding="utf-8")
+            _git(root, "commit", "-qam", "after handoff")
+            stale = render_handoff(handoff.read(store, "r", repo_root=root) or _fail())
+            self.assertIn("CŨ: HEAD đã đổi", stale)
+            self.assertIn("chen giữa:", stale)
+            self.assertIn("after handoff", stale)
         self.assertIn(f"Bàn giao #{hid}", text)
         self.assertIn("quyết định: w (vì y)", text)
         self.assertIn("kiểm: c → 0", text)
@@ -204,6 +210,17 @@ def _fail() -> Any:  # pragma: no cover
 
 
 class HubGuardTest(unittest.IsolatedAsyncioTestCase):
+    async def test_startup_failure_unwinds_started_apps(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        first, second = mock.MagicMock(), mock.MagicMock()
+        second.router.lifespan_context.side_effect = RuntimeError("cannot start")
+        app = _GuardedApp({"/mcp": first, "/mcp/cad": second}, store)
+        send = mock.AsyncMock()
+        await app({"type": "lifespan"}, mock.AsyncMock(return_value={"type": "lifespan.startup"}), send)
+        first.router.lifespan_context.return_value.__aexit__.assert_awaited_once()
+        send.assert_awaited_once_with({"type": "lifespan.startup.failed", "message": "cannot start"})
+
     async def asyncSetUp(self) -> None:
         self.store = Store.open(":memory:")
         self.addCleanup(self.store.close)

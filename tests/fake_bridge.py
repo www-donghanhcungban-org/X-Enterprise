@@ -43,6 +43,7 @@ class FakeBridge:
     def __init__(self) -> None:
         self.requests: list[dict[str, Any]] = []
         self.query_handler: Any = lambda body: (200, {"rows": [], "echo": body})
+        self.query_redirect: str | None = None
         self.fail_auth_after: int | None = None
         # Mô phỏng BridgeCommitGuard: preview (dryRun) cấp token một lần; ghi thật cần token + documentId + cấu hình khớp.
         self.document_id = "doc-1"
@@ -105,7 +106,8 @@ class FakeBridge:
                     if "query" not in body:
                         return self._send(400, {"error": "Thiếu trường 'query'."})
                     status, payload = outer.query_handler(body)
-                    return self._send(status, payload)
+                    extra = {"Location": outer.query_redirect} if outer.query_redirect else None
+                    return self._send(status, payload, extra)
                 return self._send(404, {"error": "không có route"})
 
             def do_GET(self) -> None:  # noqa: N802

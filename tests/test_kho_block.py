@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from mcp import Client
 
@@ -15,6 +16,13 @@ from xmcp.store import Store
 
 
 class KhoBlockDataTest(unittest.TestCase):
+    def test_invalid_json_structure_is_rejected_before_caching(self) -> None:
+        with patch.object(Path, "read_text", return_value="[]"):
+            with self.assertRaisesRegex(kho_block.KhoBlockError, "danh-muc.json"):
+                kho_block.load_catalog.__wrapped__()
+            with self.assertRaisesRegex(kho_block.KhoBlockError, "quy-tac.json"):
+                kho_block.load_rules.__wrapped__()
+
     def test_package_data_is_complete_and_licensed(self) -> None:
         folder = kho_block.data_dir()
         for name in (

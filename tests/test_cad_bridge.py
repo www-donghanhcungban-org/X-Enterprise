@@ -197,10 +197,12 @@ class ClientTest(unittest.TestCase):
             self.client.cancel("../x")
 
     def test_does_not_follow_redirects(self) -> None:
+        self.bridge.query_redirect = "/health"
         self.bridge.query_handler = lambda body: (302, {"error": "chuyển hướng"})
         with self.assertRaises(BridgeError) as ctx:
             self.client.query("layers")
         self.assertEqual(ctx.exception.status, 302)
+        self.assertEqual(len(self.bridge.requests), 1)
 
     def test_unreachable_port_is_clear_error(self) -> None:
         with socket.socket() as sock:

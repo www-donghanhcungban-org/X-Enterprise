@@ -150,6 +150,20 @@ class LogicTest(unittest.TestCase):
 
 
 class OverMcpTest(unittest.IsolatedAsyncioTestCase):
+    async def test_catalog_selects_read_and_write_bridges_by_default(self) -> None:
+        self.server = build_cad_server(self.store, fixed_agent=self.agent)
+        bridge = BridgeClient("autocad", port=self.bridge.port, token=TOKEN)
+        with mock.patch("xmcp.cad_server.pick_bridge", return_value=bridge) as pick:
+            result = await self._call("cad_catalog", {"app": "autocad"})
+            self.assertIn("list_layers", _text(result))
+            self.assertEqual(
+                pick.call_args_list, [mock.call("autocad"), mock.call("autocad", write=True, command=None)]
+            )
+            pick.reset_mock()
+            result = await self._call("cad_catalog", {"app": "dxf"})
+            self.assertIn("drawing_info", _text(result))
+            pick.assert_not_called()
+
     async def asyncSetUp(self) -> None:
         self.store = Store.open(":memory:")
         self.addCleanup(self.store.close)
