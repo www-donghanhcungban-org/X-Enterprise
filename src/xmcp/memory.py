@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 import sqlite3
+import tempfile
 import unicodedata
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
@@ -32,6 +33,15 @@ def normalize(text: str) -> str:
     text = text.casefold().replace("đ", "d").replace("ø", "d").replace("φ", "d")
     folded = "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
     return folded.replace("cach nhiet", "bao on")
+
+
+class ScopeUnavailable(ValueError):
+    """Missing and unauthorized scopes have the same public response."""
+
+
+def identifiers(text: str) -> set[str]:
+    folded = normalize(text)
+    return {m.replace(",", ".") for m in re.findall(r"\bdn?\d+(?:[.,]\d+)?(?:[-.]\w+)*\b", folded)}
 
 
 def now() -> str:
@@ -106,19 +116,19 @@ class Memory:
     @contextmanager
     def _disk(self, scope: str, *, write: bool = False) -> Iterator[tuple[sqlite3.Connection, sqlite3.Row]]:
         if not self.catalog.is_file():
-            raise ValueError("Chưa đăng ký phạm vi.")
+            raise ScopeUnavailable("Chưa đăng ký phạm vi.")
         with closing(sqlite3.connect(self.catalog, timeout=5)) as db:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             row = db.execute("SELECT * FROM scopes WHERE name=?", (scope,)).fetchone()
             if not row:
-                raise ValueError("Chưa đăng ký phạm vi.")
+                raise ScopeUnavailable("Chưa đăng ký phạm vi.")
             if self.agent is not None:
                 auth = db.execute(
                     "SELECT role FROM access WHERE uid=? AND agent=?", (row["uid"], self.agent)
                 ).fetchone()
                 if not auth or auth[0] not in ({"propose"} if write else {"read", "propose"}):
-                    raise ValueError("Không có quyền trong phạm vi này.")
+                    raise ScopeUnavailable("Không có quyền trong phạm vi này.")
             file = self.root / (row["uid"] + ".sqlite")
             if not file.is_file() or file.is_symlink():
                 raise ValueError("Thiếu kho nhớ.")
@@ -138,7 +148,7 @@ class Memory:
             payload = disk.execute("SELECT payload FROM v.vault").fetchone()[0]
             db.deserialize(protect(payload, decrypt=True))
             db.execute("PRAGMA temp_store=MEMORY")
-            db.create_function("nfc", 1, lambda text: unicodedata.normalize("NFC", text))
+            db.create_function("topic_key", 1, lambda text: unicodedata.normalize("NFC", text.casefold()))
             db.row_factory = sqlite3.Row
             yield db, row
             if write and db.total_changes:
@@ -151,6 +161,8 @@ class Memory:
         topic, body, source = (" ".join(s.split()) for s in (topic, body, source))
         topic = unicodedata.normalize("NFC", topic)
         body = unicodedata.normalize("NFC", body)
+        if not source.startswith("file:"):
+            source = unicodedata.normalize("NFC", source)
         if (
             not topic
             or len(topic) > 90
@@ -158,7 +170,8 @@ class Memory:
             or len(body) > 800
             or not source
             or len(source) > 240
-            or base < 0
+            or type(base) is not int
+            or not 0 <= base < 2**63
         ):
             raise ValueError("Cần khóa, nội dung và căn cứ hợp lệ.")
         if re.search(
@@ -177,7 +190,7 @@ class Memory:
                 raise ValueError("Không đọc được nguồn.")
             values = (topic, body, source, sha, self.agent or "local", base, expires)
             same = db.execute(
-                """SELECT id FROM fact WHERE topic=? AND body=? AND source=? AND digest=? AND author=? AND base=? AND expires=? AND state IN ('draft','active')""",
+                """SELECT id FROM fact WHERE topic_key(topic)=topic_key(?) AND body=? AND source=? AND digest=? AND author=? AND base=? AND expires=? AND state IN ('draft','active')""",
                 values,
             ).fetchone()
             if same:
@@ -192,13 +205,16 @@ class Memory:
     @staticmethod
     def check_base(db: sqlite3.Connection, topic: str, base: int) -> None:
         current = db.execute(
-            "SELECT COALESCE(MAX(id),0) FROM fact WHERE nfc(topic)=nfc(?) AND approved IS NOT NULL", (topic,)
+            "SELECT COALESCE(MAX(id),0) FROM fact WHERE topic_key(topic)=topic_key(?) AND approved IS NOT NULL",
+            (topic,),
         ).fetchone()[0]
         if current != base:
             raise ValueError("Xung đột phiên bản. Kiểm tra lại bản nền.")
 
     def review(self, scope: str, number: int, action: str) -> None:
         self.owner()
+        if type(number) is not int or not 0 < number < 2**63:
+            raise ValueError("Sai mã.")
         with self.open(scope, write=True) as (db, scope_row):
             item = db.execute("SELECT * FROM fact WHERE id=?", (number,)).fetchone()
             if (
@@ -215,10 +231,10 @@ class Memory:
                 ) != item["digest"]:
                     raise ValueError("Hết hạn hoặc nguồn đã thay đổi.")
                 db.execute(
-                    "UPDATE fact SET state='superseded',closed=? WHERE id=? AND state='active'",
-                    (stamp, item["base"]),
+                    "UPDATE fact SET state='superseded',closed=? WHERE topic_key(topic)=topic_key(?) AND state='active'",
+                    (stamp, item["topic"]),
                 )
-                db.execute("DELETE FROM live WHERE rowid=?", (item["base"],))
+                db.execute("DELETE FROM live WHERE rowid IN (SELECT id FROM fact WHERE state='superseded')")
                 db.execute("UPDATE fact SET state='active',approved=? WHERE id=?", (stamp, number))
                 db.execute(
                     "INSERT INTO live(rowid,words) VALUES(?,?)",
@@ -263,15 +279,24 @@ class Memory:
             target = self.root / (row[0] + ".sqlite")
             if target.is_symlink() or target.resolve() != target.absolute():
                 raise ValueError("Đường dẫn không hợp lệ.")
-            with closing(sqlite3.connect(":memory:")) as snap, closing(sqlite3.connect(target)) as dest:
-                snap.deserialize(data)
-                snap.backup(dest)
+            if any(Path(str(target) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
+                raise ValueError("Kho còn nhật ký SQLite. Cần kiểm tra trước khi phục hồi.")
+            # Exclusive catalog lock keeps other hub readers out through the atomic replacement.
+            with tempfile.TemporaryDirectory(dir=self.root) as directory:
+                candidate = Path(directory) / "restore.sqlite"
+                candidate.write_bytes(data)
+                with closing(sqlite3.connect(candidate.as_uri() + "?mode=ro", uri=True)) as snap:
+                    if snap.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                        raise ValueError("Bản sao bị hỏng.")
+                    protect(snap.execute("SELECT payload FROM vault").fetchone()[0], decrypt=True)
+                candidate.replace(target)
 
     def recall(self, scope: str, query: str = "", limit: int = 5) -> list[str]:
         words = re.findall(r"\w+", normalize(query))
         if len(query) > 300 or (query and not words) or not 1 <= limit <= 20:
             raise ValueError("Truy vấn không hợp lệ.")
         match = " AND ".join(f'"{w}"' for w in words)
+        codes = identifiers(query)
         sql = """SELECT f.* FROM fact f JOIN live ON f.id=live.rowid
             WHERE state='active' AND (expires='' OR expires>?)"""
         args = [now()]
@@ -284,6 +309,10 @@ class Memory:
         try:
             with self.open(scope) as (db, row):
                 for item in db.execute(sql, args):
+                    if codes and not codes.issubset(
+                        identifiers(" ".join(item[k] for k in ("topic", "body", "source")))
+                    ):
+                        continue
                     if digest(row["folder"], item["source"]) != item["digest"]:
                         continue
                     result.append(
@@ -291,7 +320,7 @@ class Memory:
                     )
                     if len(result) >= limit:
                         break
-        except ValueError:
+        except ScopeUnavailable:
             if self.agent is None:
                 raise
             return []

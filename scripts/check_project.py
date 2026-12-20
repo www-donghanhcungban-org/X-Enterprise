@@ -13,12 +13,12 @@ BIN = ROOT / ".venv" / ("Scripts" if os.name == "nt" else "bin")
 PY = BIN / ("python.exe" if os.name == "nt" else "python")
 
 
-def run(*args, env=None):
+def run(*args: str | Path, env: dict[str, str] | None = None) -> None:
     print("+", *args, flush=True)
     subprocess.run(args, cwd=ROOT, check=True, env=env)  # noqa: S603 - fixed project checks
 
 
-def framework(task, record=None):
+def framework(task: str | None, record: str | None = None) -> None:
     """Use Git for Windows' Bash with Windows Python, without modifying the user's PATH."""
     env = os.environ.copy()
     shell = "bash"
@@ -63,7 +63,7 @@ def framework(task, record=None):
         run(shell, ".xtemplates/scripts/dev-task.sh", "gate-fast", env=env)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--framework", choices=["doctor", "gate-fast", "verify"])
     parser.add_argument("--record", choices=["T-091", "T-092"], help="Run a Windows 0.5.0 PLAN gate")
@@ -84,8 +84,8 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         env = {**os.environ, "LOCALAPPDATA": folder}
         for target in ("launcher", "office"):
-            run(sys.executable, "-m", "unittest", "discover", "-s", target, "-p", "test_*.py", env=env)
-        run(sys.executable, "-m", "launcher.bench_routes", env=env)
+            run(PY, "-m", "unittest", "discover", "-s", target, "-p", "test_*.py", env=env)
+        run(PY, "-m", "launcher.bench_routes", env=env)
     if not args.extras_only:
         run(PY, "-m", "coverage", "run", "-m", "unittest", "discover", "-s", "tests", "-t", ".")
         run(PY, "-m", "coverage", "report")

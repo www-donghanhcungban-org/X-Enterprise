@@ -10,18 +10,58 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 
+def xml_part(archive, name):
+    try:
+        info = archive.getinfo(name)
+    except KeyError as exc:
+        raise ValueError("Tài liệu thiếu phần XML.") from exc
+    if info.file_size > 10_000_000:
+        raise ValueError(f"Phần XML quá lớn: {name}")
+    data = archive.read(info)
+    if b"\x00" in data or b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
+        raise ValueError(f"Không hỗ trợ khai báo DTD/entity: {name}")
+    return ElementTree.fromstring(data)  # noqa: S314 - DTD/entity bị từ chối ở trên
+
+
+def slides(archive):
+    index = "ppt/presentation.xml"
+    if index not in archive.namelist():
+        return sorted(
+            (n for n in archive.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
+            key=lambda n: int(re.search(r"slide(\d+)", n).group(1)),
+        )
+    try:
+        order = xml_part(archive, index).findall("./{*}sldIdLst/{*}sldId")
+        rels = xml_part(archive, "ppt/_rels/presentation.xml.rels")
+        targets = {}
+        for rel in rels:
+            if not rel.get("Type", "").endswith("/slide"):
+                continue
+            target = rel.get("Target", "").removeprefix("/ppt/")
+            if rel.get("TargetMode", "Internal") != "Internal" or not re.fullmatch(
+                r"slides/slide\d+\.xml", target
+            ):
+                raise ValueError("Liên kết slide không hợp lệ.")
+            targets[rel.attrib["Id"]] = "ppt/" + target
+        return [targets[next(v for k, v in item.items() if k.endswith("}id"))] for item in order]
+    except (KeyError, StopIteration) as exc:
+        raise ValueError("Thiếu liên kết slide.") from exc
+
+
 def extract(path, limit):
     suffix = path.suffix.lower()
     rows = []
     if suffix == ".pdf":
         from pypdf import PdfReader
+        from pypdf.errors import PyPdfError
 
-        reader = PdfReader(path)
-        for index, page in enumerate(reader.pages):
-            if index >= limit:
-                break
-            rows.append({"page": index + 1, "text": page.extract_text() or ""})
-        more = len(reader.pages) > limit
+        try:
+            reader = PdfReader(path)
+            for index in range(min(len(reader.pages), limit)):
+                rows.append({"page": index + 1, "text": reader.pages[index].extract_text() or ""})
+            more = len(reader.pages) > limit
+        except PyPdfError as exc:
+            raise ValueError("Không đọc được nội dung PDF.") from exc
     elif suffix in {".xlsx", ".xlsm"}:
         from openpyxl import load_workbook
 
@@ -45,22 +85,9 @@ def extract(path, limit):
             book.close()
     elif suffix in {".docx", ".pptx"}:
         with zipfile.ZipFile(path) as archive:
-            names = (
-                ["word/document.xml"]
-                if suffix == ".docx"
-                else sorted(
-                    (n for n in archive.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
-                    key=lambda n: int(re.search(r"slide(\d+)", n).group(1)),
-                )
-            )
+            names = ["word/document.xml"] if suffix == ".docx" else slides(archive)
             for name in names[:limit]:
-                info = archive.getinfo(name)
-                if info.file_size > 10_000_000:
-                    raise ValueError(f"Phần XML quá lớn: {name}")
-                data = archive.read(info)
-                if b"\x00" in data or b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
-                    raise ValueError(f"Không hỗ trợ khai báo DTD/entity: {name}")
-                root = ElementTree.fromstring(data)  # noqa: S314 - DTD/entity bị từ chối ở trên
+                root = xml_part(archive, name)
                 if suffix == ".docx":
                     paragraphs = root.findall(
                         ".//{http://schemas.openxmlformats.org/wordprocessingml/2006/main}p"

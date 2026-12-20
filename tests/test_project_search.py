@@ -17,6 +17,9 @@ class ProjectSearchTests(unittest.TestCase):
             owner.register("projects/Demo", folder)
             owner.grant("projects/Demo", "reader", "read")
             reader = Memory(root / "vault", "reader")
+            (folder / "DU-AN.md").write_text("Ø21,5 15 mm\nDN20-1 19 mm\nD21 5 mm", encoding="utf8")
+            self.assertEqual(json.loads(search(reader, "Demo", "D21"))["notes"], [["DU-AN.md:3", "D21 5 mm"]])
+            self.assertFalse(json.loads(search(reader, "Demo", "DN20"))["notes"])
             (folder / "DU-AN.md").write_text("Biên bản\n" * 7 + "Biên bản nghiệm thu", encoding="utf8")
             for i in range(20):
                 (folder / f"Biên bản nghiệm thu {i}.docx").touch()

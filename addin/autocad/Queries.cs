@@ -51,7 +51,7 @@ public static class Queries
         return query switch
         {
             "drawing_info" => DrawingInfo(db, doc.Name),
-            "layers" => Page(query, Layers(db, tr), limit, offset),
+            "layers" => LayerPage(db, tr, limit, offset),
             "blocks" => Page(query, Blocks(db, tr), limit, offset),
             "text" => Page(query, Texts(db, tr), limit, offset),
             "xref_audit" => Page(query, Xrefs(db, tr), limit, offset),
@@ -119,6 +119,15 @@ public static class Queries
 
     private static JsonObject Point(Autodesk.AutoCAD.Geometry.Point3d p) =>
         new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
+
+    private static JsonObject LayerPage(Database db, Transaction tr, int limit, int offset)
+    {
+        var table = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        var page = Page("layers", Layers(db, tr), limit, offset);
+        // Count in the transaction that supplied the page, including the last page.
+        page["total"] = table.Cast<ObjectId>().Count();
+        return page;
+    }
 
     private static IEnumerable<JsonNode> Layers(Database db, Transaction tr)
     {

@@ -82,7 +82,7 @@ Mỗi dòng ghi nhãn kỳ vọng, đáp án model (`raw`), kết quả sau ki�
 
 ## Kiểm tra quy trình
 
-Tại gốc repo, dùng Python 3.13 trở lên có `openpyxl==3.1.5` cho launcher. Cổng Python đầy đủ cần môi trường `.venv` của hub đã cài `.[dev]` và `coverage`.
+Tại gốc repo, tạo `.venv` bằng Python 3.13 trở lên và cài `.[dev]` theo [hướng dẫn](../README.md#khởi-động-từ-mã-nguồn). Các bài kiểm thử launcher và Office luôn chạy bằng Python trong `.venv`, kể cả khi gọi tập lệnh bằng Python hệ thống.
 
 ```powershell
 python scripts/check_project.py --extras-only

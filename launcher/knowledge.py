@@ -325,7 +325,7 @@ def assist(root, project, q, search_only=False, office=False):
                     p
                     for p in paths
                     if all(
-                        re.search(r"(?<!\w)" + re.escape(loc) + r"(?!\d)", normalized(p)) for loc in locations
+                        re.search(r"(?<!\w)" + re.escape(loc) + r"(?!\w)", normalized(p)) for loc in locations
                     )
                 ]
             listing = "\n".join(paths)

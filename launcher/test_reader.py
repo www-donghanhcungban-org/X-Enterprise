@@ -79,7 +79,7 @@ class ReaderTests(unittest.TestCase):
         self.mem.grant("projects/Demo", "qwen-local", "read")
         lookup.return_value = self.result
         model.return_value = "FILES"
-        self.result["files"].extend(["B2/mặt bằng.dwg", "B2/test.pdf", "B20/test.dwg"])
+        self.result["files"].extend(["B2/mặt bằng.dwg", "B2/test.pdf", "B20/test.dwg", "B2A/wrong.dwg"])
         self.assertIn("mặt bằng.dwg", k.assist(self.root, "Demo", "Vị trí file DWG?"))
         self.assertEqual(k.assist(self.root, "Demo", "File DWG B2 ở đâu?"), "Tệp · Demo\nB2/mặt bằng.dwg")
         self.assertTrue(lookup.call_args.args[4])
@@ -147,6 +147,13 @@ class ReaderTests(unittest.TestCase):
             )
         )
         second = json.dumps(dict(offset=30, count=1, hasMore=False, layers=[{"name": "last"}]))
+        empty = json.dumps(dict(offset=30, count=0, hasMore=False, layers=[]))
+        changed = AsyncMock(side_effect=[doc, first, empty, doc])
+        self.assertIn("Chưa kết luận", asyncio.run(reader.layers(changed)))
+        before = json.dumps({**json.loads(first), "total": 32})
+        after = json.dumps({**json.loads(second), "total": 31})
+        changed = AsyncMock(side_effect=[doc, before, after, doc])
+        self.assertIn("Chưa kết luận", asyncio.run(reader.layers(changed)))
         for end, expected in [(doc, "layer: 31"), ('{"filename":"other.dwg"}', "Chưa kết luận")]:
             call = AsyncMock(side_effect=[doc, first, second, end])
             self.assertIn(expected, asyncio.run(reader.layers(call)))

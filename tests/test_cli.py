@@ -19,6 +19,12 @@ def run(argv: list[str], env: Env) -> tuple[int, str]:
 
 
 class CliTest(unittest.TestCase):
+    def test_invalid_timeout_before_probing(self) -> None:
+        for timeout in ("nan", "inf", "0", "-1"):
+            with self.assertRaises(SystemExit) as ctx, contextlib.redirect_stderr(io.StringIO()):
+                cli.main(["doctor", "--timeout", timeout])
+            self.assertEqual(ctx.exception.code, 2)
+
     def test_doctor_text_exit_zero(self) -> None:
         env = make_env(which={"git": "g"}, runs={"git --version": RunResult(0, "git version 2")})
         code, out = run(["doctor"], env)
