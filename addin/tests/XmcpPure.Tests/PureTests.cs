@@ -3,6 +3,46 @@ using Xmcp;
 
 namespace XmcpPure.Tests;
 
+public class PurgeGuardTests
+{
+    private static readonly Pure.DrawingItem[] Original =
+        [new(1, 1, "Layout"), new(2, 2, "Layout"), new(1, 3, "Line"), new(2, 4, "Polyline")];
+
+    [Fact]
+    public void ComparesAfterEraseIgnoringEnumerationOrder()
+    {
+        var erased = false;
+        Assert.True(Pure.GuardPurge(() => erased ? Original.Reverse() : Original, () => erased = true));
+        Assert.True(erased);
+    }
+
+    [Theory]
+    [InlineData(1, 5, "Line")]
+    [InlineData(2, 3, "Line")]
+    [InlineData(1, 3, "Polyline")]
+    public void RejectsReplacementEvenWhenTotalIsUnchanged(long layout, long handle, string type)
+    {
+        var items = Original.ToArray();
+        Assert.False(Pure.GuardPurge(() => items, () => items[2] = new(layout, handle, type)));
+    }
+
+    [Fact]
+    public void RejectsLossAdditionAndDuplicate()
+    {
+        var items = Original.ToList();
+        Assert.False(Pure.GuardPurge(() => items, () => items.RemoveAt(3)));
+        Assert.False(Pure.GuardPurge(() => items, () => items.Add(Original[3])));
+        Assert.False(Pure.GuardPurge(() => items, () => items.Add(Original[3])));
+    }
+
+    [Fact]
+    public void InvalidBaselineNeverStartsErase()
+    {
+        Assert.False(Pure.GuardPurge(() => [], () => Assert.Fail()));
+        Assert.False(Pure.GuardPurge(() => Original.Append(Original[0]), () => Assert.Fail()));
+    }
+}
+
 public class MepTests
 {
     [Theory]

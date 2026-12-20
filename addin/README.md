@@ -39,6 +39,9 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     `textStyles`, `dimStyles` (mặc định KHÔNG dọn gì, phải bật ít nhất một; khoá lạ là lỗi); `keepLayerNameContains` giữ layer theo tên. Không
     đụng layer 0, Defpoints, layer hiện hành, layer/block xref, block ẩn danh, Continuous/ByLayer/ByBlock/Standard. Một lượt mỗi lần gọi:
     thứ chỉ hết dùng sau lượt này cần chạy lại (xem trước + token mỗi lượt). Đã chạy thật: `docs/bang-chung/giai-doan-4/drawing-purge-that.md`.
+    Khi có đối tượng cần xoá, add-in đối chiếu handle và loại của từng phần tử trực tiếp trong Model và mọi layout trước và sau khi xoá.
+    Nếu danh sách thay đổi, `E-PURGE-CONTENT` huỷ giao dịch. Phép kiểm này không so hình học, nội dung bên trong block hay dữ liệu sau khi lưu DWG.
+    Phần kiểm tra mới đã có test thuần, còn cần thử trong AutoCAD.
   - `entity_delete`: xoá theo handle (tối đa 500); từ chối cả lệnh nếu có handle không thấy hoặc ở layer khoá.
   Mặc định `dryRun`: chỉ tính và cấp `previewToken`. Ghi thật cần token còn hạn 10 phút, dùng **một lần** (tiêu thụ trước khi
   ghi), khớp lệnh + cấu hình + tài liệu của lần xem trước; ghi trong một giao dịch, lỗi thì huỷ cả giao dịch.

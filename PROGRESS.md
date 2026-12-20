@@ -18,6 +18,10 @@
 
 ## Tiếp theo
 
+- D-001 bổ sung kiểm tra bảo toàn phần tử trong giao dịch `drawing_purge` trước commit.
+  Kiểm bằng `dotnet test addin/tests/XmcpPure.Tests` và `dotnet build addin/autocad`.
+  Còn thử trên DWG mẫu có nhiều layout trong AutoCAD 2026, kiểm sau lưu và mở lại trước khi bật dọn hàng loạt.
+
 1. Add-in: UNDO sau ghi chưa kiểm và chưa gộp một bước (API .NET không có đường gọn, cần thử); thử `text_replace` với MText có mã định dạng chen giữa; đo thời gian ghi trên bản vẽ nặng; job dài và `/cancel`.
 2. Lệnh ghi còn ở Dhcb-Tools (import layer CSV, sửa thuộc tính phần tử, vẽ) để bỏ hẳn nó; `layer_set` đã qua hub, `entity_delete` mới kiểm thẳng add-in; add-in cho Revit và các năm AutoCAD khác (chưa có host thật để thử).
 3. `T-034` còn lại: phiên Claude Code tương tác gọi tool CAD và Antigravity (Codex đã đọc/ghi thật, Claude Code đã nối: `docs/bang-chung/giai-doan-4/client-that-cad.md`); thử `cad_job` với job chạy lâu; DXF xuất từ AutoCAD thật.

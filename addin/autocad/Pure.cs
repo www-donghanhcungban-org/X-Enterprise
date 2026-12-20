@@ -12,6 +12,27 @@ namespace Xmcp;
 /// </summary>
 public static class Pure
 {
+    public readonly record struct DrawingItem(long Layout, long Handle, string Type);
+
+    // Chụp hẳn trước khi xoá vì read() có thể trả về iterator đọc trực tiếp bản vẽ.
+    // Caller chỉ được commit giao dịch nếu kết quả là true.
+    public static bool GuardPurge(Func<IEnumerable<DrawingItem>> read, Action erase)
+    {
+        var before = new HashSet<DrawingItem>();
+        foreach (var item in read())
+        {
+            if (!before.Add(item)) return false;
+        }
+        if (before.Count == 0) return false;
+
+        erase();
+        foreach (var item in read())
+        {
+            if (!before.Remove(item)) return false;
+        }
+        return before.Count == 0;
+    }
+
     private static readonly Regex MepPattern = new(@"(?:^|[^A-Z0-9])(?:MEP|HVAC|PCCC|FIRE|FP|ELV|ELEC|PLUMBING|DUCT|PIPE|SPRINKLER|SEAD|TEAD|FAD|RAD|SAD|EAD|CHWS|CHWR|FCU|AHU|CẤP NƯỚC|THOÁT NƯỚC|ĐIỆN)(?:$|[^A-Z0-9])|^(?:[0-9]+F[_-])?(?:VHT[_-])?(?:[MEP][_-]|(?:OG|NN|OD)[_-](?:PK|ONG)[_-])", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     public static bool IsMep(string value) => MepPattern.IsMatch(value.Trim().ToUpperInvariant().Split(" - ")[0]);
 
