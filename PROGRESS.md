@@ -1,8 +1,10 @@
 # PROGRESS.md — X-MCP
 
-> Giai đoạn hiện tại: hub + CAD đọc/ghi có kiểm soát xong về mã, đã chạy thật trên AutoCAD 2026 · Cập nhật: 2026-12-19 · Nhánh: docs/progress-gon
+> Hub và CAD đã chạy trên AutoCAD 2026 · Cập nhật 2026-12-20
 
 ## Đang làm
+
+- D-006 · Tất cả dự án MEP mới vào [projects/](projects/README.md). Giữ cad/ làm kho nguồn cũ. Kiểm manifest, báo cáo khung bao và hai bảng Excel trước nghiệm thu. Coverage 100% áp dụng riêng cho phạm vi hub đã cấu hình.
 
 - D-003 · Với DWG mới, chạy [MepClean](addin/MepClean/README.md) `--audit-only` trước, rà danh sách dự kiến gỡ rồi kiểm lại bản sao. Đối chiếu DIM, tim tuyến, chồng nét, khe hở và phạm vi thiếu trong báo cáo. Không dùng chiều dài nét vẽ làm BOQ đã duyệt.
 

@@ -9,6 +9,34 @@ from dynamic import extract
 
 
 class Checks(unittest.TestCase):
+    def test_nested_bounds_must_have_evidence(self):
+        for layer, parents, shift, expected in [
+            ("8", {"A"}, 0, []),
+            ("8", set(), 0, ["A"]),
+            ("M-HVAC", {"A"}, 0, ["A"]),
+            ("8", {"A"}, 1, ["A"]),
+        ]:
+
+            def snapshot(position, bounds, layer=layer):
+                row = dict(
+                    handle="A",
+                    layer=layer,
+                    type="BlockReference",
+                    shape=dict(position=position, bounds=bounds),
+                )
+                return dict(units="mm", items=[row])
+
+            log = []
+            self.assertEqual(
+                qa.compare(snapshot(0, [1]), snapshot(shift, None), set(), parents, log), expected
+            )
+            self.assertEqual(len(log), int(not expected))
+
+    def test_missing_geometry(self):
+        for value in ([0, 1], {"bounds": []}):
+            self.assertFalse(qa.equal(value, None))
+            self.assertFalse(qa.equal(None, value))
+
     def test_support_requires_consistent_geometry(self):
         parts = [
             dict(type=t, min=[i, 0, 0], max=[i, 2, 0])

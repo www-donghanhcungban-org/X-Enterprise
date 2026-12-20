@@ -36,3 +36,10 @@
 - Chọn: Đọc hình học hiện hành và kiểm mẫu lặp, báo số cặp có điều kiện
 - Lý do (tiêu chí chất lượng cuối): Một tham chiếu có thể chứa nhiều vị trí. Không suy ra quy cách thi công từ hình.
 - Đường lùi: Bỏ cột cặp, giữ dữ liệu hình học
+
+### D-006 · 2026-12-20T03:44:13+00:00 · Cô lập việc bóc nhiều dự án thế nào?
+
+- Phương án: (1) Dùng chung cad và ghi đè kết quả · (2) projects theo mã, tách nguồn và từng lần chạy có kiểm hash
+- Chọn: projects theo mã, tách nguồn và từng lần chạy có kiểm hash
+- Lý do (tiêu chí chất lượng cuối): Tránh nhầm tầng, giữ nguyên DWG nguồn, phát hiện kết quả cũ và tách dữ liệu khỏi Git.
+- Đường lùi: Giữ nguyên cad, bỏ lệnh điều phối và dùng báo cáo đã xuất

@@ -67,7 +67,10 @@ def run(source, output, gap=None, audit_only=False):
         raise RuntimeError("Đối chiếu không đạt. Không dùng bản nháp trong work.")
     after = json.loads((work / "after.json").read_text(encoding="utf8"))
     removed = {row["Handle"] for row in audit if row["Owner"].upper() == "*MODEL_SPACE"}
-    changed = qa.compare(before, after, removed)
+    parents = set(json.loads((work / "parents.json").read_text()))
+    extents = []
+    changed = qa.compare(before, after, removed, parents, extents)
+    qa.write(output / "khung-bao.csv", ["Handle", "Layer", "Before", "After"], extents)
     if changed:
         (work / "changed.json").write_text(json.dumps(changed), encoding="utf8")
         raise RuntimeError("Hình học hoặc dữ liệu Model thay đổi. Xem work/changed.json.")
@@ -84,6 +87,7 @@ def run(source, output, gap=None, audit_only=False):
     summary = (
         f"SHA256 nguồn {original}\nSHA256 kết quả {digest(candidate)}\n"
         f"Model trực tiếp {sum(r['Owner'].upper() == '*MODEL_SPACE' for r in audit)}\n"
+        f"Khung bao nền đổi sau gỡ lồng cần rà {len(extents)} (khung-bao.csv)\n"
         f"Toàn bộ phần tử đã kiểm {(work / 'verified.txt').read_text()}\n"
         "Đã đối chiếu hình học Model trong phạm vi hỗ trợ. Xem tong-quan.json trước khi bóc.\n"
     )

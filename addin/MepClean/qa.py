@@ -61,6 +61,8 @@ def dimension(s):
 
 
 def equal(a, b):
+    if isinstance(a, (list, dict)) and not isinstance(b, type(a)):
+        return False
     if isinstance(a, dict):
         return a.keys() == b.keys() and all(equal(v, b[k]) for k, v in a.items())
     if isinstance(a, list):
@@ -70,7 +72,7 @@ def equal(a, b):
     return a == b
 
 
-def compare(before, after, removed):
+def compare(before, after, removed, parents=(), extents=None):
     if before["units"] != after["units"]:
         raise ValueError("Đổi đơn vị")
     left = {r["handle"]: r for r in before["items"] if r["handle"] not in removed}
@@ -79,7 +81,25 @@ def compare(before, after, removed):
         raise ValueError("Trùng hoặc thiếu handle")
     if left.keys() != right.keys():
         raise ValueError("Lệch tập handle Model")
-    return [h for h, row in left.items() if not equal(row, right[h])]
+    changed = []
+    for h, row in left.items():
+        other = right[h]
+        if equal(row, other):
+            continue
+        if (
+            extents is not None
+            and h in parents
+            and row["type"] == "BlockReference"
+            and scope(row["layer"]) == "BACKGROUND"
+            and "bounds" in row["shape"]
+            and "bounds" in other["shape"]
+        ):
+            bounds = other["shape"]["bounds"]
+            if equal(dict(row, shape=dict(row["shape"], bounds=bounds)), other):
+                extents.append([h, row["layer"], row["shape"]["bounds"], bounds])
+                continue
+        changed.append(h)
+    return changed
 
 
 def write(path, header, rows):
