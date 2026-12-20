@@ -22,5 +22,6 @@ htmlcov/
 
 # Build add-in C# (addin/)
 .build/
+/cad/
 addin/**/bin/
 addin/**/obj/
