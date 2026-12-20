@@ -4,6 +4,8 @@
 
 ## Đang làm
 
+- D-003 · Với DWG mới, chạy [MepClean](addin/MepClean/README.md) `--audit-only` trước, rà danh sách dự kiến gỡ rồi kiểm lại bản sao. Đối chiếu DIM, tim tuyến, chồng nét, khe hở và phạm vi thiếu trong báo cáo. Không dùng chiều dài nét vẽ làm BOQ đã duyệt.
+
 - Quy ước dự án cho các DWG tiếp theo trong `cad/` (D-002) — trước khi bóc, tạo bản sao gỡ MEP trong nền Xref đã tích hợp bằng [MepClean](addin/MepClean/README.md). Giữ thiết kế chính và nguồn. Mẫu đã mở lại và đối chiếu 328.120 phần tử sau khi gỡ 3.785 phần tử Model và 328 phần tử lồng. Tên và layer là dấu hiệu nhận diện, cần rà CSV trước khi bóc.
 - Không có việc dở. `main` được bảo vệ: chỉ vào qua PR, CI `gate` xanh, cấm force-push/xoá nhánh, lịch sử tuyến tính, áp cả admin.
 - Hub (`/mcp`, 10 tool): `T-010`…`T-019` (lõi, CLI, cấu hình client), `T-040` claim, `T-041` cảnh báo trước commit, `T-042` hook đầu phiên, `T-043` ảnh chụp việc dở. Ảnh chụp chỉ chạy khi hub khởi động với `XMCP_ALLOW_SNAPSHOTS=1` và lời gọi có `snapshot=true`.
