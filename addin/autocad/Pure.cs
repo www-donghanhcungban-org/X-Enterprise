@@ -11,6 +11,27 @@ namespace Xmcp;
 /// </summary>
 public static class Pure
 {
+    public readonly record struct DrawingItem(long Layout, long Handle, string Type);
+
+    // Chụp hẳn trước khi xoá vì read() có thể trả về iterator đọc trực tiếp bản vẽ.
+    // Caller chỉ được commit giao dịch nếu kết quả là true.
+    public static bool GuardPurge(Func<IEnumerable<DrawingItem>> read, Action erase)
+    {
+        var before = new HashSet<DrawingItem>();
+        foreach (var item in read())
+        {
+            if (!before.Add(item)) return false;
+        }
+        if (before.Count == 0) return false;
+
+        erase();
+        foreach (var item in read())
+        {
+            if (!before.Remove(item)) return false;
+        }
+        return before.Count == 0;
+    }
+
     /// <summary>Sắp khoá để cùng nội dung luôn cho cùng chuỗi, bất kể thứ tự client gửi.</summary>
     public static JsonNode? Canonical(JsonNode? node) => node switch
     {

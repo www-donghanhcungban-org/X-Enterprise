@@ -795,12 +795,39 @@ public static class Writes
             return Done("Sẽ dọn " + summary, purgeable.Count, [], digest, messages);
         }
 
-        foreach (var x in purgeable)
+        void EraseUnused()
         {
-            tr.GetObject(x.Id, OpenMode.ForWrite).Erase();
+            foreach (var x in purgeable)
+            {
+                tr.GetObject(x.Id, OpenMode.ForWrite).Erase();
+            }
+        }
+
+        if (purgeable.Count != 0 && !Pure.GuardPurge(() => LayoutItems(db, tr), EraseUnused))
+        {
+            return Failure("E-PURGE-CONTENT: Không xác nhận được bảo toàn phần tử Model/Layout, đã huỷ giao dịch");
         }
 
         return Done("Đã dọn " + summary, purgeable.Count, [], digest, messages);
+    }
+
+    private static IEnumerable<Pure.DrawingItem> LayoutItems(Database db, Transaction tr)
+    {
+        // Không duyệt định nghĩa block không dùng vì đó chính là đối tượng có thể bị dọn.
+        var layouts = (DBDictionary)tr.GetObject(db.LayoutDictionaryId, OpenMode.ForRead);
+        foreach (DBDictionaryEntry entry in layouts)
+        {
+            var layout = (Layout)tr.GetObject(entry.Value, OpenMode.ForRead);
+            var space = (BlockTableRecord)tr.GetObject(layout.BlockTableRecordId, OpenMode.ForRead);
+            var owner = layout.Handle.Value;
+            // Kể cả layout trống cũng phải còn nguyên sau lượt dọn.
+            yield return new(owner, space.Handle.Value, space.GetRXClass().Name);
+            foreach (ObjectId id in space)
+            {
+                if (!id.IsErased)
+                    yield return new(owner, id.Handle.Value, id.ObjectClass.Name);
+            }
+        }
     }
 
     private static string Clip(string text) => text.Length <= 60 ? text : text[..57] + "...";
