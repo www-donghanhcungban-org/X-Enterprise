@@ -1,14 +1,11 @@
 # Quét dependency có lỗ hổng đã biết: Python (pip-audit trên môi trường cài từ pyproject) và NuGet của test add-in.
-# Không chạy trên mọi PR: advisory mới công bố sẽ làm đỏ cả PR không đụng dependency. Chỉ chạy khi PR/push đổi file khai
-# báo dependency, và hằng tuần để bắt advisory mới cho dependency đang dùng.
+# Mỗi PR và mỗi lần cập nhật main đều cần kết quả, kể cả khi chỉ đổi tài liệu.
 name: dependency-audit
 
 on:
   pull_request:
-    paths: ["pyproject.toml", "addin/tests/**/*.csproj", ".github/workflows/dependency-audit.yml"]
   push:
     branches: [main]
-    paths: ["pyproject.toml", "addin/tests/**/*.csproj", ".github/workflows/dependency-audit.yml"]
   schedule:
     - cron: "17 1 * * 1" # thứ Hai 08:17 giờ Việt Nam
   workflow_dispatch:
@@ -37,7 +34,7 @@ jobs:
       - name: pip-audit (môi trường cài từ pyproject)
         run: |
           python3 -m venv .venv-audit
-          .venv-audit/bin/pip install -q -e . "pip-audit>=2.7,<3"
+          .venv-audit/bin/pip install -q -e ".[dev]" coverage openpyxl==3.1.5 Pillow==12.3.0 "pip-audit>=2.7,<3"
           .venv-audit/bin/pip-audit --skip-editable # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
       - name: NuGet có lỗ hổng (test add-in)
         run: |

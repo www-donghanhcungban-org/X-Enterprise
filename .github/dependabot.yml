@@ -1,28 +1,43 @@
-# Dependabot: chỉ GitHub Actions và pip (theo cách làm của Dhcb-Tools).
+# Cập nhật công cụ CI, Python và các gói kiểm thử .NET.
 #
 # Action ghim theo SHA (chống action bị chiếm tag rồi chạy mã lạ trên runner): ghim SHA mà không ai cập nhật thì kẹt ở
 # bản cũ, nên Dependabot đẩy PR đổi SHA kèm chú thích phiên bản.
 # pip: `mcp` ghim đúng phiên bản (K-01) — nâng bản phải qua PR kèm chạy lại test tool; PR của Dependabot chính là đường đó.
-# KHÔNG bật cho NuGet: add-in tham chiếu DLL của chính AutoCAD (không phải gói NuGet); gói NuGet duy nhất là của test
-# logic thuần (Microsoft.NET.Test.Sdk, xunit, xunit.runner.visualstudio), lỗ hổng của chúng do dependency-audit.yml báo.
+# DLL AutoCAD do máy cài cung cấp, NuGet chỉ dùng ở dự án kiểm thử logic.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    open-pull-requests-limit: 3
     schedule:
       interval: monthly
     groups:
       actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: chore(ci)
 
   - package-ecosystem: pip
     directory: /
+    open-pull-requests-limit: 3
     schedule:
       interval: monthly
     groups:
       python:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: chore(deps)
+
+  - package-ecosystem: nuget
+    directory: /addin/tests/XmcpPure.Tests
+    open-pull-requests-limit: 3
+    schedule:
+      interval: monthly
+    groups:
+      tests:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: chore(deps)

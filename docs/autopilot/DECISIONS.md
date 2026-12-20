@@ -134,3 +134,10 @@
 - Chọn: Trả documentId từ bridge và giới hạn riêng lượt tra bộ nhớ
 - Lý do (tiêu chí chất lượng cuối): Dùng cùng định danh với FindDocument, giữ tra nguồn cho câu hỏi nhiều mã
 - Đường lùi: Giữ tương thích với bridge cũ qua trường filename, dừng đếm nếu khác tài liệu
+
+### D-020 · 2026-12-20T15:24:24+00:00 · Duyệt PLAN-harden kiểm tra phát hành sau #88?
+
+- Phương án: (1) Mở quét phụ thuộc cho mỗi PR, xác minh lại bằng chứng theo nhóm rồi kiểm tra công bố · (2) Chỉ ghi nhận các yêu cầu còn mở
+- Chọn: Mở quét phụ thuộc cho mỗi PR, xác minh lại bằng chứng theo nhóm rồi kiểm tra công bố
+- Lý do (tiêu chí chất lượng cuối): Quét cả thay đổi công cụ và tệp nguồn, giữ các cổng hiện có và chữ ký cuối
+- Đường lùi: Hoàn nguyên từng PR nếu có lỗi, giữ bản 0.4.0
