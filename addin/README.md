@@ -6,6 +6,7 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
 ## Trạng thái (bản 0.3.1)
 
 - **Đọc**: `drawing_info`, `layers`, `blocks`, `text`, `stats`.
+  Từ 0.5.0, dùng `drawing_info.documentId` làm `document_id` cho từng trang. Trường `filename` có thể chỉ tới tệp mẫu khi bản vẽ chưa lưu.
 - **Ghi có kiểm soát** (`POST /execute`, hub dùng qua `cad_preview` → `cad_commit`):
   - `layer_create`: tạo layer mới, không sửa layer có sẵn.
   - `layer_set`: đổi tắt/đóng băng/khoá/màu của layer đã có (từ chối layer xref và việc đóng băng layer hiện hành).

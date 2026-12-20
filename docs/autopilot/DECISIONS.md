@@ -127,3 +127,10 @@
 - Chọn: Rà độc lập lại toàn bộ bản sửa và nhánh trước khi gộp
 - Lý do (tiêu chí chất lượng cuối): Đã xử lý cả bốn phát hiện, giữ nguyên các kiểm tra quyền, dữ liệu, phiên bản và CI
 - Đường lùi: Giữ PR mở và tách bản phát hành nếu chưa đủ bằng chứng
+
+### D-019 · 2026-12-20T10:42:21+00:00 · PR #88: xử lý hai hồi quy ở truy vấn mở rộng?
+
+- Phương án: (1) Trả documentId từ bridge và giới hạn riêng lượt tra bộ nhớ · (2) Bắt buộc lưu trước và chia nhỏ mọi truy vấn
+- Chọn: Trả documentId từ bridge và giới hạn riêng lượt tra bộ nhớ
+- Lý do (tiêu chí chất lượng cuối): Dùng cùng định danh với FindDocument, giữ tra nguồn cho câu hỏi nhiều mã
+- Đường lùi: Giữ tương thích với bridge cũ qua trường filename, dừng đếm nếu khác tài liệu

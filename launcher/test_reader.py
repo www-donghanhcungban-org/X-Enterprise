@@ -119,6 +119,24 @@ class ReaderTests(unittest.TestCase):
         extract.return_value = ([{"page": 1, "text": "A " * 26000 + "MTR-198"}], False)
         self.assertIn("Chưa đọc hết tệp", media.read(self.root, "Demo", "m.pdf", "MTR-198"))
 
+    @patch("launcher.reader.lookup")
+    def test_many_codes_keep_project_search(self, lookup):
+        self.mem.grant("projects/Demo", "qwen-local", "read")
+        codes = "XN-11 XN-12 XN-13 XN-14 XN-15"
+        self.notes.write_text(codes, encoding="utf8")
+        lookup.return_value = self.result
+        self.assertIn(codes, k.assist(self.root, "Demo", codes, True))
+        self.assertEqual(lookup.call_args.args[2], [])
+        self.assertIn("bốn mã", k.assist(self.root, "Demo", "/nhoai " + codes))
+        lookup.assert_called_once()
+
+    def test_unsaved_drawing_uses_document_name_instead_of_template(self):
+        doc = '{"filename":"acad.dwt","documentId":"Drawing1.dwg"}'
+        page = '{"offset":0,"count":1,"hasMore":false,"layers":[{"name":"0"}]}'
+        call = AsyncMock(side_effect=[doc, page, doc])
+        self.assertIn("layer: 1", asyncio.run(reader.layers(call)))
+        self.assertEqual(call.await_args_list[1].kwargs["document_id"], "Drawing1.dwg")
+
     def test_layers_not_just_first_page(self):
         import json
 

@@ -299,7 +299,7 @@ def assist(root, project, q, search_only=False, office=False):
         if app:
             return asyncio.run(reader.drawing(app, key))
         queries = sorted(identifiers(text))
-        if len(queries) > 4 and not files:
+        if len(queries) > 4 and memory_only:
             return "Chỉ đối chiếu tối đa bốn mã mỗi lần. Hãy chia nhỏ câu hỏi."
         if not queries:
             terms = [
@@ -308,6 +308,8 @@ def assist(root, project, q, search_only=False, office=False):
                 if w not in "hay cho toi va voi can gi la nao ho so du an bo nho tim".split()
             ]
             queries = [max(terms, key=len, default="")]
+        if len(queries) > 4:
+            queries = []  # Keep project search, without a partial memory comparison.
         result = asyncio.run(reader.lookup(project, text, queries, office, files, memory_only))
     except Exception as exc:
         raise ValueError("Không thể đọc qua X-MCP. Kiểm tra hub, quyền dự án, từ khóa và bridge.") from exc

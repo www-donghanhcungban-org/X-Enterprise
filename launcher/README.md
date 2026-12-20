@@ -1,5 +1,7 @@
 # AI-Launch trong X-MCP
 
+Khi tra hồ sơ thường với hơn bốn mã, công cụ vẫn tìm trong hồ sơ dự án và bỏ qua bộ nhớ. Muốn đối chiếu các mục trong bộ nhớ, hãy chia câu hỏi thành từng nhóm tối đa bốn mã.
+
 Tài khoản `qwen-local` chỉ dùng để tra nguồn, đọc bộ nhớ và truy vấn CAD. Hub loại tài khoản này khỏi `token grant --all` và từ chối cấp quyền ghi CAD đích danh. Với `/nhoai`, mỗi câu hỏi so sánh tối đa bốn mã. Ví dụ `/nhoai So sánh XN-19 với XN-18`.
 
 Trên màn hình chính, bấm **Mở Qwen3.5 4B** ở góc trên bên phải để trò chuyện trong cửa sổ riêng. Lối tắt này hoạt động ngoại tuyến, không cần chọn dự án hay hồ sơ VPS. Gõ `/exit` để đóng phiên và giải phóng VRAM.

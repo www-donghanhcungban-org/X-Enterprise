@@ -93,7 +93,8 @@ def select_query(app, question, catalog):
 async def layers(call):
     async def current():
         raw = await call("cad_query", app="autocad", query="drawing_info", limit=1)
-        return json.loads(raw)["filename"]
+        info = json.loads(raw)
+        return info.get("documentId", info.get("filename")) if isinstance(info, dict) else None
 
     try:
         source = await current()
