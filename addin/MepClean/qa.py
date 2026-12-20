@@ -7,6 +7,8 @@ import re
 from collections import Counter, defaultdict
 from itertools import product
 
+from context import context
+
 
 def scope(layer):
     if re.search(r"^(8$|XREF[._-])|\$\d+\$", layer, re.I):
@@ -333,7 +335,11 @@ def report(data, output, gap=None):
         ["Handle", "Layer", "Type", "DrawnLength", "Review", "X1", "Y1", "Z1", "X2", "Y2", "Z2"],
         centers,
     )
+    regions, paired, unresolved = context(data["items"], centers, output, write)
     summary = dict(
+        translations=regions,
+        mark_pairs=paired,
+        unresolved=unresolved,
         status="REVIEW",
         units=data["units"],
         gap=gap,
@@ -369,6 +375,8 @@ def report(data, output, gap=None):
     lines += [
         "",
         "## Các dấu hiệu cần kiểm tra",
+        f"Layer 0 TEST KL có {paired} [cặp số](doi-chieu-so.csv) và {unresolved} [nhãn chưa ghép](so-can-ra.csv). Không cộng cả mặt bằng tổng và mặt bằng hệ.",
+        f"Có {summary['translations']} nhóm dịch chuyển lặp. Rà [vùng](vung-lap.csv), [cặp](cap-lap.csv) và [tiêu đề gần nhất](gan-chi-tiet.csv) để xác nhận phạm vi.",
         "",
         "Một phần tử có thể xuất hiện nhiều lần. Không trừ tự động các đoạn chồng.",
         "",

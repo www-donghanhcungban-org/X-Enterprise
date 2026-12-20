@@ -22,3 +22,10 @@
 - Chọn: Đọc hình học gốc, kiểm DIM độc lập, tách cảnh báo khỏi thống kê thô
 - Lý do (tiêu chí chất lượng cuối): Nét biên, DIM ghi đè và block chồng làm sai khối lượng. Kiểm theo handle, không tự loại các trường hợp nghi vấn.
 - Đường lùi: Dùng lại phiên bản MepClean trước kiểm hình học
+
+### D-004 · 2026-12-20T02:54:47+00:00 · Xử lý số thứ tự lặp giữa các mặt bằng như thế nào?
+
+- Phương án: (1) Đếm mỗi số một lần · (2) Ghép theo tiêu đề cùng tầng, số và tọa độ sau dịch, giữ riêng cặp không duy nhất
+- Chọn: Ghép theo tiêu đề cùng tầng, số và tọa độ sau dịch, giữ riêng cặp không duy nhất
+- Lý do (tiêu chí chất lượng cuối): Mỗi nhánh đánh lại từ 1. Tổng mặt bằng và từng hệ dùng lại nhãn. Tránh trừ các tầng riêng dù hình học giống nhau.
+- Đường lùi: Dùng lại bảng chi tiết thô và tạm bỏ báo cáo ghép
