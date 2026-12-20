@@ -1,5 +1,15 @@
 # X-MCP 0.5.0 · Rà soát ngày 20/12/2026
 
+## Rà lại sau PR #89
+
+Ba lượt rà độc lập bao phủ thay đổi từ 067280a đến 37d086b của hub, giao diện và quy trình đưa bản cài tới người dùng. Rà bổ sung 37d086b đến 516f23b cho quy trình quét phụ thuộc. [Bộ quét trên main](https://github.com/www-donghanhcungban-org/X-MCP/actions/runs/50644912345) đã đạt sau khi đưa Pillow 13.0.0 vào nhóm dev. GitHub vẫn giữ sáu kiểm tra bắt buộc. Bước audit chạy mỗi PR nhưng chưa nằm trong ruleset bắt buộc.
+
+Tại ee6beed, kiểm thử của launcher và Office luôn dùng Python trong môi trường dự án. Lệnh `python scripts/check_project.py --framework gate-fast` đạt 410 kiểm thử hub, 29 launcher và 5 Office. Độ bao phủ 99% chỉ áp dụng cho phần hub trong cấu hình coverage. Lệnh `dotnet test addin/tests/XmcpPure.Tests --nologo` đạt 151 kiểm thử sau khi cập nhật nhóm gói NuGet ở PR #90.
+
+Đã kiểm tra việc phục hồi kho giả bị hỏng, lỗi giải mã, phân biệt mã ở lớp MCP, đối chiếu tổng số layer và thứ tự slide. Kiểm tra trình duyệt bằng `python launcher/smoke.py --browser` dùng phản hồi giả. Hai nút trợ lý vừa màn hình 320 × 580 ở cả hai giao diện. Rà soát ban đầu phát hiện mất tiêu điểm khi tắt nút. Bản sửa giữ tiêu điểm bằng aria-disabled và chặn nhấn lặp trong bộ xử lý. Chưa thử trình đọc màn hình hoặc phiên CAD thật. Không suy ra tổng số layer khi số lượng thay đổi giữa các trang. Bridge cũ thiếu trường total không thể phát hiện hết các thay đổi trong cùng một bản vẽ.
+
+Gói thử tạo bằng `.venv/Scripts/python.exe scripts/build-installer.py --preview` đã qua kiểm tra SHA-256, đọc ZIP và cài riêng với /SKIPSYSTEM=1. Chưa ký hoặc phát hành công khai. Xem [quy trình vận hành](RUNBOOK.md).
+
 ## Kiểm tra lại sau PR #88
 
 Tại dc4ccf0 đã sửa bốn phát hiện từ vòng rà 94ec7b7. Bộ cài thử trong thư mục mới trả đúng phiên bản và từ chối cấp quyền ghi CAD hàng loạt cho trợ lý cục bộ trên SQLite trong bộ nhớ. Đã đối chiếu hai SHA-256 sau khi dựng lại. Bản thử chưa xác nhận việc gỡ cài đặt thật.
