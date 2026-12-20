@@ -8,3 +8,10 @@
 - Chọn: So handle, layout và loại trong giao dịch trước khi commit
 - Lý do (tiêu chí chất lượng cuối): T053 mất Line và thêm Polyline. So định danh bắt cả thay thế bằng phần tử cùng loại, còn có thể huỷ giao dịch.
 - Đường lùi: Revert PR và tạm dừng dọn hàng loạt
+
+### D-002 · 2026-12-20T02:25:11+00:00 · Gỡ MEP nền đã bind thế nào?
+
+- Phương án: (1) Xoá theo layer chung · (2) Lọc theo nguồn và tên, ghi DWG mới và mở lại đối chiếu
+- Chọn: Lọc theo nguồn và tên, ghi DWG mới và mở lại đối chiếu
+- Lý do (tiêu chí chất lượng cuối): Mẫu chứa cửa và thiết bị chung layer. Cần bảo toàn MEP chính và tránh QSAVE thay đổi phần tử.
+- Đường lùi: Bỏ bản xuất và dùng bản gốc

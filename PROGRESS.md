@@ -4,6 +4,7 @@
 
 ## Đang làm
 
+- Quy ước dự án cho các DWG tiếp theo trong `cad/` (D-002) — trước khi bóc, tạo bản sao gỡ MEP trong nền Xref đã tích hợp bằng [MepClean](addin/MepClean/README.md). Giữ thiết kế chính và nguồn. Mẫu đã mở lại và đối chiếu 328.120 phần tử sau khi gỡ 3.785 phần tử Model và 328 phần tử lồng. Tên và layer là dấu hiệu nhận diện, cần rà CSV trước khi bóc.
 - Không có việc dở. `main` được bảo vệ: chỉ vào qua PR, CI `gate` xanh, cấm force-push/xoá nhánh, lịch sử tuyến tính, áp cả admin.
 - Hub (`/mcp`, 10 tool): `T-010`…`T-019` (lõi, CLI, cấu hình client), `T-040` claim, `T-041` cảnh báo trước commit, `T-042` hook đầu phiên, `T-043` ảnh chụp việc dở. Ảnh chụp chỉ chạy khi hub khởi động với `XMCP_ALLOW_SNAPSHOTS=1` và lời gọi có `snapshot=true`.
 - Khoá nhánh (#40): `branch_work` ở `/mcp/branch` (`status/acquire/renew/checkpoint/release`, `lease_id`) và `xmcp branch-run` tự gia hạn. Chỉ là lời hứa phối hợp; hub không ghi lên GitHub.
