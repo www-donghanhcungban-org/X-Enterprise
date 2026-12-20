@@ -21,6 +21,38 @@ _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.
 
 
 class CliStoreTest(unittest.TestCase):
+    @mock.patch.object(Path, "is_dir", return_value=True)
+    def test_launcher_sync(self, exists: mock.Mock) -> None:
+        file = self.db.with_suffix(".json")
+        file.write_text(
+            json.dumps(
+                {
+                    "projects": [
+                        {"name": "Demo", "path": "~/demo", "distro": distro}
+                        for distro in ("Ubuntu", "Debian")
+                    ]
+                }
+            ),
+            encoding="utf8",
+        )
+        args = ("launcher", "sync", "--config", str(file), "--home", "Ubuntu", "/home/u")
+        self.assertEqual(self.run_cli(*args)[0], 2)
+        self.assertIn("/home/u/demo/demo", self.run_cli("repo", "list")[1])
+        result = self.run_cli(*args, "--home", "Debian", "/home/d")
+        self.assertEqual(result[0], 0)
+        self.assertIn("bỏ qua 1", result[1])
+        self.assertIn("/home/d/demo", self.run_cli("repo", "list")[1])
+
+    def test_launcher_open(self) -> None:
+        with (
+            mock.patch("sys.platform", "win32"),
+            mock.patch.object(Path, "is_file", side_effect=[False, True]),
+            mock.patch.object(os, "startfile", create=True) as start,
+        ):
+            self.assertEqual(cli.main(["launcher", "open"]), 0)
+            start.assert_called_once()
+            self.assertTrue(start.call_args.args[0].endswith("AI-Launch-1.4.1.exe"))
+
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
