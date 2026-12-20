@@ -41,6 +41,21 @@ class CliStoreTest(unittest.TestCase):
         self.addCleanup(store.close)
         return store
 
+    def test_branch_run_forwards_args_and_reports_missing_program(self) -> None:
+        args = ("branch-run", "--repo", "own/r", "--branch", "topic")
+        with mock.patch("xmcp.branch_runner.run", return_value=7) as run:
+            self.assertEqual(self.run_cli(*args, "--", "tool", "-v")[0], 7)
+            run.assert_called_once_with("own/r", "topic", config.DEFAULT_PORT, ["--", "tool", "-v"])
+        code, _, err = self.run_cli(*args)
+        self.assertEqual(code, 2)
+        self.assertIn("chương trình", err)
+        self.assertFalse(self.db.exists())
+
+    def test_serve_passes_validated_address(self) -> None:
+        with mock.patch.object(cli, "_serve", return_value=0) as serve:
+            self.assertEqual(self.run_cli("serve", "--host", "127.0.0.1", "--port", "8931")[0], 0)
+            serve.assert_called_once_with(mock.ANY, "127.0.0.1", 8931)
+
     def test_token_create_rotate_list(self) -> None:
         code, out, _ = self.run_cli("token", "create", "claude", "--program", "claude-code", "--cad-write")
         self.assertEqual(code, 0)

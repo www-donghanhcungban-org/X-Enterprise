@@ -104,6 +104,14 @@ class GitTest(unittest.TestCase):
         _git(self.root, "init", "-q", "-b", "main")
         self.assertEqual(read_git(self.root), repo_reader.GitState(is_repo=True))
 
+    def test_no_default_branch_keeps_current_head(self) -> None:
+        _init(self.root)
+        _git(self.root, "branch", "-m", "topic")
+        state = read_git(self.root)
+        self.assertEqual(state.branch, "topic")
+        self.assertEqual(state.head_sha, _git(self.root, "rev-parse", "HEAD"))
+        self.assertIsNone(state.main_sha)
+
     def test_clean_and_dirty(self) -> None:
         _init(self.root)
         clean = read_git(self.root)

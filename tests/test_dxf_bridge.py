@@ -144,6 +144,18 @@ class DxfBridgeTest(unittest.TestCase):
         (self.dir / "a.dxf").write_text(SAMPLE, encoding="utf-8")
         self.bridge = DxfBridge(self.dir)
 
+    def test_extra_metadata_and_repeated_block_definition(self) -> None:
+        data = SAMPLE.replace("$EXTMIN\n", "$EXTMIN\n999\ncomment\n")
+        data = data.replace("DASHED\n", "DASHED\n370\n25\n")
+        data = data.replace("0\nBLOCK\n2\nFAN\n", "0\nBLOCK\n2\nFAN\n0\nENDBLK\n0\nBLOCK\n2\nFAN\n")
+        path = self.dir / "metadata.dxf"
+        path.write_text(data, encoding="utf-8")
+        result = parse(path)
+        self.assertEqual(result.extents_min, [0.0, -5.5, 0.0])
+        self.assertEqual(result.layers[1]["linetype"], "DASHED")
+        self.assertEqual(result.blocks, ["FAN"])
+        self.assertEqual(result.inserts["FAN"], 2)
+
     def test_parse_summary(self) -> None:
         s = parse(self.dir / "a.dxf")
         self.assertEqual(s.version, "AC1027")

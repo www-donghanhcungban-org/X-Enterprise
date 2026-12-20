@@ -6,6 +6,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from xmcp.repos import (
     RepoError,
@@ -23,6 +24,10 @@ from xmcp.store import Store
 
 
 class PathMappingTest(unittest.TestCase):
+    def test_unreadable_directory_does_not_claim_xt(self) -> None:
+        with mock.patch.object(Path, "is_dir", side_effect=PermissionError):
+            self.assertFalse(detect_xt(Path("private")))
+
     def test_wsl_to_windows(self) -> None:
         self.assertEqual(wsl_to_windows("/mnt/c/Users/a b", None), "C:\\Users\\a b")
         self.assertEqual(wsl_to_windows("/mnt/d", None), "D:\\")
