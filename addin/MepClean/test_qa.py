@@ -5,9 +5,23 @@ from tempfile import TemporaryDirectory
 
 import qa
 from context import plan_marks, translated
+from dynamic import extract
 
 
 class Checks(unittest.TestCase):
+    def test_support_requires_consistent_geometry(self):
+        parts = [
+            dict(type=t, min=[i, 0, 0], max=[i, 2, 0])
+            for i, t in enumerate(["Circle"] * 2 + ["Polyline"] * 2 + ["Line"] * 6)
+        ]
+        rows = [
+            dict(handle=str(i), layer="0", shape=dict(name="SP", position=[0, 0, 0], supports=p))
+            for i, p in enumerate([parts, parts[:-1], [parts[0], *parts]])
+        ]
+        result = {}
+        extract(rows, Path("."), lambda path, header, values: result.update({path.name: values}))
+        self.assertEqual([r[6] for r in result["gia-treo.csv"]], [1, None, None])
+
     def test_plan_marks_require_unique_translated_position(self):
         def note(h, x, y, text, layer="0 TEST KL"):
             return dict(handle=h, layer=layer, shape=dict(position=[x, y, 0], annotation=text))

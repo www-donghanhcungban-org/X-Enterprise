@@ -13,6 +13,13 @@ python addin/MepClean/run.py cad/mau.dwg cad/02-sau-loc --gap 5
 
 ## Kiểm trước khi bóc theo D-003
 
+### Đọc hình trước khi tính
+
+1. Xuất PDF từ bản sao DWG. Đọc khung mặt bằng, mũi tên, DIM, chi tiết và mặt cắt ở độ phóng đủ đọc số. Ghi handle đường bao và kiểm tra vị trí chèn thay vì gom toàn Model. Rà riêng phần tử cắt qua biên. Không cộng mặt cắt minh hoạ với mặt bằng.
+2. Đối chiếu `mui-ten.csv` theo điểm đầu mũi tên với nhãn và DIM tại tuyến. Một ghi chú nhiều mũi tên sinh nhiều dòng. Không dùng số dòng làm số lượng. `block-dong.csv` ghi tham số động đọc được và trạng thái hiển thị. Ý nghĩa Distance1, Distance2 cần xác nhận cho từng họ block. Có thể một block dài bao gồm nhiều đốt chuẩn, hoặc đốt con đè lên block tổng.
+3. Với mẫu SP và SP L1500, `gia-treo.csv` ghi riêng số block, hình tròn và cặp khả dĩ. Chỉ đưa ra số cặp khi mẫu hình học khớp 2 circle, 2 polyline, 6 line mỗi cặp và tâm tròn trong block phân biệt ở 3 chữ số. Cần kiểm trùng giữa các block và xác nhận chi tiết thi công. Không suy tải trọng, khoảng cách treo, loại ty hoặc định mức neo từ tên hay bán kính.
+4. Bảng tầng cần tách khối lượng theo đơn và theo DWG, ghi riêng vật tư phụ. Đối chiếu cả dòng thân ghép, không cộng đồng thời L tổng và L con. Giữ diện tích phụ kiện chưa xác định ở trạng thái chờ. Định mức liên kết phải theo chi tiết được duyệt.
+
 Với mặt bằng ống gió theo mẫu, `doi-chieu-so.csv` ghép số trên layer `0 TEST KL` bằng tiêu đề tầng và hệ của `0 GHI CHU KL`. Giả định tiêu đề ở góc trên trái, bản tổng bên trái, bản hệ cùng hàng dịch ngang. Chỉ ghép khi số và tọa độ XYZ sau dịch làm tròn 2 chữ số trùng duy nhất hai chiều. Số có thể bắt đầu lại từ 1 ở mỗi nhánh. Giữ nhãn thiếu, trùng hoặc chưa rõ trong `so-can-ra.csv`. Không coi số cặp là số đốt hoặc diện tích tôn. Đối chiếu ghi chú từng tầng và bảng khối lượng riêng trước khi chốt.
 
 Kiểm vùng lặp trong `vung-lap.csv` trước khi cộng. Mỗi nhóm có cùng độ dịch chuyển XYZ làm tròn 4 chữ số, ít nhất 10 dấu hiệu phân biệt theo layer và hình dạng hoặc tên, thuộc ít nhất hai loại trong LINE, block và chữ. Chỉ dùng dấu hiệu xuất hiện 2–10 lần. Có thể bỏ sót bản sao xoay hoặc khác tỷ lệ. `cap-lap.csv` cho cặp handle để đối chiếu. Khu vực giống nhau có thể là tầng khác nhau. `gan-chi-tiet.csv` đo từ đầu nét tim đến điểm chèn tiêu đề gần nhất, không kết luận nét thuộc chi tiết đó.

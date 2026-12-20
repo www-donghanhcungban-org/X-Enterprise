@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from itertools import product
 
 from context import context
+from dynamic import extract
 
 
 def scope(layer):
@@ -336,6 +337,7 @@ def report(data, output, gap=None):
         centers,
     )
     regions, paired, unresolved = context(data["items"], centers, output, write)
+    extract(data["items"], output, write)
     summary = dict(
         translations=regions,
         mark_pairs=paired,
