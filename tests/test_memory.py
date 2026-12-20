@@ -144,6 +144,9 @@ class LongTermTest(unittest.TestCase):
         self.assertTrue(self.ai.recall("global", "Quạt"))
 
     def test_topic_case_and_integer_boundary(self) -> None:
+        drawing = self.owner.propose("office", "Hồ sơ", "Xem D21.dwg", "R1")
+        self.owner.review("office", drawing, "approve")
+        self.assertTrue(self.owner.recall("office", "D21"))
         i = self.owner.propose("global", "Quạt", "model", "R1")
         self.owner.review("global", i, "approve")
         with self.assertRaises(ValueError):

@@ -6,10 +6,13 @@ import argparse
 import json
 import math
 import os
+import re
 import sqlite3
+import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from . import __version__, branch_runner, handoff, messages, precommit, repos, tools
 from .auth import AuthError, authenticate, issue_agent, rotate_token, set_cad_write
@@ -34,11 +37,110 @@ def _seconds(value: str) -> float:
     return timeout
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="xmcp", description="Ví dụ: xmcp doctor --json. Hub MCP cục bộ cho AI, AutoCAD và Revit."
-    )
-    parser.add_argument("--version", action="version", version=f"xmcp {__version__}")
+_EXAMPLES = {
+    "": "doctor --json",
+    "memory": "recall global",
+    "memory init": "projects/Demo --folder C:/Demo",
+    "memory grant": "global reader read",
+    "memory propose": 'global bom "Bơm dự phòng" "Biên bản 01"',
+    "memory approve": "global 1",
+    "memory reject": "global 1",
+    "memory withdraw": "global 1",
+    "memory recall": "global bom",
+    "memory history": "global",
+    "memory backup": "global C:/backup",
+    "memory restore": "global C:/backup/copy.sqlite",
+    "launcher": "open",
+    "launcher open": "",
+    "launcher sync": "--home Ubuntu /home/user",
+    "doctor": "--json",
+    "config": "codex",
+    "hook": "claude-code --repo demo",
+    "agents-snippet": "--repo demo",
+    "precommit": "--repo demo --strict",
+    "precommit-hook": "--repo demo",
+    "prime": "demo",
+    "serve": "--port 8930",
+    "branch-run": "--repo demo --branch feat/demo -- python --version",
+    "stdio": "",
+    "token": "list",
+    "token create": "reader --program codex",
+    "token rotate": "reader",
+    "token list": "",
+    "token create-all": "",
+    "token grant": "reader --revoke",
+    "setup": "codex --dry-run",
+    "repo": "list",
+    "repo add": "demo C:/Demo/Demo",
+    "repo list": "",
+    "repo import": "--config C:/Demo/config.json",
+    "inbox": "reader",
+    "handoff": "show demo",
+    "handoff show": "demo",
+}
+
+
+def _color_enabled(no_color: bool) -> bool:
+    if no_color or os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
+        return False
+    return bool(os.environ.get("FORCE_COLOR") or (sys.stdout and sys.stdout.isatty()))
+
+
+def _version_text() -> str:
+    """The Windows distribution carries the revision even without a Git checkout."""
+    package = Path(__file__).resolve().parent
+    root = package.parent.parent
+    label = f"xmcp {__version__}"
+    stamp = package / "build.txt"
+    try:
+        if stamp.is_file():
+            details = stamp.read_text(encoding="ascii").strip()
+        elif package.parent.name == "src" and (root / ".git").exists():
+            details = subprocess.check_output(
+                ["git", "log", "-1", "--format=%H %cs"],  # noqa: S607 - developer checkout only
+                cwd=root,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+                text=True,
+            ).strip()
+        else:
+            return label
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return label
+    if not re.fullmatch(r"[0-9a-f]{40,64} \d{4}-\d{2}-\d{2}", details):
+        return label
+    return f"{label} ({details})"
+
+
+class _Version(argparse.Action):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        print(_version_text())
+        parser.exit()
+
+
+def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
+    class Parser(argparse.ArgumentParser):
+        def __init__(self, **kwargs: Any) -> None:
+            if sys.version_info >= (3, 14):
+                kwargs["color"] = False  # Dùng chung quy tắc màu với Python 3.13.
+            super().__init__(**kwargs)
+            self.add_argument("--no-color", action="store_true", help="tắt màu trong trợ giúp")
+
+        def format_help(self, *args: Any, **kwargs: Any) -> str:
+            # Python 3.15 thêm tham số formatter cho format_help.
+            example = _EXAMPLES[self.prog.partition(" ")[2]]
+            label = "\033[1mVí dụ\033[0m" if _color_enabled(no_color) else "Ví dụ"
+            command = f"{self.prog} {example}".rstrip()
+            return f"{label}\n  {command}\n\n" + super().format_help(*args, **kwargs)
+
+    parser = Parser(prog="xmcp", description="Hub MCP cục bộ cho AI, AutoCAD và Revit.")
+    parser.add_argument("--version", action=_Version, nargs=0, help="phiên bản và mốc bản dựng khi có")
     parser.add_argument("--db", type=Path, help="file SQLite của hub (mặc định: thư mục dữ liệu của xmcp)")
     sub = parser.add_subparsers(dest="command", required=True)
     mem = sub.add_parser("memory", help="Quản lý bộ nhớ trên máy").add_subparsers(
@@ -275,7 +377,9 @@ def _memory_command(args: argparse.Namespace, store: Store) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    tokens = list(sys.argv[1:] if argv is None else argv)
+    options = tokens[: tokens.index("--")] if "--" in tokens else tokens
+    args = build_parser(no_color="--no-color" in options).parse_args(tokens)
     if args.command == "launcher" and args.action == "open":
         if sys.platform == "win32":
             package = Path(__file__).resolve().parent

@@ -23,7 +23,7 @@ class ExtractionTests(unittest.TestCase):
         data = archive(
             {
                 "ppt/presentation.xml": '<p xmlns:r="urn:rel"><sldIdLst><sldId r:id="b"/><sldId r:id="a"/></sldIdLst></p>',
-                "ppt/_rels/presentation.xml.rels": '<rels><r Id="a" Type="x/slide" Target="slides/slide1.xml"/><r Id="b" Type="x/slide" Target="/ppt/slides/slide2.xml"/></rels>',
+                "ppt/_rels/presentation.xml.rels": '<rels><r Id="a" Type="x/slide" Target="slides/slide1.xml"/><r Id="b" Type="x/slide" Target="./slides/slide2.xml"/></rels>',
                 "ppt/slides/slide1.xml": "<invalid>",
                 "ppt/slides/slide2.xml": "<p/>",
             }
