@@ -9,6 +9,35 @@ internal static class Geometry
     private static double[] P(Point3d p) => [p.X, p.Y, p.Z];
     private static double[] V(Vector3d v) => [v.X, v.Y, v.Z];
 
+    // Edges of the evaluated definition, not the authoring block or its bounding box.
+    private static List<double[][]>? Edges(BlockReference b, Transaction tr)
+    {
+        if (!b.IsDynamicBlock || b is MInsertBlock) return null;
+        var result = new List<double[][]>();
+        var actual = (BlockTableRecord)tr.GetObject(b.BlockTableRecord, OpenMode.ForRead);
+        var transform = b.BlockTransform;
+        void Add(Point3d start, Point3d end) =>
+            result.Add([P(start.TransformBy(transform)), P(end.TransformBy(transform))]);
+        foreach (ObjectId child in actual)
+        {
+            if (tr.GetObject(child, OpenMode.ForRead) is not Entity part || !part.Visible) continue;
+            var layer = (LayerTableRecord)tr.GetObject(part.LayerId, OpenMode.ForRead);
+            if (layer.IsOff || layer.IsFrozen) continue;
+            if (part is Line line) Add(line.StartPoint, line.EndPoint);
+            if (part is Polyline poly)
+            {
+                int n = poly.NumberOfVertices;
+                for (int i = 0; i < (poly.Closed ? n : n - 1); i++)
+                {
+                    if (result.Count >= 256) return null;
+                    if (poly.GetBulgeAt(i) == 0) Add(poly.GetPoint3dAt(i), poly.GetPoint3dAt((i + 1) % n));
+                }
+            }
+            if (result.Count > 256) return null;
+        }
+        return result;
+    }
+
     private static object? Shape(Entity e, Transaction tr)
     {
         switch (e)
@@ -69,7 +98,7 @@ internal static class Geometry
                     }
                 }
                 return new { name = def.Name, position = P(b.Position), transform = b.BlockTransform.ToArray(),
-                    parameters, supports, bounds = box.HasValue ? new[] { P(box.Value.MinPoint), P(box.Value.MaxPoint) } : null,
+                    parameters, supports, edges = Edges(b, tr), bounds = box.HasValue ? new[] { P(box.Value.MinPoint), P(box.Value.MaxPoint) } : null,
                     attributes = b.AttributeCollection.Cast<ObjectId>().Select(id =>
                     {
                         var attr = (AttributeReference)tr.GetObject(id, OpenMode.ForRead);
