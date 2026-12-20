@@ -4,6 +4,10 @@
 
 ## Đang làm
 
+- [AI-Launch tích hợp](launcher/README.md) · Dựng bằng `python launcher/build.py`, kiểm bằng `python launcher/smoke.py`. Repo ngoài chỉ quản lý đường dẫn và cách chạy. Khi clone mới dùng Double Folder.
+
+- D-008 · [Hub đa năng](docs/plans/2026-12-20-hub-da-nang.md) theo [ADR-0003](docs/adr/0003-hub-da-nang.md). Office đang ở mức CLI. VPS, website và webapp là hướng tích hợp sau, chưa kết nối máy chủ.
+
 - D-007 · [Đối soát hình học MEP](docs/research/2026-12-20-doi-soat-hinh-hoc.md) đã chạy với DWG mm, ghép đơn theo khung và xuất vật tư theo căn cứ. Xem cờ, phần dư hai chiều, mối chưa đủ chiều cao và các định mức còn thiếu trước khi chốt.
 
 - D-006 · Tất cả dự án MEP mới vào [projects/](projects/README.md). Giữ cad/ làm kho nguồn cũ. Kiểm manifest, báo cáo khung bao và hai bảng Excel trước nghiệm thu. Coverage 100% áp dụng riêng cho phạm vi hub đã cấu hình.

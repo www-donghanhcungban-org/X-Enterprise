@@ -50,3 +50,10 @@
 - Chọn: Giữ handle, vùng, hình học, cột nguồn, tham số ghép và định mức riêng theo từng lần chạy
 - Lý do (tiêu chí chất lượng cuối): Phân biệt ứng viên với phần kiểm được, khóa vùng lặp, báo phần còn dư hai chiều và không tự đặt định mức.
 - Đường lùi: Dùng lại lần chạy cũ và cấu hình đã lưu.
+
+### D-008 · 2026-12-20T06:34:07+00:00 · Tổ chức hub khi bổ sung VPS và ứng dụng web?
+
+- Phương án: (1) Gắn ứng dụng vào từng VPS · (2) Tách tài nguyên, ứng dụng và liên kết triển khai theo môi trường
+- Chọn: Tách tài nguyên, ứng dụng và liên kết triển khai theo môi trường
+- Lý do (tiêu chí chất lượng cuối): Hỗ trợ máy dùng chung và ứng dụng nhiều máy, phân quyền độc lập
+- Đường lùi: Giữ các tuyến hiện tại, tắt tích hợp mới
