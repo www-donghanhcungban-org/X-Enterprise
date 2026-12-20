@@ -136,7 +136,9 @@ class ToolsTest(unittest.TestCase):
         self.assertEqual(len(active_claims(self.store, self.repo.id)), 1)
 
     def test_repo_list(self) -> None:
-        self.assertIn("(chưa có repo nào)", repo_list(Store.open(":memory:"), 1))
+        empty = Store.open(":memory:")
+        self.addCleanup(empty.close)
+        self.assertIn("(chưa có repo nào)", repo_list(empty, 1))
         handoff.write(self.store, self.a, "own/x", self.root, {"goal": "g", "state_summary": "s"}, now=T0)
         self._claim(self.a)
         add_repo(self.store, "own/y", "/y", has_xt=True, source="ai-launch")
