@@ -1,13 +1,91 @@
+import argparse
+import re
 import tomllib
 import unittest
 from pathlib import Path
 
-from xmcp import __version__
+from xmcp import __version__, cli
+from xmcp.cad_bridge import BridgeClient
+from xmcp.doctor import real_env
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseTest(unittest.TestCase):
+    def test_extra_tests_run_in_project_environment(self) -> None:
+        from unittest.mock import patch
+
+        from scripts import check_project
+
+        with (
+            patch("sys.argv", ["check_project.py", "--extras-only"]),
+            patch.object(check_project, "run") as run,
+        ):
+            check_project.main()
+        self.assertEqual(len(run.call_args_list), 3)
+        for call in run.call_args_list:
+            self.assertEqual(call.args[0], check_project.PY)
+
+    def test_public_configuration(self) -> None:
+        sample = (ROOT / ".env.example").read_text(encoding="utf-8")
+        keys = dict(re.findall(r"^([A-Z_]+)=(.*)$", sample, re.MULTILINE))
+        for key, value in keys.items():
+            if "TOKEN" in key:
+                self.assertEqual(value, "")
+        for file in (ROOT / "src/xmcp").glob("*.py"):
+            source = file.read_text(encoding="utf-8")
+            for key in re.findall(r'"((?:XMCP|DHCB)_[A-Z_]*[A-Z])"', source):
+                self.assertIn(key, keys, msg=file.name)
+        ignored = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+        for rule in (".env", ".env.*", "!.env.example", "*.pem", "*.key"):
+            self.assertIn(rule, ignored)
+
+    def test_cli_options_and_defaults(self) -> None:
+        parser = cli.build_parser()
+        args = parser.parse_args(["serve"])
+        self.assertEqual((args.host, args.port), ("127.0.0.1", 8930))
+        commands = [parser]
+        while commands:
+            current = commands.pop()
+            for action in current._actions:
+                if isinstance(action, argparse._SubParsersAction):
+                    commands.extend(action.choices.values())
+                for flag in action.option_strings:
+                    self.assertNotRegex(flag, r"^--(?:token|password|secret|api-key)$")
+
+    def test_gate_matches_ci(self) -> None:
+        config = (ROOT / "xt.yaml").read_text(encoding="utf-8")
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        commands = dict(re.findall(r'^(\w+): "([^"]+)"', config, re.MULTILINE))
+        self.assertEqual(commands["format_check"].replace(" --check", ""), commands["format"])
+        for key in ("lint", "test", "typecheck", "build", "format_check", "setup"):
+            self.assertTrue(commands[key])
+            for command in commands[key].split(" && "):
+                self.assertIn(command, ci)
+
+    def test_release_documents(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for path in (".env.example", "docs/ops/RUNBOOK.md", "LICENSE", "SECURITY.md"):
+            self.assertIn(f"]({path})", readme)
+            self.assertTrue((ROOT / path).is_file())
+        for word in ("Python 3.13", "pip install", "xmcp doctor", "check_project.py", "Đóng góp"):
+            self.assertIn(word, readme)
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertLess(changelog.index("## [Unreleased]"), changelog.index("## [0.4.0] - 2026-12-19"))
+        manifest = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["project"]["license"], "MIT")
+        self.assertTrue((ROOT / "LICENSE").read_text(encoding="utf-8").startswith("MIT License"))
+
+    def test_secret_fields_are_private(self) -> None:
+        from unittest.mock import patch
+
+        with patch.dict("os.environ", {"XMCP_TOKEN": "test-private-marker"}):
+            env = real_env()
+            self.assertNotIn("XMCP_TOKEN", env.environ)
+            self.assertNotIn("test-private-marker", repr(env))
+        marker = "test-private-marker"
+        self.assertNotIn(marker, repr(BridgeClient("autocad", token=marker)))
+
     def test_versions(self) -> None:
         version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf8"))["project"]["version"]
         self.assertEqual(__version__, version)

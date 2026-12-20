@@ -19,6 +19,21 @@ def archive(entries):
 
 
 class ExtractionTests(unittest.TestCase):
+    def test_presentation_order_overrides_file_names(self):
+        data = archive(
+            {
+                "ppt/presentation.xml": '<p xmlns:r="urn:rel"><sldIdLst><sldId r:id="b"/><sldId r:id="a"/></sldIdLst></p>',
+                "ppt/_rels/presentation.xml.rels": '<rels><r Id="a" Type="x/slide" Target="slides/slide1.xml"/><r Id="b" Type="x/slide" Target="/ppt/slides/slide2.xml"/></rels>',
+                "ppt/slides/slide1.xml": "<invalid>",
+                "ppt/slides/slide2.xml": "<p/>",
+            }
+        )
+        original = zipfile.ZipFile
+        with patch("extract.zipfile.ZipFile", side_effect=lambda _: original(data)):
+            rows, more = extract(Path("source.pptx"), 1)
+        self.assertEqual(rows[0]["slide_part"], "ppt/slides/slide2.xml")
+        self.assertTrue(more)
+
     def test_word_positions_and_limit(self):
         content = b'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>B</w:t></w:r></w:p></w:body></w:document>'
         data = archive({"word/document.xml": content})

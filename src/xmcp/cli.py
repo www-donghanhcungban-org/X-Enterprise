@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sqlite3
 import sys
@@ -26,9 +27,16 @@ def _ai_launch_config() -> Path:
     return Path(base) / "AI-Launch" / "config.json"
 
 
+def _seconds(value: str) -> float:
+    timeout = float(value)
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise argparse.ArgumentTypeError("Thời gian chờ phải là số hữu hạn dương.")
+    return timeout
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="xmcp", description="X-MCP: hub MCP cục bộ cho AI, AutoCAD và Revit"
+        prog="xmcp", description="Ví dụ: xmcp doctor --json. Hub MCP cục bộ cho AI, AutoCAD và Revit."
     )
     parser.add_argument("--version", action="version", version=f"xmcp {__version__}")
     parser.add_argument("--db", type=Path, help="file SQLite của hub (mặc định: thư mục dữ liệu của xmcp)")
@@ -77,7 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = sub.add_parser("doctor", help="khảo sát máy để chọn vị trí đặt hub (chỉ đọc)")
     doctor.add_argument("--json", action="store_true", help="in JSON thay vì văn bản")
     doctor.add_argument(
-        "--timeout", type=float, default=3.0, help="giây cho mỗi lệnh/kết nối con (mặc định 3)"
+        "--timeout", type=_seconds, default=3.0, help="giây cho mỗi lệnh/kết nối con (mặc định 3)"
     )
 
     cfg = sub.add_parser("config", help="IN cấu hình nối client vào hub (không ghi file, không in token)")
@@ -320,7 +328,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "serve":
             validate_listen(args.host, args.port)  # từ chối trước khi mở kho
         store = Store.open(args.db or db_path())
-    except (ConfigError, OSError) as exc:
+    except (ConfigError, OSError, sqlite3.Error) as exc:
         print(f"lỗi: {exc}", file=sys.stderr)
         return 2
     try:

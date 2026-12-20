@@ -48,7 +48,7 @@ class Env:
     system: str
     release: str
     python: tuple[int, int, int]
-    environ: Mapping[str, str]
+    environ: Mapping[str, str] = field(repr=False, metadata={"secret": True})
     which: Callable[[str], str | None]
     run: Callable[[Sequence[str], float], RunResult | None]
     exists: Callable[[str], bool]
@@ -114,7 +114,11 @@ def real_env() -> Env:
         system=platform.system(),
         release=platform.release(),
         python=(sys.version_info[0], sys.version_info[1], sys.version_info[2]),
-        environ=dict(os.environ),
+        environ={
+            k: os.environ[k]
+            for k in ("WSL_DISTRO_NAME", "USERPROFILE", "APPDATA", "ProgramFiles", "XMCP_WIN_USER")
+            if k in os.environ
+        },
         which=_which,
         run=_run,
         exists=os.path.exists,

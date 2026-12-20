@@ -125,6 +125,37 @@ class LongTermTest(unittest.TestCase):
             self.owner.restore("global", snap)
         self.assertFalse(self.owner.recall("global"))
 
+    def test_corrupt_destination_and_read_failure(self) -> None:
+        self.owner.grant("global", "a", "read")
+        n = self.owner.propose("global", "Quạt", "Ø21,5", "R1")
+        self.owner.review("global", n, "approve")
+        self.assertFalse(self.ai.recall("global", "D21"))
+        self.assertTrue(self.ai.recall("global", "D21.5"))
+        with patch("xmcp.memory.protect", side_effect=ValueError("DPAPI")), self.assertRaises(ValueError):
+            self.ai.recall("global")
+        snap = self.owner.backup("global", self.root / "backup")
+        target = self.root / (snap.name.split("-")[0] + ".sqlite")
+        self.assertTrue(target.is_file())
+        target.write_bytes(b"not a sqlite file")
+        with patch("xmcp.memory.protect", side_effect=ValueError("DPAPI")), self.assertRaises(ValueError):
+            self.owner.restore("global", snap)
+        self.assertEqual(target.read_bytes(), b"not a sqlite file")
+        self.owner.restore("global", snap)
+        self.assertTrue(self.ai.recall("global", "Quạt"))
+
+    def test_topic_case_and_integer_boundary(self) -> None:
+        i = self.owner.propose("global", "Quạt", "model", "R1")
+        self.owner.review("global", i, "approve")
+        with self.assertRaises(ValueError):
+            self.owner.propose("global", "QUẠT", "khác", "R2")
+        with self.assertRaises(ValueError):
+            self.owner.propose("global", "x", "y", "z", base=2**63)
+        with self.assertRaises(ValueError):
+            self.owner.review("global", 2**63, "approve")
+        updated = self.owner.propose("global", "QUẠT", "khác", "R2", base=i)
+        self.owner.review("global", updated, "approve")
+        self.assertEqual(len(self.owner.recall("global")), 1)
+
     def test_limits_and_expiry(self) -> None:
         with self.assertRaises(ValueError):
             self.owner.register("projects/../B")

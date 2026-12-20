@@ -10,7 +10,7 @@
 
 - D-007 · [Đối soát hình học MEP](docs/research/2026-12-20-doi-soat-hinh-hoc.md) đã chạy với DWG mm, ghép đơn theo khung và xuất vật tư theo căn cứ. Xem cờ, phần dư hai chiều, mối chưa đủ chiều cao và các định mức còn thiếu trước khi chốt.
 
-- D-006 · Tất cả dự án MEP mới vào [projects/](projects/README.md). Giữ cad/ làm kho nguồn cũ. Kiểm manifest, báo cáo khung bao và hai bảng Excel trước nghiệm thu. Coverage 100% áp dụng riêng cho phạm vi hub đã cấu hình.
+- D-006 · Tất cả dự án MEP mới vào [workspaces/projects/](workspaces/projects/README.md). Giữ cad/ làm kho nguồn cũ. Kiểm manifest, báo cáo khung bao và hai bảng Excel trước nghiệm thu. Coverage 99% áp dụng riêng cho phạm vi hub đã cấu hình.
 
 - D-003 · Với DWG mới, chạy [MepClean](addin/MepClean/README.md) `--audit-only` trước, rà danh sách dự kiến gỡ rồi kiểm lại bản sao. Đối chiếu DIM, tim tuyến, chồng nét, khe hở và phạm vi thiếu trong báo cáo. Không dùng chiều dài nét vẽ làm BOQ đã duyệt.
 
@@ -40,7 +40,7 @@
 
 ## Bàn giao phiên
 
-- Mốc gốc `3f4dc80` trên `origin/main`. Thay đổi `feat/office-index` đang ở máy, chưa xác nhận CI từ xa. Nhánh main qua PR với cổng gate.
+- PR #88 đã vào main ở 37d086b, kiểm thử và quét mã đạt. PR #89 ở 516f23b mở quét phụ thuộc cho mỗi PR và bổ sung kiểm thử launcher, Office vào cổng cục bộ. Bản 0.5.0 đang chờ kiểm tra phát hành.
 - Kiểm Python bằng `python scripts/check_project.py`. Thêm `--desktop` để dựng và kiểm AI-Launch trên Windows. Xem tách biệt bài đo GPU trong launcher/README.md.
 - CI chạy logic C# thuần. Phần gọi API AutoCAD cần chạy thật, ghi bằng chứng ở `docs/bang-chung/`.
 - Chưa kiểm: Revit; AutoCAD ngoài 2026; Antigravity nối hub; nhiều CLI khác hãng cùng lúc; bộ conformance MCP chính thức.

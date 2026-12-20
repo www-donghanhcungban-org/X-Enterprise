@@ -761,14 +761,15 @@
   async function openAssistant(event) {
     const button = event.currentTarget;
     const project = button.id === 'launcher-knowledge';
-    button.disabled = true;
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    button.setAttribute('aria-disabled', 'true');
     try {
       await api(project ? 'ai/project' : 'ai/open', {});
       toast(project ? 'Đang mở trợ lý hồ sơ trên máy.' : 'Đang mở Qwen3.5 4B trong cửa sổ riêng.');
     } catch (error) {
       toast(error.message, 'error');
     } finally {
-      setTimeout(() => { button.disabled = false; }, 2000);
+      setTimeout(() => { button.removeAttribute('aria-disabled'); }, 2000);
     }
   }
   $('#launcher-qwen').addEventListener('click', openAssistant);

@@ -13,7 +13,7 @@ D-007 · Tra cứu ngày 20/12/2026. Các giới hạn theo mẫu dưới đây 
 
 ## Điều kiện tái lập
 
-- Dùng [quy trình dự án](../../projects/README.md). Không đưa bản vẽ, tên người, mã đơn hay kích thước dành riêng cho dự án vào quy tắc chung.
+- Dùng [quy trình dự án](../../workspaces/projects/README.md). Không đưa bản vẽ, tên người, mã đơn hay kích thước dành riêng cho dự án vào quy tắc chung.
 - Hai cửa thẳng phải nối được bằng cả hai cạnh dọc, có chiều rộng khớp trong 0,05 mm. Trục hình chiếu lệch chiều dài tham số trên 0,05 mm phải rà. Đây là kiểm tra nội bộ giữa hai biểu diễn CAD. Không lấy ngưỡng ghép đơn để bỏ qua sai khác trong block.
 - Mẫu TDC kéo dùng nét ngang dài hơn bề rộng 60 mm ở hai đầu và tại các đường chia. Mẫu côn dùng hai nét đồng tâm chênh 80 mm mỗi đầu. Nhận co vát từ đa tuyến 6 hoặc 8 đỉnh, hai cửa bằng nhau và góc đổi hướng 45° hoặc 90°. Đường hở chỉ hiển thị để kiểm. Các mẫu khác cần kiểm riêng.
 - Hỗ trợ mũi tên MLeader và tam giác bằng LINE trên layer chứa TEXT với chân đường dẫn cách điểm chữ dưới 250 mm. Yêu cầu cùng hệ và chỉ có một trục phù hợp. Nhãn mâu thuẫn giữ nguyên số đo và gắn cờ. Thiếu nhãn không xác nhận chiều cao.

@@ -18,7 +18,7 @@ import json
 import os
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -106,7 +106,7 @@ class BridgeClient:
     app: str
     host: str = "127.0.0.1"
     port: int | None = None
-    token: str | None = None
+    token: str | None = field(default=None, repr=False, metadata={"secret": True})
     flavor: str = (
         "dhcb"  # "dhcb" = bridge của Dhcb-Tools; "xmcp" = add-in riêng của X-MCP (cùng hợp đồng HTTP)
     )

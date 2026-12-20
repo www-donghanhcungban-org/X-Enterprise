@@ -7,7 +7,7 @@ import re
 from bisect import insort
 from pathlib import Path
 
-from .memory import Memory, normalize
+from .memory import Memory, identifiers, normalize
 
 FORMATS = {
     ".pdf",
@@ -39,6 +39,7 @@ def search(mem: Memory, project: str, query: str) -> str:
     if not re.fullmatch(r"[\w-]{1,64}", project) or not query.strip() or len(query.encode()) > 600:
         raise ValueError("Sai mã hoặc câu hỏi.")
     terms = keywords(query) - {normalize(project)}
+    codes = identifiers(query)
     if not terms:
         raise ValueError("Cần từ khóa hoặc đuôi tệp.")
     extensions = FORMATS.intersection("." + word for word in terms)
@@ -57,7 +58,7 @@ def search(mem: Memory, project: str, query: str) -> str:
                 if archived or line.startswith(("#", "|")) or len(line) > 1600:
                     continue
                 score = len(terms & keywords(line))
-                if score:
+                if score and (not codes or codes.intersection(identifiers(line))):
                     insort(notes, (-score, f"DU-AN.md:{i}", line))
                     del notes[6:]
         scanned = 0
@@ -84,7 +85,11 @@ def search(mem: Memory, project: str, query: str) -> str:
                 rel = (relative / name).as_posix()
                 name_terms = keywords(name)
                 score = len(terms & (folder_terms | name_terms)) + 2 * len(terms & name_terms)
-                if score and len(rel) <= 420:
+                if (
+                    score
+                    and len(rel) <= 420
+                    and (not codes or codes.intersection(identifiers(str(relative / item.stem))))
+                ):
                     # Prioritize the requested format before truncating the result list.
                     insort(files, (item.suffix.lower() not in extensions, -score, rel))
                     del files[16:]

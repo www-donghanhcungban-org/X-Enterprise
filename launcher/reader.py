@@ -101,6 +101,7 @@ async def layers(call):
         if not isinstance(source, str) or not source.strip():
             raise ValueError("Thiếu tên tài liệu")
         names = []
+        total = None
         for offset in range(0, 600, 30):
             page = json.loads(
                 await call(
@@ -114,10 +115,18 @@ async def layers(call):
                 )
             )
             chunk = [layer["name"] for layer in page["layers"]]
+            if not offset:
+                total = page.get("total")
+            if page.get("total") != total or (total is not None and type(total) is not int):
+                break
+            if offset and not chunk:
+                break
             if page["offset"] != offset or len(chunk) != page["count"] or len(chunk) > 30:
                 break
             names.extend(chunk)
             if page["hasMore"] is False:
+                if total is not None and total != len(names):
+                    break
                 if not source or await current() != source or len(set(names)) != len(names):
                     break
                 return (

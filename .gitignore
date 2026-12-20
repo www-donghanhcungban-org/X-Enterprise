@@ -7,6 +7,12 @@ dist/
 .env
 .env.*
 !.env.example
+*.key
+*.pem
+*.pfx
+hub.db
+hub.db-shm
+hub.db-wal
 *.log
 *.sqlite
 *.sqlite-wal

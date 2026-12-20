@@ -18,4 +18,16 @@
 - Giữ hiệu lực bản sao lưu khi phát lại yêu cầu không đổi. So khớp chủ đề Unicode và mã kỹ thuật đầy đủ.
 - Xác minh SHA-256 của Python nhúng trước khi giải nén.
 
+### Security
+
+- Tài khoản tra nguồn giữ quyền chỉ đọc khi cấp quyền CAD hàng loạt. Ẩn token bridge và môi trường khỏi chuỗi mô tả cấu hình.
+- Cập nhật thư viện ảnh của bộ kiểm thử và quét phụ thuộc trên từng PR.
+
+## [0.4.0] - 2026-12-19
+
+### Added
+
+- Phát hành bộ cài Windows và gói add-in AutoCAD tải riêng.
+
 [Unreleased]: https://github.com/www-donghanhcungban-org/X-MCP/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/www-donghanhcungban-org/X-MCP/releases/tag/v0.4.0
