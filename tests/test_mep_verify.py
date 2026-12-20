@@ -7,6 +7,18 @@ from pathlib import Path
 
 
 class MepVerifyTests(unittest.TestCase):
+    def test_dwg_takeoff(self) -> None:
+        folder = Path(__file__).resolve().parents[1] / "addin" / "MepClean"
+        result = subprocess.run(
+            [sys.executable, "-B", "-X", "utf8", "test_qa.py"],
+            cwd=folder,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=30,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_offline_scenarios(self) -> None:
         folder = Path(__file__).resolve().parents[1] / "tools" / "mep-verify"
         for script in ("tests_scope.py", "test_verify.py", "tests_live.py"):

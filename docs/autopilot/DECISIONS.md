@@ -15,3 +15,10 @@
 - Chọn: Lọc theo nguồn và tên, ghi DWG mới và mở lại đối chiếu
 - Lý do (tiêu chí chất lượng cuối): Mẫu chứa cửa và thiết bị chung layer. Cần bảo toàn MEP chính và tránh QSAVE thay đổi phần tử.
 - Đường lùi: Bỏ bản xuất và dùng bản gốc
+
+### D-003 · 2026-12-20T02:44:18+00:00 · Đối soát khối lượng MEP theo dữ liệu nào?
+
+- Phương án: (1) Cộng chiều dài mọi nét trên layer MEP · (2) Đọc hình học gốc, kiểm DIM độc lập, tách cảnh báo khỏi thống kê thô
+- Chọn: Đọc hình học gốc, kiểm DIM độc lập, tách cảnh báo khỏi thống kê thô
+- Lý do (tiêu chí chất lượng cuối): Nét biên, DIM ghi đè và block chồng làm sai khối lượng. Kiểm theo handle, không tự loại các trường hợp nghi vấn.
+- Đường lùi: Dùng lại phiên bản MepClean trước kiểm hình học

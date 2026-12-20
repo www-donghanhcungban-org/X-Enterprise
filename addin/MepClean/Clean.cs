@@ -46,10 +46,11 @@ public static class Clean
         {
             using var db = Open(Environment.GetEnvironmentVariable("XMCP_SOURCE")!);
             var before = Read(db);
+            Geometry.Export(db, output, "before.json");
             var remove = MepPlan.Select(before.Values);
             using (var report = File.Open(Path.Combine(output, "audit.json"), FileMode.CreateNew))
                 JsonSerializer.Serialize(report, remove);
-            if (remove.Count == 0) return;
+            if (remove.Count == 0 || Environment.GetEnvironmentVariable("XMCP_AUDIT_ONLY") == "1") return;
             using (var tr = db.TransactionManager.StartTransaction())
             {
                 foreach (var row in remove)
@@ -65,6 +66,7 @@ public static class Clean
             db.SaveAs(candidate, DwgVersion.Current);
             using var check = Open(candidate);
             var after = Read(check);
+            Geometry.Export(check, output, "after.json");
             var delta = before.Values.Except(after.Values).Concat(after.Values.Except(before.Values)).ToList();
             File.WriteAllText(Path.Combine(output, "delta.json"), JsonSerializer.Serialize(delta));
             if (delta.Count == 0 && MepPlan.Select(after.Values).Count == 0)
