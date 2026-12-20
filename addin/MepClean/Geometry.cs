@@ -13,6 +13,17 @@ internal static class Geometry
     {
         switch (e)
         {
+            case MLeader leader when leader.ContentType == ContentType.MTextContent:
+                using (var label = leader.MText)
+                {
+                    if (label == null) return null;
+                    var tips = new List<double[]>();
+                    foreach (int group in leader.GetLeaderIndexes())
+                        foreach (int index in leader.GetLeaderLineIndexes(group))
+                            tips.Add(P(leader.GetFirstVertex(index)));
+                    return new { annotation = label.Text, position = P(label.Location),
+                        rotation = label.Rotation, tips };
+                }
             case DBText t:
                 return new { annotation = t.TextString, position = P(t.Position), rotation = t.Rotation };
             case MText mt:
@@ -38,7 +49,27 @@ internal static class Geometry
                 return new { center = P(c.Center), normal = V(c.Normal), radius = c.Radius };
             case BlockReference b:
                 var def = (BlockTableRecord)tr.GetObject(b.DynamicBlockTableRecord, OpenMode.ForRead);
+                var parameters = new List<object>();
+                if (b.IsDynamicBlock)
+                    foreach (DynamicBlockReferenceProperty prop in b.DynamicBlockReferencePropertyCollection)
+                        if (prop.Value is string or double or int or short or bool)
+                            parameters.Add(new { name = prop.PropertyName, value = prop.Value, visible = prop.VisibleInCurrentVisibilityState });
+                var box = b.Bounds;
+                var supports = new List<object>();
+                if (def.Name is "SP" or "SP L1500")
+                {
+                    var actual = (BlockTableRecord)tr.GetObject(b.BlockTableRecord, OpenMode.ForRead);
+                    foreach (ObjectId child in actual)
+                    {
+                        if (tr.GetObject(child, OpenMode.ForRead) is not Entity part || !part.Visible) continue;
+                        if (part.Bounds is not Extents3d extents) continue;
+                        extents.TransformBy(b.BlockTransform);
+                        supports.Add(new { type = part.GetType().Name, part.Layer,
+                            min = P(extents.MinPoint), max = P(extents.MaxPoint) });
+                    }
+                }
                 return new { name = def.Name, position = P(b.Position), transform = b.BlockTransform.ToArray(),
+                    parameters, supports, bounds = box.HasValue ? new[] { P(box.Value.MinPoint), P(box.Value.MaxPoint) } : null,
                     attributes = b.AttributeCollection.Cast<ObjectId>().Select(id =>
                     {
                         var attr = (AttributeReference)tr.GetObject(id, OpenMode.ForRead);

@@ -29,3 +29,10 @@
 - Chọn: Ghép theo tiêu đề cùng tầng, số và tọa độ sau dịch, giữ riêng cặp không duy nhất
 - Lý do (tiêu chí chất lượng cuối): Mỗi nhánh đánh lại từ 1. Tổng mặt bằng và từng hệ dùng lại nhãn. Tránh trừ các tầng riêng dù hình học giống nhau.
 - Đường lùi: Dùng lại bảng chi tiết thô và tạm bỏ báo cáo ghép
+
+### D-005 · 2026-12-20T03:05:22+00:00 · Đếm số giá treo từ block động bằng cách nào?
+
+- Phương án: (1) Mỗi block là một bộ · (2) Đọc hình học hiện hành và kiểm mẫu lặp, báo số cặp có điều kiện
+- Chọn: Đọc hình học hiện hành và kiểm mẫu lặp, báo số cặp có điều kiện
+- Lý do (tiêu chí chất lượng cuối): Một tham chiếu có thể chứa nhiều vị trí. Không suy ra quy cách thi công từ hình.
+- Đường lùi: Bỏ cột cặp, giữ dữ liệu hình học
