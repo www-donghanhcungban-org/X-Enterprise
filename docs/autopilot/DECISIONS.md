@@ -43,3 +43,10 @@
 - Chọn: projects theo mã, tách nguồn và từng lần chạy có kiểm hash
 - Lý do (tiêu chí chất lượng cuối): Tránh nhầm tầng, giữ nguyên DWG nguồn, phát hiện kết quả cũ và tách dữ liệu khỏi Git.
 - Đường lùi: Giữ nguyên cad, bỏ lệnh điều phối và dùng báo cáo đã xuất
+
+### D-007 · 2026-12-20T05:00:57+00:00 · Ghép khối lượng MEP giữa CAD và hồ sơ khác mẫu thế nào?
+
+- Phương án: (1) Suy số lượng từ tên block, tổng chiều dài và vị trí dòng cố định · (2) Giữ handle, vùng, hình học, cột nguồn, tham số ghép và định mức riêng theo từng lần chạy
+- Chọn: Giữ handle, vùng, hình học, cột nguồn, tham số ghép và định mức riêng theo từng lần chạy
+- Lý do (tiêu chí chất lượng cuối): Phân biệt ứng viên với phần kiểm được, khóa vùng lặp, báo phần còn dư hai chiều và không tự đặt định mức.
+- Đường lùi: Dùng lại lần chạy cũ và cấu hình đã lưu.

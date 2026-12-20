@@ -7,6 +7,17 @@ from pathlib import Path
 
 
 class MepVerifyTests(unittest.TestCase):
+    def test_mep_evidence(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-B", "-X", "utf8", "test_mep_evidence.py"],
+            cwd=Path(__file__).resolve().parents[1] / "tools",
+            capture_output=True,
+            encoding="utf8",
+            timeout=30,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_projects(self) -> None:
         result = subprocess.run(
             [sys.executable, "-B", "-X", "utf8", "test_projects.py"],

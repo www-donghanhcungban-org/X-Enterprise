@@ -23,7 +23,7 @@ def quantities(notes):
             )
 
 
-def export(folder, project, label, drawing):
+def export(folder, project, label, drawing, evidence=((), ())):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -47,6 +47,12 @@ def export(folder, project, label, drawing):
         for row in rows:
             ws.append(row)
         widths = [max(14, len(s) + 3) for s in headers]
+        fonts = [
+            Font(name="Calibri", bold=k > 0, size=13 if k == 2 else 11, color="FFFFFF" if k else "15334A")
+            for k in range(3)
+        ]
+        fills = {}
+        wrap = Alignment(vertical="center", wrap_text=True)
         for i, row in enumerate(ws.iter_rows(), 1):
             bg = (
                 "15334A"
@@ -59,17 +65,16 @@ def export(folder, project, label, drawing):
                 if i % 2 == 0
                 else "FFFFFF"
             )
+            if bg not in fills:
+                fills[bg] = PatternFill("solid", fgColor=bg)
             for j, c in enumerate(row):
                 if c.data_type == "f":
                     c.data_type = "s"
-                c.font = Font(
-                    name="Calibri",
-                    bold=i <= 3,
-                    size=13 if i == 1 else 11,
-                    color="FFFFFF" if i <= 3 else "15334A",
-                )
-                c.fill = PatternFill("solid", fgColor=bg)
-                c.alignment = Alignment(vertical="center", wrap_text=True)
+                c.font = fonts[2 if i == 1 else 1 if i <= 3 else 0]
+                c.fill = fills[bg]
+                c.alignment = wrap
+                if isinstance(c.value, float):
+                    c.number_format = '0.00"%"' if headers[j].startswith("%") else "#,##0.000"
                 if i > 3:
                     widths[j] = max(widths[j], min(60, len(str(c.value)) + 2))
             if i > 3:
@@ -122,6 +127,10 @@ def export(folder, project, label, drawing):
     counts = Counter(r["Floor"] for r in marks)
     main = Workbook()
     main.remove(main.active)
+    for title, headers, rows, info in evidence[0]:
+        sheet(main, title, headers, rows, info)
+    if "Tỷ lệ ghép" in main.sheetnames:
+        main.active = main["Tỷ lệ ghép"]
     data = []
     for floor, ducts, parts, length, area, handle in quantities(notes):
         count = counts.get(floor)
@@ -189,6 +198,10 @@ def export(folder, project, label, drawing):
     main.save(folder / "excel" / f"Bảng Khối Lượng - {label}.xlsx")
     aux = Workbook()
     aux.remove(aux.active)
+    for title, headers, rows, info in evidence[1]:
+        sheet(aux, title, headers, rows, info)
+    if "Cơ sở" in aux.sheetnames:
+        aux.active = aux["Cơ sở"]
     pattern = re.compile(
         r"treo|nẹp|bu\s*lông|bích|ty ren|gioăng|đai ốc|hanger|support|flange|gasket|bolt", re.I
     )
@@ -212,7 +225,7 @@ def export(folder, project, label, drawing):
             ["Bu lông, đai ốc", None, "bộ", "Kiểu bích, số góc và chi tiết liên kết"],
             ["Nẹp, gioăng", None, "m", "Chu vi và số mối nối thực tế"],
         ],
-        "CHỜ RÀ   •   Chưa có định mức được duyệt. Không dùng số dấu hiệu để đặt hàng.",
+        "Toàn Model gồm vùng phụ. Xem Cơ sở theo khung. Không cộng bảng này vào số đã lọc.",
     )
     raw(aux, "gia-treo", "Giá treo", "Kiểm PossiblePairs theo Handle. Không tự quy đổi thành số bộ.")
     raw(aux, "mui-ten", "Chỉ dẫn", "Đối chiếu điểm mũi tên với cấu tạo.")

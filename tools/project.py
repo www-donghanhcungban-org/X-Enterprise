@@ -202,10 +202,30 @@ _Y
             raise ValueError("Bản in lỗi")
 
 
-def run(project, revision, drawing, gap, clean, label):
+def run(project, revision, drawing, gap, clean, label, profile_name=None, order_name=None):
     if not label or len(label) > 64 or not re.fullmatch(r"[\w .()-]+", label) or label.endswith((" ", ".")):
         raise ValueError("Tên tầng không hợp lệ")
     from project_excel import export
+    from mep_audit import configuration, process
+
+    profile = {}
+    if profile_name:
+        if Path(profile_name).name != profile_name or not profile_name.lower().endswith(".json"):
+            raise ValueError("Cần tên tệp JSON trực tiếp trong dự án")
+        rules = project / profile_name
+        if rules.resolve() != rules.absolute() or rules.is_symlink() or not rules.is_file():
+            raise ValueError("Cấu hình không hợp lệ")
+        profile = json.loads(rules.read_text(encoding="utf-8-sig"))
+        configuration(profile)
+    order = None
+    if order_name:
+        if (
+            Path(order_name).name != order_name
+            or order_name not in inventory(project / "nguon")
+            or Path(order_name).suffix.lower() not in {".xlsx", ".csv"}
+        ):
+            raise ValueError("Chọn đơn XLSX hoặc CSV trong nguon")
+        order = project / "nguon" / order_name
 
     sys.path.insert(0, str(REPO / "addin" / "MepClean"))
     from run import run as analyze
@@ -224,7 +244,9 @@ def run(project, revision, drawing, gap, clean, label):
     else:
         analyze(source, report, gap, audit_only=True)
     plot(next((folder / "ban-ve").glob("*.dwg"), source), folder)
-    export(folder, project.name, label, drawing)
+    (report / "quy-tac.json").write_text(json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf8")
+    evidence = process(report, profile, order)
+    export(folder, project.name, label, drawing, evidence)
     finalize(project, folder, drawing, files)
     check(project, revision)
 
@@ -243,6 +265,8 @@ def main():
         if action == "run":
             cmd.add_argument("drawing")
             cmd.add_argument("--floor", required=True)
+            cmd.add_argument("--profile", help="Tên JSON trong thư mục dự án")
+            cmd.add_argument("--order", help="Tên đơn XLSX hoặc CSV trong nguon")
             cmd.add_argument("--gap", type=float)
             cmd.add_argument("--clean", action="store_true", help="Gỡ MEP nền đã bind trên bản sao")
     args = parser.parse_args()
@@ -264,7 +288,7 @@ def main():
     elif args.action == "check":
         check(project, args.revision)
     else:
-        run(project, args.revision, args.drawing, args.gap, args.clean, args.floor)
+        run(project, args.revision, args.drawing, args.gap, args.clean, args.floor, args.profile, args.order)
 
 
 if __name__ == "__main__":
