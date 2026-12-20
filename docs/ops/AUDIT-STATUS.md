@@ -32,3 +32,7 @@
 | AUD-DEP-001 | 🟠 | đã sửa | Thiếu kiểm tra Python nhúng | suy luận: bản cũ chỉ in hash, bản mới so sánh trước giải nén | `python scripts/build-installer.py` | 539648d |
 | AUD-CODE-001 | 🟠 | đã sửa | Nhầm mã kỹ thuật có dấu nối và phần thập phân | suy luận: ca DN20-1 và Ø21.5 trong launcher/test_knowledge.py | `python scripts/check_project.py --extras-only` | 539648d |
 | AUD-PERF-001 | 🟠 | đã sửa | Đọc tiếp sau giới hạn trích nguồn | suy luận: vòng đọc slide ở office/extract.py trước bản sửa | `python scripts/check_project.py --extras-only` | 539648d |
+| AUD-SEC-002 | 🔴 | đã sửa | Cấp ghi CAD hàng loạt chạm tài khoản tra nguồn | đo được: trên 94ec7b7, set_cad_write với names=None bật cờ trong SQLite cho tài khoản này | `.venv/Scripts/python.exe -m unittest tests.test_auth` | PR #88, chặn cả khi sổ cũ đã bật cờ |
+| AUD-XFEAT-001 | 🟠 | đã sửa | Phân trang layer có thể trộn tài liệu | đo được: đổi bản vẽ ở trang hai rồi quay lại khi đọc tên cho kết quả trộn trong mô phỏng | `python scripts/check_project.py --extras-only` | PR #88, ràng buộc tài liệu từng trang |
+| AUD-CODE-002 | 🟠 | đã sửa | Mã Ø21,5 bị tìm nhầm thành D21 | đo được: identifiers trả d21 trên 94ec7b7 | `python scripts/check_project.py --extras-only` | PR #88 |
+| AUD-CODE-003 | 🟠 | đã sửa | Tra bộ nhớ nhiều mã chỉ gửi một mã | đo được: XN-19 và XN-18 chỉ gửi xn-18 ở 94ec7b7 | `python scripts/check_project.py --extras-only` | PR #88, tra từng mã và đối chiếu lại từng nguồn |

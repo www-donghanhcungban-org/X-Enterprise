@@ -98,6 +98,21 @@ class ReaderTests(unittest.TestCase):
             self.assertTrue(lookup.call_args.args[5])
         drawing.assert_not_called()
 
+    @patch("launcher.reader.session")
+    def test_compare_recalls_each_code_and_deduplicates_sources(self, session):
+        self.mem.grant("projects/Demo", "qwen-local", "read")
+        call = session.return_value.__aenter__.return_value
+        call.side_effect = [
+            "notes\n[projects/Demo #1] XN-18",
+            "notes\n[projects/Demo #1] XN-18\n[projects/Demo #2] XN-19",
+            "",
+            "",
+        ] * 2
+        with patch("launcher.knowledge.ask", return_value="ok") as ask:
+            k.assist(self.root, "Demo", "/nhoai So sánh XN-19 với XN-18")
+        self.assertEqual([c.kwargs["query"] for c in call.await_args_list], ["xn-18", "xn-19"] * 4)
+        self.assertEqual(len(ask.call_args.kwargs["extra"]), 2)
+
     @patch("office.extract.extract")
     def test_long_page_reports_truncation(self, extract):
         (self.folder / "m.pdf").write_bytes(b"test")
@@ -115,9 +130,10 @@ class ReaderTests(unittest.TestCase):
         )
         second = json.dumps(dict(offset=30, count=1, hasMore=False, layers=[{"name": "last"}]))
         for end, expected in [(doc, "layer: 31"), ('{"filename":"other.dwg"}', "Chưa kết luận")]:
-            self.assertIn(
-                expected, asyncio.run(reader.layers(AsyncMock(side_effect=[doc, first, second, end])))
-            )
+            call = AsyncMock(side_effect=[doc, first, second, end])
+            self.assertIn(expected, asyncio.run(reader.layers(call)))
+            for page in call.await_args_list[1:3]:
+                self.assertEqual(page.kwargs["document_id"], "demo.dwg")
         self.assertIn("Chưa kết luận", asyncio.run(reader.layers(AsyncMock(side_effect=[doc, first, first]))))
 
     def test_revit_catalog_allowlist(self):

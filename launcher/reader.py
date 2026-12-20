@@ -61,18 +61,22 @@ async def session(cad=False):
             yield call
 
 
-async def lookup(project, question, term, office=False, files=False, memory_only=False):
+async def lookup(project, question, queries, office=False, files=False, memory_only=False):
     async with asyncio.timeout(30), session() as call:
         result = {"files": [], "notes": [], "more": False}
         if not memory_only:
             result = json.loads(await call("project_search", project=project, query=question))
         if not files:
+            seen = {}
             for scope in [f"projects/{project}", "global"] + (["office"] if office else []):
-                data = await call("memory_recall", scope=scope, query=term[:300])
-                for line in data.splitlines()[1:]:
-                    if line.startswith("[" + scope + " #") and "] " in line:
-                        ref, _, body = line.partition("] ")
-                        result["notes"].append([ref + "]", body])
+                for term in queries:
+                    data = await call("memory_recall", scope=scope, query=term[:300])
+                    for line in data.splitlines()[1:]:
+                        if line.startswith("[" + scope + " #") and "] " in line:
+                            ref, _, body = line.partition("] ")
+                            if seen.setdefault(ref, body) != body:
+                                raise ValueError("Bộ nhớ thay đổi khi tra cứu.")
+            result["notes"].extend([ref + "]", body] for ref, body in seen.items())
         return result
 
 
@@ -93,6 +97,8 @@ async def layers(call):
 
     try:
         source = await current()
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError("Thiếu tên tài liệu")
         names = []
         for offset in range(0, 600, 30):
             page = json.loads(
@@ -100,6 +106,7 @@ async def layers(call):
                     "cad_query",
                     app="autocad",
                     query="layers",
+                    document_id=source,
                     limit=30,
                     params={"offset": offset},
                     max_chars=20000,

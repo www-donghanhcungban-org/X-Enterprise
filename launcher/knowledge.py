@@ -32,6 +32,7 @@ def normalized(text):
     text = text.casefold().replace("đ", "d").replace("ø", "d").replace("φ", "d")
     text = "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
     text = re.sub(r"\b(dn|d)\s*(?=\d)", r"\1", text)
+    text = re.sub(r"\b(dn?\d+),(?=\d)", r"\1.", text)
     return text.replace("cach nhiet", "bao on")
 
 
@@ -297,15 +298,17 @@ def assist(root, project, q, search_only=False, office=False):
     try:
         if app:
             return asyncio.run(reader.drawing(app, key))
-        term = next(iter(sorted(identifiers(text))), "")
-        if not term:
+        queries = sorted(identifiers(text))
+        if len(queries) > 4 and not files:
+            return "Chỉ đối chiếu tối đa bốn mã mỗi lần. Hãy chia nhỏ câu hỏi."
+        if not queries:
             terms = [
                 w
                 for w in re.findall(r"\w+", key)
                 if w not in "hay cho toi va voi can gi la nao ho so du an bo nho tim".split()
             ]
-            term = max(terms, key=len, default="")
-        result = asyncio.run(reader.lookup(project, text, term, office, files, memory_only))
+            queries = [max(terms, key=len, default="")]
+        result = asyncio.run(reader.lookup(project, text, queries, office, files, memory_only))
     except Exception as exc:
         raise ValueError("Không thể đọc qua X-MCP. Kiểm tra hub, quyền dự án, từ khóa và bridge.") from exc
     listing = "\n".join(result["files"])
@@ -352,7 +355,7 @@ def assist(root, project, q, search_only=False, office=False):
         return "Nguồn thay đổi khi tra cứu. Cần hỏi lại."
     if any(ref.startswith("[") for ref, _ in result["notes"]):
         try:
-            latest = asyncio.run(reader.lookup(project, text, term, office, False, True))
+            latest = asyncio.run(reader.lookup(project, text, queries, office, False, True))
         except Exception as exc:
             raise ValueError("Không thể kiểm tra lại quyền và nguồn bộ nhớ.") from exc
         if any(row not in latest["notes"] for row in result["notes"] if row[0].startswith("[")):

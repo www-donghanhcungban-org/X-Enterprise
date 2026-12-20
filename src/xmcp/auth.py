@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from .store import Store
 
 _ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
+LOCAL_READER = "qwen-local"
 TOKEN_PREFIX = "xmcp_"  # noqa: S105 - tiền tố nhận dạng, không phải bí mật
 
 
@@ -51,6 +52,8 @@ def new_token() -> str:
 def issue_agent(store: Store, name: str, program: str, *, cad_write: bool = False) -> tuple[Agent, str]:
     """Tạo AI mới, trả `(agent, token)`. Token không lấy lại được: mất thì `rotate_token`."""
     name = name.strip()
+    if cad_write and name == LOCAL_READER:
+        raise ValueError("Trợ lý cục bộ chỉ được đọc.")
     if not name or not program.strip():
         raise ValueError("name và program không được rỗng")
     token = new_token()
@@ -80,8 +83,10 @@ def set_cad_write(store: Store, names: list[str] | None, allowed: bool) -> list[
     rows = store.conn.execute("SELECT name FROM agent ORDER BY name").fetchall()
     known = [r["name"] for r in rows]
     if names is None:
-        targets = known
+        targets = [n for n in known if not allowed or n != LOCAL_READER]
     else:
+        if allowed and LOCAL_READER in names:
+            raise ValueError("Trợ lý cục bộ chỉ được đọc.")
         missing = [n for n in names if n not in known]
         if missing:
             raise ValueError(f"không có AI tên {', '.join(map(repr, missing))}")
@@ -104,7 +109,8 @@ def authenticate(store: Store, token: str | None, *, now: datetime | None = None
         raise AuthError(401, "token không hợp lệ")
     stamp = (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ")
     store.conn.execute("UPDATE agent SET last_seen = ? WHERE id = ?", (stamp, row["id"]))
-    return Agent(row["id"], row["name"], row["program"], bool(row["cad_write"]))
+    write = row["name"] != LOCAL_READER and bool(row["cad_write"])
+    return Agent(row["id"], row["name"], row["program"], write)
 
 
 def bearer_token(headers: Mapping[str, str]) -> str | None:

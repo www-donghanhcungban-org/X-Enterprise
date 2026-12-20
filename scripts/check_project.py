@@ -55,6 +55,8 @@ def framework(task, record=None):
             *command,
             env=env,
         )
+    elif task == "verify":
+        run(sys.executable, ".xtemplates/scripts/xt.py", "loop", "verify", "--all", env=env)
     elif task == "doctor":
         run(sys.executable, ".xtemplates/scripts/xt.py", "doctor", env=env)
     else:
@@ -63,7 +65,7 @@ def framework(task, record=None):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--framework", choices=["doctor", "gate-fast"])
+    parser.add_argument("--framework", choices=["doctor", "gate-fast", "verify"])
     parser.add_argument("--record", choices=["T-091", "T-092"], help="Run a Windows 0.5.0 PLAN gate")
     parser.add_argument("--extras-only", action="store_true", help="Only launcher and Office checks")
     parser.add_argument("--desktop", action="store_true", help="Rebuild and smoke-test Windows AI-Launch")

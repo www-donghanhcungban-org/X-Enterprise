@@ -4,4 +4,3 @@
 *.png binary
 *.ico binary
 *.dwg binary
-*.dxf -text
