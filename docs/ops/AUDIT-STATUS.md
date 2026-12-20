@@ -1,29 +1,34 @@
 # AUDIT-STATUS — X-MCP
 
-> Cập nhật: 2026-12-19 · Báo cáo gần nhất: (chưa có; sổ này mới ghi các phát hiện từ rà PR)
+> Cập nhật ngày 2026-12-20 · [Báo cáo](AUDIT-REPORT-2026-12-20.md)
 
 ## Nhóm
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | chưa quét | | | |
-| 2 | SEC | Bảo mật | chưa quét | | | |
-| 3 | CODE | Chất lượng mã | chưa quét | | | |
-| 4 | TEST | Kiểm thử | chưa quét | | | |
-| 5 | PERF | Hiệu năng | chưa quét | | | |
-| 6 | A11Y | A11y & UX | N/A | | 2026-12-19 | không có giao diện web; tab ribbon AutoCAD chỉ có hai nút |
-| 7 | DEP | Phụ thuộc | chưa quét | | | |
-| 8 | CI | CI/CD | rút gọn | 58d90d9 | 2026-12-19 | chỉ rà PR #63 (workflow quét bảo mật), nền là main 58d90d9 |
-| 9 | DOC | Tài liệu | chưa quét | | | |
-| 10 | DATA | Dữ liệu | chưa quét | | | |
-| 11 | CFG | Cấu hình & bí mật | chưa quét | | | |
-| 12 | XFEAT | Thống nhất chéo tính năng | chưa quét | | | |
-| 13 | HAR | Harness & quy trình agent | chưa quét | | | |
+| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 067280a | 2026-12-20 | ranh giới hub, launcher và cầu CAD |
+| 2 | SEC | Bảo mật | rút gọn | 067280a | 2026-12-20 | quyền ghi, DPAPI và gỡ cài đặt |
+| 3 | CODE | Chất lượng mã | rút gọn | 067280a | 2026-12-20 | so khớp mã và Unicode |
+| 4 | TEST | Kiểm thử | rút gọn | 067280a | 2026-12-20 | hồi quy hub, launcher, Office, C# |
+| 5 | PERF | Hiệu năng | rút gọn | 067280a | 2026-12-20 | giới hạn trích và hai truy vấn giả lập |
+| 6 | A11Y | A11y & UX | rút gọn | 067280a | 2026-12-20 | khởi động, JS và thoát ứng dụng, chưa kiểm bàn phím |
+| 7 | DEP | Phụ thuộc | rút gọn | 067280a | 2026-12-20 | hash Python nhúng, thiếu khoá toàn cây |
+| 8 | CI | CI/CD | rút gọn | 067280a | 2026-12-20 | sáu kiểm tra bắt buộc và cấu hình CI |
+| 9 | DOC | Tài liệu | rút gọn | 067280a | 2026-12-20 | hướng dẫn nâng cấp, giới hạn CAD |
+| 10 | DATA | Dữ liệu | rút gọn | 067280a | 2026-12-20 | phát lại, sao lưu và chuẩn hoá |
+| 11 | CFG | Cấu hình & bí mật | rút gọn | 067280a | 2026-12-20 | chế độ cài thử và bí mật lúc chạy |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 067280a | 2026-12-20 | đối chiếu phiên bản hub và add-in |
+| 13 | HAR | Harness & quy trình agent | rút gọn | 067280a | 2026-12-20 | chạy gate qua Git Bash trên Windows |
 
 ## Phát hiện
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
 | AUD-SEC-001 | 🔴 | đã sửa | SECURITY.md hứa nút Report a vulnerability trong khi repo chưa bật tính năng này, nên người báo lỗi không có kênh riêng tư | đo được: `gh api repos/www-donghanhcungban-org/X-MCP/private-vulnerability-reporting` → `{"enabled":false}`; SECURITY.md:5 | `gh api repos/www-donghanhcungban-org/X-MCP/private-vulnerability-reporting --jq .enabled` → true | đã sửa ở PR #63 (câu chữ), bật tính năng 2026-12-19; nợ-review: #63 |
-| AUD-CI-001 | 🟢 | mở | dependency-audit chạy pip-audit trên cả môi trường có pip-audit và gói phụ thuộc của nó, nên advisory mới cho công cụ có thể làm đỏ oan | suy luận: `.venv-audit` cài `-e . pip-audit` (dependency-audit.yml); chưa tái hiện | | nợ-review: #63 |
-| AUD-CI-002 | 🟢 | mở | job gate chạy `dotnet test`, mà csproj bật TreatWarningsAsErrors cộng NuGetAudit; advisory mới cho gói test làm gate đỏ trên mọi PR, kể cả PR không đụng .NET | đo được: thử thêm SharpZipLib 1.3.2 → `error NU1903` làm restore thất bại (báo cáo reviewer PR #63) | | có từ trước PR #63; nợ-review: #63 |
+| AUD-CI-001 | 🟢 | chấp nhận | dependency-audit chạy pip-audit trên cả môi trường có pip-audit và gói phụ thuộc của nó, nên advisory mới cho công cụ có thể làm đỏ oan | suy luận: `.venv-audit` cài `-e . pip-audit` (dependency-audit.yml); chưa tái hiện | | nợ-review: #63, D-017, chủ: X-MCP, hạn: 2027-01-15 |
+| AUD-CI-002 | 🟢 | chấp nhận | job gate chạy `dotnet test`, mà csproj bật TreatWarningsAsErrors cộng NuGetAudit; advisory mới cho gói test làm gate đỏ trên mọi PR, kể cả PR không đụng .NET | đo được: thử thêm SharpZipLib 1.3.2 → `error NU1903` làm restore thất bại (báo cáo reviewer PR #63) | | có từ trước PR #63; nợ-review: #63, D-017, chủ: X-MCP, hạn: 2027-01-15 |
+| AUD-DATA-001 | 🔴 | đã sửa | Gỡ cài đặt có thể xoá kho người dùng | suy luận: UninstallDelete bao trùm thư mục ứng dụng ở 68e6bc5 | `python -m unittest tests.test_release` | 539648d |
+| AUD-DATA-002 | 🟠 | đã sửa | Phát lại làm mất hiệu lực sao lưu, chủ đề Unicode có thể trùng | suy luận: ghi lặp và hai dạng Unicode trong tests/test_memory.py | `.venv/Scripts/python.exe -m unittest tests.test_memory` | 539648d |
+| AUD-DEP-001 | 🟠 | đã sửa | Thiếu kiểm tra Python nhúng | suy luận: bản cũ chỉ in hash, bản mới so sánh trước giải nén | `python scripts/build-installer.py` | 539648d |
+| AUD-CODE-001 | 🟠 | đã sửa | Nhầm mã kỹ thuật có dấu nối và phần thập phân | suy luận: ca DN20-1 và Ø21.5 trong launcher/test_knowledge.py | `python scripts/check_project.py --extras-only` | 539648d |
+| AUD-PERF-001 | 🟠 | đã sửa | Đọc tiếp sau giới hạn trích nguồn | suy luận: vòng đọc slide ở office/extract.py trước bản sửa | `python scripts/check_project.py --extras-only` | 539648d |
