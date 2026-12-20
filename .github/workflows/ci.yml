@@ -40,7 +40,6 @@ jobs:
       # Cover data selection and Office extraction without production credentials or a GPU.
       - name: Launcher and Office regression tests
         run: |
-          .venv/bin/python -m pip install openpyxl==3.1.5 Pillow==12.3.0
           .venv/bin/python scripts/check_project.py --extras-only
       # Logic thuần của add-in C# (addin/autocad/Pure.cs) không cần AutoCAD nên kiểm được ở CI; phần gọi API AutoCAD thì không.
       # Thêm vào job `gate` (không tách job) để giữ nguyên tên check bắt buộc của nhánh main.
