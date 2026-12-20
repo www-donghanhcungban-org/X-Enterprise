@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import sqlite3
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -31,6 +33,39 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"xmcp {__version__}")
     parser.add_argument("--db", type=Path, help="file SQLite của hub (mặc định: thư mục dữ liệu của xmcp)")
     sub = parser.add_subparsers(dest="command", required=True)
+    mem = sub.add_parser("memory", help="Quản lý bộ nhớ trên máy").add_subparsers(
+        dest="action", required=True
+    )
+    for action in (
+        "init",
+        "grant",
+        "propose",
+        "approve",
+        "reject",
+        "withdraw",
+        "recall",
+        "history",
+        "backup",
+        "restore",
+    ):
+        command = mem.add_parser(action)
+        command.add_argument("scope", help="global, office hoặc projects/<mã>")
+        if action == "init":
+            command.add_argument("--folder", type=Path)
+        elif action == "grant":
+            command.add_argument("agent")
+            command.add_argument("role", choices=("read", "propose", "none"))
+        elif action == "propose":
+            for field in ("topic", "body", "source"):
+                command.add_argument(field)
+            command.add_argument("--base", type=int, default=0)
+            command.add_argument("--expires", default="")
+        elif action == "recall":
+            command.add_argument("query", nargs="?", default="")
+        elif action in ("backup", "restore"):
+            command.add_argument("path", type=Path)
+        elif action != "history":
+            command.add_argument("number", type=int)
     launcher = sub.add_parser("launcher", help="AI-Launch trên Windows").add_subparsers(
         dest="action", required=True
     )
@@ -208,6 +243,29 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
     return 0
 
 
+def _memory_command(args: argparse.Namespace, store: Store) -> int:
+    mem = store.memory()
+    scope = args.scope
+    if args.action == "init":
+        mem.register(scope, args.folder)
+    elif args.action == "grant":
+        _agent_id(store, args.agent)
+        mem.grant(scope, args.agent, args.role)
+    elif args.action == "propose":
+        print(mem.propose(scope, args.topic, args.body, args.source, args.base, args.expires))
+    elif args.action == "recall":
+        print("\n".join(mem.recall(scope, args.query)))
+    elif args.action == "history":
+        print(json.dumps(mem.history(scope), ensure_ascii=False, indent=2))
+    elif args.action == "backup":
+        print(mem.backup(scope, args.path))
+    elif args.action == "restore":
+        mem.restore(scope, args.path)
+    else:
+        mem.review(scope, args.number, args.action)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "launcher" and args.action == "open":
@@ -266,6 +324,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"lỗi: {exc}", file=sys.stderr)
         return 2
     try:
+        if args.command == "memory":
+            return _memory_command(args, store)
         if args.command == "serve":
             return _serve(store, args.host, args.port)
         if args.command == "stdio":
@@ -275,7 +335,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "precommit":
             return _precommit(store, args.repo, args.root, args.strict)
         return _run_store_command(args, store)
-    except (ValueError, OSError) as exc:  # ConfigError, RepoError, auth/ghi trùng… đều là ValueError
+    except (ValueError, OSError, sqlite3.Error) as exc:
         print(f"lỗi: {exc}", file=sys.stderr)
         return 2
     finally:
@@ -322,7 +382,7 @@ def _serve(
     from .server import build_app
 
     print(f"xmcp serve: http://{host}:{port}/mcp (dữ liệu: {data_dir()})", file=sys.stderr)
-    uvicorn.run(build_app(store, host, port), host=host, port=port, log_level="warning")
+    uvicorn.run(build_app(store, host, port), host=host, port=port, log_level="warning", proxy_headers=False)
     return 0
 
 

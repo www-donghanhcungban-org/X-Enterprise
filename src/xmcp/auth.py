@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import ipaddress
+import re
 import secrets
 import sqlite3
 from collections.abc import Mapping
@@ -119,10 +120,10 @@ def bearer_token(headers: Mapping[str, str]) -> str | None:
 def _host_only(value: str) -> str:
     """Bỏ cổng khỏi `host[:port]`, giữ ngoặc của IPv6."""
     value = value.strip().lower()
-    if value.startswith("["):
-        end = value.find("]")
-        return value[: end + 1] if end != -1 else value
-    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+    match = re.fullmatch(r"(\[::1\]|localhost|127\.0\.0\.1)(?::([0-9]{1,5}))?", value)
+    if not match or (match[2] and not 1 <= int(match[2]) <= 65535):
+        return ""
+    return str(match[1])
 
 
 def is_loopback(address: str) -> bool:
@@ -143,6 +144,6 @@ def check_request(headers: Mapping[str, str], client_ip: str) -> None:
     origin = lowered.get("origin")
     if origin is not None:
         # Client CLI không gửi Origin; trình duyệt thì có → chỉ nhận nếu cũng là loopback.
-        authority = origin.split("://", 1)[-1].split("/", 1)[0]
-        if "://" not in origin or _host_only(authority) not in _ALLOWED_HOSTS:
+        scheme, _, authority = origin.partition("://")
+        if scheme not in ("http", "https") or _host_only(authority) not in _ALLOWED_HOSTS:
             raise AuthError(403, "Origin không được phép")

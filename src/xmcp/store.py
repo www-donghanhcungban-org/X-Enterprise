@@ -10,6 +10,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from .memory import Memory
+
 # Mỗi phần tử là một migration; chỉ được thêm vào cuối, không sửa cái đã phát hành.
 _MIGRATIONS: list[str] = [
     """
@@ -175,6 +177,13 @@ class Store:
 
     def close(self) -> None:
         self.conn.close()
+
+    def memory(self, agent: str | None = None) -> Memory:
+        path = self.conn.execute("PRAGMA database_list").fetchone()[2]
+        if not path:
+            raise ValueError("Bộ nhớ dài hạn cần hub lưu trên đĩa.")
+        db = Path(path)
+        return Memory(db.parent / ("memory" if db.name == "hub.db" else db.name + ".memory"), agent)
 
     @property
     def version(self) -> int:

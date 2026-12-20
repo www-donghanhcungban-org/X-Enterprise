@@ -79,6 +79,7 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
     def _client(self, token: str | None, path: str = "/mcp") -> Client:
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         http = httpx2.AsyncClient(headers=headers)
+        self.addAsyncCleanup(http.aclose)
         return Client(streamable_http_client(f"http://127.0.0.1:{self.port}{path}", http_client=http))
 
     async def test_cad_write_needs_the_permission_over_real_http(self) -> None:
@@ -130,7 +131,8 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("xin chào qua HTTP", inbox)
             self.assertIn("từ a", inbox)  # danh tính người gửi lấy từ token, không do client khai
             tools = {t.name for t in (await b.list_tools()).tools}
-            self.assertEqual(len(tools), 10)
+            self.assertEqual(len(tools), 13)
+            self.assertTrue({"memory_recall", "memory_propose"} <= tools)
 
     async def test_branch_handoff_uses_token_identity(self) -> None:
         target = {"repo": "owner/repo", "branch": "feat/shared"}

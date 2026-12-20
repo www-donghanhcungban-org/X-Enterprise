@@ -1,0 +1,295 @@
+"""Scoped long-term memory. Only the local operator reviews and grants access."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import sqlite3
+import unicodedata
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import uuid4
+
+from .protection import protect
+
+CATALOG = """
+CREATE TABLE IF NOT EXISTS scopes(name TEXT PRIMARY KEY COLLATE NOCASE, uid TEXT UNIQUE, folder TEXT, marker TEXT);
+CREATE TABLE IF NOT EXISTS access(uid TEXT, agent TEXT, role TEXT, PRIMARY KEY(uid,agent));
+CREATE TABLE IF NOT EXISTS copies(uid TEXT, marker TEXT, sha TEXT, PRIMARY KEY(uid,marker,sha));
+"""
+SCHEMA = (
+    """CREATE TABLE fact(
+        id INTEGER PRIMARY KEY, topic TEXT, body TEXT, source TEXT, digest TEXT, author TEXT,
+        base INTEGER, state TEXT, created TEXT, expires TEXT, approved TEXT, closed TEXT)""",
+    "CREATE UNIQUE INDEX one_current ON fact(topic) WHERE state='active'",
+    "CREATE VIRTUAL TABLE live USING fts5(words)",
+)
+
+
+def normalize(text: str) -> str:
+    text = text.casefold().replace("đ", "d").replace("ø", "d").replace("φ", "d")
+    folded = "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
+    return folded.replace("cach nhiet", "bao on")
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def digest(folder: str, source: str) -> str:
+    if not source.startswith("file:"):
+        return ""
+    name = source[5:].split("#", 1)[0]
+    if not folder or not re.fullmatch(r"DU-AN\.md|[\w .-]+ - Tra cứu [\w .-]+\.xlsx", name):
+        raise ValueError("Nguồn file phải là DU-AN.md hoặc bảng tra cứu trong đúng dự án.")
+    path = Path(folder) / name
+    if not path.is_file() or path.resolve() != path.absolute():
+        return "missing"
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+class Memory:
+    def __init__(self, root: Path, agent: str | None = None):
+        self.root = root
+        self.agent = agent
+        self.catalog = root / "catalog.sqlite"
+
+    def owner(self) -> None:
+        if self.agent is not None:
+            raise ValueError("Chỉ chủ máy được quản lý bộ nhớ.")
+
+    def register(self, scope: str, folder: Path | None = None) -> None:
+        self.owner()
+        if not re.fullmatch(r"global|office|projects/[\w-]{1,64}", scope):
+            raise ValueError("Phạm vi phải là global, office hoặc projects/<mã>.")
+        if folder and (
+            not folder.is_dir()
+            or folder.resolve() != folder.absolute()
+            or folder.name.casefold() != scope.split("/")[-1].casefold()
+        ):
+            raise ValueError("Sai thư mục hoặc dùng liên kết.")
+        self.root.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.catalog)) as db:
+            db.executescript(CATALOG)
+            db.execute("BEGIN IMMEDIATE")
+            old = db.execute("SELECT folder FROM scopes WHERE name=?", (scope,)).fetchone()
+            location = str(folder.absolute()) if folder else ""
+            if old:
+                if location and old[0] != location:
+                    raise ValueError("Phạm vi đã gắn với nơi khác.")
+                return
+            uid = uuid4().hex
+            marker = uuid4().hex
+            db.execute("INSERT INTO scopes VALUES (?,?,?,?)", (scope, uid, location, marker))
+            db.execute("ATTACH ? AS setup", (str(self.root / (uid + ".sqlite")),))
+            db.execute("CREATE TABLE setup.vault(marker TEXT, payload BLOB)")
+            with closing(sqlite3.connect(":memory:")) as plain:
+                for statement in SCHEMA:
+                    plain.execute(statement)
+                db.execute("INSERT INTO setup.vault VALUES (?,?)", (marker, protect(plain.serialize())))
+            db.commit()
+
+    def grant(self, scope: str, agent: str, role: str) -> None:
+        self.owner()
+        if role not in {"read", "propose", "none"}:
+            raise ValueError("Quyền không hợp lệ.")
+        with self._disk(scope, write=True) as (db, row):
+            db.execute("INSERT OR REPLACE INTO access VALUES (?,?,?)", (row["uid"], agent, role))
+
+    @contextmanager
+    def _disk(self, scope: str, *, write: bool = False) -> Iterator[tuple[sqlite3.Connection, sqlite3.Row]]:
+        if not self.catalog.is_file():
+            raise ValueError("Chưa đăng ký phạm vi.")
+        with closing(sqlite3.connect(self.catalog, timeout=5)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            row = db.execute("SELECT * FROM scopes WHERE name=?", (scope,)).fetchone()
+            if not row:
+                raise ValueError("Chưa đăng ký phạm vi.")
+            if self.agent is not None:
+                auth = db.execute(
+                    "SELECT role FROM access WHERE uid=? AND agent=?", (row["uid"], self.agent)
+                ).fetchone()
+                if not auth or auth[0] not in ({"propose"} if write else {"read", "propose"}):
+                    raise ValueError("Không có quyền trong phạm vi này.")
+            file = self.root / (row["uid"] + ".sqlite")
+            if not file.is_file() or file.is_symlink():
+                raise ValueError("Thiếu kho nhớ.")
+            db.execute("ATTACH ? AS v", (str(file),))
+            if db.execute("SELECT marker FROM v.vault").fetchone()[0] != row["marker"]:
+                raise ValueError("Phiên bản kho không khớp. Cần rà bản phục hồi.")
+            yield db, row
+            if write:
+                marker = uuid4().hex
+                db.execute("UPDATE v.vault SET marker=?", (marker,))
+                db.execute("UPDATE scopes SET marker=? WHERE uid=?", (marker, row["uid"]))
+            db.commit()
+
+    @contextmanager
+    def open(self, scope: str, *, write: bool = False) -> Iterator[tuple[sqlite3.Connection, sqlite3.Row]]:
+        with self._disk(scope, write=write) as (disk, row), closing(sqlite3.connect(":memory:")) as db:
+            payload = disk.execute("SELECT payload FROM v.vault").fetchone()[0]
+            db.deserialize(protect(payload, decrypt=True))
+            db.execute("PRAGMA temp_store=MEMORY")
+            db.row_factory = sqlite3.Row
+            yield db, row
+            if write:
+                db.commit()
+                disk.execute("UPDATE v.vault SET payload=?", (protect(db.serialize()),))
+
+    def propose(
+        self, scope: str, topic: str, body: str, source: str, base: int = 0, expires: str = ""
+    ) -> int:
+        topic, body, source = (" ".join(s.split()) for s in (topic, body, source))
+        if (
+            not topic
+            or len(topic) > 90
+            or not body
+            or len(body) > 800
+            or not source
+            or len(source) > 240
+            or base < 0
+        ):
+            raise ValueError("Cần khóa, nội dung và căn cứ hợp lệ.")
+        if re.search(
+            r"(?i)xmcp_|bearer\s|private key|(?:password|token|api[_-]?key|mật khẩu)\s*[:=]|<\|",
+            topic + body + source,
+        ):
+            raise ValueError("Không lưu thông tin xác thực hoặc token điều khiển.")
+        if expires:
+            end = datetime.fromisoformat(expires)
+            if not end.tzinfo or end <= datetime.now(UTC):
+                raise ValueError("Cần mốc hết hạn trong tương lai có múi giờ.")
+            expires = end.astimezone(UTC).isoformat()
+        with self.open(scope, write=True) as (db, row):
+            sha = digest(row["folder"], source)
+            if sha == "missing":
+                raise ValueError("Không đọc được nguồn.")
+            values = (topic, body, source, sha, self.agent or "local", base, expires)
+            same = db.execute(
+                """SELECT id FROM fact WHERE topic=? AND body=? AND source=? AND digest=? AND author=? AND base=? AND expires=? AND state IN ('draft','active')""",
+                values,
+            ).fetchone()
+            if same:
+                return int(same[0])
+            self.check_base(db, topic, base)
+            result = db.execute(
+                """INSERT INTO fact(topic,body,source,digest,author,base,expires,created,state) VALUES(?,?,?,?,?,?,?,?,'draft')""",
+                (*values, now()),
+            )
+            return int(result.lastrowid or 0)
+
+    @staticmethod
+    def check_base(db: sqlite3.Connection, topic: str, base: int) -> None:
+        current = db.execute(
+            "SELECT COALESCE(MAX(id),0) FROM fact WHERE topic=? AND approved IS NOT NULL", (topic,)
+        ).fetchone()[0]
+        if current != base:
+            raise ValueError("Xung đột phiên bản. Kiểm tra lại bản nền.")
+
+    def review(self, scope: str, number: int, action: str) -> None:
+        self.owner()
+        with self.open(scope, write=True) as (db, scope_row):
+            item = db.execute("SELECT * FROM fact WHERE id=?", (number,)).fetchone()
+            if (
+                not item
+                or action not in {"withdraw", "approve", "reject"}
+                or item["state"] != ("active" if action == "withdraw" else "draft")
+            ):
+                raise ValueError("Sai mã hoặc trạng thái.")
+            stamp = now()
+            if action == "approve":
+                self.check_base(db, item["topic"], item["base"])
+                if (item["expires"] and item["expires"] <= stamp) or digest(
+                    scope_row["folder"], item["source"]
+                ) != item["digest"]:
+                    raise ValueError("Hết hạn hoặc nguồn đã thay đổi.")
+                db.execute(
+                    "UPDATE fact SET state='superseded',closed=? WHERE id=? AND state='active'",
+                    (stamp, item["base"]),
+                )
+                db.execute("DELETE FROM live WHERE rowid=?", (item["base"],))
+                db.execute("UPDATE fact SET state='active',approved=? WHERE id=?", (stamp, number))
+                db.execute(
+                    "INSERT INTO live(rowid,words) VALUES(?,?)",
+                    (number, normalize(" ".join(item[k] for k in ("topic", "body", "source")))),
+                )
+            else:
+                db.execute("DELETE FROM live WHERE rowid=?", (number,))
+                db.execute(
+                    "UPDATE fact SET state=?, closed=? WHERE id=?",
+                    ("withdrawn" if action == "withdraw" else "rejected", stamp, number),
+                )
+
+    def history(self, scope: str) -> list[dict[str, object]]:
+        self.owner()
+        with self.open(scope) as (db, _):
+            return [dict(r) for r in db.execute("SELECT * FROM fact ORDER BY id DESC")]
+
+    def backup(self, scope: str, directory: Path) -> Path:
+        self.owner()
+        directory.mkdir(parents=True, exist_ok=True)
+        with self._disk(scope) as (db, row):
+            target = directory / f"{row['uid']}-{uuid4().hex}.sqlite"
+            with closing(sqlite3.connect(target)) as dest:
+                db.backup(dest, name="v")
+            with target.open("rb") as stream:
+                sha = hashlib.file_digest(stream, "sha256").hexdigest()
+            db.execute("INSERT OR IGNORE INTO copies VALUES (?,?,?)", (row["uid"], row["marker"], sha))
+            return target
+
+    def restore(self, scope: str, path: Path) -> None:
+        self.owner()
+        # Restore only a verified snapshot of the current generation, never older permissions or content.
+        data = path.read_bytes()
+        sha = hashlib.sha256(data).hexdigest()
+        with closing(sqlite3.connect(self.catalog.as_uri() + "?mode=rw", uri=True)) as db:
+            db.execute("BEGIN EXCLUSIVE")
+            row = db.execute(
+                "SELECT uid FROM scopes JOIN copies USING(uid,marker) WHERE name=? AND sha=?", (scope, sha)
+            ).fetchone()
+            if not row:
+                raise ValueError("Bản sao sai phạm vi, bị sửa hoặc đã lỗi thời.")
+            target = self.root / (row[0] + ".sqlite")
+            if target.is_symlink() or target.resolve() != target.absolute():
+                raise ValueError("Đường dẫn không hợp lệ.")
+            with closing(sqlite3.connect(":memory:")) as snap, closing(sqlite3.connect(target)) as dest:
+                snap.deserialize(data)
+                snap.backup(dest)
+
+    def recall(self, scope: str, query: str = "", limit: int = 5) -> list[str]:
+        words = re.findall(r"\w+", normalize(query))
+        if len(query) > 300 or (query and not words) or not 1 <= limit <= 20:
+            raise ValueError("Truy vấn không hợp lệ.")
+        match = " AND ".join(f'"{w}"' for w in words)
+        sql = """SELECT f.* FROM fact f JOIN live ON f.id=live.rowid
+            WHERE state='active' AND (expires='' OR expires>?)"""
+        args = [now()]
+        if words:
+            sql += " AND live MATCH ? ORDER BY rank, f.id DESC"
+            args.append(match)
+        else:
+            sql += " ORDER BY approved DESC"
+        result = []
+        try:
+            with self.open(scope) as (db, row):
+                for item in db.execute(sql, args):
+                    if digest(row["folder"], item["source"]) != item["digest"]:
+                        continue
+                    result.append(
+                        f"[{row['name']} #{item['id']}] {item['topic']} • {item['body']} • {item['source']}"
+                    )
+                    if len(result) >= limit:
+                        break
+        except ValueError:
+            if self.agent is None:
+                raise
+            return []
+        return result
+
+    def context(self, scope: str = "global", *, office: bool = False) -> list[str]:
+        scopes = [scope] + (["office"] if office else []) + ["global"]
+        return [s for name in dict.fromkeys(scopes) for s in self.recall(name, limit=3)]

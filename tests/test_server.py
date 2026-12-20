@@ -88,7 +88,46 @@ class ToolsOverMcpTest(unittest.IsolatedAsyncioTestCase):
             denied = await client.call_tool("search", {"query": "x"})
             self.assertTrue(denied.is_error)
 
-    async def test_lists_exactly_the_ten_tools(self) -> None:
+    async def test_memory_scope_and_prime(self) -> None:
+        from xmcp.memory import Memory
+
+        db = Store.open(self.root / "hub.db")
+        self.addCleanup(db.close)
+        agent, _ = issue_agent(db, "one", "test")
+        other, _ = issue_agent(db, "two", "test")
+        add_repo(db, "own/x", str(self.root))
+        local = Memory(self.root / "memory")
+        local.register("global")
+        local.grant("global", "one", "propose")
+        async with (
+            Client(build_server(db, fixed_agent=agent)) as a,
+            Client(build_server(db, fixed_agent=other)) as b,
+        ):
+            payload = {"scope": "global", "topic": "rule", "body": "test-scope-123", "source": "S1"}
+            self.assertTrue((await b.call_tool("memory_propose", payload)).is_error)
+            self.assertFalse((await a.call_tool("memory_propose", payload)).is_error)
+            self.assertNotIn("test-scope-123", _text(await a.call_tool("memory_recall", {})))
+            local.review("global", 1, "approve")
+            self.assertIn("test-scope-123", _text(await a.call_tool("prime", {"repo": "own/x"})))
+            self.assertNotIn("test-scope-123", _text(await b.call_tool("memory_recall", {})))
+
+            folder = self.root / "Demo"
+            folder.mkdir()
+            local.register("projects/Demo", folder)
+            local.grant("projects/Demo", "one", "read")
+            (folder / "DU-AN.md").write_text("Ống Ø21 đúng\n## Hồ sơ cũ\nD21 cũ", encoding="utf8")
+            (folder / "D21.pdf").touch()
+            (folder / "D21.key").touch()
+            params = {"project": "Demo", "query": "D21"}
+            self.assertTrue((await b.call_tool("project_search", params)).is_error)
+            result = _text(await a.call_tool("project_search", params))
+            self.assertIn("D21.pdf", result)
+            self.assertIn("DU-AN.md:1", result)
+            self.assertNotIn("cũ", result)
+            self.assertNotIn(".key", result)
+            self.assertTrue((await a.call_tool("project_search", dict(params, project=".."))).is_error)
+
+    async def test_lists_exactly_the_thirteen_tools(self) -> None:
         async with Client(build_server(self.store, fixed_agent=self.a)) as client:
             names = sorted(t.name for t in (await client.list_tools()).tools)
         self.assertEqual(
@@ -98,10 +137,13 @@ class ToolsOverMcpTest(unittest.IsolatedAsyncioTestCase):
                 "handoff_accept",
                 "handoff_read",
                 "handoff_write",
+                "memory_propose",
+                "memory_recall",
                 "msg_ack",
                 "msg_inbox",
                 "msg_send",
                 "prime",
+                "project_search",
                 "repo_list",
                 "search",
             ],
@@ -263,6 +305,17 @@ class HubGuardTest(unittest.IsolatedAsyncioTestCase):
     async def test_accepts_valid(self) -> None:
         self.assertEqual(await self._request(auth=f"Bearer {self.token}"), (200, b"ok"))
         self.assertEqual(self.reached, ["/mcp"])
+
+    async def test_duplicate_authority_rejected(self) -> None:
+        for key in (b"host", b"origin", b"authorization"):
+            send = mock.AsyncMock()
+            await self.guard(
+                {"type": "http", "client": ("127.0.0.1", 1), "headers": [(key, b"x"), (key.upper(), b"y")]},
+                mock.AsyncMock(),
+                send,
+            )
+            self.assertEqual(send.await_args_list[0].args[0]["status"], 400)
+        self.assertEqual(self.reached, [])
 
     async def test_rejections_never_reach_app(self) -> None:
         good = f"Bearer {self.token}"

@@ -1,0 +1,144 @@
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+from xmcp import memory
+from xmcp.cli import main
+
+
+class LongTermTest(unittest.TestCase):
+    def test_windows_sealed(self) -> None:
+        if sys.platform == "win32":
+            text = "TESTSECRETCONTENTS_99252"
+            n = self.owner.propose("global", "example", text, "doc")
+            self.owner.review("global", n, "approve")
+            self.owner.backup("global", self.root / "snap")
+            self.assertIn(text, self.owner.recall("global", text)[0])
+            for path in self.root.rglob("*.sqlite"):
+                raw = path.read_bytes().lower()
+                self.assertNotIn(text.lower().encode(), raw)
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.owner = memory.Memory(self.root)
+        for scope in ("global", "office", "projects/A", "projects/B"):
+            self.owner.register(scope)
+        self.ai = memory.Memory(self.root, "a")
+
+    def test_isolation_and_lifecycle(self) -> None:
+        owner = self.owner
+        self.assertEqual(self.ai.recall("global"), [])
+        with self.assertRaises(ValueError):
+            self.ai.propose("projects/A", "x", "y", "z")
+        for scope, body in zip(
+            ("global", "office", "projects/A", "projects/B"),
+            ("method", "sheet", "Ø42 đệ trình 12 mm", "private"),
+            strict=True,
+        ):
+            owner.grant(scope, "a", "propose" if scope != "projects/B" else "none")
+            n = owner.propose(scope, "rule", body, "R01")
+            self.assertEqual(owner.recall(scope), [])
+            owner.review(scope, n, "approve")
+        self.assertEqual(len(self.ai.context("projects/A", office=True)), 3)
+        self.assertEqual(len(self.ai.recall("projects/A", "D42 de trinh")), 1)
+        self.assertEqual(self.ai.recall("projects/A", "DN42"), [])
+        self.assertEqual(self.ai.recall("projects/B"), [])
+        self.assertEqual(self.ai.recall("global", "private"), [])
+        n = self.ai.propose("projects/A", "rule", "Ø42 15 mm", "R02", 1)
+        self.assertEqual(n, self.ai.propose("projects/A", "rule", "Ø42 15 mm", "R02", 1))
+        other = self.ai.propose("projects/A", "rule", "Ø42 16 mm", "R03", 1)
+        with self.assertRaises(ValueError):
+            self.ai.review("projects/A", n, "approve")
+        owner.review("projects/A", n, "approve")
+        with self.assertRaises(ValueError):
+            owner.review("projects/A", other, "approve")
+        owner.review("projects/A", other, "reject")
+        self.assertEqual(self.ai.recall("projects/A", "12"), [])
+        self.assertIn("15 mm", self.ai.recall("projects/A")[0])
+        owner.review("projects/A", n, "withdraw")
+        self.assertEqual(self.ai.recall("projects/A"), [])
+        self.assertEqual(len(owner.history("projects/A")), 3)
+
+    def test_cli(self) -> None:
+        args = ["--db", str(self.root / "hub.db"), "memory"]
+        self.assertEqual(main([*args, "init", "global"]), 0)
+        self.assertEqual(main([*args, "propose", "global", "term", "Dữ liệu mẫu", "S1"]), 0)
+        self.assertEqual(main([*args, "approve", "global", "1"]), 0)
+        self.assertEqual(main([*args, "history", "global"]), 0)
+        self.assertEqual(main([*args, "recall", "global", "mau"]), 0)
+        self.assertEqual(main([*args, "grant", "global", "missing", "propose"]), 2)
+
+    def test_file_change_and_permissions(self) -> None:
+        folder = self.root / "Site"
+        folder.mkdir()
+        name = "projects/Site"
+        source = folder / "DU-AN.md"
+        source.write_text("r1")
+        self.owner.register(name, folder)
+        self.owner.register(name, folder)
+        self.owner.grant(name, "a", "read")
+        with self.assertRaises(ValueError):
+            self.ai.propose(name, "item", "value", "source")
+        n = self.owner.propose(name, "item", "value", "file:DU-AN.md#1")
+        self.owner.review(name, n, "approve")
+        self.assertTrue(self.ai.recall(name))
+        self.owner.grant(name, "a", "none")
+        self.assertFalse(self.ai.recall(name))
+        n2 = self.owner.propose(name, "item", "new", "file:DU-AN.md#1", n)
+        source.write_text("r2")
+        self.assertFalse(self.owner.recall(name))
+        with self.assertRaises(ValueError):
+            self.owner.review(name, n2, "approve")
+        for value in ("file:../secret", "password=abcdef", "xmcp_fake"):
+            with self.assertRaises(ValueError):
+                self.owner.propose(name, "another", "data", value)
+
+    def test_restore(self) -> None:
+        n = self.owner.propose("global", "topic", "value", "R1")
+        self.owner.review("global", n, "approve")
+        snap = self.owner.backup("global", self.root / "backup")
+        self.owner.restore("global", snap)
+        self.assertTrue(self.owner.recall("global"))
+        self.owner.review("global", n, "withdraw")
+        with self.assertRaises(ValueError):
+            self.owner.restore("global", snap)
+        self.assertFalse(self.owner.recall("global"))
+
+    def test_limits_and_expiry(self) -> None:
+        with self.assertRaises(ValueError):
+            self.owner.register("projects/../B")
+        with self.assertRaises(ValueError):
+            self.owner.grant("global", "a", "approve")
+        with self.assertRaises(ValueError):
+            self.owner.propose("global", "", "", "")
+        with self.assertRaises(ValueError):
+            self.owner.propose("global", "term", "body", "S1", expires="2000-01-01")
+        with self.assertRaises(ValueError):
+            self.owner.recall("global", "*")
+        with self.assertRaises(ValueError):
+            self.owner.review("global", 5, "approve")
+        end = datetime.now(UTC) + timedelta(days=1)
+        n = self.owner.propose("global", "term", "body", "S1", expires=end.isoformat())
+        self.owner.review("global", n, "approve")
+        with patch("xmcp.memory.now", return_value=end.isoformat()):
+            self.assertEqual(self.owner.recall("global"), [])
+
+    def test_race(self) -> None:
+        one, two = [self.owner.propose("office", "term", value, "S1") for value in ("first", "second")]
+
+        def approve(i: int) -> bool:
+            try:
+                self.owner.review("office", i, "approve")
+                return True
+            except ValueError:
+                return False
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sum(pool.map(approve, (one, two))), 1)
+        self.assertEqual(len(self.owner.recall("office")), 1)

@@ -91,6 +91,10 @@ class AuthTest(unittest.TestCase):
             ({"Host": "127.0.0.1", "Origin": "https://evil.example"}, "127.0.0.1", 403),
             ({"Host": "127.0.0.1", "Origin": "null"}, "127.0.0.1", 403),
             ({"Host": "[::1"}, "127.0.0.1", 421),  # IPv6 hỏng ngoặc
+            ({"Host": "[::1].example"}, "127.0.0.1", 421),
+            ({"Host": "localhost:abc"}, "127.0.0.1", 421),
+            ({"Host": "localhost", "Origin": "http://localhost@example.org"}, "127.0.0.1", 403),
+            ({"Host": "localhost", "Origin": "http://localhost/path"}, "127.0.0.1", 403),
         ]
         for headers, ip, status in cases:
             with self.assertRaises(AuthError, msg=str(headers)) as ctx:

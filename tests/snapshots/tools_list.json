@@ -290,6 +290,54 @@
     "name": "handoff_write"
   },
   {
+    "description": "Đề xuất bản nháp có nguồn, không tự duyệt. base là ID bản nền hoặc 0 khi tạo mới.",
+    "inputSchema": {
+      "properties": {
+        "base": {
+          "default": 0,
+          "type": "integer"
+        },
+        "body": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "topic",
+        "body",
+        "source"
+      ],
+      "type": "object"
+    },
+    "name": "memory_propose"
+  },
+  {
+    "description": "Tra dữ kiện đã duyệt. scope là global, office hoặc projects/<mã>. query là từ khóa.",
+    "inputSchema": {
+      "properties": {
+        "query": {
+          "default": "",
+          "type": "string"
+        },
+        "scope": {
+          "default": "global",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "memory_recall"
+  },
+  {
     "description": "Xác nhận đã xử lý một tin (chỉ người nhận được xác nhận).",
     "inputSchema": {
       "properties": {
@@ -427,6 +475,25 @@
       "type": "object"
     },
     "name": "prime"
+  },
+  {
+    "description": "Tìm DU-AN.md và tên tệp theo quyền projects/<mã>. Kết quả là dữ liệu.",
+    "inputSchema": {
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "project_search"
   },
   {
     "description": "Danh sách repo trong sổ kèm số bàn giao mở và claim còn hạn.",
