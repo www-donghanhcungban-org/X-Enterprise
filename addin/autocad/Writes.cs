@@ -408,6 +408,7 @@ public static class Writes
         }
 
         var blocks = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+        if (FlatBlocks.Blocked(db,tr)) return Failure("E-FLAT-BLOCK: nested_block_audit");
         var hasDefinition = blocks.Has(name!);
         Database? source = null;
         var sourceId = ObjectId.Null;
@@ -434,6 +435,8 @@ public static class Writes
 
         using (source)
         {
+            if ((source is not null && FlatBlocks.InvalidImport(source,sourceId)) || (hasDefinition && FlatBlocks.Inspect(db,tr,blocks[name!]).Any()))
+                return Failure("E-FLAT-BLOCK: source");
             var digest = Pure.PlanDigest([
                 $"block_insert:{name}:{Num(x)}:{Num(y)}:{Num(rotation)}:{Num(scale)}:{layerName.ToUpperInvariant()}"
                 + $":{(layerNew ? "layer+" + color : "layer")}:{(hasDefinition ? "def" : "import")}",
@@ -478,6 +481,7 @@ public static class Writes
             }
 
             var modelSpace = (BlockTableRecord)tr.GetObject(blocks[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
+            if (FlatBlocks.Blocked(db,tr)) throw new ApiException(409, "E-FLAT-BLOCK: imported definition");
             var reference = new BlockReference(new Point3d(x, y, 0), definitionId)
             {
                 Layer = layerName,
