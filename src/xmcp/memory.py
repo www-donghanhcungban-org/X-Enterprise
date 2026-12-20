@@ -40,7 +40,7 @@ class ScopeUnavailable(ValueError):
 
 
 def identifiers(text: str) -> set[str]:
-    folded = normalize(text)
+    folded = re.sub(r"\.(?:pdf|xlsx|xlsm|docx|pptx|dwg|rvt|dxf|png|jpe?g|csv|md)\b", " ", normalize(text))
     return {m.replace(",", ".") for m in re.findall(r"\bdn?\d+(?:[.,]\d+)?(?:[-.]\w+)*\b", folded)}
 
 

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
+import os
+import shlex
 import unittest
 from unittest import mock
 
@@ -19,6 +22,50 @@ def run(argv: list[str], env: Env) -> tuple[int, str]:
 
 
 class CliTest(unittest.TestCase):
+    def test_every_help_example_parses(self) -> None:
+        parser = cli.build_parser(no_color=True)
+        commands = [parser]
+        while commands:
+            current = commands.pop()
+            with self.subTest(command=current.prog):
+                for action in current._actions:
+                    if isinstance(action, argparse._SubParsersAction):
+                        commands.extend(action.choices.values())
+                for flag in ("-h", "--help"):
+                    with (
+                        self.assertRaises(SystemExit) as ctx,
+                        contextlib.redirect_stdout(io.StringIO()) as out,
+                    ):
+                        parser.parse_args([*current.prog.split()[1:], flag])
+                    self.assertEqual(ctx.exception.code, 0)
+                    lines = out.getvalue().splitlines()
+                    self.assertIn("Ví dụ", lines[0])
+                    self.assertTrue(lines[1].strip().startswith(current.prog))
+                    parser.parse_args(shlex.split(lines[1])[1:])
+
+    def test_help_color(self) -> None:
+        for env, tty, flags, expected in (
+            ({}, False, [], False),
+            ({"NO_COLOR": "1"}, True, [], False),
+            ({"TERM": "dumb"}, True, [], False),
+            ({"FORCE_COLOR": "1"}, False, [], True),
+            ({"FORCE_COLOR": "1"}, True, ["--no-color"], False),
+            ({"NO_COLOR": "", "TERM": "xterm"}, True, [], True),
+        ):
+            with self.subTest(env=env, flags=flags), mock.patch.dict(os.environ, env, clear=True):
+                out = io.StringIO()
+                with mock.patch.object(out, "isatty", return_value=tty), contextlib.redirect_stdout(out):
+                    with self.assertRaises(SystemExit) as ctx:
+                        cli.main(["memory", "recall", *flags, "--help"])
+                self.assertEqual(ctx.exception.code, 0)
+                self.assertEqual("\x1b[" in out.getvalue(), expected)
+
+    def test_missing_scope_returns_usage(self) -> None:
+        with self.assertRaises(SystemExit) as ctx, contextlib.redirect_stderr(io.StringIO()) as err:
+            cli.main(["memory", "recall"])
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("usage:", err.getvalue().lower())
+
     def test_invalid_timeout_before_probing(self) -> None:
         for timeout in ("nan", "inf", "0", "-1"):
             with self.assertRaises(SystemExit) as ctx, contextlib.redirect_stderr(io.StringIO()):
@@ -41,6 +88,13 @@ class CliTest(unittest.TestCase):
             cli.main(["--version"])
         self.assertEqual(ctx.exception.code, 0)
         self.assertIn("xmcp", out.getvalue())
+
+    def test_installer_version_uses_build_metadata(self) -> None:
+        with (
+            mock.patch("xmcp.cli.Path.is_file", return_value=True),
+            mock.patch("xmcp.cli.Path.read_text", return_value="a" * 40 + " 2026-12-20\n"),
+        ):
+            self.assertIn("a" * 40 + " 2026-12-20", cli._version_text())
 
     def test_command_required(self) -> None:
         with self.assertRaises(SystemExit) as ctx, contextlib.redirect_stderr(io.StringIO()):

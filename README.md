@@ -4,6 +4,8 @@ X-MCP giúp người làm việc với AutoCAD, Revit và hồ sơ Office tra c�
 
 ## Khởi động từ mã nguồn
 
+`xmcp --help` và các lệnh con đều có ví dụ. Dùng `--no-color` hoặc đặt `NO_COLOR=1` để bỏ màu. Khi chạy từ Git, `xmcp --version` in mã commit và ngày của commit. Bộ cài Windows ghi mã nguồn và ngày dựng UTC. Gói cài qua pip thiếu thông tin Git chỉ hiển thị phiên bản.
+
 Cần Python 3.13 trở lên và Git. Trên Windows, dùng Python 3.15.2 khi dựng bộ cài nhúng. Kiểm thử phần logic add-in cần .NET SDK 10.
 
 ```powershell

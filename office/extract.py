@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import posixpath
 import re
 import sys
 import zipfile
@@ -37,12 +38,12 @@ def slides(archive):
         for rel in rels:
             if not rel.get("Type", "").endswith("/slide"):
                 continue
-            target = rel.get("Target", "").removeprefix("/ppt/")
+            target = posixpath.normpath(posixpath.join("ppt", rel.get("Target", ""))).removeprefix("/")
             if rel.get("TargetMode", "Internal") != "Internal" or not re.fullmatch(
-                r"slides/slide\d+\.xml", target
+                r"ppt/slides/slide\d+\.xml", target
             ):
                 raise ValueError("Liên kết slide không hợp lệ.")
-            targets[rel.attrib["Id"]] = "ppt/" + target
+            targets[rel.attrib["Id"]] = target
         return [targets[next(v for k, v in item.items() if k.endswith("}id"))] for item in order]
     except (KeyError, StopIteration) as exc:
         raise ValueError("Thiếu liên kết slide.") from exc

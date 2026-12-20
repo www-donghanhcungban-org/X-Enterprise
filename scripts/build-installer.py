@@ -14,6 +14,7 @@ import subprocess
 import sys
 import urllib.request
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -87,6 +88,11 @@ def main() -> None:
     site = py_dir / "Lib" / "site-packages"
     site.mkdir(parents=True)
     run([sys.executable, "-m", "pip", "install", "--target", str(site), "--no-compile", "--disable-pip-version-check", str(ROOT)])
+
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=10
+    ).strip()
+    (site / "xmcp" / "build.txt").write_text(f"{revision} {datetime.now(UTC).date()}\n", encoding="ascii")
 
     # 4) script hub + đăng ký tác vụ
     run([sys.executable, str(ROOT / "launcher" / "build.py"), "--output", str(STAGE / "launcher")])
