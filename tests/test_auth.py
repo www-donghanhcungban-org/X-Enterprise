@@ -14,7 +14,9 @@ from xmcp.auth import (
     is_loopback,
     issue_agent,
     rotate_token,
+    set_cad_write,
 )
+from xmcp.server import make_who
 from xmcp.store import Store
 
 
@@ -22,6 +24,23 @@ class AuthTest(unittest.TestCase):
     def setUp(self) -> None:
         self.store = Store.open(":memory:")
         self.addCleanup(self.store.close)
+
+    def test_local_reader_stays_read_only(self) -> None:
+        from unittest.mock import MagicMock
+
+        with self.assertRaises(ValueError):
+            issue_agent(self.store, " qwen-local ", "launcher", cad_write=True)
+        agent, token = issue_agent(self.store, "qwen-local", "launcher")
+        issue_agent(self.store, "other", "client")
+        with self.assertRaises(ValueError):
+            set_cad_write(self.store, ["other", agent.name], True)
+        self.assertEqual(set_cad_write(self.store, None, True), ["other"])
+        self.store.conn.execute("UPDATE agent SET cad_write=1 WHERE id=?", (agent.id,))
+        self.assertFalse(authenticate(self.store, token).cad_write)
+        with self.assertRaises(AuthError):
+            make_who(self.store, agent, token)(MagicMock())
+        self.assertEqual(make_who(self.store, agent, token, allow_reader=True)(MagicMock()), agent)
+        self.assertEqual(set_cad_write(self.store, [agent.name], False), [agent.name])
 
     def test_issue_then_authenticate(self) -> None:
         agent, token = issue_agent(self.store, " claude ", "claude-code", cad_write=True)
@@ -91,6 +110,10 @@ class AuthTest(unittest.TestCase):
             ({"Host": "127.0.0.1", "Origin": "https://evil.example"}, "127.0.0.1", 403),
             ({"Host": "127.0.0.1", "Origin": "null"}, "127.0.0.1", 403),
             ({"Host": "[::1"}, "127.0.0.1", 421),  # IPv6 hỏng ngoặc
+            ({"Host": "[::1].example"}, "127.0.0.1", 421),
+            ({"Host": "localhost:abc"}, "127.0.0.1", 421),
+            ({"Host": "localhost", "Origin": "http://localhost@example.org"}, "127.0.0.1", 403),
+            ({"Host": "localhost", "Origin": "http://localhost/path"}, "127.0.0.1", 403),
         ]
         for headers, ip, status in cases:
             with self.assertRaises(AuthError, msg=str(headers)) as ctx:

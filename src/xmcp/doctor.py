@@ -102,7 +102,8 @@ def _http_get(url: str, timeout: float) -> HttpResult:
         with opener.open(url, timeout=timeout) as resp:  # noqa: S310 - URL do doctor dựng, http loopback/LAN
             return HttpResult(resp.status, resp.read(4096).decode("utf-8", "replace"))
     except urllib.error.HTTPError as exc:
-        return HttpResult(exc.code, error=f"HTTP {exc.code}")
+        with exc:
+            return HttpResult(exc.code, error=f"HTTP {exc.code}")
     except (urllib.error.URLError, OSError, ValueError) as exc:
         reason = getattr(exc, "reason", exc)
         return HttpResult(None, error=type(reason).__name__)

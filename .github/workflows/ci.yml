@@ -28,15 +28,20 @@ jobs:
       - name: setup
         run: python3 -m venv .venv && .venv/bin/pip install -q -e .[dev] coverage
       - name: format
-        run: .venv/bin/ruff format --check src tests
+        run: .venv/bin/ruff format --check src tests launcher office scripts/check_project.py
       - name: lint
-        run: .venv/bin/ruff check src tests
+        run: .venv/bin/ruff check src tests launcher office scripts/check_project.py
       - name: typecheck
         run: .venv/bin/mypy
       - name: build
         run: .venv/bin/python -m compileall -q src
       - name: test
         run: .venv/bin/coverage run -m unittest discover -s tests -t . && .venv/bin/coverage report
+      # Cover data selection and Office extraction without production credentials or a GPU.
+      - name: Launcher and Office regression tests
+        run: |
+          .venv/bin/python -m pip install openpyxl==3.1.5 Pillow==12.3.0
+          .venv/bin/python scripts/check_project.py --extras-only
       # Logic thuần của add-in C# (addin/autocad/Pure.cs) không cần AutoCAD nên kiểm được ở CI; phần gọi API AutoCAD thì không.
       # Thêm vào job `gate` (không tách job) để giữ nguyên tên check bắt buộc của nhánh main.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0

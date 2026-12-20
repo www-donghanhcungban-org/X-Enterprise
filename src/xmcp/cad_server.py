@@ -53,7 +53,7 @@ def build_cad_server(
     bridge_factory: Callable[[str], Bridge] | None = None,
 ) -> MCPServer:
     server = MCPServer("xmcp-cad", version=__version__, instructions=INSTRUCTIONS)
-    who = make_who(store, fixed_agent)
+    who = make_who(store, fixed_agent, allow_reader=True)
 
     def default_factory(app: str) -> Bridge:
         return DxfBridge() if app == "dxf" else pick_bridge(app)

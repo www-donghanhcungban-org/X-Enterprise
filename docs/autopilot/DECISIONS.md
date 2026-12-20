@@ -50,3 +50,87 @@
 - Chọn: Giữ handle, vùng, hình học, cột nguồn, tham số ghép và định mức riêng theo từng lần chạy
 - Lý do (tiêu chí chất lượng cuối): Phân biệt ứng viên với phần kiểm được, khóa vùng lặp, báo phần còn dư hai chiều và không tự đặt định mức.
 - Đường lùi: Dùng lại lần chạy cũ và cấu hình đã lưu.
+
+### D-008 · 2026-12-20T06:34:07+00:00 · Tổ chức hub khi bổ sung VPS và ứng dụng web?
+
+- Phương án: (1) Gắn ứng dụng vào từng VPS · (2) Tách tài nguyên, ứng dụng và liên kết triển khai theo môi trường
+- Chọn: Tách tài nguyên, ứng dụng và liên kết triển khai theo môi trường
+- Lý do (tiêu chí chất lượng cuối): Hỗ trợ máy dùng chung và ứng dụng nhiều máy, phân quyền độc lập
+- Đường lùi: Giữ các tuyến hiện tại, tắt tích hợp mới
+
+### D-009 · 2026-12-20T07:04:17+00:00 · Giao việc nhỏ cho Qwen3 1.7B bằng cách nào?
+
+- Phương án: (1) CLI cục bộ theo tác vụ, AI chính kiểm lại · (2) Dịch vụ thường trú
+- Chọn: CLI cục bộ theo tác vụ, AI chính kiểm lại
+- Lý do (tiêu chí chất lượng cuối): Đã có llama.cpp, tránh giữ VRAM khi chạy CAD và không mở cổng.
+- Đường lùi: Khôi phục launcher cũ và model.gguf đã giữ lại.
+
+### D-010 · 2026-12-20T07:36:54+00:00 · Qwen tra hồ sơ và hỗ trợ AI chính theo cách nào?
+
+- Phương án: (1) Đọc lại DU-AN.md và các sheet tra cứu theo từng dự án, chọn đoạn bằng từ khóa, in nguồn từ chương trình · (2) Nạp toàn bộ hồ sơ và giữ chỉ mục embedding thường trú
+- Chọn: Đọc lại DU-AN.md và các sheet tra cứu theo từng dự án, chọn đoạn bằng từ khóa, in nguồn từ chương trình
+- Lý do (tiêu chí chất lượng cuối): Đã có bảng tra cứu kèm trang. Giới hạn theo dự án và mã vật tư, tránh gửi dữ liệu ngoài máy, không có chỉ mục cũ.
+- Đường lùi: Dùng lại lệnh delegate và chat độc lập.
+
+### D-011 · 2026-12-20T08:00:17+00:00 · Lưu nhớ dài hạn X-MCP và các workspace thế nào?
+
+- Phương án: (1) Kho SQLite tách phạm vi, nội dung và FTS đóng gói bằng DPAPI CurrentUser trên Windows · (2) Ghi chung vào hub.db · (3) Giữ file tra cứu như hiện tại
+- Chọn: Kho SQLite tách phạm vi, nội dung và FTS đóng gói bằng DPAPI CurrentUser trên Windows
+- Lý do (tiêu chí chất lượng cuối): Người dùng yêu cầu phân cấp, cho AI trên máy đọc và cấm host lạ. Tách dữ liệu khỏi hub, dùng bản nháp có duyệt và chặn phục hồi cũ.
+- Đường lùi: Ngừng nạp bộ nhớ, dùng lại hub cũ và giữ kho mã hóa riêng.
+
+### D-012 · 2026-12-20T08:08:07+00:00 · Tích hợp Qwen tra nguồn và CAD thế nào?
+
+- Phương án: (1) Cho model tự tạo lệnh tự do · (2) Giới hạn công cụ MCP đọc, xác thực riêng, trả trích dẫn được kiểm tra
+- Chọn: Giới hạn công cụ MCP đọc, xác thực riêng, trả trích dẫn được kiểm tra
+- Lý do (tiêu chí chất lượng cuối): Cô lập dự án, ngăn tác dụng phụ và không cho model tác quyền duyệt
+- Đường lùi: Thu hồi quyền trợ lý và dùng tra cứu thủ công
+
+### D-013 · 2026-12-20T08:58:53+00:00 · Dạy Qwen 4B chọn nguồn và phân loại trong X-MCP bằng cách nào?
+
+- Phương án: (1) Ví dụ có nhãn trong ngữ cảnh, đo trước và sau trên GPU · (2) Huấn luyện lại trọng số bằng bộ dữ liệu dự án
+- Chọn: Ví dụ có nhãn trong ngữ cảnh, đo trước và sau trên GPU
+- Lý do (tiêu chí chất lượng cuối): Máy có GGUF chạy Vulkan, chưa có dữ liệu huấn luyện đã duyệt hay môi trường PEFT. Dùng ví dụ giả lập, chấm bằng nhãn độc lập, giữ nguyên quyền.
+- Đường lùi: Khôi phục chỉ dẫn cũ trong launcher/delegate.py
+
+### D-014 · 2026-12-20T09:12:52+00:00 · Huấn luyện Qwen 4B trên GPU 6 GB theo cách nào?
+
+- Phương án: (1) LoRA hạng 4 lớp output chọn A B C D X, đóng băng thân GGUF · (2) Tinh chỉnh nhiều lớp với bộ trọng số mới và môi trường huấn luyện ngoài
+- Chọn: LoRA hạng 4 lớp output chọn A B C D X, đóng băng thân GGUF
+- Lý do (tiêu chí chất lượng cuối): Đã trích được trạng thái cuối 2560 chiều và logits bằng Vulkan cục bộ. Phạm vi giới hạn ở chọn nguồn, kiểm tra trên bộ độc lập và giữ lại model gốc.
+- Đường lùi: Bỏ cấu hình adapter chọn nguồn, dùng GGUF gốc theo D-013.
+
+### D-015 · 2026-12-20T09:26:45+00:00 · Tự chọn cách xử lý câu hỏi và kiểm tra hồi quy thế nào?
+
+- Phương án: (1) Quy tắc rõ trước, Qwen gốc khi cần, LoRA theo yêu cầu, thêm kiểm tra launcher và Office · (2) Dùng LoRA tự động cho mọi bảng nhiều dòng
+- Chọn: Quy tắc rõ trước, Qwen gốc khi cần, LoRA theo yêu cầu, thêm kiểm tra launcher và Office
+- Lý do (tiêu chí chất lượng cuối): Trên 12 ca bảng 4B gốc đúng 11, LoRA đúng 9. Hai ca hỏi đường dẫn và xung đột đã tốn mỗi ca một lần nạp GPU dù có thể xử lý bằng mã.
+- Đường lùi: Giữ lệnh rõ, khôi phục chọn nguồn D-014. Không đổi quyền hay tệp model.
+
+### D-016 · 2026-12-20T10:21:55+00:00 · Chuẩn bị phát hành gói X-MCP sau 0.4.0 như thế nào?
+
+- Phương án: (1) 0.5.0 đồng bộ hub, add-in và bộ cài, xác minh trước khi công bố · (2) Bản vá 0.4.1
+- Chọn: 0.5.0 đồng bộ hub, add-in và bộ cài, xác minh trước khi công bố
+- Lý do (tiêu chí chất lượng cuối): Thêm công cụ MCP và launcher, vượt phạm vi sửa lỗi. Giữ dữ liệu người dùng khi gỡ và đóng gói từ mã đã kiểm.
+- Đường lùi: Giữ bản cài 0.4.0 và bản sao kho riêng, dừng trước công bố nếu chưa đủ điều kiện.
+
+### D-017 · 2026-12-20T10:27:48+00:00 · Xử lý hai cảnh báo về phạm vi quét phụ thuộc?
+
+- Phương án: (1) Giữ chặn cả phụ thuộc kiểm thử và công cụ, rà lại trước 15/01/2027 · (2) Tách môi trường và thay đổi tập gói ngay
+- Chọn: Giữ chặn cả phụ thuộc kiểm thử và công cụ, rà lại trước 15/01/2027
+- Lý do (tiêu chí chất lượng cuối): Giữ độ bao phủ khi phát hành, chấp nhận khả năng báo lỗi ở phụ thuộc gián tiếp, không bỏ qua advisory
+- Đường lùi: Tách báo cáo công cụ và sản phẩm nhưng vẫn quét cả hai
+
+### D-018 · 2026-12-20T10:38:06+00:00 · PR #88: cách xác minh lại sau vòng sửa?
+
+- Phương án: (1) Rà độc lập lại toàn bộ bản sửa và nhánh trước khi gộp · (2) Tách phần cắt bản ra khỏi PR
+- Chọn: Rà độc lập lại toàn bộ bản sửa và nhánh trước khi gộp
+- Lý do (tiêu chí chất lượng cuối): Đã xử lý cả bốn phát hiện, giữ nguyên các kiểm tra quyền, dữ liệu, phiên bản và CI
+- Đường lùi: Giữ PR mở và tách bản phát hành nếu chưa đủ bằng chứng
+
+### D-019 · 2026-12-20T10:42:21+00:00 · PR #88: xử lý hai hồi quy ở truy vấn mở rộng?
+
+- Phương án: (1) Trả documentId từ bridge và giới hạn riêng lượt tra bộ nhớ · (2) Bắt buộc lưu trước và chia nhỏ mọi truy vấn
+- Chọn: Trả documentId từ bridge và giới hạn riêng lượt tra bộ nhớ
+- Lý do (tiêu chí chất lượng cuối): Dùng cùng định danh với FindDocument, giữ tra nguồn cho câu hỏi nhiều mã
+- Đường lùi: Giữ tương thích với bridge cũ qua trường filename, dừng đếm nếu khác tài liệu

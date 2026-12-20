@@ -25,5 +25,9 @@ htmlcov/
 /cad/
 /projects/*
 !/projects/README.md
+/workspaces/office/*
+!/workspaces/office/README.md
+/workspaces/projects/*
+!/workspaces/projects/README.md
 addin/**/bin/
 addin/**/obj/

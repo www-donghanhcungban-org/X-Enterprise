@@ -24,6 +24,7 @@ if "--preview" in sys.argv:
 STAGE = OUT / "stage"
 ADDIN_OUT = ROOT / ".build" / "xmcp-addin"
 PYTHON_VERSION = sys.version.split()[0]  # nhúng đúng phiên bản của venv để wheel cp3xx khớp
+EMBED_SHA256 = {"3.15.2": "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"}
 EMBED_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_VERSION}-embed-amd64.zip"
 
 
@@ -52,6 +53,8 @@ def find_iscc() -> str:
 
 def main() -> None:
     version = addin_version()
+    if PYTHON_VERSION not in EMBED_SHA256:
+        raise SystemExit("Chưa xác minh SHA-256 cho Python nhúng " + PYTHON_VERSION)
     if STAGE.exists():
         shutil.rmtree(STAGE)
     STAGE.mkdir(parents=True)
@@ -71,7 +74,8 @@ def main() -> None:
     if not zip_path.exists():
         print("tải", EMBED_URL, flush=True)
         urllib.request.urlretrieve(EMBED_URL, zip_path)  # noqa: S310  # https cố định python.org
-    print("sha256 Python nhúng:", hashlib.sha256(zip_path.read_bytes()).hexdigest(), flush=True)
+    if hashlib.sha256(zip_path.read_bytes()).hexdigest() != EMBED_SHA256[PYTHON_VERSION]:
+        raise SystemExit("SHA-256 Python nhúng không khớp")
     py_dir = STAGE / "python"
     with zipfile.ZipFile(zip_path) as z:
         z.extractall(py_dir)
@@ -83,8 +87,6 @@ def main() -> None:
     site = py_dir / "Lib" / "site-packages"
     site.mkdir(parents=True)
     run([sys.executable, "-m", "pip", "install", "--target", str(site), "--no-compile", "--disable-pip-version-check", str(ROOT)])
-    for junk in ROOT.glob("build"):
-        shutil.rmtree(junk, ignore_errors=True)
 
     # 4) script hub + đăng ký tác vụ
     run([sys.executable, str(ROOT / "launcher" / "build.py"), "--output", str(STAGE / "launcher")])
@@ -97,6 +99,12 @@ def main() -> None:
     run([find_iscc(), f"/DAppVersion={version}", f"/DStage={STAGE}", str(iss)])
     exe = OUT / f"XMCP-Setup-{version}.exe"
     print(exe, exe.stat().st_size, "byte; sha256", hashlib.sha256(exe.read_bytes()).hexdigest())
+    archive = shutil.make_archive(str(OUT / f"XmcpBridge-{version}"), "zip", STAGE / "addin", bundle.name)
+    for artifact in (exe, Path(archive)):
+        digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        artifact.with_name(artifact.name + ".sha256").write_text(
+            f"{digest}  {artifact.name}\n", encoding="ascii", newline="\n"
+        )
 
 
 if __name__ == "__main__":

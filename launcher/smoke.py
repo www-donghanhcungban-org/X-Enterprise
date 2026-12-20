@@ -36,7 +36,21 @@ with tempfile.TemporaryDirectory() as directory:
                     route.fulfill(json={"ok": True})
 
                 page.route("**/api/vps/open", capture)
+                page.route("**/api/ai/open", capture)
+                page.route("**/api/ai/project", capture)
                 page.goto(data["url"] + "/?token=" + data["token"])
+                with page.expect_response("**/api/ai/project"):
+                    page.get_by_role("button", name="Hỏi hồ sơ").click()
+                if calls != [{}]:
+                    raise RuntimeError("Unexpected project assistant request")
+                calls.clear()
+                print("Project assistant click intercepted OK")
+                with page.expect_response("**/api/ai/open"):
+                    page.get_by_role("button", name="Mở Qwen3.5 4B ngoại tuyến").click()
+                if calls != [{}]:
+                    raise RuntimeError("Standalone chat sent an unexpected request")
+                calls.clear()
+                print("Standalone Qwen click intercepted OK")
                 page.locator("#launcher-core").click()
                 page.locator("#launcher-settings").click()
                 page.locator('[data-view="vps"]').click()
@@ -51,6 +65,7 @@ with tempfile.TemporaryDirectory() as directory:
         for path, expected in [
             ("/", b"X-MCP"),
             ("/app.js", b"updateClonePath"),
+            ("/app.js", b"Qwen3.5 4B"),
             ("/health", b"1.4.1"),
             ("/api/vps", b"instabox"),
             ("/api/quit", b"ok"),

@@ -50,7 +50,7 @@ public static class Queries
             throw new ApiException(409, "E-FLAT-BLOCK: nested_block_audit");
         return query switch
         {
-            "drawing_info" => DrawingInfo(db),
+            "drawing_info" => DrawingInfo(db, doc.Name),
             "layers" => Page(query, Layers(db, tr), limit, offset),
             "blocks" => Page(query, Blocks(db, tr), limit, offset),
             "text" => Page(query, Texts(db, tr), limit, offset),
@@ -106,8 +106,9 @@ public static class Queries
         };
     }
 
-    private static JsonObject DrawingInfo(Database db) => new()
+    private static JsonObject DrawingInfo(Database db, string documentId) => new()
     {
+        ["documentId"] = documentId,
         ["filename"] = db.Filename,
         ["dwgVersion"] = db.LastSavedAsVersion.ToString(),
         ["unitsValue"] = (int)db.Insunits,

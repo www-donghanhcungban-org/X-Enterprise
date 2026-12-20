@@ -115,7 +115,9 @@ class ToolsSnapshotTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_read_and_write_tools_are_separated_by_name(self) -> None:
         names = {str(t["name"]) for t in await current_tools()}
-        self.assertEqual(len(names), 10)
+        self.assertEqual(len(names), 13)
+        self.assertIn("project_search", names)
+        self.assertTrue({"memory_recall", "memory_propose"} <= names)
         # Không có tool CAD ở điểm cuối này (K-05): CAD đi qua /mcp/cad riêng.
         self.assertFalse({n for n in names if n.startswith("cad_")})
 

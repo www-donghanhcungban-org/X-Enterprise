@@ -49,6 +49,14 @@
   </svg>
 
   <main id="launcher-home" class="launcher-home" aria-label="Màn hình chính AI-Launch">
+    <div class="local-assistants">
+    <button type="button" id="launcher-knowledge" class="button secondary" hidden title="Đối chiếu hồ sơ dự án trên máy">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Hỏi hồ sơ
+    </button>
+    <button type="button" id="launcher-qwen" class="button primary" aria-label="Mở Qwen3.5 4B ngoại tuyến" title="Trò chuyện trên máy, không kết nối SSH">
+      <svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg>Mở Qwen3.5 4B
+    </button>
+    </div>
     <div class="hive-stage">
       <button type="button" id="launcher-core" class="hive-cell launcher-core" aria-expanded="false" aria-controls="launcher-cells">
         <span class="hive-jewel" aria-hidden="true"><span class="hive-face"></span><span class="hive-facet"></span><span class="hive-sheen"></span><svg class="icon"><use href="#i-hive"/></svg></span>

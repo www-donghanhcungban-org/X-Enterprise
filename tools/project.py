@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-ROOT = REPO / "projects"
+ROOT = REPO / "workspaces" / "projects"
 
 
 def directory(base, name):
@@ -230,6 +230,8 @@ def run(project, revision, drawing, gap, clean, label, profile_name=None, order_
     sys.path.insert(0, str(REPO / "addin" / "MepClean"))
     from run import run as analyze
 
+    if not (project / "lan-chay" / revision).resolve().as_posix().isascii():
+        raise ValueError("Cần đường dẫn ASCII cho script AutoCAD. Chưa tạo lần chạy.")
     folder, files = start(project, revision, drawing)
     source = project / "nguon" / drawing
     report = folder / "kiem-tra"
@@ -274,8 +276,10 @@ def main():
         for project in sorted(ROOT.iterdir()):
             if project.is_dir() and project.absolute() == project.resolve():
                 folder = directory(project, "lan-chay")
-                if folder.is_dir():
+                if folder.is_dir() or (project / "DU-AN.md").is_file():
                     print(project.name)
+                    if not folder.is_dir():
+                        continue
                     for f in sorted(folder.iterdir()):
                         if f.is_dir() and f.resolve() == f.absolute():
                             state = "có manifest" if (f / "manifest.json").is_file() else "DỞ • không dùng"

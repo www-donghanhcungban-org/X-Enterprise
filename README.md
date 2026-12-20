@@ -15,7 +15,9 @@ xmcp repo list
 
 Lặp lại `--home DISTRO HOME` cho từng distro dùng dấu ngã. Lệnh đọc tên, đường dẫn và distro từ `%APPDATA%\AI-Launch\config.json`. Chạy lại sau khi thêm dự án. Đường dẫn đã nhập được giữ nguyên, mục lỗi trả mã 2 và các mục hợp lệ vẫn được nhập. Không chạy lệnh trong cấu hình hoặc xóa repo cũ.
 
-[Quản lý dự án MEP](projects/README.md) · Khởi tạo nguồn, rà DWG, lọc nền Xref đã bind, in PDF và xuất hai bảng Excel theo lần chạy.
+[Quản lý dự án MEP](workspaces/projects/README.md) · Khởi tạo nguồn, rà DWG, lọc nền Xref đã bind, in PDF và xuất hai bảng Excel theo lần chạy.
+
+[Bộ nhớ dài hạn](launcher/README.md#bộ-nhớ-dài-hạn) · Tra cứu, duyệt và thu hồi theo phạm vi. [Mã hóa và giới hạn](docs/adr/0004-bo-nho-dpapi.md).
 
 Máy chủ MCP cục bộ cho một máy làm việc: nối AI với AutoCAD và Revit, cho các AI CLI khác hãng nhắn cho nhau, và giữ ngữ cảnh khi AI này bàn giao việc cho AI kia giữa các repo.
 

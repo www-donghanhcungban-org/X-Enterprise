@@ -6,6 +6,7 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
 ## Trạng thái (bản 0.3.1)
 
 - **Đọc**: `drawing_info`, `layers`, `blocks`, `text`, `stats`.
+  Từ 0.5.0, dùng `drawing_info.documentId` làm `document_id` cho từng trang. Trường `filename` có thể chỉ tới tệp mẫu khi bản vẽ chưa lưu.
 - **Ghi có kiểm soát** (`POST /execute`, hub dùng qua `cad_preview` → `cad_commit`):
   - `layer_create`: tạo layer mới, không sửa layer có sẵn.
   - `layer_set`: đổi tắt/đóng băng/khoá/màu của layer đã có (từ chối layer xref và việc đóng băng layer hiện hành).
@@ -63,8 +64,8 @@ Script build add-in, chép vào `ApplicationPlugins` (AutoCAD tự nạp mỗi l
 hub (`127.0.0.1:8930`) bật khi đăng nhập Windows, chạy bằng `pythonw.exe` + `scripts/chay_hub.pyw` (không cửa sổ nào), chết thì dựng lại sau 5 giây
 (Task Scheduler không tự chạy lại khi tiến trình con bị giết — đã thử). Nếu cả vòng lặp bị giết (đã gặp một lần: mã thoát
 `0xC000013A`, kiểu Ctrl+C/đóng console, chưa rõ nguyên nhân), trigger lặp mỗi 5 phút của tác vụ chạy lại hub. Log: `%LOCALAPPDATA%\xmcp\hub.log`.
-`cai-dat.ps1` chỉ dùng ASCII vì Windows PowerShell 5.1 đọc UTF-8 không BOM theo ANSI. Bản 0.4.0 là phiên bản gói (bundle);
-`0.3.1-xmcp` trong `cad_status` là phiên bản giao thức bridge.
+`cai-dat.ps1` chỉ dùng ASCII vì Windows PowerShell 5.1 đọc UTF-8 không BOM theo ANSI. Bản 0.5.0 là phiên bản gói (bundle).
+`0.4.1-mep-preview` trong `cad_status` là phiên bản giao thức bridge.
 
 ## Build và cài thủ công (không cần quyền quản trị)
 

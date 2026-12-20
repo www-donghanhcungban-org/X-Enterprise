@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import ipaddress
+import re
 import secrets
 import sqlite3
 from collections.abc import Mapping
@@ -19,6 +20,7 @@ from datetime import UTC, datetime
 from .store import Store
 
 _ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
+LOCAL_READER = "qwen-local"
 TOKEN_PREFIX = "xmcp_"  # noqa: S105 - tiền tố nhận dạng, không phải bí mật
 
 
@@ -50,6 +52,8 @@ def new_token() -> str:
 def issue_agent(store: Store, name: str, program: str, *, cad_write: bool = False) -> tuple[Agent, str]:
     """Tạo AI mới, trả `(agent, token)`. Token không lấy lại được: mất thì `rotate_token`."""
     name = name.strip()
+    if cad_write and name == LOCAL_READER:
+        raise ValueError("Trợ lý cục bộ chỉ được đọc.")
     if not name or not program.strip():
         raise ValueError("name và program không được rỗng")
     token = new_token()
@@ -79,8 +83,10 @@ def set_cad_write(store: Store, names: list[str] | None, allowed: bool) -> list[
     rows = store.conn.execute("SELECT name FROM agent ORDER BY name").fetchall()
     known = [r["name"] for r in rows]
     if names is None:
-        targets = known
+        targets = [n for n in known if not allowed or n != LOCAL_READER]
     else:
+        if allowed and LOCAL_READER in names:
+            raise ValueError("Trợ lý cục bộ chỉ được đọc.")
         missing = [n for n in names if n not in known]
         if missing:
             raise ValueError(f"không có AI tên {', '.join(map(repr, missing))}")
@@ -103,7 +109,8 @@ def authenticate(store: Store, token: str | None, *, now: datetime | None = None
         raise AuthError(401, "token không hợp lệ")
     stamp = (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ")
     store.conn.execute("UPDATE agent SET last_seen = ? WHERE id = ?", (stamp, row["id"]))
-    return Agent(row["id"], row["name"], row["program"], bool(row["cad_write"]))
+    write = row["name"] != LOCAL_READER and bool(row["cad_write"])
+    return Agent(row["id"], row["name"], row["program"], write)
 
 
 def bearer_token(headers: Mapping[str, str]) -> str | None:
@@ -119,10 +126,10 @@ def bearer_token(headers: Mapping[str, str]) -> str | None:
 def _host_only(value: str) -> str:
     """Bỏ cổng khỏi `host[:port]`, giữ ngoặc của IPv6."""
     value = value.strip().lower()
-    if value.startswith("["):
-        end = value.find("]")
-        return value[: end + 1] if end != -1 else value
-    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+    match = re.fullmatch(r"(\[::1\]|localhost|127\.0\.0\.1)(?::([0-9]{1,5}))?", value)
+    if not match or (match[2] and not 1 <= int(match[2]) <= 65535):
+        return ""
+    return str(match[1])
 
 
 def is_loopback(address: str) -> bool:
@@ -143,6 +150,6 @@ def check_request(headers: Mapping[str, str], client_ip: str) -> None:
     origin = lowered.get("origin")
     if origin is not None:
         # Client CLI không gửi Origin; trình duyệt thì có → chỉ nhận nếu cũng là loopback.
-        authority = origin.split("://", 1)[-1].split("/", 1)[0]
-        if "://" not in origin or _host_only(authority) not in _ALLOWED_HOSTS:
+        scheme, _, authority = origin.partition("://")
+        if scheme not in ("http", "https") or _host_only(authority) not in _ALLOWED_HOSTS:
             raise AuthError(403, "Origin không được phép")

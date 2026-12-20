@@ -17,8 +17,20 @@ namespace AILaunch
         const string Connector = @"C:\VPS\Connect-Vps.ps1";
         const string Instabox = @"C:\VPS\INSTABOX.SH\XAgent.ps1";
         static readonly string Ai = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"XMCP\offline-ai");
-        static readonly string Cli = Path.Combine(Ai, "llama-cli.exe");
-        static readonly string Model = Path.Combine(Ai, "model.gguf");
+        const string ModelFile = "qwen3.5-4b.gguf";
+        static readonly string Model = Path.Combine(Ai, ModelFile);
+        static readonly string DeviceFile = Path.Combine(Ai, "device.txt");
+        static readonly string Device = File.Exists(DeviceFile) ? File.ReadAllText(DeviceFile).Trim() : "";
+        static readonly string Cli = Path.Combine(Ai, Device == "" ? "" : "vulkan", "llama-cli.exe");
+
+        static ProcessStartInfo Chat()
+        {
+            string args = "--offline -c 4096 -b 512 --reasoning off --no-warmup -m ";
+            if (Device == "") return Terminal(Cli, args + ModelFile, Ai);
+            if (!Regex.IsMatch(Device, @"^Vulkan[0-9]+$")) throw new ArgumentException("GPU không hợp lệ.");
+            return Terminal(Cli, args + @"..\" + ModelFile + " -dev " + Device +
+                " -sm none -ngl all --fit off -ot token_embd.weight=" + Device, Path.GetDirectoryName(Cli));
+        }
         static readonly string PowerShell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
         static readonly string Ssh = Path.Combine(Environment.SystemDirectory, @"OpenSSH\ssh.exe");
         static readonly object Gate = new object();
@@ -83,6 +95,26 @@ namespace AILaunch
             throw new ArgumentException("Hồ sơ VPS không hợp lệ.");
         }
 
+        static DateTime lastChat;
+
+        internal static object OpenChat(Func<string, bool> exists, Action<ProcessStartInfo> start)
+        {
+            lock (Gate)
+            {
+                if (!exists(Cli) || !exists(Model))
+                    throw new ArgumentException("Thiếu Qwen3.5 4B hoặc llama.cpp. Chạy python launcher/setup_ai.py --vulkan.");
+                if ((DateTime.UtcNow - lastChat).TotalSeconds < 2)
+                    throw new ArgumentException("Đang mở Qwen, vui lòng đợi.");
+                try { start(Chat()); }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    throw new ArgumentException("Không mở được Qwen. Kiểm tra quyền chạy llama-cli.exe.");
+                }
+                lastChat = DateTime.UtcNow;
+                return new { ok = true };
+            }
+        }
+
         public static object Open(VpsRequest request)
         {
             return Open(request, File.Exists, info => Process.Start(info));
@@ -105,7 +137,7 @@ namespace AILaunch
                 {
                     if (request.mode == "both")
                     {
-                        start(Terminal(Cli, "--offline -m model.gguf -c 4096", Ai));
+                        start(Chat());
                         opened = true;
                     }
                     start(ssh);

@@ -4,6 +4,10 @@
 
 ## Đang làm
 
+- [AI-Launch tích hợp](launcher/README.md) · Dựng bằng `python launcher/build.py`, kiểm bằng `python launcher/smoke.py`. Repo ngoài chỉ quản lý đường dẫn và cách chạy. Khi clone mới dùng Double Folder.
+
+- D-008 · [Hub đa năng](docs/plans/2026-12-20-hub-da-nang.md) theo [ADR-0003](docs/adr/0003-hub-da-nang.md). Office đang ở mức CLI. VPS, website và webapp là hướng tích hợp sau, chưa kết nối máy chủ.
+
 - D-007 · [Đối soát hình học MEP](docs/research/2026-12-20-doi-soat-hinh-hoc.md) đã chạy với DWG mm, ghép đơn theo khung và xuất vật tư theo căn cứ. Xem cờ, phần dư hai chiều, mối chưa đủ chiều cao và các định mức còn thiếu trước khi chốt.
 
 - D-006 · Tất cả dự án MEP mới vào [projects/](projects/README.md). Giữ cad/ làm kho nguồn cũ. Kiểm manifest, báo cáo khung bao và hai bảng Excel trước nghiệm thu. Coverage 100% áp dụng riêng cho phạm vi hub đã cấu hình.
@@ -11,17 +15,8 @@
 - D-003 · Với DWG mới, chạy [MepClean](addin/MepClean/README.md) `--audit-only` trước, rà danh sách dự kiến gỡ rồi kiểm lại bản sao. Đối chiếu DIM, tim tuyến, chồng nét, khe hở và phạm vi thiếu trong báo cáo. Không dùng chiều dài nét vẽ làm BOQ đã duyệt.
 
 - Quy ước dự án cho các DWG tiếp theo trong `cad/` (D-002) — trước khi bóc, tạo bản sao gỡ MEP trong nền Xref đã tích hợp bằng [MepClean](addin/MepClean/README.md). Giữ thiết kế chính và nguồn. Mẫu đã mở lại và đối chiếu 328.120 phần tử sau khi gỡ 3.785 phần tử Model và 328 phần tử lồng. Tên và layer là dấu hiệu nhận diện, cần rà CSV trước khi bóc.
-- Không có việc dở. `main` được bảo vệ: chỉ vào qua PR, CI `gate` xanh, cấm force-push/xoá nhánh, lịch sử tuyến tính, áp cả admin.
-- Hub (`/mcp`, 10 tool): `T-010`…`T-019` (lõi, CLI, cấu hình client), `T-040` claim, `T-041` cảnh báo trước commit, `T-042` hook đầu phiên, `T-043` ảnh chụp việc dở. Ảnh chụp chỉ chạy khi hub khởi động với `XMCP_ALLOW_SNAPSHOTS=1` và lời gọi có `snapshot=true`.
-- Khoá nhánh (#40): `branch_work` ở `/mcp/branch` (`status/acquire/renew/checkpoint/release`, `lease_id`) và `xmcp branch-run` tự gia hạn. Chỉ là lời hứa phối hợp; hub không ghi lên GitHub.
-- CAD (`/mcp/cad`, 6 tool: `cad_status/catalog/query/preview/commit/job`): ghi cần quyền `cad_write` (`xmcp token create --cad-write`, `xmcp token grant`), `dryRun` do hub đặt, mỗi token ghi một lần, sổ `cad_op` ghi trước khi gửi, timeout = "chưa rõ" và cấm gửi lại. `cad_query` từ chối `show_entities` và `selection` có `handles` (đổi giao diện AutoCAD).
-- Quản lý AI: `xmcp token create-all [--cad-write]` (claude-code, codex, antigravity) và `xmcp token grant (--all | tên…) [--revoke]`. Clone là dùng: `.mcp.json` (Claude Code) và `.codex/config.toml` (Codex) nối tới hub `127.0.0.1:8930` bằng biến `XMCP_TOKEN`, repo không chứa token; README mục "Bắt đầu nhanh". Host lạ bị chặn 421 ở `/mcp`, `/mcp/cad`, `/mcp/branch`.
-- Ba bridge, hub chọn theo `XMCP_CAD_BRIDGE=auto|xmcp|dhcb`; khi ghi thì theo tên lệnh để xem trước và ghi tới cùng một bridge: (1) add-in C# riêng `addin/autocad` 0.3.1 (ADR-0002; AutoCAD 2026; cổng 8776; đọc 5 truy vấn, ghi `layer_create`/`layer_set`/`text_replace`/`entity_delete`; lúc ghi kế hoạch tính lại phải trùng lần xem trước, không thì `E-PREVIEW-CHANGED`; logic thuần có test: `dotnet test addin/tests/XmcpPure.Tests`), (2) bridge Dhcb-Tools (cổng 8766), (3) `dxf_bridge.py` đọc DXF văn bản (`XMCP_DXF_DIR`). Build/cài add-in: `addin/README.md`.
-- Cài và vận hành (0.4.0): `XMCP-Setup-<bản>.exe` (Inno Setup, `scripts/build-installer.py`) cài add-in + hub (Python nhúng) không cần quyền quản trị; tác vụ `XMCP-Hub` chạy ngầm bằng `pythonw` + `scripts/chay_hub.pyw` (Job Object, dựng lại sau 5 giây, trigger lặp 5 phút). Add-in có tab ribbon X-MCP (`XMCPSTATUS`, `XMCPLOG`). `xmcp setup codex|antigravity [--cad-write]` cấp token và lưu thẳng vào client, không in token. Biến token `XMCP_TOKEN_<TÊN AI>` (`_CLAUDE_CODE`, `_CODEX`, `_ANTIGRAVITY`); `XMCP_TOKEN` trơn chỉ là biến chung của `prime|precommit|stdio|branch-run`. Chưa thử: bộ cài trên máy sạch (và trình gỡ), Antigravity thật, Grok chưa hỗ trợ, bộ cài chưa ký số.
-- Chuyển từ Dhcb-Tools (bậc 1, xong): kho block MEP (DWG, `danh-muc.json`, `quy-tac.json`) vào `src/xmcp/data/kho_block_mep/` (Apache-2.0, `NGUON.md`) và tool đọc `cad_block_catalog` ở `/mcp/cad` (7 tool). Script `nhan_dien_phu_kien.py` ở `tools/kho-block-mep/`. Bậc 2 xong: lệnh ghi `block_insert` ở add-in (chèn block từ kho qua xem trước, đã chạy thật: `giai-doan-4/block-insert-that.md`; chưa kiểm UNDO, layer khoá, xoay/tỉ lệ ≠ 1 trên AutoCAD). Bậc 3 một phần: `layer_import`, `entity_layer_assign` và `layer_translate` xong (`layer-translate-that.md`) (mảng JSON, `giai-doan-4/layer-import-that.md`, `entity-layer-assign-that.md`). Đọc thêm `xref_audit`/`layer_standard_check` (`xref-layer-chuan-that.md`), `block_quantity`/`block_attributes` (`giai-doan-3/block-quantity-that.md`), `attribute_set` (thay AttributeImport/Increment/AutoNumbering; `attribute-set-that.md`, DXF thử có thuộc tính). `drawing_purge` thay DrawingCleanup (`drawing-purge-that.md`). Dọn hàng loạt thư mục bằng `accoreconsole` đã thử và BỊ LOẠI (đổi nội dung: `don-rac-hang-loat-ket-qua-thu.md`, mã ở nhánh `wip/tidy-accore`); hướng an toàn là add-in tự mở/dọn/lưu từng file. Còn: (4) Revit (chưa có host thật để thử). Không chép cả Dhcb-Tools một lần: mỗi bậc một PR có bằng chứng chạy thật.
-- Bằng chứng chạy thật: `docs/bang-chung/` — `giai-doan-0/client-that.md` (Codex CLI nối hub, `T-004` một phần), `giai-doan-1/ban-giao-that.md` (`T-020`: bàn giao Claude→Codex qua hub), `giai-doan-3/doc-that.md` (đọc AutoCAD), `giai-doan-4/ghi-that.md` (`T-053`, qua Dhcb-Tools) và `ghi-addin-rieng.md` (add-in riêng, qua hub). Đã chạy trên bản sao bản vẽ.
-- Rà độc lập lần 2 đã sửa (`ghi-addin-rieng-04.md`): ghi gắn với trạng thái lúc xem trước, MText giữ mã định dạng, `entity_delete` chỉ nhận phần tử ở mô hình/layout, tham số sai kiểu bị từ chối, trần 256 xem trước, `cad_catalog` khi chỉ có add-in riêng, `branch-run` bỏ qua Ctrl+C và thử gia hạn lại khi hub chập chờn.
-- Rà độc lập (reviewer-alt) đã sửa xong: DXF, cổng snapshot, huỷ giữa `cad_commit`, đường dẫn repo, stdio xác thực lại token mỗi lần gọi, git của `prime`/`handoff_*` chạy ở luồng phụ.
+
+- D-015 · AI-Launch tra đường dẫn, phát hiện xung đột và tra bảng theo điều kiện trước khi gọi GPU. LoRA chỉ dùng qua `/lora`. [Đo và kiểm lại](launcher/README.md#kiểm-tra-quy-trình). [Lịch sử hub và CAD](docs/research/2026-12-20-lich-su-hub.md).
 
 ## Tiếp theo
 
@@ -45,8 +40,8 @@
 
 ## Bàn giao phiên
 
-- Commit cuối trên `main`: xem `git log -1 origin/main`. CI: `.github/workflows/ci.yml` chạy gate trên mỗi PR.
-- Lệnh kiểm nhanh (Windows: `.venv/Scripts/…`): `ruff format src tests`, `ruff check src tests`, `mypy`, `coverage run -m unittest discover -s tests -t .`, `coverage report` (fail_under 97). Lần cuối: 326 test OK, coverage 98%.
-- Phần C# của add-in không nằm trong CI (cần AutoCAD cài sẵn): kiểm bằng cách chạy thật, ghi ở `docs/bang-chung/`.
+- Mốc gốc `3f4dc80` trên `origin/main`. Thay đổi `feat/office-index` đang ở máy, chưa xác nhận CI từ xa. Nhánh main qua PR với cổng gate.
+- Kiểm Python bằng `python scripts/check_project.py`. Thêm `--desktop` để dựng và kiểm AI-Launch trên Windows. Xem tách biệt bài đo GPU trong launcher/README.md.
+- CI chạy logic C# thuần. Phần gọi API AutoCAD cần chạy thật, ghi bằng chứng ở `docs/bang-chung/`.
 - Chưa kiểm: Revit; AutoCAD ngoài 2026; Antigravity nối hub; nhiều CLI khác hãng cùng lúc; bộ conformance MCP chính thức.
 - Câu hỏi cần người: 7 câu ở mục 5 của kế hoạch.

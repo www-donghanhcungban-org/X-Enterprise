@@ -1,0 +1,100 @@
+"""Search only registered project notes and relative document names."""
+
+from __future__ import annotations
+
+import json
+import re
+from bisect import insort
+from pathlib import Path
+
+from .memory import Memory, normalize
+
+FORMATS = {
+    ".pdf",
+    ".xlsx",
+    ".xlsm",
+    ".docx",
+    ".pptx",
+    ".dwg",
+    ".rvt",
+    ".dxf",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".csv",
+    ".md",
+}
+
+
+STOP_WORDS = frozenset(
+    "tim kiem tep file du an ho so cho xem cua co dung gi nao trong o dau va hay la".split()
+)
+
+
+def keywords(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", normalize(text))) - STOP_WORDS
+
+
+def search(mem: Memory, project: str, query: str) -> str:
+    if not re.fullmatch(r"[\w-]{1,64}", project) or not query.strip() or len(query.encode()) > 600:
+        raise ValueError("Sai mã hoặc câu hỏi.")
+    terms = keywords(query) - {normalize(project)}
+    if not terms:
+        raise ValueError("Cần từ khóa hoặc đuôi tệp.")
+    extensions = FORMATS.intersection("." + word for word in terms)
+    with mem.open("projects/" + project) as (_, row):
+        root = Path(row["folder"])
+        if not row["folder"] or not root.is_dir() or root.resolve() != root.absolute():
+            raise ValueError("Thư mục chưa sẵn sàng.")
+        notes: list[tuple[int, str, str]] = []
+        files: list[tuple[bool, int, str]] = []
+        path = root / "DU-AN.md"
+        if path.is_file() and path.resolve() == path and path.stat().st_size <= 2_000_000:
+            archived = False
+            for i, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+                if line.startswith(("# ", "## ")):
+                    archived = "ho so cu" in normalize(line)
+                if archived or line.startswith(("#", "|")) or len(line) > 1600:
+                    continue
+                score = len(terms & keywords(line))
+                if score:
+                    insort(notes, (-score, f"DU-AN.md:{i}", line))
+                    del notes[6:]
+        scanned = 0
+        for base, dirs, names in root.walk():
+            dirs[:] = sorted(
+                d
+                for d in dirs
+                if not d.startswith(".") and not (base / d).is_junction() and not (base / d).is_symlink()
+            )
+            if base.resolve() != base:
+                dirs.clear()
+                continue
+            relative = base.relative_to(root)
+            if len(relative.parts) >= 10:
+                dirs.clear()
+            folder_terms = keywords(relative.as_posix())
+            for name in sorted(names):
+                scanned += 1
+                if scanned > 5000:
+                    break
+                item = base / name
+                if name.startswith((".", "~$")) or item.suffix.lower() not in FORMATS or item.is_symlink():
+                    continue
+                rel = (relative / name).as_posix()
+                name_terms = keywords(name)
+                score = len(terms & (folder_terms | name_terms)) + 2 * len(terms & name_terms)
+                if score and len(rel) <= 420:
+                    # Prioritize the requested format before truncating the result list.
+                    insort(files, (item.suffix.lower() not in extensions, -score, rel))
+                    del files[16:]
+            if scanned > 5000:
+                break
+        return json.dumps(
+            {
+                "notes": [[ref, line] for _, ref, line in notes[:5]],
+                "files": [rel for _, _, rel in files[:15]],
+                "more": scanned > 5000 or len(files) > 15 or len(notes) > 5,
+            },
+            ensure_ascii=False,
+        )

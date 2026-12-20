@@ -332,6 +332,21 @@ namespace AILaunch
             }
         }
 
+        private static readonly string Assistant = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assistant.pyz");
+        private static readonly string Python = LocalPython();
+        private static string LocalPython()
+        {
+            using (var data = Assembly.GetExecutingAssembly().GetManifestResourceStream("local-python"))
+            {
+                if (data == null) return "";
+                using (var reader = new StreamReader(data)) return reader.ReadToEnd();
+            }
+        }
+
+        private static bool HasAssistant() { return File.Exists(Python) && File.Exists(Assistant); }
+        private readonly object assistantGate = new object();
+        private DateTime lastAssistant;
+
         private void HandleAPI(NetworkStream stream, Request r)
         {
             if (r.Method == "GET" && r.Path == "/api/vps")
@@ -340,7 +355,7 @@ namespace AILaunch
             }
             if (r.Method == "GET" && r.Path == "/api/state")
             {
-                SendJson(stream, 200, new { config=store.Snapshot(), system=RefreshSystem(), version=Program.Version, configPath=store.FilePath }); return;
+                SendJson(stream, 200, new { config=store.Snapshot(), system=RefreshSystem(), version=Program.Version, configPath=store.FilePath, assistant=HasAssistant() }); return;
             }
             if (r.Method == "GET" && r.Path == "/api/export")
             {
@@ -349,6 +364,23 @@ namespace AILaunch
             if (r.Method != "POST") { SendJson(stream, 405, new { error="Method not allowed." }); return; }
             if (!r.Header("Content-Type").StartsWith("application/json", StringComparison.OrdinalIgnoreCase) && r.Body.Length > 0) { SendJson(stream, 415, new { error="Cần nội dung JSON." }); return; }
             if (r.Path == "/api/heartbeat") { SendJson(stream, 200, new { ok=true }); return; }
+            if (r.Path == "/api/ai/project")
+            {
+                lock (assistantGate)
+                {
+                    if (!HasAssistant()) throw new ArgumentException("Chưa có trợ lý hồ sơ trên máy.");
+                    if ((DateTime.UtcNow - lastAssistant).TotalSeconds < 2)
+                        throw new ArgumentException("Đang mở trợ lý hồ sơ.");
+                    Process.Start(new ProcessStartInfo(Python, "-I -X utf8 \"" + Assistant + "\"")
+                        { UseShellExecute = true, WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory });
+                    lastAssistant = DateTime.UtcNow;
+                }
+                SendJson(stream, 200, new { ok=true }); return;
+            }
+            if (r.Path == "/api/ai/open")
+            {
+                SendJson(stream, 200, Vps.OpenChat(File.Exists, info => Process.Start(info))); return;
+            }
             if (r.Path == "/api/vps/open")
             {
                 SendJson(stream, 200, Vps.Open(Json.Decode<VpsRequest>(r.Body))); return;
