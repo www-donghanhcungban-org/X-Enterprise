@@ -12,17 +12,17 @@ Bản thử nghiệm 0.4.1-mep-preview cho AutoCAD 2026, thay v2. Bản vá áp 
 1. Lưu bản sao, ghi lại đơn vị, phạm vi tầng, layer, phiên bản và xref_audit. Giữ nguyên tệp trong suốt thời gian kiểm tra.
 2. Kiểm tra cấu trúc. Nếu vi phạm, dừng xuất bảng kiểm, xem tên cha, con và handle. Chỉnh bản sao rồi kiểm lại. Không tự phá block.
 3. Đối chiếu số lượng tổng kể cả tham chiếu trước khi tách Xref. So sánh dữ liệu cục bộ với bảng kỹ sư lập độc lập. Rà hình và kiểm lại trước khi duyệt.
-4. Nếu cần thay v2 thì dùng nhánh sạch từ mã gốc. Chạy git apply --check rồi git apply với flat.patch. Build và triển khai thử theo addin/README.md của X-MCP. Giữ bản cũ để khôi phục. build/ chứa kết quả biên dịch, không cài song song hai phiên bản. Kiểm cad_status đúng 0.4.1-mep-preview.
+4. Build và triển khai thử theo addin/README.md của X-MCP. Giữ bản cũ để khôi phục, không cài song song hai phiên bản. Kiểm cad_status đúng 0.4.1-mep-preview.
 5. Trong bridge dùng nested_block_audit và phân trang đến khi hasMore=false. Truy vấn block_quantity và block_attributes vẫn là số liệu thô, gồm Xref để kiểm kê. Script audit_live.py tách Xref bằng isXref và kiểm trước, sau. block_insert kiểm cả nguồn kho. Không kiểm soát chèn thủ công ngoài bridge.
 
-## Chạy thử PowerShell trong thư mục giải nén
+## Chạy thử PowerShell từ gốc repo sau khi cài môi trường dev
 ```
-$py = "C:\Users\liend\X-MCP\.venv\Scripts\python.exe"
+$py = (Resolve-Path .venv/Scripts/python.exe).Path
+& $py -m unittest tests.test_mep_verify
+Set-Location tools/mep-verify
 & $py -B tests_scope.py
 & $py -B test_verify.py
 & $py -B tests_live.py
-& $py -B mep_verify.py nested.dxf result1
-& $py -B mep_verify.py xref.dxf result2
 & $py -B mep_verify.py xt-verify.dxf result3 --boq check.csv
 & $py -B audit_live.py
 ```

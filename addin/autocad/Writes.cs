@@ -435,7 +435,8 @@ public static class Writes
 
         using (source)
         {
-            if ((source is not null && FlatBlocks.InvalidImport(source,sourceId)) || (hasDefinition && FlatBlocks.Inspect(db,tr,blocks[name!]).Any()))
+            if ((source is not null && FlatBlocks.InvalidImport(source, sourceId, layerName)) ||
+                (hasDefinition && FlatBlocks.Inspect(db, tr, blocks[name!], layerName).Any()))
                 return Failure("E-FLAT-BLOCK: source");
             var digest = Pure.PlanDigest([
                 $"block_insert:{name}:{Num(x)}:{Num(y)}:{Num(rotation)}:{Num(scale)}:{layerName.ToUpperInvariant()}"
@@ -481,7 +482,6 @@ public static class Writes
             }
 
             var modelSpace = (BlockTableRecord)tr.GetObject(blocks[BlockTableRecord.ModelSpace], OpenMode.ForWrite);
-            if (FlatBlocks.Blocked(db,tr)) throw new ApiException(409, "E-FLAT-BLOCK: imported definition");
             var reference = new BlockReference(new Point3d(x, y, 0), definitionId)
             {
                 Layer = layerName,
@@ -490,6 +490,7 @@ public static class Writes
             };
             modelSpace.AppendEntity(reference);
             tr.AddNewlyCreatedDBObject(reference, true);
+            if (FlatBlocks.Blocked(db, tr)) return Failure("E-FLAT-BLOCK: nested_block_audit");
             return Done($"Đã chèn block \"{name}\" tại {where}{tail}", 1, [reference.Handle.ToString()], digest);
         }
     }

@@ -3,6 +3,19 @@ using Xmcp;
 
 namespace XmcpPure.Tests;
 
+public class MepTests
+{
+    [Theory]
+    [InlineData("A-DOOR", "A-WALL", false)]
+    [InlineData("A-DOOR", "0", false)]
+    [InlineData("A-DOOR", "M-HVAC", true)]
+    [InlineData("PCCC-01", "0", true)]
+    [InlineData("2F_VHT_E_Light", "0", true)]
+    [InlineData("A-DOOR", "thoát nước", true)]
+    public void InsertionDependsOnNameAndLayer(string name, string layer, bool expected)
+        => Assert.Equal(expected, Pure.IsMep(name) || Pure.IsMep(layer));
+}
+
 public class FingerprintTests
 {
     private static JsonObject Obj(string json) => (JsonObject)JsonNode.Parse(json)!;

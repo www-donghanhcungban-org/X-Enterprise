@@ -1,25 +1,25 @@
 using Autodesk.AutoCAD.DatabaseServices;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 namespace Xmcp;
 
 internal static class FlatBlocks
 {
-    private static readonly Regex Pattern = new(@"(?:^|[^A-Z0-9])(?:MEP|HVAC|PCCC|FIRE|FP|ELV|ELEC|PLUMBING|DUCT|PIPE|SPRINKLER|SEAD|TEAD|FAD|RAD|SAD|EAD|CHWS|CHWR|FCU|AHU|CẤP NƯỚC|THOÁT NƯỚC|ĐIỆN)(?:$|[^A-Z0-9])|^(?:[0-9]+F[_-])?(?:VHT[_-])?(?:[MEP][_-]|(?:OG|NN|OD)[_-](?:PK|ONG)[_-])",RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100));
-    private static bool Mep(string value) => Pattern.IsMatch(value.Trim().ToUpperInvariant().Split(" - ")[0]);
+    private static bool Mep(string value) => Pure.IsMep(value);
     internal static bool External(BlockTableRecord def) =>
         def.IsFromExternalReference || def.IsFromOverlayReference || def.IsDependent;
-    internal static IEnumerable<JsonNode> Inspect(Database db, Transaction tr, ObjectId? target=null)
+    internal static IEnumerable<JsonNode> Inspect(Database db, Transaction tr, ObjectId? target=null, string? layer=null)
     {
         var table=(BlockTable)tr.GetObject(db.BlockTableId,OpenMode.ForRead);
         var marked=new HashSet<ObjectId>();
         var edges=new List<(BlockTableRecord Parent, BlockTableRecord Child,string Handle)>();
-        IEnumerable<ObjectId> ids=target.HasValue ? new[]{target.Value} : table.Cast<ObjectId>();
-        foreach(var id in ids)
+        var ids = target.HasValue ? new Queue<ObjectId>([target.Value]) : new Queue<ObjectId>(table.Cast<ObjectId>());
+        var seen = new HashSet<ObjectId>();
+        while (ids.TryDequeue(out var id))
         {
+            if (!seen.Add(id)) continue;
             var def=(BlockTableRecord)tr.GetObject(id,OpenMode.ForRead);
             if(External(def)) continue;
-            if(target.HasValue || Mep(def.Name)) marked.Add(id);
+            if(Mep(def.Name) || (id == target && layer != null && Mep(layer))) marked.Add(id);
             foreach(ObjectId childId in def)
             {
                 var obj=tr.GetObject(childId,OpenMode.ForRead);
@@ -35,10 +35,12 @@ internal static class FlatBlocks
                 }
                 var sub=(BlockTableRecord)tr.GetObject(child.BlockTableRecord,OpenMode.ForRead);
                 if(External(sub)) continue;
+                if (target.HasValue) ids.Enqueue(sub.ObjectId);
                 if(Mep(child.Layer) || Mep(sub.Name)) marked.Add(sub.ObjectId);
                 if(child.IsDynamicBlock)
                 {
                     var original=(BlockTableRecord)tr.GetObject(child.DynamicBlockTableRecord,OpenMode.ForRead);
+                    if (target.HasValue) ids.Enqueue(original.ObjectId);
                     if(Mep(original.Name) || Mep(child.Layer))
                     {
                         marked.Add(original.ObjectId);
@@ -54,9 +56,9 @@ internal static class FlatBlocks
                     ["child"]=edge.Child.Name,["handle"]=edge.Handle};
     }
     internal static bool Blocked(Database db,Transaction tr) => Inspect(db,tr).Any();
-    internal static bool InvalidImport(Database source,ObjectId id)
+    internal static bool InvalidImport(Database source,ObjectId id,string layer)
     {
         using var tx=source.TransactionManager.StartOpenCloseTransaction();
-        return Inspect(source,tx,id).Any();
+        return Inspect(source,tx,id,layer).Any();
     }
 }
