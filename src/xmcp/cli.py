@@ -31,6 +31,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"xmcp {__version__}")
     parser.add_argument("--db", type=Path, help="file SQLite của hub (mặc định: thư mục dữ liệu của xmcp)")
     sub = parser.add_subparsers(dest="command", required=True)
+    launcher = sub.add_parser("launcher", help="AI-Launch trên Windows").add_subparsers(
+        dest="action", required=True
+    )
+    launcher.add_parser("open", help="mở giao diện AI-Launch trên máy")
+    sync = launcher.add_parser("sync", help="nhập dự án mới từ AI-Launch")
+    sync.add_argument("--config", type=Path)
+    sync.add_argument("--home", nargs=2, metavar=("DISTRO", "HOME"), action="append", default=[])
 
     doctor = sub.add_parser("doctor", help="khảo sát máy để chọn vị trí đặt hub (chỉ đọc)")
     doctor.add_argument("--json", action="store_true", help="in JSON thay vì văn bản")
@@ -169,6 +176,10 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
             store, args.client, cad_write=args.cad_write, host=args.host, port=args.port, dry_run=args.dry_run
         )
         print(result.describe())
+    elif args.command == "launcher":
+        counts = repos.import_ai_launch(store, args.config or _ai_launch_config(), homes=dict(args.home))
+        print(f"đã thêm {counts['added']}, bỏ qua {counts['skipped']}, không hợp lệ {counts['invalid']}")
+        return 2 if counts["invalid"] else 0
     elif args.command == "repo":
         if args.action == "add":
             added = repos.add_repo(store, args.slug, args.path, distro=args.distro)
@@ -199,6 +210,25 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "launcher" and args.action == "open":
+        if sys.platform == "win32":
+            package = Path(__file__).resolve().parent
+            if package.parent.name == "src":
+                app = package.parents[1] / ".build/launcher/AI-Launch.exe"
+            else:
+                app = Path(sys.executable).parent.parent / "launcher/AI-Launch.exe"
+            if app.is_file():
+                try:
+                    os.startfile(str(app), cwd=str(app.parent))  # noqa: S606 - fixed local CLI target
+                except OSError as exc:
+                    print(f"Không mở được AI-Launch: {exc}", file=sys.stderr)
+                    return 2
+                return 0
+        print(
+            "Cần bản X-MCP có AI-Launch trên Windows. Từ mã nguồn chạy python launcher/build.py",
+            file=sys.stderr,
+        )
+        return 2
     if args.command == "doctor":
         report = run_doctor(timeout=args.timeout)
         print(report.to_json() if args.json else report.to_text())

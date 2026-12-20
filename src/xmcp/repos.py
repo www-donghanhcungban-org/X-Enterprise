@@ -167,7 +167,21 @@ def _unique_slug(store: Store, base: str) -> str:
     return slug
 
 
-def import_ai_launch(store: Store, config_path: str | Path) -> dict[str, int]:
+def launcher_checkout(path: str, distro: str | None) -> str:
+    folder = PurePosixPath(path)
+    if not folder.name:
+        raise RepoError("Thiếu tên dự án")
+    if folder.parent.name != folder.name:
+        folder /= folder.name
+    local = wsl_to_windows(str(folder), distro)
+    if not local or not (Path(local) / ".git").is_dir():
+        raise RepoError("Không tìm thấy clone chính Double Folder")
+    return str(folder)
+
+
+def import_ai_launch(
+    store: Store, config_path: str | Path, *, homes: dict[str, str] | None = None
+) -> dict[str, int]:
     """Nhập dự án từ `config.json` của AI-Launch. Chạy lại an toàn: dự án đã nhập (cùng path+distro) bị bỏ qua.
 
     Trả `{"added": n, "skipped": n, "invalid": n}`.
@@ -192,7 +206,11 @@ def import_ai_launch(store: Store, config_path: str | Path) -> dict[str, int]:
                     or not (distro is None or isinstance(distro, str))
                 ):
                     raise RepoError("thiếu name/path")
+                if homes and distro and distro in homes and (path == "~" or path.startswith("~/")):
+                    path = _check_posix(homes[distro]).rstrip("/") + path[1:] or "/"
                 path = _check_posix(path)
+                if homes is not None:
+                    path = launcher_checkout(path, distro)
                 dup = store.conn.execute(
                     "SELECT 1 FROM repo WHERE path = ? AND distro IS ?", (path, distro)
                 ).fetchone()

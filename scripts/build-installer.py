@@ -18,8 +18,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / ".build" / "installer"
-STAGE = OUT / "stage"
 DL = OUT / "dl"
+if "--preview" in sys.argv:
+    OUT = OUT / "with-launcher"
+STAGE = OUT / "stage"
 ADDIN_OUT = ROOT / ".build" / "xmcp-addin"
 PYTHON_VERSION = sys.version.split()[0]  # nhúng đúng phiên bản của venv để wheel cp3xx khớp
 EMBED_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_VERSION}-embed-amd64.zip"
@@ -85,6 +87,7 @@ def main() -> None:
         shutil.rmtree(junk, ignore_errors=True)
 
     # 4) script hub + đăng ký tác vụ
+    run([sys.executable, str(ROOT / "launcher" / "build.py"), "--output", str(STAGE / "launcher")])
     shutil.copy2(ROOT / "scripts" / "chay_hub.pyw", STAGE / "chay_hub.pyw")
     shutil.copy2(ROOT / "installer" / "dang-ky-tac-vu.ps1", STAGE / "dang-ky-tac-vu.ps1")
 

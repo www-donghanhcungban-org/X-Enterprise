@@ -1,5 +1,20 @@
 # X-MCP
 
+## AI-Launch trên Windows
+
+**Double Folder bắt buộc cho mọi dự án Git.** Clone chính ở `Repo/Repo/`, các worktree ở `Repo/Repo-nhanh/`. Lệnh sync kiểm thư mục Git của clone chính và nhận cả đường dẫn ngoài lẫn đường dẫn trong.
+
+Chạy `xmcp launcher open` hoặc chọn **X-MCP AI-Launch** trong Start sau khi cài đặt. Khi chạy từ mã nguồn, dựng giao diện trước bằng `python launcher/build.py`. Chọn dự án và lệnh trong giao diện. Xem [nguồn và cách tích hợp](launcher/README.md).
+
+Để đưa dự án vào sổ chung của hub, lấy HOME của từng distro bằng `wsl.exe -d Ubuntu -- printenv HOME`. Thay đường dẫn mẫu bằng kết quả thực.
+
+```powershell
+xmcp launcher sync --home Ubuntu /home/user
+xmcp repo list
+```
+
+Lặp lại `--home DISTRO HOME` cho từng distro dùng dấu ngã. Lệnh đọc tên, đường dẫn và distro từ `%APPDATA%\AI-Launch\config.json`. Chạy lại sau khi thêm dự án. Đường dẫn đã nhập được giữ nguyên, mục lỗi trả mã 2 và các mục hợp lệ vẫn được nhập. Không chạy lệnh trong cấu hình hoặc xóa repo cũ.
+
 [Quản lý dự án MEP](projects/README.md) · Khởi tạo nguồn, rà DWG, lọc nền Xref đã bind, in PDF và xuất hai bảng Excel theo lần chạy.
 
 Máy chủ MCP cục bộ cho một máy làm việc: nối AI với AutoCAD và Revit, cho các AI CLI khác hãng nhắn cho nhau, và giữ ngữ cảnh khi AI này bàn giao việc cho AI kia giữa các repo.
