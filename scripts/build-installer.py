@@ -62,7 +62,12 @@ def main() -> None:
     for name, dependencies in (("runtime", project["project"]["dependencies"]), ("build", project["build-system"]["requires"])):
         locked = (ROOT / "requirements" / f"{name}.txt").read_text(encoding="utf-8")
         pins = {line.split()[0].lower() for line in locked.splitlines() if line and line[0].isalnum()}
-        if not {dep.lower() for dep in dependencies}.issubset(pins):
+        roots = {
+            entry.split()[0].lower()
+            for entry in re.split(r"\n(?=[a-zA-Z0-9])", locked)
+            if "x-mcp (pyproject.toml)" in entry
+        } if name == "runtime" else pins
+        if {dep.lower() for dep in dependencies} != roots:
             raise SystemExit(f"Khóa {name} chưa khớp pyproject.toml")
     if PYTHON_VERSION not in EMBED_SHA256:
         raise SystemExit("Chưa xác minh SHA-256 cho Python nhúng " + PYTHON_VERSION)

@@ -36,14 +36,17 @@ jobs:
           python3 -m venv .venv-audit
           .venv-audit/bin/pip install --only-binary=:all: --require-hashes -r requirements/build.txt -r requirements/dev.txt
           .venv-audit/bin/pip install --no-index --no-build-isolation -e ".[dev]"
-          .venv-audit/bin/pip install -q "pip-audit>=2.7,<3"
           .venv-audit/bin/pip check
-          .venv-audit/bin/pip-audit --skip-editable # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
+          python3 -m venv .scanner
+          .scanner/bin/pip install --only-binary=:all: --require-hashes -r requirements/audit.txt
+          .scanner/bin/pip check
+          .scanner/bin/pip-audit --skip-editable --path .venv-audit/lib/python3.13/site-packages
+          .scanner/bin/pip-audit --skip-editable
       - name: NuGet có lỗ hổng (test add-in)
         run: |
           set -euo pipefail
           dotnet restore addin/tests/XmcpPure.Tests --locked-mode
-          dotnet list addin/tests/XmcpPure.Tests package --vulnerable --include-transitive | tee nuget-vuln.txt
+          dotnet list addin/tests/XmcpPure.Tests package --vulnerable --include-transitive --no-restore | tee nuget-vuln.txt
           if grep -q "has the following vulnerable packages" nuget-vuln.txt; then
             echo "::error::có gói NuGet với lỗ hổng đã biết"
             exit 1

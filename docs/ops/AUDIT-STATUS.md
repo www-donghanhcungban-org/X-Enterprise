@@ -48,3 +48,6 @@
 | AUD-CFG-001 | 🟠 | đã sửa | Chuỗi mô tả cấu hình có thể chứa token | đo được: kiểm tra repr của BridgeClient và biến doctor với dấu hiệu giả | `.venv/Scripts/python.exe -m unittest tests.test_release` | ee6beed |
 | AUD-CODE-005 | 🟠 | đã sửa | Mất kết quả D21.dwg | đo được: D21 bị loại khi có đuôi tệp | `.venv/Scripts/python.exe -m unittest tests.test_memory tests.test_project_search` | PR #94 |
 | AUD-XFEAT-005 | 🟠 | đã sửa | Đường dẫn tương đối của slide | đo được: ./slides/slide2.xml không khớp tên trong ZIP | `python scripts/check_project.py --extras-only` | PR #94 |
+| AUD-DEP-003 | 🟠 | mở | Xóa phụ thuộc trực tiếp chưa làm đỏ cổng | đo được: bỏ Pillow trong bộ nhớ trên 8d184c1 vẫn qua kiểm tra | `.venv/Scripts/python.exe -m unittest tests.test_locks` | nợ-review: #95, chờ CI xác nhận đối chiếu hai chiều |
+| AUD-CI-004 | 🟠 | mở | Công cụ quét có thể thay đổi môi trường đích | đo được: job 156284361629 tải pip-audit từ khoảng phiên bản | `gh pr checks 95` | nợ-review: #95, chờ kiểm chứng môi trường quét tách riêng |
+| AUD-CI-005 | 🟠 | mở | Quét NuGet khôi phục gói lần hai | đo được: job 156284361629 chạy restore hai lần | `gh pr checks 95` | nợ-review: #95, chờ xác minh log với --no-restore |
