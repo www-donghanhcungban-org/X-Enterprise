@@ -37,14 +37,25 @@ namespace AILaunch
         }
 
         static bool Ready() { return File.Exists(Cli) && File.Exists(Model); }
+        static string Folder(string id)
+        {
+            return id == "dhcb" ? "4CPUx24GB" : id == "vps-cu" ? "3CPUx3GB" : "INSTABOX.SH";
+        }
+
+        static bool Available(string id, Func<string, bool> exists)
+        {
+            if (!exists(Ssh)) return false;
+            if (id.StartsWith("ssh:", StringComparison.Ordinal)) return true;
+            return exists(id == "instabox" ? Instabox : Connector) && exists(PowerShell)
+                && exists(Path.Combine(@"C:\VPS", Folder(id), ".env"));
+        }
         public static object List()
         {
             var items = new List<object>();
             foreach (var id in new [] { "dhcb", "vps-cu", "instabox" })
             {
-                string folder = id == "dhcb" ? "4CPUx24GB" : id == "vps-cu" ? "3CPUx3GB" : "INSTABOX.SH";
-                bool available = File.Exists(id == "instabox" ? Instabox : Connector)
-                    && File.Exists(Path.Combine(@"C:\VPS", folder, ".env")) && File.Exists(PowerShell) && File.Exists(Ssh);
+                string folder = Folder(id);
+                bool available = Available(id, File.Exists);
                 items.Add(new { id, name = id == "instabox" ? "Instabox" : id == "dhcb" ? "DHCB" : "VPS cũ",
                     detail = id == "instabox" ? "X-Agents · Shell" : folder, available });
             }
@@ -74,17 +85,37 @@ namespace AILaunch
 
         public static object Open(VpsRequest request)
         {
+            return Open(request, File.Exists, info => Process.Start(info));
+        }
+
+        internal static object Open(VpsRequest request, Func<string, bool> exists, Action<ProcessStartInfo> start)
+        {
             if (request == null || (request.mode != "both" && request.mode != "ssh"))
                 throw new ArgumentException("Chọn SSH hoặc AI + SSH.");
             var ssh = Plan(request.id);
             lock (Gate)
             {
                 if ((DateTime.UtcNow - last).TotalSeconds < 2) throw new ArgumentException("Đang mở phiên, vui lòng đợi.");
-                if (request.mode == "both" && !Ready()) throw new ArgumentException("Chưa cài AI ngoại tuyến.");
+                if (!Available(request.id, exists)) throw new ArgumentException("Thiếu tệp kết nối. Hãy đọc lại hồ sơ VPS.");
+                if (request.mode == "both" && (!exists(Cli) || !exists(Model)))
+                    throw new ArgumentException("Chưa cài AI ngoại tuyến.");
                 last = DateTime.UtcNow;
-                if (request.mode == "both")
-                    Process.Start(Terminal(Cli, "--offline -m model.gguf -c 4096", Ai));
-                Process.Start(ssh);
+                bool opened = false;
+                try
+                {
+                    if (request.mode == "both")
+                    {
+                        start(Terminal(Cli, "--offline -m model.gguf -c 4096", Ai));
+                        opened = true;
+                    }
+                    start(ssh);
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    throw new ArgumentException(opened
+                        ? "Đã mở AI nhưng chưa mở được SSH. Thử lại bằng nút SSH."
+                        : "Không mở được terminal. Kiểm tra quyền chạy ứng dụng trên máy.");
+                }
                 return new { ok = true };
             }
         }
