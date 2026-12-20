@@ -1,5 +1,15 @@
 # X-MCP 0.5.0 · Rà soát ngày 20/12/2026
 
+## Kiểm tra lại sau PR #88
+
+Tại dc4ccf0 đã sửa bốn phát hiện từ vòng rà 94ec7b7. Bộ cài thử trong thư mục mới trả đúng phiên bản và từ chối cấp quyền ghi CAD hàng loạt cho trợ lý cục bộ trên SQLite trong bộ nhớ. Đã đối chiếu hai SHA-256 sau khi dựng lại. Bản thử chưa xác nhận việc gỡ cài đặt thật.
+
+- `python scripts/check_project.py --framework gate-fast` đạt 398 kiểm thử, độ bao phủ 99%.
+- `python scripts/check_project.py --extras-only --desktop` đạt 27 kiểm thử launcher và 4 kiểm thử Office.
+- `python scripts/check_project.py --framework verify` đạt cả ba tác vụ trên Windows.
+
+## Kiểm tra ban đầu
+
 Rà soát thay đổi tới 539648d theo ba phần độc lập gồm hub, launcher và đóng gói. Xem [sổ phát hiện](AUDIT-STATUS.md). Phạm vi rút gọn chưa chứng minh tuân thủ toàn bộ BLUEPRINT.
 
 - `python scripts/check_project.py --framework gate-fast` đạt 397 kiểm thử và 99% độ bao phủ.

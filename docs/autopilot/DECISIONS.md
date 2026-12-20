@@ -120,3 +120,10 @@
 - Chọn: Giữ chặn cả phụ thuộc kiểm thử và công cụ, rà lại trước 15/01/2027
 - Lý do (tiêu chí chất lượng cuối): Giữ độ bao phủ khi phát hành, chấp nhận khả năng báo lỗi ở phụ thuộc gián tiếp, không bỏ qua advisory
 - Đường lùi: Tách báo cáo công cụ và sản phẩm nhưng vẫn quét cả hai
+
+### D-018 · 2026-12-20T10:38:06+00:00 · PR #88: cách xác minh lại sau vòng sửa?
+
+- Phương án: (1) Rà độc lập lại toàn bộ bản sửa và nhánh trước khi gộp · (2) Tách phần cắt bản ra khỏi PR
+- Chọn: Rà độc lập lại toàn bộ bản sửa và nhánh trước khi gộp
+- Lý do (tiêu chí chất lượng cuối): Đã xử lý cả bốn phát hiện, giữ nguyên các kiểm tra quyền, dữ liệu, phiên bản và CI
+- Đường lùi: Giữ PR mở và tách bản phát hành nếu chưa đủ bằng chứng
