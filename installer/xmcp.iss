@@ -31,10 +31,14 @@ CloseApplications=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
+Source: "{#Stage}\launcher\*"; DestDir: "{app}\launcher"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Stage}\python\*"; DestDir: "{app}\python"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Stage}\chay_hub.pyw"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\dang-ky-tac-vu.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\addin\XmcpBridge.bundle\*"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\XmcpBridge.bundle"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: TouchSystem
+
+[Icons]
+Name: "{userprograms}\X-MCP AI-Launch"; Filename: "{app}\launcher\AI-Launch.exe"; WorkingDir: "{app}\launcher"
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\dang-ky-tac-vu.ps1"" -App ""{app}"""; Flags: runhidden waituntilterminated; Check: TouchSystem; StatusMsg: "Đăng ký hub chạy nền..."

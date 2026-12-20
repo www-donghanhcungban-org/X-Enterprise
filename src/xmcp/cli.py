@@ -212,16 +212,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "launcher" and args.action == "open":
         if sys.platform == "win32":
-            for name in ("AI-Launch.exe", "AI-Launch-1.4.1.exe"):
-                app = Path("C:/AI-Launch") / name
-                if app.is_file():
-                    try:
-                        os.startfile(str(app), cwd=str(app.parent))  # noqa: S606 - CLI only, fixed executable paths
-                    except OSError as exc:
-                        print(f"Không mở được AI-Launch: {exc}", file=sys.stderr)
-                        return 2
-                    return 0
-        print("Cần AI-Launch trong C:/AI-Launch trên Windows", file=sys.stderr)
+            package = Path(__file__).resolve().parent
+            if package.parent.name == "src":
+                app = package.parents[1] / ".build/launcher/AI-Launch.exe"
+            else:
+                app = Path(sys.executable).parent.parent / "launcher/AI-Launch.exe"
+            if app.is_file():
+                try:
+                    os.startfile(str(app), cwd=str(app.parent))  # noqa: S606 - fixed local CLI target
+                except OSError as exc:
+                    print(f"Không mở được AI-Launch: {exc}", file=sys.stderr)
+                    return 2
+                return 0
+        print(
+            "Cần bản X-MCP có AI-Launch trên Windows. Từ mã nguồn chạy python launcher/build.py",
+            file=sys.stderr,
+        )
         return 2
     if args.command == "doctor":
         report = run_doctor(timeout=args.timeout)

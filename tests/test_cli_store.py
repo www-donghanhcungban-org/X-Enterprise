@@ -46,12 +46,15 @@ class CliStoreTest(unittest.TestCase):
     def test_launcher_open(self) -> None:
         with (
             mock.patch("sys.platform", "win32"),
-            mock.patch.object(Path, "is_file", side_effect=[False, True]),
+            mock.patch.object(Path, "is_file", return_value=True),
+            mock.patch("xmcp.cli.__file__", str(Path.cwd() / "src/xmcp/cli.py")),
             mock.patch.object(os, "startfile", create=True) as start,
         ):
             self.assertEqual(cli.main(["launcher", "open"]), 0)
             start.assert_called_once()
-            self.assertTrue(start.call_args.args[0].endswith("AI-Launch-1.4.1.exe"))
+            self.assertEqual(
+                Path(start.call_args.args[0]).parts[-3:], (".build", "launcher", "AI-Launch.exe")
+            )
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

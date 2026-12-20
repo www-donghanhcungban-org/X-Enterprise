@@ -4,7 +4,7 @@
 
 **Double Folder bắt buộc cho mọi dự án Git.** Clone chính ở `Repo/Repo/`, các worktree ở `Repo/Repo-nhanh/`. Lệnh sync kiểm thư mục Git của clone chính và nhận cả đường dẫn ngoài lẫn đường dẫn trong.
 
-Chạy `xmcp launcher open` để mở [AI-Launch](https://github.com/www-donghanhcungban-org/AI-Launch) từ `C:\AI-Launch` (AI-Launch.exe hoặc AI-Launch-1.4.1.exe). Chọn dự án và lệnh trong giao diện. Chỉ CLI cục bộ mở ứng dụng.
+Chạy `xmcp launcher open` hoặc chọn **X-MCP AI-Launch** trong Start sau khi cài đặt. Khi chạy từ mã nguồn, dựng giao diện trước bằng `python launcher/build.py`. Chọn dự án và lệnh trong giao diện. Xem [nguồn và cách tích hợp](launcher/README.md).
 
 Để đưa dự án vào sổ chung của hub, lấy HOME của từng distro bằng `wsl.exe -d Ubuntu -- printenv HOME`. Thay đường dẫn mẫu bằng kết quả thực.
 
