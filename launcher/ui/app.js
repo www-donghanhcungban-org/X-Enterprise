@@ -319,7 +319,6 @@
     state.config = data.config;
     state.config.settings ||= {terminal: 'auto', keepOpen: true, theme: 'dark'};
     state.system = data.system || {};
-    $('#launcher-knowledge').hidden = !data.assistant;
     $('#xe-model').textContent = (data.nine ? 'Qwen3.5 9B' : 'Qwen3.5 4B') + ' · Trên máy';
     state.version = data.version || '1.4.1';
     state.configPath = data.configPath || '';
@@ -749,12 +748,11 @@
   // Main navigation and project selection.
   async function openAssistant(event) {
     const button = event.currentTarget;
-    const project = button.id === 'launcher-knowledge';
     if (button.getAttribute('aria-disabled') === 'true') return;
     button.setAttribute('aria-disabled', 'true');
     try {
-      await api(project ? 'ai/project' : 'ai/open', {});
-      toast(project ? 'Đang mở trợ lý hồ sơ trên máy.' : 'Đang mở Qwen3.5 trong cửa sổ riêng.');
+      await api('ai/open', {});
+      toast('Đang mở trợ lý AI trên máy.');
     } catch (error) {
       toast(error.message, 'error');
     } finally {
@@ -762,7 +760,6 @@
     }
   }
   $('#launcher-qwen').addEventListener('click', openAssistant);
-  $('#launcher-knowledge').addEventListener('click', openAssistant);
   $('#home-add').addEventListener('click', () => openEditor());
   $('#launcher-settings').addEventListener('click', () => navigate('all'));
   $('#home-search').addEventListener('input', renderLauncher);

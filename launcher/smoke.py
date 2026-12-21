@@ -54,14 +54,13 @@ with tempfile.TemporaryDirectory() as directory:
                 page.route("**/api/ai/open", capture)
                 page.route("**/api/ai/project", capture)
                 page.goto(data["url"] + "/?token=" + data["token"])
-                with page.expect_response("**/api/ai/project"):
-                    page.get_by_role("button", name="Hỏi hồ sơ").click()
-                if calls != [{}]:
-                    raise RuntimeError("Unexpected project assistant request")
-                calls.clear()
-                print("Project assistant click intercepted OK")
+                if (
+                    page.locator(".xe-tools button").count() != 1
+                    or page.locator("#launcher-knowledge").count()
+                ):
+                    raise RuntimeError("Expected one assistant entry")
                 with page.expect_response("**/api/ai/open"):
-                    page.get_by_role("button", name="Mở Qwen3.5 ngoại tuyến").click()
+                    page.get_by_role("button", name="Trò chuyện với trợ lý AI").click()
                 if calls != [{}]:
                     raise RuntimeError("Standalone chat sent an unexpected request")
                 calls.clear()

@@ -1,6 +1,6 @@
 # X-Enterprise trên Windows
 
-Mở **Trang chủ** để trò chuyện hoặc hỏi hồ sơ. Phần dự án có ba bộ lọc **Lối tắt**, **Gần đây**, **Yêu thích**. Nhấn Ctrl+K tại Trang chủ để tìm theo tên hoặc đường dẫn, có thể gõ không dấu. Nhấn N để thêm dự án. Bấm một dòng để thực hiện thao tác ghi bên phải. Chọn **Quản lý dự án** để chỉnh lối tắt, xem lệnh trước khi chạy hoặc nhập cấu hình. Mục **Máy chủ VPS** tách riêng các phiên SSH.
+Mở **Trò chuyện với trợ lý AI** trên Trang chủ. Trên máy đã cấu hình AVIO, hỏi trực tiếp về vật tư hoặc dùng `/avio câu hỏi`. Dùng `/capnhat` để xem trước thay đổi. Chỉ nhập tệp sau khi kiểm tra danh sách và xác nhận mã. Việc nhập tài liệu không duyệt dữ kiện vào bộ nhớ dài hạn. Phần dự án có ba bộ lọc **Lối tắt**, **Gần đây**, **Yêu thích**. Nhấn Ctrl+K tại Trang chủ để tìm theo tên hoặc đường dẫn, có thể gõ không dấu. Nhấn N để thêm dự án. Bấm một dòng để thực hiện thao tác ghi bên phải. Chọn **Quản lý dự án** để chỉnh lối tắt, xem lệnh trước khi chạy hoặc nhập cấu hình. Mục **Máy chủ VPS** tách riêng các phiên SSH.
 
 Ứng dụng giữ tên tệp AI-Launch.exe và thư mục cấu hình cũ để các lối tắt và công cụ đã cài tiếp tục hoạt động.
 
@@ -14,7 +14,7 @@ Khi tra hồ sơ thường với hơn bốn mã, công cụ vẫn tìm trong h�
 
 Tài khoản `qwen-local` chỉ dùng để tra nguồn, đọc bộ nhớ và truy vấn CAD. Hub loại tài khoản này khỏi `token grant --all` và từ chối cấp quyền ghi CAD đích danh. Với `/nhoai`, mỗi câu hỏi so sánh tối đa bốn mã. Ví dụ `/nhoai So sánh XN-19 với XN-18`.
 
-Trên Trang chủ, bấm **Trò chuyện với AI** để trò chuyện riêng. Nút hiển thị dung lượng model đang chọn. Không cần chọn dự án hay hồ sơ VPS.
+Trên Trang chủ, bấm **Trò chuyện với trợ lý AI** để trò chuyện riêng. Nút hiển thị dung lượng model đang chọn. Không cần chọn dự án hay hồ sơ VPS.
 
 ### Qwen3.5 9B Q5_K_M trên máy đã cấu hình LM Studio
 
@@ -26,7 +26,7 @@ Gõ `/exit` để thoát chat, model hết hạn sau 10 phút rảnh. Dùng `/st
 
 ## Bộ nhớ dài hạn
 
-Mở **Hỏi hồ sơ** và chọn dự án. Dùng `/chung` cho X-MCP, `/office` cho tài liệu chung hoặc `/duan` cho dự án hiện tại. Nhập `/tim D21` để tra trong kho đang chọn và `/hoi` để trở về hỏi hồ sơ.
+Để quản lý bộ nhớ nâng cao, mở trình tra cứu dòng lệnh bằng `python -I -X utf8 .build/launcher/assistant.pyz` rồi chọn dự án. Dùng `/chung` cho X-MCP, `/office` cho tài liệu chung hoặc `/duan` cho dự án hiện tại. Nhập `/tim D21` để tra trong kho đang chọn và `/hoi` để trở về hỏi hồ sơ.
 
 Chủ máy có thể dùng `/nho` để soạn nháp hoặc `/goiy` để Qwen gợi ý từ câu trả lời vừa rồi. Kiểm tra nguồn, xem `/lichsu` rồi dùng `/duyet 1` hoặc `/bo 1` với đúng ID của kho đang chọn. Dùng `/rut 1` để thu hồi. Khi sửa một mục, nhập ID bản nền. Nguồn dạng `file:DU-AN.md#11` được kiểm theo nội dung cả tệp. Nếu tệp thay đổi, cần rà lại trước khi dùng bản mới.
 
@@ -49,7 +49,7 @@ Nếu mọi trích đoạn đều có số cuối mâu thuẫn với dòng cùng
 
 Đây là lối vào có công cụ X-MCP. Nút **Mở Qwen3.5** vẫn dùng để trò chuyện riêng. Khi chỉ có một dự án, chương trình tự chọn mã. Khi có nhiều dự án, chọn đúng mã trước khi hỏi.
 
-| Nhập trong Hỏi hồ sơ | Kết quả |
+| Nhập trong trình tra cứu dòng lệnh | Kết quả |
 |---|---|
 | Tại sao D21 có hai loại cách nhiệt? | Qwen chọn trích đoạn trong ghi chú, bảng tra hoặc bộ nhớ đã duyệt |
 | /tep dwg | Đường dẫn tương đối trong dự án |
