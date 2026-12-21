@@ -62,6 +62,17 @@ class EnvironmentTest(unittest.TestCase):
 
         with patch.dict(os.environ, {"XMCP_HOME": "   "}):
             self.assertTrue(data_dir().is_absolute())  # khoảng trắng = chưa đặt, dùng mặc định
+        from xmcp.dxf_bridge import DxfBridge
+
+        with tempfile.TemporaryDirectory() as folder:
+            for padded in (f" {folder}", f"\t{folder}\t", f"{folder} "):
+                env = {"XMCP_DXF_DIR": padded}
+                validate_environment(env)  # qua kiểm tra lúc khởi động thì nơi dùng phải dùng được
+                with patch.dict(os.environ, env):
+                    self.assertEqual(DxfBridge()._dir, Path(folder))
+            self.assertEqual(
+                DxfBridge(Path(folder))._dir, Path(folder)
+            )  # đường dẫn truyền tường minh không đổi
         with patch.dict(os.environ, {"XMCP_ALLOW_SNAPSHOTS": " 1 "}):
             validate_environment()  # " 1 " hợp lệ vì nơi dùng cũng cắt khoảng trắng (server.build_server)
 
