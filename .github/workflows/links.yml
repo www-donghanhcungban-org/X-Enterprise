@@ -1,0 +1,25 @@
+# Liên kết ngoài trong tài liệu không chết: kiểm hằng tuần, chỉ cảnh báo (không chặn merge).
+# Liên kết nội bộ được chặn merge trong bộ test (tests/test_docs.py).
+name: links
+
+on:
+  schedule:
+    - cron: "31 2 * * 1" # thứ Hai 09:31 giờ Việt Nam
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  external:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: .python-version
+      - name: liên kết ngoài
+        run: python3 scripts/check_links.py external

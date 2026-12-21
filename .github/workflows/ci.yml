@@ -31,6 +31,8 @@ jobs:
           .venv/bin/pip install --only-binary=:all: --require-hashes -r requirements/build.txt -r requirements/dev.txt
           .venv/bin/pip install --no-index --no-build-isolation -e '.[dev]'
           .venv/bin/pip check
+      - name: licenses
+        run: .venv/bin/python scripts/supply_chain.py licenses
       - name: format
         run: .venv/bin/ruff format --check src tests launcher office scripts/check_project.py
       - name: lint

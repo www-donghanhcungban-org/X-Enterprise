@@ -1,0 +1,143 @@
+"""Nghiệm thu tài liệu: lệnh README chạy được, liên kết không gãy, tham chiếu CLI sinh từ parser (BASE-DOC-005/006/007)."""
+
+import importlib.util
+import io
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+from types import ModuleType
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+smoke = load("readme_smoke")
+links = load("check_links")
+gen = load("gen_cli_docs")
+
+
+class ReadmeSmokeTest(unittest.TestCase):
+    def test_readme_commands_are_extracted_and_translated(self) -> None:
+        commands = smoke.readme_commands((ROOT / "README.md").read_text(encoding="utf-8"))
+        joined = "\n".join(commands)
+        self.assertIn("python3 -m venv .venv", joined)
+        self.assertIn("--require-hashes", joined)
+        self.assertIn(".venv/bin/python scripts/check_project.py", joined)
+        self.assertNotIn("Scripts", joined)
+        self.assertNotIn("powershell", joined)
+
+    def test_missing_sections_are_errors(self) -> None:
+        with self.assertRaises(ValueError):
+            smoke.readme_commands("không có mục")
+        with self.assertRaises(ValueError):
+            smoke.readme_commands(smoke.HEADING + "\nkhông có khối mã")
+
+    def test_runner_stops_at_first_failure(self) -> None:
+        text = f"{smoke.HEADING}\n```powershell\necho một\nfalse\necho ba\n```\n"
+        calls: list[list[str]] = []
+
+        def fake(args: list[str], **_: object) -> object:
+            calls.append(args)
+            return type("Done", (), {"returncode": 1 if args == ["false"] else 0})()
+
+        with (
+            patch.object(smoke.Path, "read_text", return_value=text),
+            patch.object(smoke.subprocess, "run", side_effect=fake),
+            redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(smoke.main(), 1)
+        self.assertEqual(calls, [["echo", "một"], ["false"]])
+        with patch.object(
+            smoke.Path, "read_text", return_value=f"{smoke.HEADING}\n```powershell\necho x\n```\n"
+        ):
+            with patch.object(smoke.subprocess, "run", side_effect=fake):
+                self.assertEqual(smoke.main(), 0)
+
+    def test_ci_runs_the_smoke_script(self) -> None:
+        flow = (ROOT / ".github/workflows/readme-smoke.yml").read_text(encoding="utf-8")
+        self.assertIn("scripts/readme_smoke.py", flow)
+        self.assertNotIn("continue-on-error", flow)
+
+
+class LinkTest(unittest.TestCase):
+    def test_repository_has_no_broken_internal_links(self) -> None:
+        problems: list[str] = []
+        for path in links.markdown_files():
+            problems += links.broken_internal(path, path.read_text(encoding="utf-8"))
+        self.assertEqual(problems, [])
+
+    def test_checker_detects_breakage_and_ignores_code_and_external(self) -> None:
+        text = "[ok](README.md) [x](khong-co.md#a) [web](https://a.b) [neo](#top) `[code](khong.md)`\n```\n[f](khong2.md)\n```\n"
+        found = links.broken_internal(ROOT / "README.md", text)
+        self.assertEqual(found, ["README.md: khong-co.md#a"])
+        self.assertEqual(links.links('![ảnh](a.png) [l](b.md "tiêu đề")'), ["b.md"])
+
+    def test_external_mode(self) -> None:
+        text = "[a](https://song.example) [b](https://chet.example) [c](rel.md)"
+        self.assertEqual(links.dead_external(text, lambda url: "song" in url), ["https://chet.example"])
+        with (
+            patch.object(links, "markdown_files", return_value=[ROOT / "README.md"]),
+            patch.object(links, "probe", return_value=False),
+            redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(links.main(["external"]), 1)
+        with patch.object(links, "markdown_files", return_value=[]):
+            self.assertEqual(links.main(["internal"]), 0)
+
+    def test_probe_classifies_responses(self) -> None:
+        import urllib.error
+
+        ok = type("R", (), {"status": 200, "__enter__": lambda s: s, "__exit__": lambda s, *a: None})()
+        with patch("urllib.request.urlopen", return_value=ok):
+            self.assertTrue(links.probe("https://a.b"))
+        for error, alive in (
+            (urllib.error.HTTPError("u", 403, "x", None, None), True),  # type: ignore[arg-type]
+            (urllib.error.HTTPError("u", 404, "x", None, None), False),  # type: ignore[arg-type]
+            (urllib.error.URLError("down"), False),
+            (TimeoutError(), False),
+        ):
+            with patch("urllib.request.urlopen", side_effect=error):
+                self.assertEqual(links.probe("https://a.b"), alive)
+
+    def test_weekly_external_workflow_only_warns(self) -> None:
+        flow = (ROOT / ".github/workflows/links.yml").read_text(encoding="utf-8")
+        self.assertIn("schedule:", flow)
+        self.assertIn("scripts/check_links.py external", flow)
+
+
+class CliReferenceTest(unittest.TestCase):
+    def test_reference_matches_parser(self) -> None:
+        self.assertEqual(gen.main(["--check"]), 0)
+
+    def test_check_detects_drift_and_write_regenerates(self) -> None:
+        with (
+            patch.object(gen, "OUTPUT", ROOT / "docs" / "khong-co.md"),
+            redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(gen.main(["--check"]), 1)
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "ref.md"
+            with patch.object(gen, "OUTPUT", target):
+                self.assertEqual(gen.main([]), 0)
+                self.assertEqual(gen.main(["--check"]), 0)
+            self.assertIn("## `xmcp token rotate`", target.read_text(encoding="utf-8"))
+
+    def test_every_command_is_documented(self) -> None:
+        text = (ROOT / "docs" / "cli-reference.md").read_text(encoding="utf-8")
+        for command in ("memory restore", "token rotate", "setup", "serve", "doctor", "handoff show"):
+            self.assertIn(f"## `xmcp {command}`", text)
+        self.assertIn("`--yes`", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

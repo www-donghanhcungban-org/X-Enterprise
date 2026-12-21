@@ -38,7 +38,10 @@ jobs:
           .venv-audit/bin/pip install --no-index --no-build-isolation -e ".[dev]"
           .venv-audit/bin/pip install -q "pip-audit>=2.7,<3"
           .venv-audit/bin/pip check
-          .venv-audit/bin/pip-audit --skip-editable # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
+          # Ngoại lệ lỗ hổng chỉ nhận khi đủ cve/reason/approved_by/expires và chưa quá hạn (security-exceptions.json).
+          IGNORES="$(.venv-audit/bin/python scripts/supply_chain.py exceptions)"
+          # shellcheck disable=SC2086
+          .venv-audit/bin/pip-audit --skip-editable $IGNORES # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
       - name: NuGet có lỗ hổng (test add-in)
         run: |
           set -euo pipefail

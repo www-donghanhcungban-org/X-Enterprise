@@ -1,0 +1,173 @@
+"""Nghiệm thu kiểm chuỗi cung ứng: license, ngoại lệ lỗ hổng, vòng đời runtime (BASE-DEP-003/004/005)."""
+
+import importlib.util
+import io
+import json
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import date
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("supply_chain", ROOT / "scripts" / "supply_chain.py")
+assert spec and spec.loader
+sc = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sc)
+
+TODAY = date(2026, 12, 21)
+GOOD = {"reason": "r", "approved_by": "a", "expires": "2027-06-30"}
+
+
+def run(*args: str, fetch: Any = None) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = sc.main(list(args), fetch=fetch) if fetch else sc.main(list(args))
+    return code, out.getvalue(), err.getvalue()
+
+
+class LicenseTest(unittest.TestCase):
+    def test_installed_packages_are_allowed(self) -> None:
+        """Môi trường đang chạy test: mọi gói (kể cả transitive) có license trong allowlist hoặc ngoại lệ còn hạn."""
+        code, _, err = run("licenses")
+        self.assertEqual(code, 0, err)
+
+    def test_unknown_and_disallowed_licenses_are_reported(self) -> None:
+        policy = {"allow": ["MIT"], "exceptions": []}
+        problems = sc.check_licenses(policy, {"a": {"MIT"}, "b": set(), "c": {"GPL-3.0"}}, TODAY)
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(any("b: không rõ" in p for p in problems))
+        self.assertTrue(any("c:" in p and "allowlist" in p for p in problems))
+
+    def test_license_exception_needs_fields_and_not_expired(self) -> None:
+        packages = {"c": {"GPL-3.0"}}
+        for entry in (
+            {"package": "c", "reason": "", "approved_by": "a", "expires": "2027-01-01"},
+            {"package": "c", **GOOD, "expires": "2026-01-01"},
+            {"package": "c", **GOOD, "expires": "không-phải-ngày"},
+        ):
+            self.assertTrue(sc.check_licenses({"allow": [], "exceptions": [entry]}, packages, TODAY), entry)
+        ok = {"package": "C", **GOOD}
+        self.assertEqual(sc.check_licenses({"allow": [], "exceptions": [ok]}, packages, TODAY), [])
+        self.assertTrue(sc.check_licenses({"exceptions": "x"}, packages, TODAY))
+        self.assertTrue(sc.check_licenses({"exceptions": ["x"]}, packages, TODAY))
+
+    def test_repository_policy_has_no_expired_exception(self) -> None:
+        policy = json.loads((ROOT / "license-policy.json").read_text(encoding="utf-8"))
+        self.assertEqual(sc._check_entries(policy["exceptions"], "package", date.today()), [])
+
+
+class ExceptionTest(unittest.TestCase):
+    def test_repository_file_is_valid(self) -> None:
+        code, out, err = run("exceptions")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out.strip(), "")
+
+    def test_ignore_flags_only_for_valid_unexpired(self) -> None:
+        flags, problems = sc.ignore_flags([{"cve": "CVE-2026-1", **GOOD}], TODAY)
+        self.assertEqual((flags, problems), (["--ignore-vuln", "CVE-2026-1"], []))
+        flags, problems = sc.ignore_flags([{"cve": "CVE-2026-2", **GOOD, "expires": "2026-12-20"}], TODAY)
+        self.assertEqual(flags, [])
+        self.assertIn("quá hạn", problems[0])
+        self.assertTrue(sc.ignore_flags([{"cve": "X"}], TODAY)[1])
+
+    def test_main_prints_flags_or_fails(self) -> None:
+        with patch.object(sc, "_load", return_value=[{"cve": "CVE-1", **GOOD}]):
+            self.assertEqual(run("exceptions")[1].strip(), "--ignore-vuln CVE-1")
+        with patch.object(sc, "_load", return_value=[{"cve": "CVE-1"}]):
+            self.assertEqual(run("exceptions")[0], 1)
+        self.assertEqual(sc._load(ROOT / "khong-co.json", "mặc định"), "mặc định")
+
+
+class EolTest(unittest.TestCase):
+    cycles = [
+        {"cycle": "3.13", "eol": "2029-10-31"},
+        {"cycle": "3.9", "eol": "2025-10-31"},
+        {"cycle": "3.14", "eol": "2027-01-15"},
+        {"cycle": "3.99", "eol": False},
+    ]
+
+    def test_supported_and_expiring_runtimes(self) -> None:
+        self.assertEqual(sc.check_eol("3.13", self.cycles, TODAY), [])
+        self.assertEqual(sc.check_eol("3.99.1", self.cycles, TODAY), [])
+        self.assertTrue(sc.check_eol("3.9", self.cycles, TODAY))
+        self.assertTrue(sc.check_eol("3.14", self.cycles, TODAY))  # còn dưới 90 ngày
+        self.assertTrue(sc.check_eol("3.1", self.cycles, TODAY))  # không có trong danh sách
+
+    def test_pinned_runtime_is_supported_by_live_data_shape(self) -> None:
+        code, _, err = run("eol", fetch=lambda: [{"cycle": "3.13", "eol": "2099-01-01"}])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(run("eol", fetch=lambda: [])[0], 1)
+
+    def test_fetch_accepts_only_https_list(self) -> None:
+        with self.assertRaises(ValueError):
+            sc._fetch_cycles("http://endoflife.date/api/python.json")
+        response = io.BytesIO(b'{"cycle": "3.13"}')
+        with patch("urllib.request.urlopen", return_value=response), self.assertRaises(ValueError):
+            sc._fetch_cycles()
+        ok = io.BytesIO(b'[{"cycle": "3.13", "eol": false}]')
+        with patch("urllib.request.urlopen", return_value=ok):
+            self.assertEqual(sc._fetch_cycles()[0]["cycle"], "3.13")
+
+
+class NewDependencyTest(unittest.TestCase):
+    DIFF = "+++ b/requirements/dev.txt\n+Foo_Bar==1.0 \\\n+requests==2.0\n-requests==1.9\n+httpx==3 --hash=sha256:ab\n"
+
+    def test_only_truly_new_packages_are_detected(self) -> None:
+        self.assertEqual(sc.added_packages(self.DIFF), {"foo-bar", "httpx"})
+        self.assertEqual(sc.added_packages(""), set())
+
+    def test_pr_body_must_name_each_new_package(self) -> None:
+        added = {"foo-bar", "httpx"}
+        self.assertEqual(sc.check_pr_dependencies(set(), ""), [])
+        self.assertTrue(sc.check_pr_dependencies(added, ""))
+        self.assertTrue(sc.check_pr_dependencies(added, "## Phụ thuộc mới\nKhông\n"))
+        body = "## Thay đổi\nx\n## Phụ thuộc mới\n- foo_bar · MIT · lý do · stdlib không có\n- httpx · BSD\n## Khác\ny"
+        self.assertEqual(sc.check_pr_dependencies(added, body), [])
+        self.assertTrue(sc.check_pr_dependencies({"zzz"}, body))  # tên nằm ngoài mục đúng không tính
+
+    def test_newdeps_command_reads_git_diff_and_body(self) -> None:
+        done = type("Done", (), {"stdout": self.DIFF})()
+        with (
+            patch.object(sc.subprocess, "run", return_value=done),
+            patch.dict(sc.os.environ, {"PR_BODY": ""}),
+        ):
+            self.assertEqual(run("newdeps")[0], 1)
+        with (
+            patch.object(sc.subprocess, "run", return_value=done),
+            patch.dict(sc.os.environ, {"PR_BODY": "## Phụ thuộc mới\nfoo-bar, httpx: MIT\n"}),
+        ):
+            self.assertEqual(run("newdeps", "--base", "origin/main")[0], 0)
+
+    def test_pull_request_template_and_workflow(self) -> None:
+        template = (ROOT / ".github/pull_request_template.md").read_text(encoding="utf-8")
+        self.assertIn("## Phụ thuộc mới", template)
+        flow = (ROOT / ".github/workflows/pr-dependencies.yml").read_text(encoding="utf-8")
+        self.assertIn("scripts/supply_chain.py newdeps", flow)
+        self.assertIn("fetch-depth: 0", flow)
+
+
+class WorkflowTest(unittest.TestCase):
+    def test_clean_checkout_build_has_no_cache_or_soft_fail(self) -> None:
+        """GATE-008: runner mới, cài phụ thuộc đóng băng có băm, bước build, không continue-on-error/cache."""
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("actions/checkout@", ci)
+        self.assertIn("--require-hashes", ci)
+        self.assertIn("name: build", ci)
+        self.assertNotIn("continue-on-error", ci)
+        self.assertNotRegex(ci, r"actions/cache|cache:\s*pip")
+
+    def test_workflows_run_supply_chain_checks(self) -> None:
+        audit = (ROOT / ".github/workflows/dependency-audit.yml").read_text(encoding="utf-8")
+        self.assertIn("scripts/supply_chain.py exceptions", audit)
+        self.assertIn("pip-audit", audit)
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("scripts/supply_chain.py licenses", ci)
+        eol = (ROOT / ".github/workflows/runtime-eol.yml").read_text(encoding="utf-8")
+        self.assertIn("schedule:", eol)
+        self.assertIn("scripts/supply_chain.py eol", eol)
+
+
+if __name__ == "__main__":
+    unittest.main()
