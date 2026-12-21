@@ -38,6 +38,17 @@
           "default": true,
           "type": "boolean"
         },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "path_globs": {
           "anyOf": [
             {
@@ -197,6 +208,17 @@
                 "type": "string"
               },
               "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "type": "string"
             },
             {
               "type": "null"
@@ -393,6 +415,17 @@
       "properties": {
         "body": {
           "type": "string"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "importance": {
           "default": 0,

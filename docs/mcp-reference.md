@@ -23,6 +23,7 @@ Giữ/gia hạn/nhả/xem vùng việc và file có hạn (action=acquire|renew|
 | `exclusive` | boolean | không | `true` |  |
 | `ttl_minutes` | integer | không | `120` |  |
 | `claim_id` | integer \| null | không | `null` |  |
+| `idempotency_key` | string \| null | không | `null` |  |
 
 ### `handoff_accept`
 
@@ -60,6 +61,7 @@ Tạo bản bàn giao cho repo. Hub tự chụp nhánh, SHA, file bẩn, hash PR
 | `human_questions` | danh sách string \| null | không | `null` |  |
 | `to_agent` | string \| null | không | `null` |  |
 | `snapshot` | boolean | không | `false` |  |
+| `idempotency_key` | string \| null | không | `null` |  |
 
 ### `memory_propose`
 
@@ -113,6 +115,7 @@ Gửi tin cho AI khác (to rỗng = mọi AI khác). Giới hạn 30 tin/phút. 
 | `task_ref` | string \| null | không | `null` |  |
 | `importance` | integer | không | `0` |  |
 | `reply_to` | integer \| null | không | `null` |  |
+| `idempotency_key` | string \| null | không | `null` |  |
 
 ### `prime`
 

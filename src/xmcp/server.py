@@ -205,10 +205,11 @@ def build_server(
     async def msg_send(
         body: str, ctx: Context, to: list[str] | None = None, kind: str = "note", repo: str | None = None,
         task_ref: str | None = None, importance: int = 0, reply_to: int | None = None,
+        idempotency_key: str | None = None,
     ) -> str:  # fmt: skip
         mid = messages.send(
             store, who(ctx).id, to=to, body=body, kind=kind, repo=repo, task_ref=task_ref,
-            importance=importance, reply_to=reply_to,
+            importance=importance, reply_to=reply_to, idempotency_key=idempotency_key,
         )  # fmt: skip
         return f"đã gửi tin #{mid}"
 
@@ -239,6 +240,7 @@ def build_server(
         next_steps: list[str] | None = None, open_questions: list[str] | None = None,
         gotchas: list[str] | None = None, verification: list[dict[str, Any]] | None = None,
         human_questions: list[str] | None = None, to_agent: str | None = None, snapshot: bool = False,
+        idempotency_key: str | None = None,
     ) -> str:  # fmt: skip
         fields: dict[str, Any] = {
             "task_ref": task_ref, "goal": goal, "state_summary": state_summary, "done": done,
@@ -249,7 +251,7 @@ def build_server(
         await asyncio.to_thread(prefetch, root)
         hid = handoff.write(
             store, who(ctx).id, repo, root, {k: v for k, v in fields.items() if v is not None},
-            to_agent=to_agent,
+            to_agent=to_agent, idempotency_key=idempotency_key,
         )  # fmt: skip
         if not snapshot:
             return f"đã tạo bản bàn giao #{hid}"
@@ -291,7 +293,7 @@ def build_server(
         action: Literal["acquire", "renew", "release", "list"], ctx: Context, repo: str | None = None,
         path_globs: list[str] | None = None, task_ref: str | None = None, branch: str | None = None,
         worktree: str | None = None, exclusive: bool = True, ttl_minutes: int = claims.DEFAULT_TTL_MINUTES,
-        claim_id: int | None = None,
+        claim_id: int | None = None, idempotency_key: str | None = None,
     ) -> str:  # fmt: skip
         agent = who(ctx)
         if action == "list":
@@ -302,6 +304,7 @@ def build_server(
             got = claims.acquire(
                 store, agent.id, repo, path_globs=path_globs, task_ref=task_ref, branch=branch,
                 worktree=worktree, exclusive=exclusive, ttl_minutes=ttl_minutes,
+                idempotency_key=idempotency_key,
             )  # fmt: skip
             return "đã giữ:\n" + render_claims([got])
         if claim_id is None:
