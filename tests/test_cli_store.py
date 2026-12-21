@@ -21,6 +21,37 @@ _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.
 
 
 class CliStoreTest(unittest.TestCase):
+    def test_packaged_launcher_failure_and_missing_app(self) -> None:
+        root = self.db.parent
+        app = root / "launcher/AI-Launch.exe"
+        with (
+            mock.patch("sys.platform", "win32"),
+            mock.patch("sys.executable", str(root / "runtime/python.exe")),
+            mock.patch.object(cli, "__file__", str(root / "package/xmcp/cli.py")),
+            mock.patch.object(os, "startfile", create=True, side_effect=OSError("denied")) as start,
+        ):
+            self.assertEqual(self.run_cli("launcher", "open")[0], 2)
+            start.assert_not_called()
+            app.parent.mkdir()
+            app.touch()
+            code, _, error = self.run_cli("launcher", "open")
+            self.assertEqual(code, 2)
+            self.assertIn("denied", error)
+            start.assert_called_once_with(str(app), cwd=str(app.parent))
+        with mock.patch("sys.platform", "linux"):
+            self.assertIn("Windows", self.run_cli("launcher", "open")[2])
+
+    def test_memory_grant_and_snapshot(self) -> None:
+        store = self.store()
+        issue_agent(store, "reader", "x")
+        self.assertEqual(self.run_cli("memory", "init", "global")[0], 0)
+        self.assertEqual(self.run_cli("memory", "grant", "global", "reader", "read")[0], 0)
+        code, out, _ = self.run_cli("memory", "backup", "global", str(self.db.parent / "copies"))
+        self.assertEqual(code, 0)
+        self.assertTrue(Path(out.strip()).is_file())
+        self.assertEqual(self.run_cli("memory", "restore", "global", out.strip())[0], 0)
+        self.assertEqual(self.run_cli("memory", "recall", "global")[0], 0)
+
     @mock.patch.object(Path, "is_dir", return_value=True)
     def test_launcher_sync(self, exists: mock.Mock) -> None:
         file = self.db.with_suffix(".json")

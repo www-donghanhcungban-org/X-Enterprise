@@ -6,11 +6,13 @@ import io
 import json
 import os
 import shlex
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from tests.fakes import make_env
-from xmcp import cli
+from xmcp import __version__, cli
 from xmcp.doctor import Env, RunResult
 
 
@@ -22,6 +24,23 @@ def run(argv: list[str], env: Env) -> tuple[int, str]:
 
 
 class CliTest(unittest.TestCase):
+    def test_positive_timeout_on_legacy_parser(self) -> None:
+        with mock.patch("sys.version_info", (3, 13, 0)):
+            args = cli.build_parser().parse_args(["doctor", "--timeout", "0.25"])
+        self.assertEqual(args.timeout, 0.25)
+
+    def test_version_fallback_outside_checkout(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "xmcp"
+            package.mkdir()
+            stamp = package / "build.txt"
+            with mock.patch.object(cli, "__file__", str(package / "cli.py")):
+                for data in (None, b"not a revision", bytes([255])):
+                    if data is not None:
+                        stamp.write_bytes(data)
+                    with self.subTest(data=data):
+                        self.assertEqual(cli._version_text(), f"xmcp {__version__}")
+
     def test_every_help_example_parses(self) -> None:
         parser = cli.build_parser(no_color=True)
         commands = [parser]
