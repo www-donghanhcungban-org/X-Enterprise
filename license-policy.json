@@ -1,0 +1,24 @@
+{
+  "allow": [
+    "MIT",
+    "MIT License",
+    "MIT-0",
+    "MIT-CMU",
+    "BSD-3-Clause",
+    "BSD License",
+    "Apache-2.0",
+    "Apache Software License",
+    "Apache-2.0 OR BSD-3-Clause",
+    "PSF-2.0",
+    "Python Software Foundation License"
+  ],
+  "exceptions": [
+    {
+      "package": "pathspec",
+      "license": "MPL-2.0",
+      "reason": "Công cụ dev gián tiếp của mypy, không đóng gói vào bản phát hành; MPL-2.0 chỉ ràng buộc chính các tệp của gói.",
+      "approved_by": "phiên chính theo ADR-0008, D-023 ở docs/autopilot/DECISIONS.md",
+      "expires": "2027-12-31"
+    }
+  ]
+}

@@ -7,8 +7,13 @@
 - Tra cứu tệp và trích nguồn Office theo quyền dự án. Bộ nhớ theo phạm vi có bước duyệt.
 - Kiểm thử hồi quy cho AI-Launch, Office và gói cài Windows. Hai gói phát hành có tệp SHA-256 đi kèm.
 
+- Kiểm chuỗi cung ứng trong CI: license theo allowlist, ngoại lệ lỗ hổng (`security-exceptions.json`) chỉ nhận CVE/GHSA/PYSEC, đủ
+  `reason`, `approved_by`, `expires` và hết hạn tối đa sau 366 ngày, theo dõi vòng đời Python hằng tuần, PR thêm gói mới phải nêu tên gói.
+
 ### Changed
 
+- `xmcp serve` và `xmcp stdio` kiểm biến môi trường lúc khởi động và thoát mã 2 nếu `XMCP_CAD_BRIDGE`, `XMCP_ALLOW_SNAPSHOTS`, `XMCP_HOME`
+  hoặc `XMCP_DXF_DIR` sai; thông báo chỉ nêu tên biến. `XMCP_HOME` tương đối trước đây được nhận, nay bị từ chối.
 - Tra cứu trực tiếp khi xác định được tệp hoặc ô duy nhất. Bộ chọn thử nghiệm chỉ chạy khi gọi `/lora`.
 - Hồ sơ dùng `workspaces/projects/`. Sao lưu và đối chiếu trước khi chuyển thủ công từ `projects/`.
 

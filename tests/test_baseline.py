@@ -40,6 +40,7 @@ class BaselineTest(unittest.TestCase):
             "huggingface.co",
             # Địa chỉ tài liệu/tải về công khai và cố định, không đổi theo môi trường:
             "python.org",
+            "endoflife.date",
             "claude.com",
             "chatgpt.com",
             "antigravity.google",

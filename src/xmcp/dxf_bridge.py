@@ -209,7 +209,8 @@ class DxfBridge:
     token = None
 
     def __init__(self, directory: Path | None = None) -> None:
-        raw = os.environ.get(ENV_DXF_DIR, "") if directory is None else str(directory)
+        # Giá trị từ biến môi trường được cắt khoảng trắng (validate_environment cũng cắt); đường dẫn truyền tường minh giữ nguyên.
+        raw = os.environ.get(ENV_DXF_DIR, "").strip() if directory is None else str(directory)
         self._dir = Path(raw) if raw.strip() else None
 
     def __repr__(self) -> str:

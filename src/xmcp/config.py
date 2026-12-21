@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 DEFAULT_PORT = 8930
@@ -18,7 +19,7 @@ class ConfigError(ValueError):
 
 def data_dir(*, windows: bool | None = None) -> Path:
     """Thư mục dữ liệu của hub, nằm ngoài mọi repo. `XMCP_HOME` ghi đè."""
-    override = os.environ.get(ENV_HOME)
+    override = (os.environ.get(ENV_HOME) or "").strip()
     if override:
         return Path(override)
     if os.name == "nt" if windows is None else windows:
@@ -44,6 +45,38 @@ def is_lan(host: str) -> bool:
     except ValueError:
         return False
     return "%" not in host and any(address in network for network in _LAN)
+
+
+_ENV_SCHEMA: dict[str, tuple[str, ...] | str] = {
+    # tên biến → tập giá trị hợp lệ, hoặc "dir" (thư mục có thật) / "path" (đường dẫn tuyệt đối)
+    "XMCP_CAD_BRIDGE": ("auto", "xmcp", "dhcb"),
+    "XMCP_ALLOW_SNAPSHOTS": ("", "0", "1"),
+    "XMCP_HOME": "path",
+    "XMCP_DXF_DIR": "dir",
+}
+
+
+def validate_environment(environ: Mapping[str, str] | None = None) -> None:
+    """Kiểm các biến cấu hình lúc khởi động. Sai thì nêu TÊN biến (không in giá trị) để không lộ dữ liệu nhạy cảm.
+
+    Mọi biến đều tuỳ chọn; thiếu biến là hợp lệ và dùng mặc định."""
+    env = os.environ if environ is None else environ
+    bad = []
+    for name, rule in _ENV_SCHEMA.items():
+        value = env.get(name)
+        if value is None or not value.strip():
+            continue  # không đặt hoặc để trống = dùng mặc định, giống nơi dùng (pick_bridge, data_dir, DxfBridge)
+        value = value.strip()  # nơi dùng cũng cắt khoảng trắng
+        if isinstance(rule, tuple):
+            ok = value.lower() in rule
+        elif rule == "dir":
+            ok = Path(value).is_dir()
+        else:
+            ok = Path(value).is_absolute() and not Path(value).is_file()
+        if not ok:
+            bad.append(name)
+    if bad:
+        raise ConfigError("biến môi trường không hợp lệ: " + ", ".join(bad))
 
 
 def validate_listen(host: str, port: int) -> tuple[str, int]:

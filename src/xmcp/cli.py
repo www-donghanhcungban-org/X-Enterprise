@@ -18,7 +18,16 @@ from . import __version__, branch_runner, handoff, messages, precommit, repos, t
 from .auth import AuthError, authenticate, issue_agent, rotate_token, set_cad_write
 from .client_config import CLIENTS, agents_snippet, render_hook
 from .client_config import render as render_config
-from .config import DEFAULT_HOST, DEFAULT_PORT, ENV_TOKEN, ConfigError, data_dir, db_path, validate_listen
+from .config import (
+    DEFAULT_HOST,
+    DEFAULT_PORT,
+    ENV_TOKEN,
+    ConfigError,
+    data_dir,
+    db_path,
+    validate_environment,
+    validate_listen,
+)
 from .doctor import run_doctor
 from .logs import report_unexpected
 from .repo_reader import staged_paths
@@ -484,6 +493,8 @@ def _main(argv: Sequence[str] | None = None) -> int:
             print(f"lỗi: {exc}", file=sys.stderr)
             return 2
     try:
+        if args.command in ("serve", "stdio"):
+            validate_environment()  # biến sai → thoát ≠ 0, chỉ nêu tên biến
         if args.command == "serve":
             validate_listen(args.host, args.port)  # từ chối trước khi mở kho
         store = Store.open(args.db or db_path())

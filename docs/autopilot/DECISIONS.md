@@ -155,3 +155,10 @@
 - Chọn: Kho xe.db riêng và chỉ mở tool theo dự án
 - Lý do (tiêu chí chất lượng cuối): Các tool toàn cục chưa có quyền theo dự án. Dùng lại Store và xác thực HTTP, giữ nguyên hub cũ.
 - Đường lùi: Dừng máy chủ thử nghiệm, khởi động lại xmcp serve với hub.db cũ
+
+### D-023 · 2026-12-21T07:41:39+00:00 · Cho phép gói pathspec (MPL-2.0) trong môi trường dev khi kiểm license?
+
+- Phương án: (1) Cấm mọi license ngoài allowlist, bỏ mypy · (2) Ngoại lệ có hạn cho pathspec vì chỉ là công cụ dev gián tiếp, không đóng gói
+- Chọn: Ngoại lệ có hạn cho pathspec vì chỉ là công cụ dev gián tiếp, không đóng gói
+- Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: MPL-2.0 chỉ ràng buộc tệp của chính gói, không lây sang mã dự án, không phân phối. Bỏ mypy làm giảm chất lượng kiểm kiểu.
+- Đường lùi: Xoá mục pathspec ở license-policy.json và thay mypy bằng công cụ khác

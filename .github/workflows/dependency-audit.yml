@@ -38,7 +38,11 @@ jobs:
           .venv-audit/bin/pip install --no-index --no-build-isolation -e ".[dev]"
           .venv-audit/bin/pip install -q "pip-audit>=2.7,<3"
           .venv-audit/bin/pip check
-          .venv-audit/bin/pip-audit --skip-editable # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
+          # Ngoại lệ lỗ hổng (security-exceptions.json) chỉ nhận khi: cve đúng định dạng CVE/GHSA/PYSEC, đủ reason/approved_by/expires,
+          # chưa quá hạn và hết hạn không quá 366 ngày kể từ hôm nay.
+          mapfile -t IGNORES < <(.venv-audit/bin/python scripts/supply_chain.py exceptions)
+          wait "$!" # process substitution nuốt mã thoát: ngoại lệ quá hạn/sai định dạng phải làm đỏ bước này
+          .venv-audit/bin/pip-audit --skip-editable "${IGNORES[@]}" # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
       - name: NuGet có lỗ hổng (test add-in)
         run: |
           set -euo pipefail
