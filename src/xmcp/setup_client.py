@@ -65,7 +65,10 @@ def _backup_once(path: Path) -> None:
 def _atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
+    # Cấu hình có thể chứa token: tạo thẳng với quyền 0600 (POSIX; Windows dựa vào ACL hồ sơ người dùng).
+    with open(tmp, "w", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as stream:
+        stream.write(text)
+    os.chmod(tmp, 0o600)  # nếu tmp đã tồn tại từ lần trước thì quyền cũ vẫn được siết lại
     os.replace(tmp, path)
 
 

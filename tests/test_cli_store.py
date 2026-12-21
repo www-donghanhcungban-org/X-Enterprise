@@ -49,7 +49,7 @@ class CliStoreTest(unittest.TestCase):
         code, out, _ = self.run_cli("memory", "backup", "global", str(self.db.parent / "copies"))
         self.assertEqual(code, 0)
         self.assertTrue(Path(out.strip()).is_file())
-        self.assertEqual(self.run_cli("memory", "restore", "global", out.strip())[0], 0)
+        self.assertEqual(self.run_cli("memory", "restore", "global", out.strip(), "--yes")[0], 0)
         self.assertEqual(self.run_cli("memory", "recall", "global")[0], 0)
 
     @mock.patch.object(Path, "is_dir", return_value=True)
@@ -130,10 +130,10 @@ class CliStoreTest(unittest.TestCase):
         code, out, _ = self.run_cli("token", "list")
         self.assertIn("claude\tclaude-code\tcad_write=1", out)
         self.assertNotIn(token, out)  # list không bao giờ in token
-        code, out, _ = self.run_cli("token", "rotate", "claude")
+        code, out, _ = self.run_cli("token", "rotate", "claude", "--yes")
         self.assertNotEqual(out.strip().splitlines()[-1], token)
         self.assertEqual(self.run_cli("token", "create", "claude", "--program", "x")[0], 2)  # trùng tên
-        self.assertEqual(self.run_cli("token", "rotate", "không-có")[0], 2)
+        self.assertEqual(self.run_cli("token", "rotate", "không-có", "--yes")[0], 2)
 
     def test_token_create_all_skips_existing(self) -> None:
         self.run_cli("token", "create", "codex", "--program", "codex")
@@ -163,7 +163,7 @@ class CliStoreTest(unittest.TestCase):
         code, out, _ = self.run_cli("token", "grant", "--all")
         self.assertIn("2 AI", out)
         self.assertNotIn("cad_write=0", self.run_cli("token", "list")[1])
-        code, out, _ = self.run_cli("token", "grant", "--all", "--revoke")
+        code, out, _ = self.run_cli("token", "grant", "--all", "--revoke", "--yes")
         self.assertIn("thu hồi", out)
         self.assertNotIn("cad_write=1", self.run_cli("token", "list")[1])
         self.assertEqual(self.run_cli("token", "grant", "không-có")[0], 2)  # tên lạ: không đổi gì

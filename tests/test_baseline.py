@@ -1,5 +1,6 @@
 """Kiểm máy cho các mục MUST nền tảng: mã hoá, ràng buộc kho, phiên bản, kênh báo lỗ hổng."""
 
+import ast
 import re
 import sqlite3
 import subprocess
@@ -23,6 +24,93 @@ def tracked() -> list[Path]:
 
 
 class BaselineTest(unittest.TestCase):
+    def test_no_embedded_hosts_or_secrets(self) -> None:
+        """CFG-001: mã chỉ mang mặc định loopback; không có khoá/host nội bộ literal."""
+        secret = re.compile(
+            r"AKIA[0-9A-Z]{16}|-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-----|postgres(ql)?://\w+:\w+@"
+        )
+        url = re.compile(r"https?://(?!127\.0\.0\.1|localhost|\[::1\]|\{|\$)([A-Za-z0-9.-]+)")
+        allowed = (
+            "github.com",
+            "www.w3.org",
+            "schemas.",
+            "example",
+            "anthropic.com",
+            "modelcontextprotocol",
+            "huggingface.co",
+            # Địa chỉ tài liệu/tải về công khai và cố định, không đổi theo môi trường:
+            "python.org",
+            "claude.com",
+            "chatgpt.com",
+            "antigravity.google",
+        )
+        bad = []
+        for path in tracked():
+            rel = path.relative_to(ROOT)
+            if (
+                rel.parts[0] not in ("src", "launcher", "office", "installer", "scripts")
+                or path.suffix not in TEXT - {".md"}  # tài liệu có thể dẫn liên kết ngoài
+            ):
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            if secret.search(text):
+                bad.append(f"{rel}: khoá literal")
+            bad += [
+                f"{rel}: {m.group(0)}"
+                for m in url.finditer(text)
+                if not any(a in m.group(1) for a in allowed)
+            ]
+        self.assertEqual(bad, [])
+
+    def test_client_bundle_has_no_public_env_or_secrets(self) -> None:
+        """CFG-008: UI phía client không nhúng biến môi trường công khai hay bí mật."""
+        public = re.compile(r"NEXT_PUBLIC_|VITE_|EXPO_PUBLIC_|(?<![A-Z])PUBLIC_[A-Z]")
+        secret = re.compile(
+            r"XMCP_TOKEN|bridge-token|Bearer\s+[A-Za-z0-9]{8,}|api[_-]?key\s*[:=]\s*[\"'][^\"']{8,}", re.I
+        )
+        bad = []
+        for path in tracked():
+            rel = path.relative_to(ROOT)
+            if rel.parts[:2] == ("launcher", "ui") and path.suffix in TEXT:
+                text = path.read_text(encoding="utf-8")
+                if public.search(text) or secret.search(text):
+                    bad.append(str(rel))
+        self.assertEqual(bad, [])
+
+    def test_timestamps_are_utc_rfc3339(self) -> None:
+        """DATA-006: mọi thời điểm tạo bằng đồng hồ có múi giờ UTC; schema không dùng giờ cục bộ."""
+        bad = []
+        for path in (ROOT / "src" / "xmcp").glob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            if re.search(r"datetime\('now'|CURRENT_TIMESTAMP|utcnow\(|localtime", text):
+                bad.append(f"{path.name}: giờ SQL/cục bộ")
+            tree = ast.parse(text)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                    owner = ast.unparse(node.func.value)
+                    if (
+                        owner == "datetime"
+                        and node.func.attr in ("now", "fromtimestamp")
+                        and not (node.args or any(k.arg == "tz" for k in node.keywords))
+                    ):
+                        bad.append(f"{path.name}:{node.lineno} datetime.{node.func.attr}() thiếu múi giờ")
+                    if (
+                        owner == "datetime"
+                        and node.func.attr == "fromtimestamp"
+                        and len(node.args) < 2
+                        and not node.keywords
+                    ):
+                        bad.append(f"{path.name}:{node.lineno} fromtimestamp thiếu tz")
+        self.assertEqual(bad, [])
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        initialize(store)
+        register(store, "ghi-su-kien")
+        stamps = [row[0] for row in store.conn.execute("SELECT ts FROM event")]
+        self.assertTrue(stamps)
+        for stamp in stamps:
+            self.assertRegex(stamp, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|\+00:00)$")
+
     def test_text_files_are_utf8_without_bom(self) -> None:
         self.assertIn("charset = utf-8", (ROOT / ".editorconfig").read_text(encoding="utf-8"))
         bad = []
