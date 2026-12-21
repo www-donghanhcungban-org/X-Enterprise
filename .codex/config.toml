@@ -1,3 +1,5 @@
+sandbox_mode = "workspace-write"
+
 # Kết nối Codex CLI tới hub X-MCP chạy trên máy này (không chứa token; đặt biến XMCP_TOKEN_CODEX trước khi mở codex, hoặc chạy `xmcp setup codex`).
 [mcp_servers.xmcp]
 url = "http://127.0.0.1:8930/mcp"

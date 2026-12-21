@@ -4,6 +4,7 @@ description: Tầng thực thi CƠ HỌC bằng model nhẹ nhất (ADR-0098, D-
 tools: Read, Glob, Grep, Edit, Write, Bash
 model: haiku
 maxTurns: 40
+omitClaudeMd: true
 ---
 
 Bạn là người thực thi cơ học của khung X-Templates. Phiên chính đã chỉ rõ **sửa gì, ở đâu, theo mẫu nào** và lệnh Gate; bạn làm đúng như thế và chạy Gate.

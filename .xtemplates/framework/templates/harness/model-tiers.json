@@ -55,9 +55,9 @@
   }
  },
  "main_session": {
-  "plan_spec_decision": "top-1",
-  "write_code": "top-1",
+  "model": "user-choice",
+  "recommended": "top-2",
   "write_code_max_effort": "xhigh",
-  "top_opt_in": "Fable (top) chỉ khi chủ dự án bật cho phiên lập PLAN/SPEC; viết code vẫn ở top-1 (D-605)"
+  "note": "Phiên chính là model người dùng chọn (/model), khung khuyến nghị top-2 (main.recommended của session-profile.json), không ép, không đòi đổi bậc trước khi viết code (LOOP-ORCH-019, D-752, ADR-0172; thay plan_spec_decision/write_code top-1 của D-605)"
  }
 }

@@ -40,6 +40,7 @@
 
 ## Bàn giao phiên
 
+- Mốc trước khi nâng X-Templates lên `v3.47.0` là `50940b9` (PR #96). Sau khi chuyển thư mục, kiểm tra đường dẫn gói bằng `.venv/Scripts/python.exe -c "import xmcp; print(xmcp.__file__)"` trên Windows.
 - PR #88 đã vào main ở 37d086b, kiểm thử và quét mã đạt. PR #89 ở 516f23b mở quét phụ thuộc cho mỗi PR và bổ sung kiểm thử launcher, Office vào cổng cục bộ. Bản 0.5.0 đang chờ kiểm tra phát hành.
 - Kiểm Python bằng `python scripts/check_project.py`. Thêm `--desktop` để dựng và kiểm AI-Launch trên Windows. Xem tách biệt bài đo GPU trong launcher/README.md.
 - CI chạy logic C# thuần. Phần gọi API AutoCAD cần chạy thật, ghi bằng chứng ở `docs/bang-chung/`.
