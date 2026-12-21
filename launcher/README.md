@@ -1,14 +1,39 @@
-# AI-Launch trong X-MCP
+# X-Enterprise trên Windows
+
+Mở **Trò chuyện với trợ lý AI** trên Trang chủ. Trên máy đã cấu hình AVIO, hỏi trực tiếp về vật tư hoặc dùng `/avio câu hỏi`. Dùng `/capnhat` để xem trước thay đổi. Chỉ nhập tệp sau khi kiểm tra danh sách và xác nhận mã. Việc nhập tài liệu không duyệt dữ kiện vào bộ nhớ dài hạn. Phần dự án có ba bộ lọc **Lối tắt**, **Gần đây**, **Yêu thích**. Nhấn Ctrl+K tại Trang chủ để tìm theo tên hoặc đường dẫn, có thể gõ không dấu. Nhấn N để thêm dự án. Bấm một dòng để thực hiện thao tác ghi bên phải. Chọn **Quản lý dự án** để chỉnh lối tắt, xem lệnh trước khi chạy hoặc nhập cấu hình. Mục **Máy chủ VPS** tách riêng các phiên SSH.
+
+Ứng dụng giữ tên tệp AI-Launch.exe và thư mục cấu hình cũ để các lối tắt và công cụ đã cài tiếp tục hoạt động.
+
+### Kiểm tra Trang chủ
+
+Quyết định D-021 ngày 21/12/2026 dựa trên luồng mở dự án của ứng dụng và hướng dẫn [NavigationView của Microsoft](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/navigationview). Cửa sổ rộng có thanh điều hướng bên trái. Cửa sổ nhỏ có bộ chọn trang trên cùng. Danh sách lối tắt hiện ngay khi mở, không tự thu sau 10 giây.
+
+Chạy `python launcher/build.py` rồi `python launcher/smoke.py --browser` để kiểm tra bằng Edge với hồ sơ tạm. Bài thử dùng tên dự án giả lập, chặn các yêu cầu mở dự án, AI và SSH. Ảnh lưu ở `.build/launcher/home-*.png`. Kiểm màu bằng `python .xtemplates/scripts/xt.py contrast launcher/ui/app.css --pairs launcher/home-contrast.txt`.
+
+Nếu đang dùng AI-Launch, dựng và kiểm tra trong thư mục riêng để giữ nguyên phiên đang chạy. Ảnh kiểm thử sẽ nằm trong `.build/xe-check/`.
+
+```powershell
+python launcher/build.py --output .build/xe-check
+python launcher/smoke.py --output .build/xe-check --browser
+```
 
 Khi tra hồ sơ thường với hơn bốn mã, công cụ vẫn tìm trong hồ sơ dự án và bỏ qua bộ nhớ. Muốn đối chiếu các mục trong bộ nhớ, hãy chia câu hỏi thành từng nhóm tối đa bốn mã.
 
 Tài khoản `qwen-local` chỉ dùng để tra nguồn, đọc bộ nhớ và truy vấn CAD. Hub loại tài khoản này khỏi `token grant --all` và từ chối cấp quyền ghi CAD đích danh. Với `/nhoai`, mỗi câu hỏi so sánh tối đa bốn mã. Ví dụ `/nhoai So sánh XN-19 với XN-18`.
 
-Trên màn hình chính, bấm **Mở Qwen3.5 4B** ở góc trên bên phải để trò chuyện trong cửa sổ riêng. Lối tắt này hoạt động ngoại tuyến, không cần chọn dự án hay hồ sơ VPS. Gõ `/exit` để đóng phiên và giải phóng VRAM.
+Trên Trang chủ, bấm **Trò chuyện với trợ lý AI** để trò chuyện riêng. Nút hiển thị dung lượng model đang chọn. Không cần chọn dự án hay hồ sơ VPS.
+
+### Qwen3.5 9B Q5_K_M trên máy đã cấu hình LM Studio
+
+Khi có tệp `%LOCALAPPDATA%\XMCP\offline-ai\lmstudio-9b.enabled`, AI-Launch, AI + SSH, Hỏi hồ sơ và delegate dùng bản 9B. Cấu hình máy nằm trong `%USERPROFILE%\LocalAI9B`, tách khỏi gói phát hành. Máy cần sẵn PowerShell 7, LM Studio, profile `AI.ps1`, `chat.py`, `bridge.py`, `cuda.ps1` và các tệp kèm theo trong thư mục này. Tệp đánh dấu không tự cài các thành phần đó.
+
+Trình đọc chuyển dữ liệu qua stdin cho bridge cục bộ, chỉ nhận phản hồi hoàn tất từ `xe-qwen35-9b`. Khi lỗi, không tự chuyển về 4B. Đọc ảnh dùng projector F16 của 9B. LoRA thử nghiệm bên dưới chỉ dùng với 4B. Đối chiếu hồ sơ gốc vì câu trả lời có thể sai. LM Studio có thể lưu log trên máy.
+
+Gõ `/exit` để thoát chat, model hết hạn sau 10 phút rảnh. Dùng `/stop` hoặc **STOP AI** để trả VRAM ngay khi rảnh. Muốn phục hồi cấu hình 4B trên máy còn giữ bộ cũ, dừng AI, đổi đuôi tệp đánh dấu thành `.disabled` rồi mở lại AI-Launch.
 
 ## Bộ nhớ dài hạn
 
-Mở **Hỏi hồ sơ** và chọn dự án. Dùng `/chung` cho X-MCP, `/office` cho tài liệu chung hoặc `/duan` cho dự án hiện tại. Nhập `/tim D21` để tra trong kho đang chọn và `/hoi` để trở về hỏi hồ sơ.
+Để quản lý bộ nhớ nâng cao, mở trình tra cứu dòng lệnh bằng `python -I -X utf8 .build/launcher/assistant.pyz` rồi chọn dự án. Dùng `/chung` cho X-MCP, `/office` cho tài liệu chung hoặc `/duan` cho dự án hiện tại. Nhập `/tim D21` để tra trong kho đang chọn và `/hoi` để trở về hỏi hồ sơ.
 
 Chủ máy có thể dùng `/nho` để soạn nháp hoặc `/goiy` để Qwen gợi ý từ câu trả lời vừa rồi. Kiểm tra nguồn, xem `/lichsu` rồi dùng `/duyet 1` hoặc `/bo 1` với đúng ID của kho đang chọn. Dùng `/rut 1` để thu hồi. Khi sửa một mục, nhập ID bản nền. Nguồn dạng `file:DU-AN.md#11` được kiểm theo nội dung cả tệp. Nếu tệp thay đổi, cần rà lại trước khi dùng bản mới.
 
@@ -29,9 +54,9 @@ Ví dụ `Số lượng VT-19 tầng 6?` được tra trực tiếp nếu các d
 
 Nếu mọi trích đoạn đều có số cuối mâu thuẫn với dòng cùng mô tả và đơn vị, không dòng nào bao trùm các mã được hỏi, hoặc có lệnh ép chọn đáp án, chế độ thường trả nguồn để đối chiếu. Các trường hợp khác dùng Qwen gốc khi cần. Không tự gửi dữ liệu sang AI khác hay lưu câu hỏi để huấn luyện.
 
-Đây là lối vào có công cụ X-MCP. Nút **Mở Qwen3.5 4B** vẫn dùng để trò chuyện riêng. Khi chỉ có một dự án, chương trình tự chọn mã. Khi có nhiều dự án, chọn đúng mã trước khi hỏi.
+Đây là lối vào có công cụ X-MCP. Nút **Mở Qwen3.5** vẫn dùng để trò chuyện riêng. Khi chỉ có một dự án, chương trình tự chọn mã. Khi có nhiều dự án, chọn đúng mã trước khi hỏi.
 
-| Nhập trong Hỏi hồ sơ | Kết quả |
+| Nhập trong trình tra cứu dòng lệnh | Kết quả |
 |---|---|
 | Tại sao D21 có hai loại cách nhiệt? | Qwen chọn trích đoạn trong ghi chú, bảng tra hoặc bộ nhớ đã duyệt |
 | /tep dwg | Đường dẫn tương đối trong dự án |

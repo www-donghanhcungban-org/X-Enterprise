@@ -15,6 +15,7 @@ from xmcp.repos import (
     find_repo,
     get_repo,
     import_ai_launch,
+    launcher_checkout,
     list_repos,
     make_slug,
     windows_to_wsl,
@@ -24,6 +25,23 @@ from xmcp.store import Store
 
 
 class PathMappingTest(unittest.TestCase):
+    def test_launcher_checkout_requires_main_clone(self) -> None:
+        with self.assertRaisesRegex(RepoError, "Thiếu tên"):
+            launcher_checkout("/", "Ubuntu")
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch("xmcp.repos.wsl_to_windows", return_value=tmp) as convert,
+        ):
+            marker = Path(tmp) / ".git"
+            marker.write_text("gitdir: elsewhere")
+            with self.assertRaisesRegex(RepoError, "clone chính"):
+                launcher_checkout("/home/u/demo", "Ubuntu")
+            convert.assert_called_once_with("/home/u/demo/demo", "Ubuntu")
+            marker.unlink()
+            marker.mkdir()
+            self.assertEqual(launcher_checkout("/home/u/demo/demo", "Ubuntu"), "/home/u/demo/demo")
+            convert.assert_called_with("/home/u/demo/demo", "Ubuntu")
+
     def test_unreadable_directory_does_not_claim_xt(self) -> None:
         with mock.patch.object(Path, "is_dir", side_effect=PermissionError):
             self.assertFalse(detect_xt(Path("private")))

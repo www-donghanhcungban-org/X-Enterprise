@@ -17,14 +17,21 @@ namespace AILaunch
         const string Connector = @"C:\VPS\Connect-Vps.ps1";
         const string Instabox = @"C:\VPS\INSTABOX.SH\XAgent.ps1";
         static readonly string Ai = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"XMCP\offline-ai");
+        internal static readonly bool Nine = File.Exists(Path.Combine(Ai, "lmstudio-9b.enabled"));
+        static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        static readonly string Local = Path.Combine(Home, "LocalAI9B");
+        static readonly string Script = Path.Combine(Local, "AI.ps1");
+        static readonly string Pwsh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\pwsh.exe");
+        static readonly string NineModel = Path.Combine(Home, @".lmstudio\models\unsloth\Qwen3.5-9B-GGUF\Qwen3.5-9B-Q5_K_M.gguf");
         const string ModelFile = "qwen3.5-4b.gguf";
         static readonly string Model = Path.Combine(Ai, ModelFile);
         static readonly string DeviceFile = Path.Combine(Ai, "device.txt");
         static readonly string Device = File.Exists(DeviceFile) ? File.ReadAllText(DeviceFile).Trim() : "";
         static readonly string Cli = Path.Combine(Ai, Device == "" ? "" : "vulkan", "llama-cli.exe");
 
-        static ProcessStartInfo Chat()
+        internal static ProcessStartInfo Chat(bool nine)
         {
+            if (nine) return Terminal(Pwsh, "-NoProfile -File \"" + Script + "\" Max -Interactive", Local);
             string args = "--offline -c 4096 -b 512 --reasoning off --no-warmup -m ";
             if (Device == "") return Terminal(Cli, args + ModelFile, Ai);
             if (!Regex.IsMatch(Device, @"^Vulkan[0-9]+$")) throw new ArgumentException("GPU không hợp lệ.");
@@ -48,7 +55,11 @@ namespace AILaunch
             }
         }
 
-        static bool Ready() { return File.Exists(Cli) && File.Exists(Model); }
+        internal static bool Ready(Func<string, bool> exists, bool nine)
+        {
+            return nine ? exists(Pwsh) && exists(Script) && exists(NineModel) && exists(Path.Combine(Local, "chat.py"))
+                        : exists(Cli) && exists(Model);
+        }
         static string Folder(string id)
         {
             return id == "dhcb" ? "4CPUx24GB" : id == "vps-cu" ? "3CPUx3GB" : "INSTABOX.SH";
@@ -73,7 +84,7 @@ namespace AILaunch
             }
             foreach (var alias in Aliases())
                 items.Add(new { id = "ssh:" + alias, name = alias, detail = "Bí danh OpenSSH", available = File.Exists(Ssh) });
-            return new { items, ai = Ready() };
+            return new { items, ai = Ready(File.Exists, Nine), model = Nine ? "Qwen3.5 9B" : "Qwen3.5 4B" };
         }
 
         static ProcessStartInfo Terminal(string file, string args, string cwd)
@@ -101,14 +112,15 @@ namespace AILaunch
         {
             lock (Gate)
             {
-                if (!exists(Cli) || !exists(Model))
-                    throw new ArgumentException("Thiếu Qwen3.5 4B hoặc llama.cpp. Chạy python launcher/setup_ai.py --vulkan.");
+                if (!Ready(exists, Nine))
+                    throw new ArgumentException(Nine ? "Kiểm tra LocalAI9B và model Q5_K_M trong LM Studio."
+                        : "Thiếu Qwen3.5 4B hoặc llama.cpp. Chạy python launcher/setup_ai.py --vulkan.");
                 if ((DateTime.UtcNow - lastChat).TotalSeconds < 2)
                     throw new ArgumentException("Đang mở Qwen, vui lòng đợi.");
-                try { start(Chat()); }
+                try { start(Chat(Nine)); }
                 catch (System.ComponentModel.Win32Exception)
                 {
-                    throw new ArgumentException("Không mở được Qwen. Kiểm tra quyền chạy llama-cli.exe.");
+                    throw new ArgumentException("Không mở được Qwen. Kiểm tra quyền chạy ứng dụng trên máy.");
                 }
                 lastChat = DateTime.UtcNow;
                 return new { ok = true };
@@ -129,7 +141,7 @@ namespace AILaunch
             {
                 if ((DateTime.UtcNow - last).TotalSeconds < 2) throw new ArgumentException("Đang mở phiên, vui lòng đợi.");
                 if (!Available(request.id, exists)) throw new ArgumentException("Thiếu tệp kết nối. Hãy đọc lại hồ sơ VPS.");
-                if (request.mode == "both" && (!exists(Cli) || !exists(Model)))
+                if (request.mode == "both" && !Ready(exists, Nine))
                     throw new ArgumentException("Chưa cài AI ngoại tuyến.");
                 last = DateTime.UtcNow;
                 bool opened = false;
@@ -137,7 +149,7 @@ namespace AILaunch
                 {
                     if (request.mode == "both")
                     {
-                        start(Chat());
+                        start(Chat(Nine));
                         opened = true;
                     }
                     start(ssh);

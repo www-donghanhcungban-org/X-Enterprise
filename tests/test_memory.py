@@ -1,8 +1,10 @@
+import sqlite3
 import sys
 import tempfile
 import unicodedata
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -12,6 +14,82 @@ from xmcp.cli import main
 
 
 class LongTermTest(unittest.TestCase):
+    def test_register_conflict_and_missing_source(self) -> None:
+        folder = self.root / "Site"
+        folder.mkdir()
+        scope = "projects/Site"
+        with self.assertRaisesRegex(ValueError, "Sai thư mục"):
+            self.owner.register(scope, self.root)
+        self.owner.register(scope, folder)
+        alternate = self.root / "other/Site"
+        alternate.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "nơi khác"):
+            self.owner.register(scope, alternate)
+        with self.assertRaisesRegex(ValueError, "Không đọc được nguồn"):
+            self.owner.propose(scope, "item", "value", "file:DU-AN.md")
+        self.assertEqual(self.owner.history(scope), [])
+
+    def test_owner_can_distinguish_unknown_scope_from_empty_results(self) -> None:
+        with self.assertRaises(memory.ScopeUnavailable):
+            self.owner.recall("projects/Unknown")
+        self.assertEqual(self.ai.recall("projects/Unknown"), [])
+        for topic in ("first", "second"):
+            number = self.owner.propose("global", topic, "value", "R1")
+            self.owner.review("global", number, "approve")
+        self.assertEqual(len(self.owner.recall("global", limit=1)), 1)
+        self.assertEqual(len(self.owner.recall("global", limit=2)), 2)
+
+    def test_missing_or_mismatched_vault(self) -> None:
+        snap = self.owner.backup("office", self.root / "backup")
+        target = self.root / (snap.name.split("-")[0] + ".sqlite")
+        with closing(sqlite3.connect(target)) as db:
+            db.execute("UPDATE vault SET marker='unrelated'")
+            db.commit()
+        with self.assertRaisesRegex(ValueError, "không khớp"):
+            self.owner.recall("office")
+        target.rename(target.with_suffix(".saved"))
+        with self.assertRaisesRegex(ValueError, "Thiếu kho"):
+            self.owner.recall("office")
+        self.owner.restore("office", snap)
+        self.assertEqual(self.owner.history("office"), [])
+
+    def test_restore_refuses_unsafe_target_and_journal(self) -> None:
+        snap = self.owner.backup("global", self.root / "backup")
+        target = self.root / (snap.name.split("-")[0] + ".sqlite")
+        before = target.read_bytes()
+        with (
+            patch.object(Path, "is_symlink", return_value=True),
+            self.assertRaisesRegex(ValueError, "Đường dẫn"),
+        ):
+            self.owner.restore("global", snap)
+        journal = Path(str(target) + "-journal")
+        journal.touch()
+        with self.assertRaisesRegex(ValueError, "nhật ký"):
+            self.owner.restore("global", snap)
+        self.assertTrue(journal.exists())
+        self.assertEqual(target.read_bytes(), before)
+
+    def test_restore_checks_snapshot_before_replacing_vault(self) -> None:
+        snap = self.owner.backup("global", self.root / "backup")
+        target = self.root / (snap.name.split("-")[0] + ".sqlite")
+        before = target.read_bytes()
+        connect = sqlite3.connect
+
+        class FailedCheck(sqlite3.Connection):
+            def execute(self, sql: str, parameters: object = (), /) -> sqlite3.Cursor:
+                if sql == "PRAGMA quick_check":
+                    return super().execute("SELECT 'integrity error'")
+                raise AssertionError(sql)
+
+        def open_db(database: str, *, uri: bool) -> sqlite3.Connection:
+            factory = FailedCheck if database.endswith("?mode=ro") else sqlite3.Connection
+            return connect(database, uri=uri, factory=factory)
+
+        with patch.object(sqlite3, "connect", open_db), self.assertRaisesRegex(ValueError, "bị hỏng"):
+            self.owner.restore("global", snap)
+        self.assertEqual(target.read_bytes(), before)
+        self.assertEqual(self.owner.history("global"), [])
+
     def test_windows_sealed(self) -> None:
         if sys.platform == "win32":
             text = "TESTSECRETCONTENTS_99252"

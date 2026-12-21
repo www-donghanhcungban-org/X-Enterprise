@@ -1,7 +1,8 @@
-"""One offline, bounded text task. No tools, shell or persistent server."""
+"""One bounded local task. No tools or shell."""
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -11,6 +12,37 @@ from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(os.environ["LOCALAPPDATA"]) / "XMCP/offline-ai"
+
+
+def use_nine() -> bool:
+    return (ROOT / "lmstudio-9b.enabled").is_file()
+
+
+def local_nine(system, data, *, image=None, thinking=False, profile=False):
+    """Fixed local helper. Never pass project data on the command line or fall back to 4B."""
+    folder = Path.home() / "LocalAI9B"
+    request = dict(system=system, data=data, thinking=thinking, image=str(image) if image else None)
+    result = subprocess.run(  # noqa: S603 - fixed local helper and isolated interpreter
+        [sys.executable, "-I", "-X", "utf8", folder / "bridge.py"],
+        cwd=folder,
+        input=json.dumps(request, ensure_ascii=False).encode(),
+        env={k: v for k, v in os.environ.items() if not k.upper().startswith("XMCP_")},
+        capture_output=True,
+        timeout=360 if thinking else 210,
+    )
+    if result.returncode:
+        raise ValueError("Qwen3.5 9B chưa trả lời. Kiểm tra START AI, bộ nhớ và trạng thái LM Studio.")
+    reply = json.loads(result.stdout)
+    if not isinstance(reply, dict) or reply.get("model") != "xe-qwen35-9b" or reply.get("finish") != "stop":
+        raise ValueError("Sai model hoặc câu trả lời chưa hoàn tất.")
+    answer = reply.get("answer")
+    if not isinstance(answer, str) or not answer.strip() or "<think>" in answer or "<|" in answer:
+        raise ValueError("Phản hồi 9B không hợp lệ.")
+    if profile:
+        print("Qwen3.5 9B Q5_K_M · LM Studio CUDA · localhost", file=sys.stderr)
+    return answer.strip()
+
+
 ADAPTER_SHA = "7f29721f59d9f32d5f23f77af4e86495ea21e474796a6abde2f89b57930cb2a7"
 HEAD_SHA = "1d94a75d7baf8ae47cc7e26fe995ff6365007dc7b6e9681d45c7a10c1a7b6cab"
 
@@ -112,6 +144,11 @@ def run(task: str, data: str, *, labels: str = "", profile: bool = False, use_lo
     if task == "select":
         constraints = ["--grammar", "root ::= [ABCDX]"]
     content = prompt(task, data)
+    if use_nine():
+        if use_lora:
+            raise ValueError("LoRA 4B không tương thích với 9B. Dùng truy vấn thường.")
+        answer = local_nine(TASKS[task], data, thinking=task == "analyze", profile=profile)
+        return validated(task, data, answer, mapping if task == "classify" else {})
     model, adapter = (
         selection_model(data) if task == "select" and use_lora else (ROOT / "qwen3.5-4b.gguf", [])
     )
@@ -192,6 +229,10 @@ def run(task: str, data: str, *, labels: str = "", profile: bool = False, use_lo
         or "CPU_Mapped model buffer" in log
     ):
         raise ValueError("Không nhận được kết quả hợp lệ từ GPU.")
+    return validated(task, data, answer, mapping if task == "classify" else {})
+
+
+def validated(task, data, answer, mapping):
     if task == "select":
         return checked_choice(data, answer)
     if task == "classify" and answer in mapping:

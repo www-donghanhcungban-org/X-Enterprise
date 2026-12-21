@@ -11,7 +11,7 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from launcher import media, reader
-from launcher.delegate import conflicting_values, run, selected_instruction
+from launcher.delegate import conflicting_values, run, selected_instruction, use_nine
 from src.xmcp.config import data_dir
 from src.xmcp.memory import Memory
 
@@ -435,7 +435,8 @@ def main(root=PROJECTS):
             p.name for p in root.iterdir() if valid(p) and p.is_dir() and re.fullmatch(r"[\w-]+", p.name)
         ]
         if interactive:
-            print("Qwen3.5 4B · Hỏi hồ sơ cục bộ\nDự án:", ", ".join(sorted(choices)))
+            size = "9B" if use_nine() else "4B"
+            print(f"Qwen3.5 {size} · Hỏi hồ sơ cục bộ\nDự án:", ", ".join(sorted(choices)))
         if len(choices) == 1:
             project = choices[0]
         elif interactive:

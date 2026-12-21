@@ -21,6 +21,13 @@ from xmcp.store import Store
 
 
 class AuthTest(unittest.TestCase):
+    def test_lan_ipv6_host_without_port(self) -> None:
+        check_request({"Host": "[fd12::1]"}, "fd12::2", lan=True)
+        for host in ("[fd12::1", "[192.168.1.2]", "[2001:db8::1]"):
+            with self.subTest(host=host), self.assertRaises(AuthError) as error:
+                check_request({"Host": host}, "fd12::2", lan=True)
+            self.assertEqual(error.exception.status, 421)
+
     def setUp(self) -> None:
         self.store = Store.open(":memory:")
         self.addCleanup(self.store.close)

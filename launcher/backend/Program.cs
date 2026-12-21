@@ -10,9 +10,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
-[assembly: AssemblyTitle("AI-Launch")]
+[assembly: AssemblyTitle("X-Enterprise")]
 [assembly: AssemblyDescription("Your projects. One launch away.")]
-[assembly: AssemblyProduct("AI-Launch")]
+[assembly: AssemblyProduct("X-Enterprise")]
 [assembly: AssemblyVersion("1.4.1.0")]
 [assembly: AssemblyFileVersion("1.4.1.0")]
 
@@ -46,7 +46,7 @@ namespace AILaunch
             string mutexName;
             using (var sha = SHA256.Create()) mutexName = "Local\\AILaunch-" + BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(directory).ToLowerInvariant()))).Replace("-", "").Substring(0, 24);
             try { Directory.CreateDirectory(directory); }
-            catch (Exception e) { Platform.ShowFatal("Không tạo được thư mục cấu hình AI-Launch.\n\n" + e.Message); return 1; }
+            catch (Exception e) { Platform.ShowFatal("Không tạo được thư mục cấu hình X-Enterprise.\n\n" + e.Message); return 1; }
             logPath = Path.Combine(directory, "ailaunch.log");
             try { if (File.Exists(logPath) && new FileInfo(logPath).Length > 1048576) File.Move(logPath, logPath + "." + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture) + ".old"); } catch { }
             try
@@ -70,7 +70,7 @@ namespace AILaunch
                     if (!created)
                     {
                         if (FocusExisting(directory)) return 0;
-                        Platform.ShowFatal("AI-Launch đang mở hoặc đang khởi động. Hãy quay lại cửa sổ AI-Launch đang có và thử lại sau vài giây.");
+                        Platform.ShowFatal("X-Enterprise đang mở hoặc đang khởi động. Hãy quay lại cửa sổ X-Enterprise đang có và thử lại sau vài giây.");
                         return 0;
                     }
                     try
@@ -92,7 +92,7 @@ namespace AILaunch
                 }
                 return 0;
             }
-            catch (Exception e) { Log(e.ToString()); Platform.ShowFatal("AI-Launch chưa thể mở.\n\n" + e.Message + "\n\nNhật ký: " + logPath); return 1; }
+            catch (Exception e) { Log(e.ToString()); Platform.ShowFatal("X-Enterprise chưa thể mở.\n\n" + e.Message + "\n\nNhật ký: " + logPath); return 1; }
         }
 
         private static bool FocusExisting(string directory)
@@ -158,7 +158,7 @@ namespace AILaunch
                     }
                     throw new InvalidOperationException("Chưa mở được dự án. " + detail, e);
                 }
-                throw new InvalidOperationException("Chưa xác nhận được yêu cầu mở. Hãy xem terminal hoặc cửa sổ AI-Launch trước khi thử lại.", e);
+                throw new InvalidOperationException("Chưa xác nhận được yêu cầu mở. Hãy xem terminal hoặc cửa sổ X-Enterprise trước khi thử lại.", e);
             }
         }
     }
@@ -304,7 +304,7 @@ namespace AILaunch
                     if (origin != "" && origin != BaseURL) { SendJson(stream, 403, new { error="Nguồn yêu cầu không hợp lệ." }); return; }
                     if (r.Path.StartsWith("/api/", StringComparison.Ordinal))
                     {
-                        if (!EqualToken(r.Header("X-AILaunch-Token"), Token)) { SendJson(stream, 401, new { error="Phiên đã hết hạn. Hãy mở lại AI-Launch.exe." }); return; }
+                        if (!EqualToken(r.Header("X-AILaunch-Token"), Token)) { SendJson(stream, 401, new { error="Phiên đã hết hạn. Hãy mở lại X-Enterprise." }); return; }
                         lock (activityGate) lastHeartbeat = DateTime.UtcNow;
                         HandleAPI(stream, r); return;
                     }
@@ -355,7 +355,7 @@ namespace AILaunch
             }
             if (r.Method == "GET" && r.Path == "/api/state")
             {
-                SendJson(stream, 200, new { config=store.Snapshot(), system=RefreshSystem(), version=Program.Version, configPath=store.FilePath, assistant=HasAssistant() }); return;
+                SendJson(stream, 200, new { config=store.Snapshot(), system=RefreshSystem(), version=Program.Version, configPath=store.FilePath, assistant=HasAssistant(), nine=Vps.Nine }); return;
             }
             if (r.Method == "GET" && r.Path == "/api/export")
             {

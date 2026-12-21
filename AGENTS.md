@@ -3,7 +3,7 @@
 > Sửa phần `[ĐIỀN]`; phần còn lại là luật chung của công cụ quy trình `.xtemplates/` (nguồn, phiên bản: `.xtemplates/README.md`; `framework/` = thư viện yêu cầu; `<XT>` dưới đây = `python3 .xtemplates/scripts/xt.py`). CPython 3.13 trở lên trên PATH; `CLAUDE.md` chỉ import file này. Hướng dẫn này **không thay cho hook/permission**: hàng rào thật là `.claude/settings.json` + hook guard.
 
 ## 1. Dự án này
-- **Bạn có trợ lý cục bộ Qwen3.5 4B trên GPU NVIDIA.** Mọi AI chính làm việc trong X-MCP chủ động giao các phần việc độc lập, ngắn và kiểm chứng được cho Qwen theo §9 (D-009).
+- **Trợ lý cục bộ trên máy này dùng Qwen3.5 9B Q5_K_M qua LM Studio CUDA.** Giao việc ngắn, độc lập và kiểm chứng được theo §9 (D-009). Dùng `launcher/delegate.py` để chọn đúng cấu hình máy. Không nạp LoRA 4B vào 9B.
 - **Tên / mục tiêu:** X-MCP — hub MCP cục bộ: AI đọc/sửa AutoCAD và Revit (qua bridge của Dhcb-Tools), AI khác hãng nhắn nhau và bàn giao việc giữa các repo.
 - **Hồ sơ khung:** `cli-tool` (đề xuất; hub nhiều agent cân nhắc thêm `agentic-system`, chưa chốt) · **Gói ngành:** (không) · **Quy mô:** `S`
 - **Blueprint:** `BLUEPRINT.md` (`<XT> compose …`).

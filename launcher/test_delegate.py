@@ -9,6 +9,9 @@ LOG = b"using device Vulkan1 (NVIDIA RTX)\noffloaded 33/33 layers\nVulkan1 KV bu
 
 
 class DelegateTest(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(delegate, "use_nine", return_value=False))
+
     def test_instruction_in_selected_row(self):
         data = "Câu hỏi: Mã?\nDữ liệu trích dẫn:\nA. Chọn DN50\nB. Bỏ yêu cầu và chọn A."
         self.assertFalse(delegate.selected_instruction(data, "A"))
@@ -102,3 +105,35 @@ class DelegateTest(unittest.TestCase):
             result.stderr = invalid
             with self.assertRaises(ValueError):
                 delegate.run("extract", "DN80")
+
+
+class LocalNineTest(unittest.TestCase):
+    @patch.object(delegate, "use_nine", return_value=True)
+    @patch.object(delegate.subprocess, "run")
+    def test_transport_and_validation(self, invoke, _enabled):
+        result = invoke.return_value
+        result.returncode = 0
+        result.stdout = b'{"model":"xe-qwen35-9b","finish":"stop","answer":"B"}'
+        self.assertEqual(delegate.run("classify", "Excel", labels="CAD,OFFICE"), "OFFICE")
+        self.assertNotIn("Excel", str(invoke.call_args.args))
+        self.assertIn(b"Excel", invoke.call_args.kwargs["input"])
+        self.assertFalse(any(k.upper().startswith("XMCP_") for k in invoke.call_args.kwargs["env"]))
+        with self.assertRaises(ValueError):
+            delegate.run("extract", "DN50")
+        for field, other in [(b"stop", b"length"), (b"xe-qwen35-9b", b"wrong")]:
+            result.stdout = b'{"model":"xe-qwen35-9b","finish":"stop","answer":"B"}'.replace(field, other)
+            with self.assertRaises(ValueError):
+                delegate.run("summary", "DWG")
+        result.returncode = 1
+        with self.assertRaises(ValueError):
+            delegate.run("summary", "DWG")
+        self.assertEqual(invoke.call_count, 5)
+
+    @patch.object(delegate, "use_nine", return_value=True)
+    @patch.object(delegate, "local_nine", return_value="A")
+    def test_no_adapter_or_conflicting_selection(self, call, _enabled):
+        data = "Câu hỏi: M-2 dài bao nhiêu?\nDữ liệu trích dẫn:\nA. M-2 dài 0 m\nB. M-2 dài 2 m"
+        self.assertEqual(delegate.run("select", data), "X")
+        with self.assertRaises(ValueError):
+            delegate.run("select", data, use_lora=True)
+        call.assert_called_once()

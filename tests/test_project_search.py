@@ -2,12 +2,48 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from xmcp.memory import Memory
 from xmcp.project_search import search
 
 
 class ProjectSearchTests(unittest.TestCase):
+    def test_empty_terms_and_unavailable_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mem = Memory(Path(tmp) / "vault")
+            mem.register("projects/Demo")
+            with self.assertRaisesRegex(ValueError, "từ khóa"):
+                search(mem, "Demo", "tìm tệp Demo")
+            with self.assertRaisesRegex(ValueError, "Thư mục"):
+                search(mem, "Demo", "pdf")
+
+    def test_walk_boundaries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            folder = root / "Demo"
+            folder.mkdir()
+            mem = Memory(root / "vault")
+            mem.register("projects/Demo", folder)
+            # Simulate a directory that no longer resolves to the path selected for traversal.
+            redirected = ["private"]
+            too_deep = ["deeper"]
+            deep = folder.joinpath(*(["d"] * 10))
+            entries = [
+                (folder / "..", redirected, ["private.pdf"]),
+                (deep, too_deep, ["ok.pdf"]),
+                (folder, [], [f".{i}" for i in range(4998)] + ["a.pdf", "b.pdf"]),
+                (folder, [], ["later.pdf"]),
+            ]
+            walk = iter(entries)
+            with patch.object(Path, "walk", return_value=walk):
+                data = json.loads(search(mem, "Demo", "pdf"))
+            self.assertEqual(redirected, [])
+            self.assertEqual(too_deep, [])
+            self.assertEqual(set(data["files"]), {"a.pdf", "d/" * 10 + "ok.pdf"})
+            self.assertTrue(data["more"])
+            self.assertEqual(next(walk), entries[-1])
+
     def test_ranking_limits_and_revocation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
