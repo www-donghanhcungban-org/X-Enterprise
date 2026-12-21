@@ -50,6 +50,15 @@ class EnvironmentTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile() as handle, self.assertRaises(ConfigError):
             validate_environment({"XMCP_HOME": handle.name})
 
+    def test_validation_matches_how_values_are_used(self) -> None:
+        """Rà soát PR 100: giá trị qua validate phải được nơi dùng hiểu đúng."""
+        from xmcp.config import data_dir
+
+        with patch.dict(os.environ, {"XMCP_HOME": "   "}):
+            self.assertTrue(data_dir().is_absolute())  # khoảng trắng = chưa đặt, dùng mặc định
+        with patch.dict(os.environ, {"XMCP_ALLOW_SNAPSHOTS": " 1 "}):
+            validate_environment()  # " 1 " hợp lệ vì nơi dùng cũng cắt khoảng trắng (server.build_server)
+
     def test_serve_and_stdio_exit_nonzero_on_bad_environment(self) -> None:
         for command in ("serve", "stdio"):
             err = io.StringIO()

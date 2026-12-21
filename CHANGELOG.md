@@ -9,6 +9,8 @@
 
 ### Changed
 
+- `xmcp serve` và `xmcp stdio` kiểm biến môi trường lúc khởi động và thoát mã 2 nếu `XMCP_CAD_BRIDGE`, `XMCP_ALLOW_SNAPSHOTS`, `XMCP_HOME`
+  hoặc `XMCP_DXF_DIR` sai; thông báo chỉ nêu tên biến. `XMCP_HOME` tương đối trước đây được nhận, nay bị từ chối.
 - Tra cứu trực tiếp khi xác định được tệp hoặc ô duy nhất. Bộ chọn thử nghiệm chỉ chạy khi gọi `/lora`.
 - Hồ sơ dùng `workspaces/projects/`. Sao lưu và đối chiếu trước khi chuyển thủ công từ `projects/`.
 

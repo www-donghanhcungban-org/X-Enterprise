@@ -4,6 +4,16 @@
 
 Hub MCP cục bộ cho AI, AutoCAD và Revit.
 
+## `xmcp`
+
+Tham số chung, đặt trước tên lệnh con.
+
+| Tham số | Mô tả |
+|---|---|
+| `--no-color` | tắt màu trong trợ giúp |
+| `--version` | phiên bản và mốc bản dựng khi có |
+| `--db` | file SQLite của hub (mặc định: thư mục dữ liệu của xmcp) |
+
 ## `xmcp memory`
 
 Quản lý bộ nhớ trên máy

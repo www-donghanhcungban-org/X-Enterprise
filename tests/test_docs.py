@@ -34,6 +34,12 @@ class ReadmeSmokeTest(unittest.TestCase):
         self.assertNotIn("Scripts", joined)
         self.assertNotIn("powershell", joined)
 
+    def test_only_the_startup_section_is_used(self) -> None:
+        """Rà soát PR 100: xoá khối của mục khởi động thì không được chạy nhầm khối của mục kế."""
+        other = f"{smoke.HEADING}\nchỉ có chữ\n\n## Mục khác\n```powershell\nrm -rf /\n```\n"
+        with self.assertRaises(ValueError):
+            smoke.readme_commands(other)
+
     def test_missing_sections_are_errors(self) -> None:
         with self.assertRaises(ValueError):
             smoke.readme_commands("không có mục")
@@ -134,6 +140,9 @@ class CliReferenceTest(unittest.TestCase):
 
     def test_every_command_is_documented(self) -> None:
         text = (ROOT / "docs" / "cli-reference.md").read_text(encoding="utf-8")
+        self.assertIn("## `xmcp`\n", text)  # tham số gốc: --db, --version
+        self.assertIn("`--db`", text)
+        self.assertIn("`--version`", text)
         for command in ("memory restore", "token rotate", "setup", "serve", "doctor", "handoff show"):
             self.assertIn(f"## `xmcp {command}`", text)
         self.assertIn("`--yes`", text)

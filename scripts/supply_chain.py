@@ -33,8 +33,12 @@ def _expired(entry: dict[str, Any], today: date) -> bool:
     return date.fromisoformat(str(entry["expires"])) < today
 
 
-def _check_entries(entries: Any, key: str, today: date) -> list[str]:
-    """Mỗi ngoại lệ có đủ trường, ngày hợp lệ và chưa quá hạn."""
+VULN_ID = re.compile(r"^(CVE-\d{4}-\d{4,}|GHSA(-[0-9a-z]{4}){3}|PYSEC-\d{4}-\d+)$")
+MAX_VULN_EXCEPTION_DAYS = 366  # ngoại lệ lỗ hổng chỉ miễn tối đa một năm, hết hạn phải xét lại
+
+
+def _check_entries(entries: Any, key: str, today: date, *, max_days: int | None = None) -> list[str]:
+    """Mỗi ngoại lệ có đủ trường, ngày hợp lệ, chưa quá hạn và (nếu có) không vượt trần thời gian."""
     if not isinstance(entries, list):
         return [f"'{key}' phải là danh sách"]
     problems = []
@@ -46,6 +50,10 @@ def _check_entries(entries: Any, key: str, today: date) -> list[str]:
         try:
             if _expired(entry, today):
                 problems.append(f"{label}: ngoại lệ đã quá hạn {entry['expires']}")
+            elif max_days is not None and date.fromisoformat(str(entry["expires"])) > today + timedelta(
+                days=max_days
+            ):
+                problems.append(f"{label}: expires vượt trần {max_days} ngày")
         except ValueError:
             problems.append(f"{label}: expires phải là YYYY-MM-DD")
     return problems
@@ -86,7 +94,13 @@ def check_licenses(policy: dict[str, Any], packages: dict[str, set[str]], today:
 
 
 def ignore_flags(exceptions: Any, today: date) -> tuple[list[str], list[str]]:
-    problems = _check_entries(exceptions, "cve", today)
+    problems = _check_entries(exceptions, "cve", today, max_days=MAX_VULN_EXCEPTION_DAYS)
+    if not problems:
+        problems = [
+            f"{e['cve']!r}: định dạng không phải CVE/GHSA/PYSEC"
+            for e in exceptions
+            if not VULN_ID.match(str(e["cve"]))
+        ]
     flags: list[str] = []
     if not problems:
         for entry in exceptions:
@@ -124,8 +138,12 @@ def check_pr_dependencies(added: set[str], body: str) -> list[str]:
     match = re.search(
         r"^#{1,6}\s*Phụ thuộc mới\s*$(.*?)(?=^#{1,6}\s|\Z)", body or "", re.MULTILINE | re.DOTALL
     )
-    section = (match.group(1) if match else "").lower().replace("_", "-")
-    missing = sorted(name for name in added if name not in section)
+    section = re.sub(r"<!--.*?-->", "", match.group(1) if match else "", flags=re.DOTALL)  # bỏ chú thích mẫu
+    section = section.lower().replace("_", "-")
+    # Khớp nguyên tên gói: `attrs` không được tính là đã nêu khi chỉ có `cattrs`.
+    missing = sorted(
+        name for name in added if not re.search(rf"(?<![a-z0-9_.-]){re.escape(name)}(?![a-z0-9_.-])", section)
+    )
     return [f"mục 'Phụ thuộc mới' thiếu gói: {', '.join(missing)}"] if missing else []
 
 
@@ -166,8 +184,8 @@ def main(argv: list[str] | None = None, *, fetch: Callable[[], list[dict[str, An
         problems = check_licenses(_load(LICENSE_POLICY, {}), package_licenses(), today)
     elif command == "exceptions":
         flags, problems = ignore_flags(_load(VULN_EXCEPTIONS, []), today)
-        if not problems:
-            print(" ".join(flags))
+        if flags:
+            print("\n".join(flags))  # mỗi tham số một dòng để workflow nạp vào mảng, không bị tách từ
     else:
         problems = check_eol((ROOT / ".python-version").read_text(encoding="utf-8"), fetch(), today)
     for problem in problems:

@@ -57,11 +57,13 @@ def render() -> str:
         root.description or "",
         "",
     ]
+    rows.insert(0, ([], root, "Tham số chung, đặt trước tên lệnh con."))
     for path, parser, summary in rows:
         args = [
             a for a in parser._actions if not isinstance(a, argparse._HelpAction | argparse._SubParsersAction)
         ]
-        lines += [f"## `xmcp {' '.join(path)}`", "", summary or (parser.description or ""), ""]
+        title = f"xmcp {' '.join(path)}" if path else "xmcp"
+        lines += [f"## `{title}`", "", summary or (parser.description or ""), ""]
         if args:
             lines += ["| Tham số | Mô tả |", "|---|---|", *(_describe(a) for a in args), ""]
     return "\n".join(lines).rstrip("\n") + "\n"

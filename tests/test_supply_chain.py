@@ -65,17 +65,39 @@ class ExceptionTest(unittest.TestCase):
         self.assertEqual(out.strip(), "")
 
     def test_ignore_flags_only_for_valid_unexpired(self) -> None:
-        flags, problems = sc.ignore_flags([{"cve": "CVE-2026-1", **GOOD}], TODAY)
-        self.assertEqual((flags, problems), (["--ignore-vuln", "CVE-2026-1"], []))
-        flags, problems = sc.ignore_flags([{"cve": "CVE-2026-2", **GOOD, "expires": "2026-12-20"}], TODAY)
+        flags, problems = sc.ignore_flags([{"cve": "CVE-2026-0001", **GOOD}], TODAY)
+        self.assertEqual((flags, problems), (["--ignore-vuln", "CVE-2026-0001"], []))
+        flags, problems = sc.ignore_flags([{"cve": "CVE-2026-0002", **GOOD, "expires": "2026-12-20"}], TODAY)
         self.assertEqual(flags, [])
         self.assertIn("quá hạn", problems[0])
         self.assertTrue(sc.ignore_flags([{"cve": "X"}], TODAY)[1])
 
+    def test_ids_are_strict_so_flags_cannot_be_injected(self) -> None:
+        """Rà soát PR 100: `cve` không được mang thêm tham số cho pip-audit."""
+        for bad in (
+            "CVE-2026-0001 -r /dev/null",
+            "--ignore-vuln",
+            "CVE-2026-1",
+            "cve-2026-0001",
+            "GHSA-xxxx",
+            "",
+        ):
+            flags, problems = sc.ignore_flags([{"cve": bad, **GOOD}], TODAY)
+            self.assertEqual(flags, [], bad)
+            self.assertTrue(problems, bad)
+        for good in ("CVE-2026-12345", "GHSA-abcd-1234-wxyz", "PYSEC-2026-42"):
+            self.assertEqual(sc.ignore_flags([{"cve": good, **GOOD}], TODAY)[1], [], good)
+
+    def test_vulnerability_exceptions_have_a_ceiling(self) -> None:
+        far = {"cve": "CVE-2026-0003", **GOOD, "expires": "2030-01-01"}
+        flags, problems = sc.ignore_flags([far], TODAY)
+        self.assertEqual(flags, [])
+        self.assertIn("vượt trần", problems[0])
+
     def test_main_prints_flags_or_fails(self) -> None:
-        with patch.object(sc, "_load", return_value=[{"cve": "CVE-1", **GOOD}]):
-            self.assertEqual(run("exceptions")[1].strip(), "--ignore-vuln CVE-1")
-        with patch.object(sc, "_load", return_value=[{"cve": "CVE-1"}]):
+        with patch.object(sc, "_load", return_value=[{"cve": "CVE-2026-0001", **GOOD}]):
+            self.assertEqual(run("exceptions")[1].splitlines(), ["--ignore-vuln", "CVE-2026-0001"])
+        with patch.object(sc, "_load", return_value=[{"cve": "CVE-2026-0001"}]):
             self.assertEqual(run("exceptions")[0], 1)
         self.assertEqual(sc._load(ROOT / "khong-co.json", "mặc định"), "mặc định")
 
@@ -126,6 +148,16 @@ class NewDependencyTest(unittest.TestCase):
         body = "## Thay đổi\nx\n## Phụ thuộc mới\n- foo_bar · MIT · lý do · stdlib không có\n- httpx · BSD\n## Khác\ny"
         self.assertEqual(sc.check_pr_dependencies(added, body), [])
         self.assertTrue(sc.check_pr_dependencies({"zzz"}, body))  # tên nằm ngoài mục đúng không tính
+
+    def test_template_comment_and_substring_names_do_not_count(self) -> None:
+        """Rà soát PR 100: chú thích HTML của mẫu và tên gói chứa tên khác không được coi là đã nêu."""
+        template = (ROOT / ".github/pull_request_template.md").read_text(encoding="utf-8")
+        self.assertTrue(
+            sc.check_pr_dependencies({"lockfile"}, template)
+        )  # câu "CI so lockfile" nằm trong chú thích
+        self.assertTrue(sc.check_pr_dependencies({"attrs"}, "## Phụ thuộc mới\ncattrs · MIT\n"))
+        self.assertEqual(sc.check_pr_dependencies({"attrs"}, "## Phụ thuộc mới\nattrs, MIT\n"), [])
+        self.assertEqual(sc.check_pr_dependencies({"attrs"}, "## Phụ thuộc mới\n- `attrs`: MIT\n"), [])
 
     def test_newdeps_command_reads_git_diff_and_body(self) -> None:
         done = type("Done", (), {"stdout": self.DIFF})()

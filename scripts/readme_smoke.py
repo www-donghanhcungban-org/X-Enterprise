@@ -20,7 +20,9 @@ def readme_commands(text: str) -> list[str]:
     start = text.find(HEADING)
     if start < 0:
         raise ValueError(f"README thiếu mục {HEADING!r}")
-    block = re.search(r"```powershell\n(.*?)```", text[start:], re.DOTALL)
+    following = text[start + len(HEADING) :]
+    end = re.search(r"^## ", following, re.MULTILINE)  # chỉ lấy khối trong chính mục này
+    block = re.search(r"```powershell\n(.*?)```", following[: end.start()] if end else following, re.DOTALL)
     if not block:
         raise ValueError("mục khởi động không có khối ```powershell")
     commands = [

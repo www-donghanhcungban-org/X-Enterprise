@@ -133,7 +133,9 @@ def build_server(
     `allow_snapshots`: ảnh chụp việc dở ghi vào `.git` của repo khác (K-09) nên chỉ chạy khi chủ máy bật tường minh:
     hub khởi động với `XMCP_ALLOW_SNAPSHOTS=1` (mặc định lấy từ biến môi trường lúc dựng)."""
     snapshots_on = (
-        allow_snapshots if allow_snapshots is not None else os.environ.get(ENV_ALLOW_SNAPSHOTS) == "1"
+        allow_snapshots
+        if allow_snapshots is not None
+        else os.environ.get(ENV_ALLOW_SNAPSHOTS, "").strip() == "1"
     )
     server = MCPServer("xmcp", version=__version__, instructions=INSTRUCTIONS)
     who = make_who(store, fixed_agent, fixed_token)

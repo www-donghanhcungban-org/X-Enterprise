@@ -19,7 +19,7 @@ class ConfigError(ValueError):
 
 def data_dir(*, windows: bool | None = None) -> Path:
     """Thư mục dữ liệu của hub, nằm ngoài mọi repo. `XMCP_HOME` ghi đè."""
-    override = os.environ.get(ENV_HOME)
+    override = (os.environ.get(ENV_HOME) or "").strip()
     if override:
         return Path(override)
     if os.name == "nt" if windows is None else windows:
