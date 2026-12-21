@@ -4,7 +4,15 @@ Khi tra hồ sơ thường với hơn bốn mã, công cụ vẫn tìm trong h�
 
 Tài khoản `qwen-local` chỉ dùng để tra nguồn, đọc bộ nhớ và truy vấn CAD. Hub loại tài khoản này khỏi `token grant --all` và từ chối cấp quyền ghi CAD đích danh. Với `/nhoai`, mỗi câu hỏi so sánh tối đa bốn mã. Ví dụ `/nhoai So sánh XN-19 với XN-18`.
 
-Trên màn hình chính, bấm **Mở Qwen3.5 4B** ở góc trên bên phải để trò chuyện trong cửa sổ riêng. Lối tắt này hoạt động ngoại tuyến, không cần chọn dự án hay hồ sơ VPS. Gõ `/exit` để đóng phiên và giải phóng VRAM.
+Trên màn hình chính, bấm **Mở Qwen3.5** ở góc trên bên phải để trò chuyện riêng. Nút hiển thị dung lượng model đang chọn. Không cần chọn dự án hay hồ sơ VPS.
+
+### Qwen3.5 9B Q5_K_M trên máy đã cấu hình LM Studio
+
+Khi có tệp `%LOCALAPPDATA%\XMCP\offline-ai\lmstudio-9b.enabled`, AI-Launch, AI + SSH, Hỏi hồ sơ và delegate dùng bản 9B. Cấu hình máy nằm trong `%USERPROFILE%\LocalAI9B`, tách khỏi gói phát hành. Máy cần sẵn PowerShell 7, LM Studio, profile `AI.ps1`, `chat.py`, `bridge.py`, `cuda.ps1` và các tệp kèm theo trong thư mục này. Tệp đánh dấu không tự cài các thành phần đó.
+
+Trình đọc chuyển dữ liệu qua stdin cho bridge cục bộ, chỉ nhận phản hồi hoàn tất từ `xe-qwen35-9b`. Khi lỗi, không tự chuyển về 4B. Đọc ảnh dùng projector F16 của 9B. LoRA thử nghiệm bên dưới chỉ dùng với 4B. Đối chiếu hồ sơ gốc vì câu trả lời có thể sai. LM Studio có thể lưu log trên máy.
+
+Gõ `/exit` để thoát chat, model hết hạn sau 10 phút rảnh. Dùng `/stop` hoặc **STOP AI** để trả VRAM ngay khi rảnh. Muốn phục hồi cấu hình 4B trên máy còn giữ bộ cũ, dừng AI, đổi đuôi tệp đánh dấu thành `.disabled` rồi mở lại AI-Launch.
 
 ## Bộ nhớ dài hạn
 
@@ -29,7 +37,7 @@ Ví dụ `Số lượng VT-19 tầng 6?` được tra trực tiếp nếu các d
 
 Nếu mọi trích đoạn đều có số cuối mâu thuẫn với dòng cùng mô tả và đơn vị, không dòng nào bao trùm các mã được hỏi, hoặc có lệnh ép chọn đáp án, chế độ thường trả nguồn để đối chiếu. Các trường hợp khác dùng Qwen gốc khi cần. Không tự gửi dữ liệu sang AI khác hay lưu câu hỏi để huấn luyện.
 
-Đây là lối vào có công cụ X-MCP. Nút **Mở Qwen3.5 4B** vẫn dùng để trò chuyện riêng. Khi chỉ có một dự án, chương trình tự chọn mã. Khi có nhiều dự án, chọn đúng mã trước khi hỏi.
+Đây là lối vào có công cụ X-MCP. Nút **Mở Qwen3.5** vẫn dùng để trò chuyện riêng. Khi chỉ có một dự án, chương trình tự chọn mã. Khi có nhiều dự án, chọn đúng mã trước khi hỏi.
 
 | Nhập trong Hỏi hồ sơ | Kết quả |
 |---|---|

@@ -331,6 +331,7 @@
     state.config.settings ||= {terminal: 'auto', keepOpen: true, theme: 'dark'};
     state.system = data.system || {};
     $('#launcher-knowledge').hidden = !data.assistant;
+    $('#launcher-qwen').lastChild.textContent = data.nine ? 'Mở Qwen3.5 9B' : 'Mở Qwen3.5 4B';
     state.version = data.version || '1.4.1';
     state.configPath = data.configPath || '';
     render();
@@ -765,7 +766,7 @@
     button.setAttribute('aria-disabled', 'true');
     try {
       await api(project ? 'ai/project' : 'ai/open', {});
-      toast(project ? 'Đang mở trợ lý hồ sơ trên máy.' : 'Đang mở Qwen3.5 4B trong cửa sổ riêng.');
+      toast(project ? 'Đang mở trợ lý hồ sơ trên máy.' : 'Đang mở Qwen3.5 trong cửa sổ riêng.');
     } catch (error) {
       toast(error.message, 'error');
     } finally {
@@ -802,8 +803,8 @@
     list.replaceChildren();
     status.textContent = 'Đang đọc hồ sơ trên máy…';
     try {
-      const {items, ai} = await api('vps');
-      status.textContent = ai ? 'AI ngoại tuyến · Qwen3.5 4B · Hồ sơ lưu trên máy' : 'Chưa có AI cục bộ. Chạy python launcher/setup_ai.py để cài một lần.';
+      const {items, ai, model} = await api('vps');
+      status.textContent = ai ? `AI ngoại tuyến · ${model} · Hồ sơ lưu trên máy` : `Chưa đủ tệp cho ${model} trên máy.`;
       list.replaceChildren(...items.map(item => {
         const row = document.createElement('article');
         const info = document.createElement('div'), name = document.createElement('strong'), detail = document.createElement('span');

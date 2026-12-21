@@ -355,7 +355,7 @@ namespace AILaunch
             }
             if (r.Method == "GET" && r.Path == "/api/state")
             {
-                SendJson(stream, 200, new { config=store.Snapshot(), system=RefreshSystem(), version=Program.Version, configPath=store.FilePath, assistant=HasAssistant() }); return;
+                SendJson(stream, 200, new { config=store.Snapshot(), system=RefreshSystem(), version=Program.Version, configPath=store.FilePath, assistant=HasAssistant(), nine=Vps.Nine }); return;
             }
             if (r.Method == "GET" && r.Path == "/api/export")
             {

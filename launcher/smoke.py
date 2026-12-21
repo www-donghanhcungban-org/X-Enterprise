@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as directory:
                 calls.clear()
                 print("Project assistant click intercepted OK")
                 with page.expect_response("**/api/ai/open"):
-                    page.get_by_role("button", name="Mở Qwen3.5 4B ngoại tuyến").click()
+                    page.get_by_role("button", name="Mở Qwen3.5 ngoại tuyến").click()
                 if calls != [{}]:
                     raise RuntimeError("Standalone chat sent an unexpected request")
                 calls.clear()
@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory() as directory:
         for path, expected in [
             ("/", b"X-MCP"),
             ("/app.js", b"updateClonePath"),
-            ("/app.js", b"Qwen3.5 4B"),
+            ("/app.js", b"Qwen3.5"),
             ("/health", b"1.4.1"),
             ("/api/vps", b"instabox"),
             ("/api/quit", b"ok"),
