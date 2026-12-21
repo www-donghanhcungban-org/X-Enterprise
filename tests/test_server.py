@@ -35,7 +35,9 @@ class ConfigTest(unittest.TestCase):
     def test_validate_listen(self) -> None:
         self.assertEqual(validate_listen("127.0.0.1", 8930), ("127.0.0.1", 8930))
         self.assertEqual(validate_listen("::1", 1), ("::1", 1))
-        for host in ("0.0.0.0", "192.168.1.2", "localhost", "", "example.com"):  # noqa: S104
+        for host in ("192.168.1.2", "172.31.0.1", "10.0.0.8", "fd01::1"):
+            self.assertEqual(validate_listen(host, 8930), (host, 8930))
+        for host in ("0.0.0.0", "8.8.8.8", "::", "172.32.0.1", "169.254.1.1", "localhost", "", "example.com"):  # noqa: S104
             with self.assertRaises(ConfigError, msg=host):
                 validate_listen(host, 8930)
         for port in (0, 65536, -1):
@@ -275,6 +277,63 @@ class HubGuardTest(unittest.IsolatedAsyncioTestCase):
             await send({"type": "http.response.body", "body": b"ok"})
 
         self.guard = HubGuard(inner, self.store)
+
+    async def test_lan_sdk(self) -> None:
+        import contextlib
+
+        import httpx2 as httpx
+
+        app = build_app(self.store, "192.168.1.2")
+        transport = httpx.ASGITransport(app=app, client=("172.16.4.99", 5555))
+        async with contextlib.AsyncExitStack() as stack:
+            for endpoint in app.apps.values():
+                await stack.enter_async_context(endpoint.router.lifespan_context(endpoint))
+            async with httpx.AsyncClient(transport=transport, base_url="http://hub.mep.lan:8930") as client:
+                for path in ("/mcp", "/mcp/cad", "/mcp/branch"):
+                    self.assertEqual((await client.post(path)).status_code, 401)
+                    response = await client.post(
+                        path,
+                        headers={
+                            "authorization": f"Bearer {self.token}",
+                            "accept": "application/json, text/event-stream",
+                        },
+                        json={
+                            "jsonrpc": "2.0",
+                            "id": 1,
+                            "method": "initialize",
+                            "params": {
+                                "protocolVersion": "2025-06-18",
+                                "capabilities": {},
+                                "clientInfo": {"name": "lan", "version": "1"},
+                            },
+                        },
+                    )
+                    self.assertEqual(response.status_code, 200, response.text)
+                    self.assertIn("serverInfo", response.text)
+
+    async def test_lan_boundaries(self) -> None:
+        self.guard.authority = b"192.168.1.2:8930"
+        for ip, host, status in (
+            ("10.1.1.5", "new-pc", 200),
+            ("fd12::4", "[fd12::1]:8930", 200),
+            ("192.168.1.15", "192.168.1.2:8930", 200),
+            ("172.32.0.1", "hub", 403),
+            ("8.8.8.8", "localhost", 403),
+            ("10.1.1.5", "hub:65536", 421),
+            ("10.1.1.5", "hub@evil.example", 421),
+            ("10.1.1.5", "8.8.8.8", 421),
+        ):
+            result = await self._request(ip=ip, host=host, auth=f"Bearer {self.token}")
+            self.assertEqual(result[0], status, (ip, host))
+        self.assertEqual((await self._request(ip="10.1.1.5", host="hub", auth="Bearer wrong"))[0], 401)
+        self.assertEqual(
+            (
+                await self._request(
+                    ip="10.1.1.5", host="hub", origin="https://hub", auth=f"Bearer {self.token}"
+                )
+            )[0],
+            403,
+        )
 
     async def _request(
         self,

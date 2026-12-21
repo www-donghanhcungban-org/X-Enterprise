@@ -7,7 +7,7 @@ khai kèm chi tiết khai thác. Khi báo, nêu phiên bản (`xmcp --version`),
 
 ## Phạm vi và mô hình tin cậy
 
-- Hub chỉ nghe `127.0.0.1`, từ chối `Host`/`Origin` lạ (chống DNS rebinding); mỗi AI một token, kho chỉ giữ băm SHA-256.
+- Hub mặc định nghe loopback. [Chế độ LAN](docs/specs/X-Enterprise.md) nhận máy mới từ IP riêng và bí danh Host hợp lệ. Origin vẫn giới hạn ở loopback. Mỗi AI dùng token riêng, kho chỉ giữ băm SHA-256. HTTP không mã hóa, dùng mạng cách ly hoặc VPN và giới hạn nguồn bằng tường lửa.
 - Token của hub và của bridge không nằm trong repo, log hay commit; chỉ đọc từ biến môi trường hoặc file riêng của người dùng.
 - Ghi vào bản vẽ qua hai bước (xem trước rồi ghi), token xem trước dùng một lần, cần quyền `cad_write` cấp riêng.
 - Hub thụ động: không chạy mã tuỳ ý trong AutoCAD/Revit, không chạy script của repo khác.

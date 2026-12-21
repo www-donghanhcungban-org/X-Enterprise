@@ -32,14 +32,28 @@ def db_path() -> Path:
     return data_dir() / "hub.db"
 
 
+_LAN = tuple(
+    ipaddress.ip_network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+)
+
+
+def is_lan(host: str) -> bool:
+    """Chỉ RFC 1918 và IPv6 ULA, không gồm các dải đặc biệt khác."""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return "%" not in host and any(address in network for network in _LAN)
+
+
 def validate_listen(host: str, port: int) -> tuple[str, int]:
-    """Hub chỉ nghe loopback; từ chối mọi địa chỉ khác, kể cả `0.0.0.0` và tên miền."""
+    """Hub nghe loopback hoặc IP LAN cụ thể, từ chối mọi địa chỉ khác, kể cả `0.0.0.0` và tên miền."""
     try:
         loopback = ipaddress.ip_address(host).is_loopback
     except ValueError:
         loopback = False
-    if not loopback:
-        raise ConfigError(f"hub chỉ được nghe loopback (127.0.0.1 hoặc ::1), không phải {host!r}")
+    if not loopback and not is_lan(host):
+        raise ConfigError(f"hub chỉ được nghe loopback hoặc IP LAN, không phải {host!r}")
     if not 1 <= port <= 65535:
         raise ConfigError(f"cổng không hợp lệ: {port}")
     return host, port

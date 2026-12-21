@@ -1,5 +1,7 @@
 # X-MCP
 
+[Đặc tả X-Enterprise và hướng dẫn LAN](docs/specs/X-Enterprise.md) · Mặc định hub nghe trên máy này. Để dùng mạng riêng, chạy `xmcp serve --host 192.168.10.20` với IP thật của máy chủ. HTTP không mã hóa token, chỉ dùng trên LAN tin cậy hoặc VPN.
+
 X-MCP giúp người làm việc với AutoCAD, Revit và hồ sơ Office tra cứu dữ liệu trên máy và bàn giao công việc giữa các công cụ AI.
 
 ## Khởi động từ mã nguồn
@@ -95,7 +97,7 @@ Mở client sau khi có token:
 
 ## Giữ độc quyền một nhánh (nhiều máy)
 
-Một hub chung, mỗi phiên một token, hub chỉ nghe loopback (máy khác nối qua đường hầm riêng). Đây là lời hứa phối hợp, **không phải quyền ghi Git**: hub không đẩy gì lên GitHub.
+Một hub chung, mỗi phiên một token, hub nghe loopback hoặc IP LAN được chọn. Đây là lời hứa phối hợp, **không phải quyền ghi Git**: hub không đẩy gì lên GitHub.
 
 ```sh
 xmcp branch-run --repo owner/repo --branch xmcp/handoff -- claude

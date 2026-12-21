@@ -220,7 +220,9 @@ def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
     prime.add_argument("repo")
     prime.add_argument("--max-chars", type=int, default=tools.DEFAULT_MAX_CHARS)
 
-    serve = sub.add_parser("serve", help="chạy hub qua Streamable HTTP (chỉ loopback)")
+    serve = sub.add_parser(
+        "serve", help="chạy hub qua Streamable HTTP (mặc định loopback, --host nhận IP LAN)"
+    )
     serve.add_argument("--host", default=DEFAULT_HOST)
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
 
@@ -246,7 +248,7 @@ def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
     create_all.add_argument("--cad-write", action="store_true", help="cho phép ghi CAD (mặc định: chỉ đọc)")
     grant = token.add_parser("grant", help="cấp quyền ghi CAD (cad_write) cho AI đã có; --revoke để thu hồi")
     grant.add_argument("names", nargs="*", help="tên AI; bỏ trống thì phải dùng --all")
-    grant.add_argument("--all", action="store_true", help="mọi AI đang đăng ký (host lạ vẫn bị chặn)")
+    grant.add_argument("--all", action="store_true", help="mọi AI đang đăng ký (vẫn cần token)")
     grant.add_argument("--revoke", action="store_true", help="thu hồi thay vì cấp")
 
     setup_cmd = sub.add_parser(
@@ -493,7 +495,8 @@ def _serve(
 
     from .server import build_app
 
-    print(f"xmcp serve: http://{host}:{port}/mcp (dữ liệu: {data_dir()})", file=sys.stderr)
+    address = f"[{host}]" if ":" in host else host
+    print(f"xmcp serve: http://{address}:{port}/mcp (dữ liệu: {data_dir()})", file=sys.stderr)
     uvicorn.run(build_app(store, host, port), host=host, port=port, log_level="warning", proxy_headers=False)
     return 0
 
