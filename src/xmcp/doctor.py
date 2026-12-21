@@ -18,6 +18,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from .config import environ_subset
+
 MIN_PYTHON = (3, 13)
 BRIDGES = {"revit": 8765, "autocad": 8766}
 AI_CLIS = ("claude", "codex", "agy", "gemini", "hermes")
@@ -114,11 +116,9 @@ def real_env() -> Env:
         system=platform.system(),
         release=platform.release(),
         python=(sys.version_info[0], sys.version_info[1], sys.version_info[2]),
-        environ={
-            k: os.environ[k]
-            for k in ("WSL_DISTRO_NAME", "USERPROFILE", "APPDATA", "ProgramFiles", "XMCP_WIN_USER")
-            if k in os.environ
-        },
+        environ=environ_subset(
+            ("WSL_DISTRO_NAME", "USERPROFILE", "APPDATA", "ProgramFiles", "XMCP_WIN_USER")
+        ),
         which=_which,
         run=_run,
         exists=os.path.exists,

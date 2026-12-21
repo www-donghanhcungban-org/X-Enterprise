@@ -25,6 +25,8 @@ from .config import (
     ConfigError,
     data_dir,
     db_path,
+    env,
+    env_opt,
     validate_environment,
     validate_listen,
 )
@@ -36,7 +38,7 @@ from .store import Store
 
 
 def _ai_launch_config() -> Path:
-    base = os.environ.get("APPDATA") or str(Path.home() / ".config")
+    base = env("APPDATA") or str(Path.home() / ".config")
     return Path(base) / "AI-Launch" / "config.json"
 
 
@@ -91,9 +93,9 @@ _EXAMPLES = {
 
 
 def _color_enabled(no_color: bool) -> bool:
-    if no_color or os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
+    if no_color or env("NO_COLOR") or env("TERM") == "dumb":
         return False
-    return bool(os.environ.get("FORCE_COLOR") or (sys.stdout and sys.stdout.isatty()))
+    return bool(env("FORCE_COLOR") or (sys.stdout and sys.stdout.isatty()))
 
 
 def _version_text() -> str:
@@ -524,7 +526,7 @@ def _precommit(store: Store, repo: str, root: Path, strict: bool) -> int:
     """Hook không được làm hỏng `git commit`: mọi lỗi (thiếu token, hub trống, git hỏng) chỉ báo và thoát 0 trừ `--strict`."""
     fail = 1 if strict else 0
     try:
-        agent = authenticate(store, os.environ.get(ENV_TOKEN))
+        agent = authenticate(store, env_opt(ENV_TOKEN))
     except AuthError as exc:
         print(f"xmcp precommit: bỏ qua ({exc.reason}; đặt {ENV_TOKEN})", file=sys.stderr)
         return 0
@@ -544,7 +546,7 @@ def _precommit(store: Store, repo: str, root: Path, strict: bool) -> int:
 
 def _prime(store: Store, repo: str, max_chars: int) -> int:
     try:
-        agent = authenticate(store, os.environ.get(ENV_TOKEN))
+        agent = authenticate(store, env_opt(ENV_TOKEN))
     except AuthError as exc:
         print(f"lỗi: {exc.reason} (đặt biến môi trường {ENV_TOKEN})", file=sys.stderr)
         return 2
@@ -569,11 +571,11 @@ def _stdio(store: Store) -> int:  # pragma: no cover - cầu stdio, kiểm bằn
     from .server import build_server
 
     try:
-        agent = authenticate(store, os.environ.get(ENV_TOKEN))
+        agent = authenticate(store, env_opt(ENV_TOKEN))
     except AuthError as exc:
         print(f"lỗi: {exc.reason} (đặt biến môi trường {ENV_TOKEN})", file=sys.stderr)
         return 2
-    build_server(store, fixed_agent=agent, fixed_token=os.environ.get(ENV_TOKEN)).run("stdio")
+    build_server(store, fixed_agent=agent, fixed_token=env_opt(ENV_TOKEN)).run("stdio")
     return 0
 
 

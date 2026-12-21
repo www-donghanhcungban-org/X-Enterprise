@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .config import child_environ
 from .repos import Repo
 
 SECTIONS = ("Đang làm", "Tiếp theo", "Quyết định", "Bàn giao phiên")
@@ -90,7 +91,7 @@ def read_progress(root: Path) -> ProgressInfo:
 
 
 def _git(root: Path, *args: str, timeout: float = 5.0) -> str | None:
-    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
+    env = child_environ(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
     cmd = ["git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-C", str(root), *args]
     try:
         done = subprocess.run(  # noqa: S603 - tham số cố định, không qua shell

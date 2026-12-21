@@ -12,10 +12,11 @@ dùng với repo bạn đã đăng ký vào sổ của hub.
 
 from __future__ import annotations
 
-import os
 import subprocess
 import tempfile
 from pathlib import Path
+
+from .config import child_environ
 
 REF_PREFIX = "refs/xmcp/handoff/"
 MAX_PATHS = 2000
@@ -33,7 +34,7 @@ def ref_for(handoff_id: int) -> str:
 
 
 def _git(root: Path, *args: str, env: dict[str, str] | None = None, check: bool = True) -> str:
-    base = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
+    base = child_environ(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
     cmd = ["git", "-c", "core.fsmonitor=false", "-C", str(root), *args]
     try:
         done = subprocess.run(  # noqa: S603 - tham số cố định, không qua shell

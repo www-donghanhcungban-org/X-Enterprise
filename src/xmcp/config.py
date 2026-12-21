@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 DEFAULT_PORT = 8930
@@ -17,15 +17,37 @@ class ConfigError(ValueError):
     """Cấu hình không hợp lệ."""
 
 
+def env(name: str, default: str = "") -> str:
+    """Đọc một biến môi trường. Đây là chỗ DUY NHẤT trong `src/` được chạm `os.environ` (BASE-CFG-002).
+
+    Giá trị thiếu trả `default`; không cắt khoảng trắng, nơi dùng tự quyết (có test canh)."""
+    return os.environ.get(name, default)
+
+
+def env_opt(name: str) -> str | None:
+    """Như `env` nhưng phân biệt THIẾU (`None`) với RỖNG (`""`) (BASE-DATA-003)."""
+    return os.environ.get(name)
+
+
+def child_environ(**extra: str) -> dict[str, str]:
+    """Bản sao môi trường để truyền cho tiến trình con, thêm/ghi đè `extra`."""
+    return {**os.environ, **extra}
+
+
+def environ_subset(names: Iterable[str]) -> dict[str, str]:
+    """Chỉ các biến có trong `names` và đang được đặt (cho báo cáo chẩn đoán)."""
+    return {name: os.environ[name] for name in names if name in os.environ}
+
+
 def data_dir(*, windows: bool | None = None) -> Path:
     """Thư mục dữ liệu của hub, nằm ngoài mọi repo. `XMCP_HOME` ghi đè."""
-    override = (os.environ.get(ENV_HOME) or "").strip()
+    override = env(ENV_HOME).strip()
     if override:
         return Path(override)
     if os.name == "nt" if windows is None else windows:
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        base = env("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
         return Path(base) / "xmcp"
-    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    base = env("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
     return Path(base) / "xmcp"
 
 

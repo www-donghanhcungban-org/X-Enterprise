@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import os
 import re
 import signal
 import sys
@@ -17,7 +16,7 @@ import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from .config import DEFAULT_HOST, ENV_TOKEN, validate_listen
+from .config import DEFAULT_HOST, ENV_TOKEN, child_environ, env_opt, validate_listen
 
 LEASE_SECONDS = 120
 RENEW_SECONDS = 30
@@ -69,7 +68,7 @@ async def supervise(client: Client, repo: str, branch: str, argv: Sequence[str])
         raise RunnerError("hub trả mã giữ nhánh không hợp lệ; chưa mở tiến trình")
 
     target["lease_id"] = lease
-    child_env = dict(os.environ)
+    child_env = child_environ()
     child_env.update(XMCP_BRANCH_LEASE_ID=lease, XMCP_BRANCH_REPO=repo, XMCP_BRANCH_NAME=branch)
     try:
         proc = await asyncio.create_subprocess_exec(*argv, env=child_env)  # noqa: S603 - chính người dùng chọn lệnh
@@ -125,7 +124,7 @@ def run(repo: str, branch: str, port: int, argv: Sequence[str]) -> int:
         args.pop(0)
     if not args or not args[0]:
         raise RunnerError("cần chương trình sau --, ví dụ -- claude")
-    token = os.environ.get(ENV_TOKEN)
+    token = env_opt(ENV_TOKEN)
     if not token:
         raise RunnerError(f"thiếu {ENV_TOKEN}; chưa mở tiến trình")
     validate_listen(DEFAULT_HOST, port)
