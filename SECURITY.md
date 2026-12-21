@@ -4,6 +4,7 @@
 
 Báo riêng tư qua **Security → Report a vulnerability** của repo này trên GitHub (đã bật ngày 2026-12-19). Đừng mở issue công
 khai kèm chi tiết khai thác. Khi báo, nêu phiên bản (`xmcp --version`), cách tái hiện và tác động.
+Cam kết phản hồi ban đầu trong vòng 14 ngày kể từ khi nhận báo cáo.
 
 ## Phạm vi và mô hình tin cậy
 
