@@ -35,7 +35,9 @@ def _describe(action: argparse.Action) -> str:
         extra.append("giá trị: " + ", ".join(f"`{c}`" for c in action.choices))
     if action.required and action.option_strings:
         extra.append("bắt buộc")
-    if action.default not in (None, False, argparse.SUPPRESS, "") and action.option_strings:
+    # Đường dẫn mặc định phụ thuộc máy (thư mục hiện tại, APPDATA…): để phần help tự mô tả, không in vào tài liệu.
+    portable = not isinstance(action.default, Path)
+    if portable and action.default not in (None, False, argparse.SUPPRESS, "") and action.option_strings:
         extra.append(f"mặc định `{action.default}`")
     text = " · ".join([action.help or "", *extra]).strip(" ·")
     return f"| {names} | {text.replace('|', chr(92) + '|')} |"

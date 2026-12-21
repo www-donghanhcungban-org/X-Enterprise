@@ -193,7 +193,7 @@ cảnh báo file đã git add nằm trong vùng AI khác đang giữ
 |---|---|
 | `--no-color` | tắt màu trong trợ giúp |
 | `--repo` | slug repo trong sổ của hub · bắt buộc |
-| `--root` | thư mục repo (mặc định: thư mục hiện tại) · mặc định `C:\X-Enterprise\X-Enterprise` |
+| `--root` | thư mục repo (mặc định: thư mục hiện tại) |
 | `--strict` | thoát mã 1 khi có xung đột (mặc định chỉ cảnh báo) |
 
 ## `xmcp precommit-hook`
