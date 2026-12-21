@@ -20,7 +20,7 @@ _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.
 
 
 def _git(root: Path, *args: str) -> str:
-    done = subprocess.run(["git", *_ID, "-C", str(root), *args], capture_output=True, check=True, text=True)  # noqa: S603, S607
+    done = subprocess.run(["git", *_ID, "-C", str(root), *args], capture_output=True, check=True, text=True)  # noqa: S603, S607 - chương trình và tham số cố định, không qua shell; git có trong PATH của môi trường phát triển
     return done.stdout.strip()
 
 

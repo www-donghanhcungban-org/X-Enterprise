@@ -196,6 +196,63 @@ class BaselineTest(unittest.TestCase):
         ]
         self.assertEqual(hits, [])
 
+    def test_secret_scanning_covers_full_history_and_rotation_is_documented(self) -> None:
+        """SEC-002: gitleaks quét toàn lịch sử mỗi PR; có quy trình xoay token; không có khoá literal trong mã."""
+        scan = (ROOT / ".github/workflows/secret-scan.yml").read_text(encoding="utf-8")
+        self.assertIn("gitleaks", scan)
+        self.assertIn("fetch-depth: 0", scan)
+        self.assertIn("pull_request", scan)
+        self.assertIn("xmcp token rotate", (ROOT / "SECURITY.md").read_text(encoding="utf-8"))
+        literal = re.compile(r"AKIA[0-9A-Z]{16}|-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-----")
+        hits = [
+            str(p.relative_to(ROOT))
+            for p in tracked()
+            if p.suffix in (".py", ".json", ".yml", ".md", ".cs")
+            and p.name != "test_baseline.py"
+            and literal.search(p.read_text(encoding="utf-8", errors="replace"))
+        ]
+        self.assertEqual(hits, [])
+
+    def test_least_privilege_workflows_and_processes(self) -> None:
+        """SEC-006: workflow khai quyền tối thiểu; không sudo/root trong mã chạy; quyền token được tài liệu hoá."""
+        for path in (ROOT / ".github" / "workflows").glob("*.yml"):
+            text = path.read_text(encoding="utf-8")
+            self.assertRegex(text, r"(?m)^permissions:\s*\n\s+contents: read", path.name)
+            self.assertNotRegex(text, r"(?m)^\s+(contents|packages|actions|id-token): write", path.name)
+        runtime = [
+            p
+            for p in tracked()
+            if p.relative_to(ROOT).parts[0] in ("src", "scripts", "installer", "launcher")
+        ]
+        offenders = [
+            str(p.relative_to(ROOT))
+            for p in runtime
+            if p.suffix in (".py", ".ps1", ".sh", ".pyw")
+            and re.search(r"\bsudo\b|\bUSER\s+root\b", p.read_text(encoding="utf-8", errors="replace"))
+        ]
+        self.assertEqual(offenders, [])
+        self.assertFalse(any(p.name.startswith("Dockerfile") for p in tracked()))
+        security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+        for phrase in ("không dùng `sudo`", "contents: read", "cad_write"):
+            self.assertIn(phrase, security)
+
+    def test_every_suppression_has_a_reason(self) -> None:
+        """GATE-003: mỗi `noqa`/`type: ignore` nêu lý do tại chỗ (sau ` - ` hoặc một chú thích `#` nữa)."""
+        noqa = re.compile(r"#\s*noqa(?::\s*[A-Z0-9]+(?:,\s*[A-Z0-9]+)*)?(?P<rest>.*)$")
+        ignore = re.compile(r"#\s*type:\s*ignore(?:\[[a-z-, ]+\])?(?P<rest>.*)$")
+        mine = ("src", "launcher", "office", "scripts", "tools", "tests")
+        bad = []
+        for path in tracked():
+            rel = path.relative_to(ROOT)
+            if path.suffix != ".py" or rel.parts[0] not in mine or rel.name == "test_baseline.py":
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                for pattern in (noqa, ignore):
+                    found = pattern.search(line)
+                    if found and not found.group("rest").strip().startswith(("- ", "— ", "# ")):
+                        bad.append(f"{rel}:{number}")
+        self.assertEqual(bad, [])
+
     def test_lint_and_format_are_clean(self) -> None:
         paths = ["src", "tests", "launcher", "office", "scripts/check_project.py"]
         for args in (["format", "--check"], ["check"]):

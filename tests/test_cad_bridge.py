@@ -182,7 +182,7 @@ class ClientTest(unittest.TestCase):
         self.assertEqual((ctx.exception.kind, ctx.exception.job_id), ("timeout", "job-1"))
 
     def test_execute_plain_server_error_still_raises(self) -> None:
-        self.bridge.execute = lambda body: (500, {"error": "Lỗi nội bộ Bridge"})  # type: ignore[method-assign]
+        self.bridge.execute = lambda body: (500, {"error": "Lỗi nội bộ Bridge"})  # type: ignore[method-assign]  # gán giả lập trong test
         with self.assertRaises(BridgeError) as ctx:
             self.client.execute("delete_entities", {})
         self.assertEqual(ctx.exception.kind, "server")

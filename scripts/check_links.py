@@ -25,7 +25,7 @@ CODE = re.compile(r"`[^`\n]*`")
 
 def markdown_files() -> list[Path]:
     out = subprocess.run(  # noqa: S603 - tham số cố định
-        ["git", "ls-files", "-z", "*.md"],  # noqa: S607
+        ["git", "ls-files", "-z", "*.md"],  # noqa: S607 - git có trong PATH của môi trường phát triển
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -63,7 +63,7 @@ def dead_external(text: str, probe: Callable[[str], bool]) -> list[str]:
 def probe(url: str) -> bool:
     request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "link-check"})  # noqa: S310 - http(s) đã lọc
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
+        with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310 - URL http(s) do mã dựng, không nhận file:
             return bool(response.status < 400)
     except urllib.error.HTTPError as exc:
         return exc.code in (

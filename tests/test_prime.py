@@ -29,7 +29,7 @@ _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.
 
 
 def _git(root: Path, *args: str) -> None:
-    subprocess.run(["git", *_ID, "-C", str(root), *args], capture_output=True, check=True)  # noqa: S603, S607
+    subprocess.run(["git", *_ID, "-C", str(root), *args], capture_output=True, check=True)  # noqa: S603, S607 - chương trình và tham số cố định, không qua shell; git có trong PATH của môi trường phát triển
 
 
 class ToolsTest(unittest.TestCase):

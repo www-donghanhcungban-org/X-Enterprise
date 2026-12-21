@@ -69,7 +69,7 @@ class KhoBlockDataTest(unittest.TestCase):
         self.assertNotIn("quy-tac.json", kho_block.render(limit=1))
         for bad in (0, 101, True, "5"):
             with self.assertRaises(kho_block.KhoBlockError):
-                kho_block.render(limit=bad)  # type: ignore[arg-type]
+                kho_block.render(limit=bad)  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
         for bad_offset in (-1, True):
             with self.assertRaises(kho_block.KhoBlockError):
                 kho_block.render(offset=bad_offset)

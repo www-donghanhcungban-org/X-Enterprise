@@ -15,6 +15,14 @@ Cam kết phản hồi ban đầu trong vòng 14 ngày kể từ khi nhận báo
 
 Lỗi thuộc phạm vi này (ví dụ vượt qua kiểm `Host`/`Origin`, lộ token, ghi CAD không qua xem trước) đều được coi là nghiêm trọng.
 
+## Quyền tối thiểu và xử lý khi lộ bí mật
+
+- Hub và add-in chạy bằng tài khoản người dùng thường, không cần quyền quản trị, không dùng `sudo` và không đóng gói container.
+- Workflow GitHub chỉ có `contents: read`; `security-events: write` chỉ cho job CodeQL. Mỗi AI có token riêng, mặc định chỉ đọc;
+  quyền ghi CAD (`cad_write`) cấp riêng bằng `xmcp token grant`.
+- Nghi ngờ token bị lộ: chạy `xmcp token rotate <tên AI> --yes` để token cũ hết hiệu lực ngay, rồi báo qua kênh ở trên nếu token
+  từng nằm trong repo hoặc log. Không sửa lịch sử Git của nhánh chung; gitleaks quét toàn bộ lịch sử trên mỗi PR.
+
 ## Quét tự động
 
 CI chạy `secret-scan` (gitleaks, toàn bộ lịch sử), `codeql` (Python và workflow), `dependency-audit` (pip-audit và NuGet, hằng tuần) và

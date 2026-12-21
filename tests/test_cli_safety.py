@@ -25,7 +25,7 @@ class CliSafetyTest(unittest.TestCase):
     def run_cli(self, *args: str, stdin: str = "", tty: bool = False) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         source = io.StringIO(stdin)
-        source.isatty = lambda: tty  # type: ignore[method-assign]
+        source.isatty = lambda: tty  # type: ignore[method-assign]  # gán giả lập trong test
         with patch.object(sys, "stdin", source), redirect_stdout(out), redirect_stderr(err):
             code = cli.main(["--db", self.db, *args])
         return code, out.getvalue(), err.getvalue()

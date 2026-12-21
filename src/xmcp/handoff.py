@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -71,6 +72,7 @@ def _text(value: object, name: str, *, required: bool = False) -> str:
         value = ""
     if not isinstance(value, str):
         raise HandoffError(f"{name} phải là chuỗi")
+    value = unicodedata.normalize("NFC", value)  # chuẩn hoá ở biên trước khi lưu (BASE-DATA-002)
     if required and not value.strip():
         raise HandoffError(f"{name} không được rỗng")
     if len(value) > MAX_TEXT:

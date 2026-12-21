@@ -105,7 +105,7 @@ class MessagesTest(unittest.TestCase):
         ]
         for kwargs in bad:
             with self.assertRaises(MessageError, msg=str(kwargs)):
-                send(self.store, self.a, **kwargs)  # type: ignore[arg-type]
+                send(self.store, self.a, **kwargs)  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
         with self.assertRaises(MessageError):
             send(self.store, 999, to=["b"], body="x")
         self.assertEqual(self.store.conn.execute("SELECT COUNT(*) FROM message").fetchone()[0], 0)
@@ -145,7 +145,7 @@ class MessagesTest(unittest.TestCase):
         with self.assertRaises(MessageError):
             send(self.store, self.a, to=["b", "không-có"], body="x")
         for table in ("message", "delivery", "event"):
-            self.assertEqual(self.store.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 0)  # noqa: S608
+            self.assertEqual(self.store.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 0)  # noqa: S608 - tên bảng cố định trong mã
 
 
 if __name__ == "__main__":

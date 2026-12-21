@@ -81,7 +81,7 @@ class LogicTest(unittest.TestCase):
     def test_query_requires_valid_limit(self) -> None:
         for bad in (0, -1, 501, True, 1.5, None, "5"):
             with self.assertRaises(CadToolError, msg=repr(bad)):
-                cad_tools.run_query(self.client, "layers", limit=bad)  # type: ignore[arg-type]
+                cad_tools.run_query(self.client, "layers", limit=bad)  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
 
     def test_query_name_validation(self) -> None:
         for bad in ("../tools", "Layers", "a b", "", "x" * 65, "a;b", "1abc"):

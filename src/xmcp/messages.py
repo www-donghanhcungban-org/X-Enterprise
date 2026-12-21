@@ -7,6 +7,7 @@ cảnh báo khi đưa cho mô hình.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -67,6 +68,7 @@ def send(
 ) -> int:
     """Gửi tin. `to` rỗng/None → phát cho mọi AI khác trong hub. Trả id tin."""
     moment = now or datetime.now(UTC)
+    body = unicodedata.normalize("NFC", body)  # chuẩn hoá ở biên trước khi lưu (BASE-DATA-002)
     if kind not in KINDS:
         raise MessageError(f"kind phải là một trong {KINDS}")
     if not body.strip():

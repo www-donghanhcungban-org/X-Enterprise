@@ -50,7 +50,7 @@ class GlobTest(unittest.TestCase):
             ["x"] * (MAX_GLOBS + 1),
         ):
             with self.assertRaises(ClaimError, msg=str(bad)[:30]):
-                normalize_globs(bad)  # type: ignore[arg-type]
+                normalize_globs(bad)  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
 
     def test_overlap_table(self) -> None:
         cases = [
