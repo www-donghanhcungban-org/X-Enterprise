@@ -20,6 +20,7 @@ from .client_config import CLIENTS, agents_snippet, render_hook
 from .client_config import render as render_config
 from .config import DEFAULT_HOST, DEFAULT_PORT, ENV_TOKEN, ConfigError, data_dir, db_path, validate_listen
 from .doctor import run_doctor
+from .logs import report_unexpected
 from .repo_reader import staged_paths
 from .setup_client import SETUP_CLIENTS, setup
 from .store import Store
@@ -379,6 +380,15 @@ def _memory_command(args: argparse.Namespace, store: Store) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Biên CLI: lỗi chưa lường trước → log JSON kèm stack, stderr một dòng có mã tham chiếu, exit 1."""
+    try:
+        return _main(argv)
+    except Exception as exc:
+        print(f"lỗi nội bộ (mã tham chiếu {report_unexpected(exc, 'cli')}); chi tiết ở log", file=sys.stderr)
+        return 1
+
+
+def _main(argv: Sequence[str] | None = None) -> int:
     tokens = list(sys.argv[1:] if argv is None else argv)
     options = tokens[: tokens.index("--")] if "--" in tokens else tokens
     args = build_parser(no_color="--no-color" in options).parse_args(tokens)

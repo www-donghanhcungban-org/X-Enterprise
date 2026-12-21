@@ -161,7 +161,7 @@ class Store:
         target = str(path)
         if target != ":memory:":
             Path(target).parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(target, isolation_level=None)  # tự quản lý transaction
+        conn = sqlite3.connect(target, isolation_level=None, timeout=5)  # tự quản lý transaction
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA busy_timeout = 5000")

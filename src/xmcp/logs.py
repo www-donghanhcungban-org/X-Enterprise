@@ -1,0 +1,89 @@
+"""Log JSON một dòng mỗi bản ghi: che bí mật, chống chèn dòng, ghi đủ chuỗi nguyên nhân của ngoại lệ."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import sys
+import traceback
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+LOGGER = "xmcp"
+REDACTED = "[REDACTED]"
+_SECRET_KEY = re.compile(r"password|passwd|token|authorization|cookie|secret|key|credential", re.IGNORECASE)
+_SECRET_TEXT = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+_STANDARD = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {"message", "asctime", "taskName"}
+
+
+def clean(text: str) -> str:
+    """Thay CR/LF và ký tự điều khiển bằng dạng escape để một bản ghi luôn là một dòng."""
+    return _CONTROL.sub(lambda m: f"\\x{ord(m.group()):02x}", text)
+
+
+def redact(value: Any, key: str = "") -> Any:
+    if key and _SECRET_KEY.search(key):
+        return REDACTED
+    if isinstance(value, dict):
+        return {str(k): redact(v, str(k)) for k, v in value.items()}
+    if isinstance(value, list | tuple | set):
+        return [redact(v) for v in value]
+    if isinstance(value, str):
+        return clean(_SECRET_TEXT.sub(lambda m: f"{m.group(1)} {REDACTED}", value))
+    if value is None or isinstance(value, bool | int | float):
+        return value
+    return clean(_SECRET_TEXT.sub(lambda m: f"{m.group(1)} {REDACTED}", repr(value)))
+
+
+def _causes(exc: BaseException) -> list[dict[str, str]]:
+    chain: list[dict[str, str]] = []
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        chain.append({"exception.type": type(current).__qualname__, "exception.message": clean(str(current))})
+        current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
+    return chain
+
+
+class JsonFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        body: dict[str, Any] = {
+            "time": datetime.fromtimestamp(record.created, UTC).isoformat().replace("+00:00", "Z"),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": redact(record.getMessage()),
+        }
+        for key, value in record.__dict__.items():
+            if key not in _STANDARD:
+                body[key] = redact(value, key)
+        if record.exc_info and record.exc_info[1] is not None:
+            exc = record.exc_info[1]
+            body["exception.type"] = type(exc).__qualname__
+            body["exception.message"] = redact(str(exc))
+            # Giữ xuống dòng cho dễ đọc: JSON đã escape nên vẫn là một dòng log.
+            stack = "".join(traceback.format_exception(exc))
+            body["exception.stacktrace"] = _SECRET_TEXT.sub(lambda m: f"{m.group(1)} {REDACTED}", stack)
+            body["exception.causes"] = _causes(exc)
+        return json.dumps(body, ensure_ascii=False, default=str)
+
+
+def get_logger() -> logging.Logger:
+    log = logging.getLogger(LOGGER)
+    if not log.handlers:
+        handler = logging.StreamHandler(sys.stderr)
+        handler.setFormatter(JsonFormatter())
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
+        log.propagate = False
+    return log
+
+
+def report_unexpected(exc: BaseException, where: str) -> str:
+    """Ghi lỗi chưa lường trước kèm stack và trả mã tham chiếu để đưa cho người dùng; phản hồi không chứa chi tiết."""
+    trace_id = uuid.uuid4().hex[:12]
+    get_logger().error("lỗi chưa lường trước", exc_info=exc, extra={"trace_id": trace_id, "where": where})
+    return trace_id

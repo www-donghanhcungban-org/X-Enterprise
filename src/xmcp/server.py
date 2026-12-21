@@ -22,6 +22,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from . import __version__, branch_lease, claims, handoff, messages, tools
 from .auth import LOCAL_READER, Agent, AuthError, authenticate, bearer_token, check_request
 from .config import is_lan, validate_listen
+from .logs import report_unexpected
 from .repo_reader import local_path, prefetch
 from .repos import find_repo
 from .store import Store
@@ -51,6 +52,11 @@ def friendly(fn: Callable[..., Awaitable[str]]) -> Callable[..., Awaitable[str]]
             raise ToolFailure(exc.reason) from exc
         except ValueError as exc:
             raise ToolFailure(str(exc)) from exc
+        except ToolError:
+            raise
+        except Exception as exc:
+            trace_id = report_unexpected(exc, fn.__name__)
+            raise ToolFailure(f"Lỗi nội bộ. Mã tham chiếu: {trace_id}") from None
 
     return wrapper
 
