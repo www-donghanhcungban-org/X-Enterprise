@@ -10,6 +10,13 @@ Quyết định D-021 ngày 21/12/2026 dựa trên luồng mở dự án của �
 
 Chạy `python launcher/build.py` rồi `python launcher/smoke.py --browser` để kiểm tra bằng Edge với hồ sơ tạm. Bài thử dùng tên dự án giả lập, chặn các yêu cầu mở dự án, AI và SSH. Ảnh lưu ở `.build/launcher/home-*.png`. Kiểm màu bằng `python .xtemplates/scripts/xt.py contrast launcher/ui/app.css --pairs launcher/home-contrast.txt`.
 
+Nếu đang dùng AI-Launch, dựng và kiểm tra trong thư mục riêng để giữ nguyên phiên đang chạy. Ảnh kiểm thử sẽ nằm trong `.build/xe-check/`.
+
+```powershell
+python launcher/build.py --output .build/xe-check
+python launcher/smoke.py --output .build/xe-check --browser
+```
+
 Khi tra hồ sơ thường với hơn bốn mã, công cụ vẫn tìm trong hồ sơ dự án và bỏ qua bộ nhớ. Muốn đối chiếu các mục trong bộ nhớ, hãy chia câu hỏi thành từng nhóm tối đa bốn mã.
 
 Tài khoản `qwen-local` chỉ dùng để tra nguồn, đọc bộ nhớ và truy vấn CAD. Hub loại tài khoản này khỏi `token grant --all` và từ chối cấp quyền ghi CAD đích danh. Với `/nhoai`, mỗi câu hỏi so sánh tối đa bốn mã. Ví dụ `/nhoai So sánh XN-19 với XN-18`.

@@ -34,6 +34,38 @@ Cùng chính sách áp dụng cho `/mcp`, `/mcp/cad`, `/mcp/branch`. Header bả
 
 ## 4. Kiến trúc đích
 
+### Chạy thử luồng phân công biệt lập
+
+Theo [ADR-0004](../adr/0004-xe-project.md), dùng môi trường phát triển đã cài gói xmcp, tài khoản thử và dữ liệu giả. Chạy trên một máy. Chuẩn bị thư mục riêng chỉ tài khoản quản trị đọc được để chứa token. Trên Windows kiểm ACL của thư mục trước khi tạo tệp. Ví dụ dưới đây dùng thư mục riêng đã có trong hồ sơ người dùng. Tệp token phải chưa tồn tại.
+
+```powershell
+python -m xmcp.xe register lead --token-file "$HOME/xe-private/lead.token"
+python -m xmcp.xe register engineer --token-file "$HOME/xe-private/engineer.token"
+python -m xmcp.xe register bot --owner engineer --token-file "$HOME/xe-private/bot.token"
+python -m xmcp.xe register reviewer --token-file "$HOME/xe-private/reviewer.token"
+python -m xmcp.xe grant lead DEMO lead
+python -m xmcp.xe grant engineer DEMO engineer
+python -m xmcp.xe grant bot DEMO engineer
+python -m xmcp.xe grant reviewer DEMO reviewer
+python -m xmcp.xe serve
+```
+
+Máy khách dùng Bearer riêng tại `http://127.0.0.1:8931/mcp`. Công cụ `xe_task` nhận `project=DEMO` và mã `task`. Khi ghi, chuyển phiên bản nhận được sang bước kế tiếp.
+
+| Vai trò | action | Dữ liệu |
+|---|---|---|
+| Chủ nhiệm | create | version 0, assignee bot, source ghi tệp và phiên bản, digest SHA-256 chữ thường, text mô tả mục tiêu |
+| Chủ nhiệm | ready | version 1 |
+| Bot | claim | version 2, giữ 15 phút. Khi hết hạn nhận lại bằng phiên bản hiện tại |
+| Bot | submit | version 3, digest của nguồn, text ghi thay đổi, bằng chứng, lỗi và phần còn lại |
+| Người duyệt độc lập | approve hoặc return | version 4, digest đã đối chiếu, thêm text ghi lý do nếu trả lại |
+| Thành viên | list, read hoặc search | read cần mã việc. search lọc text trên kết quả đã duyệt. Tối đa 50 dòng |
+| Chủ nhiệm | withdraw | Phiên bản hiện tại. Ẩn khỏi truy vấn và chặn ghi tiếp |
+
+Thu hồi toàn bộ danh tính thử bằng `python -m xmcp.xe revoke engineer`. Bot của người đó cũng mất quyền. Kiểm thử tự động bằng `python -m unittest tests.test_enterprise`.
+
+Giới hạn thử nghiệm gồm quyền mặc định 30 ngày và kết quả đã duyệt hiển thị 30 ngày. Bản ghi vẫn tồn tại trong SQLite. Digest do máy khách cung cấp, máy chủ chưa kiểm tệp gốc. Phê duyệt tạo bản ghi nội bộ, chưa xuất tài liệu hoặc ghi CAD. Chưa nghiệm thu triển khai công ty.
+
 Giữ một ứng dụng chia module. XE Core quản lý giao dịch, cấu hình và nhật ký. XE Launch chọn dự án và kết nối. XE Agents quản lý tác vụ. XE Memory quản lý tri thức. XE Bridge chuyển yêu cầu đến phần mềm trên đúng máy. Mọi đường vào dùng chung kiểm tra quyền ở máy chủ.
 
 Hub sở hữu SQLite trên đĩa cục bộ. Máy trạm chỉ gọi API, không mở trực tiếp tệp DB qua mạng. Khi mất WAN, tra cứu, phân công và bàn giao nội bộ vẫn hoạt động nếu hub còn kết nối. Tính năng phụ thuộc nhà cung cấp bên ngoài phải báo tình trạng ngoại tuyến. Khi mất hub, cho lưu bản nháp cục bộ và yêu cầu xác nhận lại phiên bản trước khi gửi. Không tự phát lại lệnh ghi CAD.

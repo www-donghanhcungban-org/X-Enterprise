@@ -1,15 +1,19 @@
 """Exercise the bundled desktop server without launching a terminal."""
 
+import argparse
 import http.client
 import json
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-app = Path(__file__).resolve().parents[1] / ".build/launcher/AI-Launch.exe"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] / ".build/launcher")
+parser.add_argument("--browser", action="store_true")
+args = parser.parse_args()
+app = args.output.resolve() / "AI-Launch.exe"
 with tempfile.TemporaryDirectory() as directory:
     session = Path(directory) / "session.json"
     proc = subprocess.Popen([str(app), "--no-open", "--config-dir", directory])  # noqa: S603 - local build
@@ -22,7 +26,7 @@ with tempfile.TemporaryDirectory() as directory:
         url = urlsplit(data["url"])
         if url.hostname != "127.0.0.1":
             raise RuntimeError("Expected loopback")
-        if "--browser" in sys.argv:
+        if args.browser:
             from playwright.sync_api import sync_playwright
 
             with sync_playwright() as driver:
