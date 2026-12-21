@@ -64,10 +64,11 @@ def validate_environment(environ: Mapping[str, str] | None = None) -> None:
     bad = []
     for name, rule in _ENV_SCHEMA.items():
         value = env.get(name)
-        if value is None or (isinstance(rule, str) and not value.strip()):
-            continue  # không đặt, hoặc đường dẫn để trống = dùng mặc định
+        if value is None or not value.strip():
+            continue  # không đặt hoặc để trống = dùng mặc định, giống nơi dùng (pick_bridge, data_dir, DxfBridge)
+        value = value.strip()  # nơi dùng cũng cắt khoảng trắng
         if isinstance(rule, tuple):
-            ok = value.strip().lower() in rule
+            ok = value.lower() in rule
         elif rule == "dir":
             ok = Path(value).is_dir()
         else:

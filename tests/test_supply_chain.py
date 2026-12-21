@@ -81,6 +81,10 @@ class ExceptionTest(unittest.TestCase):
             "cve-2026-0001",
             "GHSA-xxxx",
             "",
+            "CVE-2026-0001\n",  # `$` khớp trước xuống dòng cuối: sẽ sinh tham số rỗng cho pip-audit
+            "PYSEC-2026-42\n",
+            "CVE-٢٠٢٦-٠٠٠١",  # chữ số Unicode
+            "CVE-２０２６-０００１",
         ):
             flags, problems = sc.ignore_flags([{"cve": bad, **GOOD}], TODAY)
             self.assertEqual(flags, [], bad)
@@ -158,6 +162,14 @@ class NewDependencyTest(unittest.TestCase):
         self.assertTrue(sc.check_pr_dependencies({"attrs"}, "## Phụ thuộc mới\ncattrs · MIT\n"))
         self.assertEqual(sc.check_pr_dependencies({"attrs"}, "## Phụ thuộc mới\nattrs, MIT\n"), [])
         self.assertEqual(sc.check_pr_dependencies({"attrs"}, "## Phụ thuộc mới\n- `attrs`: MIT\n"), [])
+        # Dấu chấm cuối câu và CRLF không làm báo động giả; tên theo PEP 503 (zope.interface = zope-interface).
+        self.assertEqual(
+            sc.check_pr_dependencies({"attrs"}, "## Phụ thuộc mới\r\nThêm attrs. License MIT.\r\n"), []
+        )
+        self.assertEqual(
+            sc.check_pr_dependencies({"zope-interface"}, "## Phụ thuộc mới\nzope.interface · ZPL\n"), []
+        )
+        self.assertEqual(sc.added_packages("+Zope.Interface==6.0 \\\n"), {"zope-interface"})
 
     def test_newdeps_command_reads_git_diff_and_body(self) -> None:
         done = type("Done", (), {"stdout": self.DIFF})()
@@ -193,6 +205,9 @@ class WorkflowTest(unittest.TestCase):
     def test_workflows_run_supply_chain_checks(self) -> None:
         audit = (ROOT / ".github/workflows/dependency-audit.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/supply_chain.py exceptions", audit)
+        # Rà soát PR 100: process substitution nuốt mã thoát, nên bước phải `wait` để ngoại lệ sai làm đỏ CI.
+        self.assertRegex(audit, r'mapfile -t IGNORES < <\(.*exceptions\)\n\s+wait "\$!"')
+        self.assertIn('"${IGNORES[@]}"', audit)
         self.assertIn("pip-audit", audit)
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/supply_chain.py licenses", ci)

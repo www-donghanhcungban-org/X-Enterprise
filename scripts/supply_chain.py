@@ -33,7 +33,8 @@ def _expired(entry: dict[str, Any], today: date) -> bool:
     return date.fromisoformat(str(entry["expires"])) < today
 
 
-VULN_ID = re.compile(r"^(CVE-\d{4}-\d{4,}|GHSA(-[0-9a-z]{4}){3}|PYSEC-\d{4}-\d+)$")
+# Dùng `fullmatch` (không phải `match` + `$`, vì `$` khớp cả trước dấu xuống dòng cuối) và chỉ nhận chữ số ASCII.
+VULN_ID = re.compile(r"CVE-\d{4}-\d{4,}|GHSA(-[0-9a-z]{4}){3}|PYSEC-\d{4}-\d+", re.ASCII)
 MAX_VULN_EXCEPTION_DAYS = 366  # ngoại lệ lỗ hổng chỉ miễn tối đa một năm, hết hạn phải xét lại
 
 
@@ -99,7 +100,7 @@ def ignore_flags(exceptions: Any, today: date) -> tuple[list[str], list[str]]:
         problems = [
             f"{e['cve']!r}: định dạng không phải CVE/GHSA/PYSEC"
             for e in exceptions
-            if not VULN_ID.match(str(e["cve"]))
+            if not VULN_ID.fullmatch(str(e["cve"]))
         ]
     flags: list[str] = []
     if not problems:
@@ -127,22 +128,31 @@ _REMOVED = re.compile(r"^-([A-Za-z0-9][A-Za-z0-9_.-]*)==", re.MULTILINE)
 
 def added_packages(diff: str) -> set[str]:
     """Gói mới xuất hiện ở lockfile (có dòng `+gói==ver` mà trước đó chưa có dòng `-gói==`)."""
-    names = lambda pattern: {n.lower().replace("_", "-") for n in pattern.findall(diff)}  # noqa: E731
+    names = lambda pattern: {_canonical(n) for n in pattern.findall(diff)}  # noqa: E731 - lambda cục bộ ngắn
     return names(_PINNED) - names(_REMOVED)
 
 
+def _canonical(name: str) -> str:
+    """Tên gói theo PEP 503: chữ thường, mọi dãy `-`, `_`, `.` thành một dấu `-`."""
+    return re.sub(r"[-_.]+", "-", name.lower())
+
+
 def check_pr_dependencies(added: set[str], body: str) -> list[str]:
-    """Mục "Phụ thuộc mới" trong mô tả PR phải nêu từng gói mới kèm license, lý do, phương án thay thế."""
+    """Mục "Phụ thuộc mới" trong mô tả PR phải nêu tên từng gói mới (template nhắc thêm license, lý do, phương án
+    thay thế; máy chỉ kiểm tên gói, phần còn lại do người duyệt PR đọc)."""
     if not added:
         return []
     match = re.search(
         r"^#{1,6}\s*Phụ thuộc mới\s*$(.*?)(?=^#{1,6}\s|\Z)", body or "", re.MULTILINE | re.DOTALL
     )
     section = re.sub(r"<!--.*?-->", "", match.group(1) if match else "", flags=re.DOTALL)  # bỏ chú thích mẫu
-    section = section.lower().replace("_", "-")
-    # Khớp nguyên tên gói: `attrs` không được tính là đã nêu khi chỉ có `cattrs`.
+    # Chỉ gộp dấu phân cách nằm GIỮA hai ký tự chữ-số (zope.interface → zope-interface); dấu chấm cuối câu giữ nguyên.
+    section = re.sub(r"(?<=[a-z0-9])[-_.]+(?=[a-z0-9])", "-", section.lower())
+    # Khớp nguyên tên gói: `attrs` không được tính là đã nêu khi chỉ có `cattrs`; dấu chấm cuối câu không làm lệch.
     missing = sorted(
-        name for name in added if not re.search(rf"(?<![a-z0-9_.-]){re.escape(name)}(?![a-z0-9_.-])", section)
+        name
+        for name in added
+        if not re.search(rf"(?<![a-z0-9]-)(?<![a-z0-9]){re.escape(name)}(?!-?[a-z0-9])", section)
     )
     return [f"mục 'Phụ thuộc mới' thiếu gói: {', '.join(missing)}"] if missing else []
 

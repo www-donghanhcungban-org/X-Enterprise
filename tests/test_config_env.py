@@ -17,7 +17,9 @@ SECRET = "gia-tri-nhay-cam-khong-duoc-lo"  # noqa: S105 - giá trị giả
 class EnvironmentTest(unittest.TestCase):
     def test_empty_environment_is_valid(self) -> None:
         validate_environment({})
-        validate_environment({"XMCP_HOME": "", "XMCP_DXF_DIR": "  ", "XMCP_ALLOW_SNAPSHOTS": ""})
+        validate_environment(
+            {"XMCP_HOME": "", "XMCP_DXF_DIR": "  ", "XMCP_ALLOW_SNAPSHOTS": "", "XMCP_CAD_BRIDGE": " "}
+        )  # rỗng = chưa đặt, đúng như nơi dùng hiểu
 
     def test_valid_values(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -49,6 +51,10 @@ class EnvironmentTest(unittest.TestCase):
     def test_home_pointing_to_a_file_is_rejected(self) -> None:
         with tempfile.NamedTemporaryFile() as handle, self.assertRaises(ConfigError):
             validate_environment({"XMCP_HOME": handle.name})
+        with tempfile.NamedTemporaryFile() as handle, self.assertRaises(ConfigError):
+            validate_environment(
+                {"XMCP_HOME": handle.name + "  "}
+            )  # nơi dùng cắt khoảng trắng nên kiểm bản đã cắt
 
     def test_validation_matches_how_values_are_used(self) -> None:
         """Rà soát PR 100: giá trị qua validate phải được nơi dùng hiểu đúng."""
