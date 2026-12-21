@@ -20,6 +20,7 @@ from .client_config import CLIENTS, agents_snippet, render_hook
 from .client_config import render as render_config
 from .config import DEFAULT_HOST, DEFAULT_PORT, ENV_TOKEN, ConfigError, data_dir, db_path, validate_listen
 from .doctor import run_doctor
+from .logs import report_unexpected
 from .repo_reader import staged_paths
 from .setup_client import SETUP_CLIENTS, setup
 from .store import Store
@@ -174,6 +175,8 @@ def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
             command.add_argument("query", nargs="?", default="")
         elif action in ("backup", "restore"):
             command.add_argument("path", type=Path)
+            if action == "restore":
+                _destructive_flags(command)
         elif action != "history":
             command.add_argument("number", type=int)
     launcher = sub.add_parser("launcher", help="AI-Launch trên Windows").add_subparsers(
@@ -241,6 +244,7 @@ def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
     create.add_argument("--cad-write", action="store_true", help="cho phép ghi CAD (mặc định: chỉ đọc)")
     rotate = token.add_parser("rotate", help="cấp token mới, token cũ hết hiệu lực")
     rotate.add_argument("name")
+    _destructive_flags(rotate)
     token.add_parser("list", help="liệt kê AI (không có token)")
     create_all = token.add_parser(
         "create-all", help=f"tạo AI cho mọi client hỗ trợ ({', '.join(CLIENTS)}); bỏ qua AI đã có"
@@ -249,7 +253,10 @@ def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
     grant = token.add_parser("grant", help="cấp quyền ghi CAD (cad_write) cho AI đã có; --revoke để thu hồi")
     grant.add_argument("names", nargs="*", help="tên AI; bỏ trống thì phải dùng --all")
     grant.add_argument("--all", action="store_true", help="mọi AI đang đăng ký (vẫn cần token)")
-    grant.add_argument("--revoke", action="store_true", help="thu hồi thay vì cấp")
+    grant.add_argument(
+        "--revoke", action="store_true", help="thu hồi thay vì cấp (cần --yes khi không có terminal)"
+    )
+    _destructive_flags(grant)
 
     setup_cmd = sub.add_parser(
         "setup",
@@ -257,7 +264,7 @@ def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
     )
     setup_cmd.add_argument("client", choices=SETUP_CLIENTS)
     setup_cmd.add_argument("--cad-write", action="store_true", help="cho phép ghi CAD (mặc định: chỉ đọc)")
-    setup_cmd.add_argument("--dry-run", action="store_true", help="chỉ nêu sẽ làm gì, không đổi gì")
+    _destructive_flags(setup_cmd)
     setup_cmd.add_argument("--host", default=DEFAULT_HOST)
     setup_cmd.add_argument("--port", type=int, default=DEFAULT_PORT)
 
@@ -283,6 +290,31 @@ def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
     return parser
 
 
+def _destructive_flags(command: argparse.ArgumentParser) -> None:
+    command.add_argument("--dry-run", action="store_true", help="chỉ nêu sẽ làm gì, không đổi gì")
+    command.add_argument("--yes", action="store_true", help="xác nhận sẵn (bắt buộc khi chạy trong script)")
+
+
+def _confirm(args: argparse.Namespace, action: str) -> bool:
+    """Hành động phá hủy: `--yes` cho script; có terminal thì hỏi; không terminal mà thiếu `--yes` thì từ chối."""
+    if args.yes:
+        return True
+    if not sys.stdin or not sys.stdin.isatty():
+        raise ConfigError(f"cần --yes để {action} khi không có terminal (hoặc dùng --dry-run để xem trước)")
+    return input(f"{action}? gõ 'yes' để xác nhận: ").strip().lower() == "yes"  # noqa: S322 - input() của Python 3
+
+
+def _gate(args: argparse.Namespace, action: str) -> bool:
+    """True nếu được phép làm thật; `--dry-run` chỉ in, từ chối xác nhận thì báo huỷ."""
+    if args.dry_run:
+        print(f"[thử, chưa đổi gì] sẽ {action}")
+        return False
+    if _confirm(args, action):
+        return True
+    print("đã huỷ, không đổi gì")
+    return False
+
+
 def _agent_id(store: Store, name: str) -> int:
     row = store.conn.execute("SELECT id FROM agent WHERE name = ?", (name,)).fetchone()
     if row is None:
@@ -296,6 +328,8 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
             agent, tok = issue_agent(store, args.name, args.program, cad_write=args.cad_write)
             print(f"đã tạo AI {agent.name}. Token (chỉ hiện một lần, hãy lưu ngay):\n{tok}")
         elif args.action == "rotate":
+            if not _gate(args, f"đổi token của {args.name} (token cũ hết hiệu lực)"):
+                return 0
             print(f"token mới (chỉ hiện một lần):\n{rotate_token(store, args.name)}")
         elif args.action == "create-all":
             existing = {r["name"] for r in store.conn.execute("SELECT name FROM agent")}
@@ -308,6 +342,11 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
         elif args.action == "grant":
             if args.all == bool(args.names):
                 raise ConfigError("chọn đúng một: danh sách tên AI hoặc --all")
+            if args.revoke and not _gate(args, "thu hồi cad_write"):
+                return 0
+            if not args.revoke and args.dry_run:
+                print("[thử, chưa đổi gì] sẽ cấp cad_write")
+                return 0
             changed = set_cad_write(store, None if args.all else args.names, not args.revoke)
             verb = "thu hồi" if args.revoke else "cấp"
             print(f"đã {verb} cad_write cho {len(changed)} AI: {', '.join(changed) or '(không có)'}")
@@ -319,6 +358,9 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
                     f"{r['name']}\t{r['program']}\tcad_write={r['cad_write']}\tlast_seen={r['last_seen'] or '-'}"
                 )
     elif args.command == "setup":
+        if not args.dry_run and not _confirm(args, f"đổi token và ghi cấu hình client {args.client}"):
+            print("đã huỷ, không đổi gì")
+            return 0
         result = setup(
             store, args.client, cad_write=args.cad_write, host=args.host, port=args.port, dry_run=args.dry_run
         )
@@ -364,7 +406,8 @@ def _memory_command(args: argparse.Namespace, store: Store) -> int:
         _agent_id(store, args.agent)
         mem.grant(scope, args.agent, args.role)
     elif args.action == "propose":
-        print(mem.propose(scope, args.topic, args.body, args.source, args.base, args.expires))
+        body = sys.stdin.read() if args.body == "-" else args.body  # "-" đọc nội dung từ stdin
+        print(mem.propose(scope, args.topic, body, args.source, args.base, args.expires))
     elif args.action == "recall":
         print("\n".join(mem.recall(scope, args.query)))
     elif args.action == "history":
@@ -372,13 +415,23 @@ def _memory_command(args: argparse.Namespace, store: Store) -> int:
     elif args.action == "backup":
         print(mem.backup(scope, args.path))
     elif args.action == "restore":
-        mem.restore(scope, args.path)
+        if _gate(args, f"ghi đè kho nhớ {scope} từ {args.path}"):
+            mem.restore(scope, args.path)
     else:
         mem.review(scope, args.number, args.action)
     return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Biên CLI: lỗi chưa lường trước → log JSON kèm stack, stderr một dòng có mã tham chiếu, exit 1."""
+    try:
+        return _main(argv)
+    except Exception as exc:
+        print(f"lỗi nội bộ (mã tham chiếu {report_unexpected(exc, 'cli')}); chi tiết ở log", file=sys.stderr)
+        return 1
+
+
+def _main(argv: Sequence[str] | None = None) -> int:
     tokens = list(sys.argv[1:] if argv is None else argv)
     options = tokens[: tokens.index("--")] if "--" in tokens else tokens
     args = build_parser(no_color="--no-color" in options).parse_args(tokens)

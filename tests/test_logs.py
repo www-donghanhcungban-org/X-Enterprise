@@ -1,0 +1,163 @@
+"""Nghiệm thu log an toàn, handler lỗi toàn cục và timeout tường minh (BASE-ERR-002/003/004/007/008/009)."""
+
+import ast
+import asyncio
+import io
+import json
+import logging
+import re
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+from xmcp import cli, logs
+from xmcp.server import ToolFailure, friendly
+
+ROOT = Path(__file__).resolve().parents[1]
+LEAK = re.compile(r"(Traceback|at .*\.(js|py|java)|SELECT |/home/|/var/|[A-Za-z]:\\\\|File \")")
+
+
+def render(message: str = "x", **extra: object) -> dict[str, Any]:
+    record = logging.LogRecord("xmcp", logging.INFO, __file__, 1, message, (), None)
+    record.__dict__.update(extra)
+    body: dict[str, Any] = json.loads(logs.JsonFormatter().format(record))
+    return body
+
+
+class LogTest(unittest.TestCase):
+    def test_secrets_are_redacted(self) -> None:
+        body = render(
+            "gọi với Authorization: Bearer abcdef1234567890",
+            password="hunter2",  # noqa: S106 - giá trị giả để kiểm che
+            data={"api_key": "k", "nested": [{"Token": "t"}], "ok": 1},
+        )
+        text = json.dumps(body)
+        for secret in ("hunter2", "abcdef1234567890", '"k"', '"t"'):
+            self.assertNotIn(secret, text)
+        self.assertEqual(body["password"], "[REDACTED]")
+        self.assertEqual(body["data"]["api_key"], "[REDACTED]")
+        self.assertEqual(body["data"]["ok"], 1)
+        self.assertEqual(logs.redact(object(), "x")[:1], "<")
+        self.assertIsNone(logs.redact(None, "x"))
+
+    def test_log_injection_is_one_json_line(self) -> None:
+        record = logging.LogRecord(
+            "xmcp", logging.ERROR, __file__, 1, "vào\n[ERROR] fake\r\x1b[31m", (), None
+        )
+        line = logs.JsonFormatter().format(record)
+        self.assertNotIn("\n", line)
+        self.assertEqual(len(line.splitlines()), 1)
+        self.assertIn("[ERROR] fake", json.loads(line)["message"])
+        self.assertEqual(json.loads(line)["message"].count("\n"), 0)
+
+    def test_exception_fields_and_unbroken_cause_chain(self) -> None:
+        try:
+            try:
+                raise KeyError("gốc")
+            except KeyError as inner:
+                raise RuntimeError("bọc") from inner
+        except RuntimeError as exc:
+            record = logging.LogRecord(
+                "xmcp", logging.ERROR, __file__, 1, "lỗi", (), (type(exc), exc, exc.__traceback__)
+            )
+        body = json.loads(logs.JsonFormatter().format(record))
+        self.assertEqual(body["exception.type"], "RuntimeError")
+        self.assertEqual(body["exception.message"], "bọc")
+        self.assertIn("Traceback", body["exception.stacktrace"])
+        self.assertEqual(
+            [c["exception.type"] for c in body["exception.causes"]], ["RuntimeError", "KeyError"]
+        )
+
+    def test_context_chain_without_cause(self) -> None:
+        try:
+            try:
+                raise ValueError("a")
+            except ValueError:
+                raise OSError("b") from None
+        except OSError as exc:
+            chain = logs._causes(exc)
+        self.assertEqual(len(chain), 1)
+        try:
+            try:
+                raise ValueError("a")
+            except ValueError:
+                raise OSError("b")  # noqa: B904 - kiểm __context__
+        except OSError as exc:
+            self.assertEqual(len(logs._causes(exc)), 2)
+
+    def test_logger_is_configured_once(self) -> None:
+        log = logs.get_logger()
+        self.assertIs(logs.get_logger(), log)
+        self.assertEqual(len(log.handlers), 1)
+
+
+class GlobalHandlerTest(unittest.TestCase):
+    def test_tool_failure_has_reference_and_no_internals(self) -> None:
+        @friendly
+        async def boom() -> str:
+            raise RuntimeError("SELECT * FROM agent /home/x/secret.py Traceback")
+
+        async def call() -> str:
+            return await boom()
+
+        stream = io.StringIO()
+        with patch.object(logs.get_logger().handlers[0], "stream", stream):
+            with self.assertRaises(ToolFailure) as caught:
+                asyncio.run(call())
+        message = str(caught.exception)
+        self.assertRegex(message, r"Mã tham chiếu: [0-9a-f]{12}")
+        self.assertIsNone(LEAK.search(message))
+        entry = json.loads(stream.getvalue().strip().splitlines()[-1])
+        self.assertEqual(entry["level"], "ERROR")
+        self.assertIn("RuntimeError", entry["exception.stacktrace"])
+        self.assertIn(entry["trace_id"], message)
+
+    def test_cli_unexpected_error_is_one_line_exit_1(self) -> None:
+        err = io.StringIO()
+        sink = io.StringIO()
+        with (
+            patch.object(cli, "_main", side_effect=RuntimeError("/var/db SELECT 1")),
+            patch.object(logs.get_logger().handlers[0], "stream", sink),
+            redirect_stderr(err),
+        ):
+            self.assertEqual(cli.main(["doctor"]), 1)
+        lines = err.getvalue().strip().splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertIsNone(LEAK.search(lines[0]))
+        self.assertIn("mã tham chiếu", lines[0])
+        self.assertIn("RuntimeError", sink.getvalue())
+
+
+class TimeoutTest(unittest.TestCase):
+    def test_every_external_call_has_explicit_timeout(self) -> None:
+        names = {
+            "run",
+            "check_output",
+            "check_call",
+            "urlopen",
+            "open",
+            "connect",
+            "create_connection",
+        }
+        bad = []
+        for folder in ("src/xmcp", "launcher", "office"):
+            for path in (ROOT / folder).rglob("*.py"):
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                        continue
+                    owner = ast.unparse(node.func.value)
+                    watched = (
+                        (owner == "subprocess" and node.func.attr in names)
+                        or (owner in ("opener", "urllib.request") and node.func.attr in names)
+                        or (owner == "sqlite3" and node.func.attr == "connect")
+                    )
+                    if watched and not any(k.arg == "timeout" for k in node.keywords):
+                        bad.append(f"{path.relative_to(ROOT)}:{node.lineno} {owner}.{node.func.attr}")
+        self.assertEqual(bad, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

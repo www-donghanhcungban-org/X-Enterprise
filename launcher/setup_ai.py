@@ -76,7 +76,7 @@ if __name__ == "__main__":
     device = ""
     if use_gpu:
         devices = subprocess.check_output(  # noqa: S603 - verified binary and fixed flag
-            [target / "vulkan/llama-cli.exe", "--list-devices"], stderr=subprocess.STDOUT
+            [target / "vulkan/llama-cli.exe", "--list-devices"], stderr=subprocess.STDOUT, timeout=60
         ).decode(errors="replace")
         for line in devices.splitlines():
             name, _, info = line.strip().partition(":")

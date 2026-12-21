@@ -53,6 +53,7 @@ def build(target: Path) -> None:
         ],
         cwd=ROOT,
         check=True,
+        timeout=600,
     )
     shutil.copytree(ROOT / "ui", target / "ui", dirs_exist_ok=True)
     shutil.copy2(ROOT / "LICENSE.txt", target)

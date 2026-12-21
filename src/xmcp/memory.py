@@ -82,7 +82,7 @@ class Memory:
         ):
             raise ValueError("Sai thư mục hoặc dùng liên kết.")
         self.root.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(self.catalog)) as db:
+        with closing(sqlite3.connect(self.catalog, timeout=5)) as db:
             db.executescript(CATALOG)
             db.execute("BEGIN IMMEDIATE")
             old = db.execute("SELECT folder FROM scopes WHERE name=?", (scope,)).fetchone()
@@ -96,7 +96,7 @@ class Memory:
             db.execute("INSERT INTO scopes VALUES (?,?,?,?)", (scope, uid, location, marker))
             db.execute("ATTACH ? AS setup", (str(self.root / (uid + ".sqlite")),))
             db.execute("CREATE TABLE setup.vault(marker TEXT, payload BLOB)")
-            with closing(sqlite3.connect(":memory:")) as plain:
+            with closing(sqlite3.connect(":memory:", timeout=5)) as plain:
                 for statement in SCHEMA:
                     plain.execute(statement)
                 db.execute("INSERT INTO setup.vault VALUES (?,?)", (marker, protect(plain.serialize())))
@@ -144,7 +144,10 @@ class Memory:
 
     @contextmanager
     def open(self, scope: str, *, write: bool = False) -> Iterator[tuple[sqlite3.Connection, sqlite3.Row]]:
-        with self._disk(scope, write=write) as (disk, row), closing(sqlite3.connect(":memory:")) as db:
+        with (
+            self._disk(scope, write=write) as (disk, row),
+            closing(sqlite3.connect(":memory:", timeout=5)) as db,
+        ):
             payload = disk.execute("SELECT payload FROM v.vault").fetchone()[0]
             db.deserialize(protect(payload, decrypt=True))
             db.execute("PRAGMA temp_store=MEMORY")
@@ -257,7 +260,7 @@ class Memory:
         directory.mkdir(parents=True, exist_ok=True)
         with self._disk(scope) as (db, row):
             target = directory / f"{row['uid']}-{uuid4().hex}.sqlite"
-            with closing(sqlite3.connect(target)) as dest:
+            with closing(sqlite3.connect(target, timeout=5)) as dest:
                 db.backup(dest, name="v")
             with target.open("rb") as stream:
                 sha = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -269,7 +272,7 @@ class Memory:
         # Restore only a verified snapshot of the current generation, never older permissions or content.
         data = path.read_bytes()
         sha = hashlib.sha256(data).hexdigest()
-        with closing(sqlite3.connect(self.catalog.as_uri() + "?mode=rw", uri=True)) as db:
+        with closing(sqlite3.connect(self.catalog.as_uri() + "?mode=rw", uri=True, timeout=5)) as db:
             db.execute("BEGIN EXCLUSIVE")
             row = db.execute(
                 "SELECT uid FROM scopes JOIN copies USING(uid,marker) WHERE name=? AND sha=?", (scope, sha)
@@ -285,7 +288,7 @@ class Memory:
             with tempfile.TemporaryDirectory(dir=self.root) as directory:
                 candidate = Path(directory) / "restore.sqlite"
                 candidate.write_bytes(data)
-                with closing(sqlite3.connect(candidate.as_uri() + "?mode=ro", uri=True)) as snap:
+                with closing(sqlite3.connect(candidate.as_uri() + "?mode=ro", uri=True, timeout=5)) as snap:
                     if snap.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                         raise ValueError("Bản sao bị hỏng.")
                     protect(snap.execute("SELECT payload FROM vault").fetchone()[0], decrypt=True)

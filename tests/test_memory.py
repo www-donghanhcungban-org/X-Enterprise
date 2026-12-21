@@ -81,9 +81,9 @@ class LongTermTest(unittest.TestCase):
                     return super().execute("SELECT 'integrity error'")
                 raise AssertionError(sql)
 
-        def open_db(database: str, *, uri: bool) -> sqlite3.Connection:
+        def open_db(database: str, *, uri: bool, timeout: float) -> sqlite3.Connection:
             factory = FailedCheck if database.endswith("?mode=ro") else sqlite3.Connection
-            return connect(database, uri=uri, factory=factory)
+            return connect(database, uri=uri, factory=factory, timeout=timeout)
 
         with patch.object(sqlite3, "connect", open_db), self.assertRaisesRegex(ValueError, "bị hỏng"):
             self.owner.restore("global", snap)
