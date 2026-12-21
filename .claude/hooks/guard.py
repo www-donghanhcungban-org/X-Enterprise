@@ -12635,6 +12635,27 @@ def _steward_applies(argv: List[str]) -> bool:
     return False
 
 
+# D-898: `xt-perm-setup.sh --apply` đặt secret steward, ruleset, cấu hình repo — như `gh secret set`/`gh api PUT` gọi
+# thẳng (DESTROY). Không cờ/`--dry-run` chỉ in kế hoạch: cho qua. Chủ chạy `--apply` ở terminal riêng (ADR-0173).
+PERM_SETUP_APPLY_WHY = (
+    f"{DESTROY_ASK} — `xt-perm-setup.sh --apply` đổi secret/ruleset GitHub: chủ chạy ở terminal riêng"
+)
+
+
+def _perm_setup_applies(argv: List[str]) -> bool:
+    """`[bash|sh|source|.|xargs] …/xt-perm-setup.sh … --apply` (mọi đường dẫn; đối số mờ/từ stdin cũng tính)."""
+    feeds = any(posixpath.basename(t) in STDIN_FEEDERS for t in argv)  # `xargs …/xt-perm-setup.sh`: cờ từ stdin
+    n = normalize(_no_redirects(argv))
+    if n and n[0] in SHELLS:
+        has_c, script = _shell_script_arg(n)
+        n = n[n.index(script) :] if script and not has_c else []
+    elif n and n[0] in ("source", "."):
+        n = n[1:]
+    named = bool(n) and posixpath.basename(n[0]) == "xt-perm-setup.sh"
+    hit = any(t == "--apply" or named and _vague(t) for t in n[1:])
+    return named and (feeds or hit) or bool(n) and _vague(n[0]) and hit
+
+
 # Lệnh đọc thuần không có đường chạy lệnh khác (khác `STAGE_READERS`: `git` có alias `!`, `sed`/`awk` chạy lệnh, `rg
 # --pre`): chữ `decide-prod` sau `xt.py` ở đó là đối số, không phải lệnh con (AUD-SEC-653).
 DECIDE_PROD_READERS = frozenset({"grep", "cat", "head", "tail", "wc"})
@@ -23449,7 +23470,7 @@ _GATE_BRANCHED: FrozenSet[str] = frozenset(
     # không thuộc tập: `_strip_prefixes` bỏ chúng trước khi lấy tên nên cổng không bao giờ gặp chúng làm tên lệnh.
     + "m4 mkfs for alias mktemp bfs gfind fd fdfind".split()  # T-2812: `_finder_scripts`
     + "doctl heroku http https xh xhs stripe twilio sendmail msmtp ssmtp swaks mail mailx mutt s-nail man".split()  # T-3952
-    + "autossh curlie sponge dos2unix unix2dos mac2unix compress pigz".split()  # T-3954 (R2, R3, B3)
+    + "autossh curlie sponge dos2unix unix2dos mac2unix compress pigz xt-perm-setup.sh".split()  # T-3954; D-898
     # T-3951: tên luật đọc-chỉ của `_fence_reader`/`FD_DATA_OK` (thuộc `GATE_PASSIVE`)
     + "actionlint bandit codespell flake8 pylint pyright yamllint column comm fmt fold nl paste".split()
 ).union(
@@ -25408,6 +25429,7 @@ def _bash_decision(
     asks += [STAGE_APPROVE_WHY] if any(_stage_approve_denied(c, root, cwd, single) for c in simple) else []
     asks += [RELEASE_SIGN_WHY] if any(_release_sign_denied(c, root, cwd, single) for c in simple) else []
     asks += [STEWARD_APPLY_WHY] if any(_steward_applies(c) for c in simple) else []
+    asks += [PERM_SETUP_APPLY_WHY] if any(_perm_setup_applies(c) for c in simple) else []
     asks += _go_patch_asks(cmd, placed, root, cwd, strict)  # AUD-SEC-534: diff từ tệp/stdin ở dự án có GO-NO-GO
     asks += _prod_patch_asks(cmd, placed)  # AUD-SEC-804: diff đọc được chạm sổ quyết định
     braces = brace_variants(cmd)

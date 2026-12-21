@@ -94,7 +94,7 @@ Từ ADR-0098, bậc model của từng agent nằm ở [`model-tiers.json`](mod
 
 ## Bảng bậc model theo harness (ADR-0098, D-559)
 
-Review và rà code dùng **bậc thấp hơn đúng một nấc so với bậc cao nhất** của harness (`top-1`); model nhẹ nhất (`bottom`) chỉ cho tra cứu chỉ đọc (`explore`) và việc cơ học có Gate máy (`executor-mech`, D-605); phiên chính lập PLAN/SPEC ở `top-1`, `top` chỉ khi chủ dự án bật. Dữ liệu và ngày đọc ở `model-tiers.json`; các ID Codex được đối chiếu với danh mục CLI ngày 2026-11-27 và so theo bậc của X-Templates (ADR-0114).
+Review và rà code dùng **bậc thấp hơn đúng một nấc so với bậc cao nhất** của harness (`top-1`); model nhẹ nhất (`bottom`) chỉ cho tra cứu chỉ đọc (`explore`) và việc cơ học có Gate máy (`executor-mech`, D-605); phiên chính là model người dùng chọn, khung khuyến nghị `top-2`, không ép (`LOOP-ORCH-019`, ADR-0172). Dữ liệu và ngày đọc ở `model-tiers.json`; các ID Codex được đối chiếu với danh mục CLI ngày 2026-11-27 và so theo bậc của X-Templates (ADR-0114).
 
 | Harness (adapter) | `top` | `top-1` (rà code) | `bottom` (tra cứu, cơ học) | Trạng thái bậc |
 |---|---|---|---|---|

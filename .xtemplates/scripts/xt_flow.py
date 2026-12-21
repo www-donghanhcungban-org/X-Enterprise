@@ -884,6 +884,38 @@ def escaped_two_weeks(events: list[Doc], now: datetime.datetime) -> Measured:
     return min(weeks), round(baseline, 4), ""
 
 
+INTERVENTIONS = ("manual_rollback", "halted", "halt_failed")  # kết cục canary tính là can thiệp
+
+
+def _canary_outcome(event: Doc) -> str:
+    """Kết cục của một sự kiện canary đã quyết: `halted`/`halt_failed` (kill switch), `manual_rollback` (`deploy rollback`
+    lùi canary), `gate_rollback` (cổng SLO tự lùi) hoặc `promoted`."""
+    state = event["state"]
+    if state != "rolled_back":
+        return str(state)
+    return "manual_rollback" if event.get("reason") == "manual" else "gate_rollback"
+
+
+def deploy_interventions(receipts: list[Doc], now: datetime.datetime) -> Doc:
+    """Can thiệp trên đường canary (SPEC-l4-canary §2.5, §9; T-5258) trong 28 ngày trước `now`, theo `decided` của sự kiện
+    `kind: canary`: kill switch (`halted`, `halt_failed`) và quay lui tay (`reason: manual`) là can thiệp; `by` đếm theo
+    sổ (`human`/`agent`, vắng là `unrecorded` — `deploy rollback` không ghi người bấm). Chỉ để đọc, không vào `eligible`."""
+    lo = now - RECENT_DAYS * DAY
+    states = dict.fromkeys(("promoted", "gate_rollback", "manual_rollback", "halted", "halt_failed"), 0)
+    by = dict.fromkeys(("human", "agent", "unrecorded"), 0)
+    for event in receipts:
+        if event.get("kind") != "canary" or event.get("state") == "canary":
+            continue
+        at = xt._deploy_utc(event.get("decided"))
+        if at is None or not lo < at <= now:
+            continue
+        outcome = _canary_outcome(event)
+        states[outcome] += 1
+        if outcome in INTERVENTIONS:
+            by[event.get("by") or "unrecorded"] += 1
+    return {"window_days": RECENT_DAYS, "interventions": sum(by.values()), "by": by, "states": states}
+
+
 def _fixed(measured: tuple[Any, str], threshold: Any) -> Measured:
     return measured[0], threshold, measured[1]
 
@@ -948,6 +980,7 @@ def autonomy(base: Path, as_of: str, state: Doc, receipts: list[Doc], history: l
         "as_of": as_of,
         "checks": checks,
         "rollback": {"triggered": triggered, "checks": rollback},
+        "deploy_interventions": deploy_interventions(receipts, now),
         "missing": notes
         + [
             f"{c['id']}: {NO_SOURCE_TEXT.get(c['id']) or REASON_TEXT[c['reason']]}"

@@ -1,7 +1,7 @@
 ---
 title: Mẫu cổng render UI (Playwright + axe)
 kind: template
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Mẫu cổng render UI
@@ -14,7 +14,9 @@ updated: 2026-12-18
 ## Cách dùng
 
 1. Chép `verify-render.mjs` vào `scripts/` của dự án, nơi tìm thấy `node_modules` của dự án.
-2. Chạy `npm i -D --save-exact playwright@1.64.0 @axe-core/playwright@4.13.0 playwright-core@1.64.0` và commit lockfile.
+2. Chạy `npm i -D --save-exact playwright@1.65.2 @axe-core/playwright@4.14.1 playwright-core@1.65.2` và commit lockfile
+   (bản khung chạy thật ở `tests_e2e/verify-render-deps/package.json`, đọc 2026-12-19; bản npm `latest` lúc đó là
+   Playwright 1.66.1, chưa được chạy với cổng này).
    Trong CI, chạy `npm ci` rồi `npx playwright install --with-deps --only-shell chromium`. Có thể đặt
    `XT_CHROMIUM=/đường/dẫn/chromium` để dùng Chromium đã cài.
 3. Chạy sau bước build và khởi động server. Truyền URL của từng trang và trạng thái giao diện cần kiểm kể cả lỗi và
