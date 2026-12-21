@@ -12,6 +12,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from . import idempotency
 from .store import Store
 
 DEFAULT_TTL_MINUTES = 120
@@ -112,12 +113,21 @@ def acquire(
     worktree: str | None = None,
     exclusive: bool = True,
     ttl_minutes: int = DEFAULT_TTL_MINUTES,
+    idempotency_key: str | None = None,
     now: datetime | None = None,
 ) -> Claim:
-    """Giữ vùng file. Chồng lấn với claim còn hạn của AI khác (khi một bên độc quyền) → ClaimError nêu người giữ."""
+    """Giữ vùng file. Chồng lấn với claim còn hạn của AI khác (khi một bên độc quyền) → ClaimError nêu người giữ.
+
+    Có `idempotency_key`: gửi lại cùng khoá và cùng nội dung trả đúng claim cũ, không giữ thêm claim thứ hai
+    (BASE-DATA-008)."""
     moment = now or datetime.now(UTC)
     globs = normalize_globs(path_globs)
     ttl = _ttl(ttl_minutes)
+    key = idempotency.check_key(idempotency_key)
+    fp = idempotency.fingerprint(
+        {"repo": repo_slug, "globs": globs, "task_ref": task_ref, "branch": branch, "worktree": worktree,
+         "exclusive": exclusive, "ttl_minutes": ttl_minutes}
+    )  # fmt: skip
     with store.transaction():
         repo = store.conn.execute("SELECT id FROM repo WHERE slug = ?", (repo_slug,)).fetchone()
         if repo is None:
@@ -125,6 +135,12 @@ def acquire(
         me = store.conn.execute("SELECT name FROM agent WHERE id = ?", (agent_id,)).fetchone()
         if me is None:
             raise ClaimError("AI không tồn tại")
+        if key is not None:
+            earlier = idempotency.lookup(store, agent_id, "claim_acquire", key, fp)
+            if earlier is not None:
+                return _row(
+                    store, store.conn.execute("SELECT * FROM claim WHERE id = ?", (int(earlier),)).fetchone()
+                )
         others = store.conn.execute(
             "SELECT c.*, a.name AS holder FROM claim c JOIN agent a ON a.id = c.agent_id "
             "WHERE c.repo_id = ? AND c.agent_id != ? AND c.released_at IS NULL AND c.expires_at > ?",
@@ -152,6 +168,8 @@ def acquire(
         )
         claim_id = int(cur.lastrowid or 0)
         store.append_event(me["name"], "claim.acquired", str(claim_id), _stamp(moment), repo_slug)
+        if key is not None:
+            idempotency.remember(store, agent_id, "claim_acquire", key, fp, str(claim_id), moment)
         return _row(store, store.conn.execute("SELECT * FROM claim WHERE id = ?", (claim_id,)).fetchone())
 
 

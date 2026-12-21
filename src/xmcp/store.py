@@ -141,6 +141,19 @@ _MIGRATIONS: list[str] = [
         PRIMARY KEY (repo_id, branch)
     );
     """,
+    # v4: khoá idempotency cho thao tác ghi bị gửi lại (BASE-DATA-008); theo từng AI, hết hạn sau 7 ngày.
+    """
+    CREATE TABLE idempotency (
+        agent_id INTEGER NOT NULL REFERENCES agent(id),
+        tool TEXT NOT NULL,
+        key TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        result TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (agent_id, tool, key)
+    ) WITHOUT ROWID;
+    CREATE INDEX idempotency_created ON idempotency(created_at);
+    """,
 ]
 
 SCHEMA_VERSION = len(_MIGRATIONS)

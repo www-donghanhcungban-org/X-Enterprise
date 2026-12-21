@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from . import idempotency
 from . import snapshot as snapshot_mod
 from .repo_reader import RepoSnapshot, commits_between, snapshot
 from .store import Store
@@ -123,9 +124,15 @@ def write(
     fields: dict[str, Any],
     *,
     to_agent: str | None = None,
+    idempotency_key: str | None = None,
     now: datetime | None = None,
 ) -> int:
-    """Tạo bản bàn giao. Hub tự chụp trạng thái git của `repo_root`; bản `open` cũ cùng repo+task bị thay thế."""
+    """Tạo bản bàn giao. Hub tự chụp trạng thái git của `repo_root`; bản `open` cũ cùng repo+task bị thay thế.
+
+    Có `idempotency_key`: gửi lại cùng khoá và cùng nội dung trả đúng id cũ, không tạo bản thứ hai và không làm bản
+    đang mở bị thay thế lần nữa (BASE-DATA-008)."""
+    key = idempotency.check_key(idempotency_key)
+    fp = idempotency.fingerprint({"repo": repo_slug, "fields": fields, "to_agent": to_agent})
     unknown = set(fields) - _ALLOWED
     if unknown:
         raise HandoffError(f"trường lạ: {sorted(unknown)}")
@@ -149,6 +156,10 @@ def write(
         sender = store.conn.execute("SELECT name FROM agent WHERE id = ?", (from_agent,)).fetchone()
         if sender is None:
             raise HandoffError("người gửi không tồn tại")
+        if key is not None:
+            earlier = idempotency.lookup(store, from_agent, "handoff_write", key, fp)
+            if earlier is not None:
+                return int(earlier)
         target_id = None
         if to_agent is not None:
             row = store.conn.execute("SELECT id FROM agent WHERE name = ?", (to_agent,)).fetchone()
@@ -181,6 +192,10 @@ def write(
         searchable += [d["what"] + " " + d["why"] for d in decisions]
         store.index_text("handoff", str(new_id), "\n".join(searchable))
         store.append_event(sender["name"], "handoff.written", str(new_id), moment, repo_slug)
+        if key is not None:
+            idempotency.remember(
+                store, from_agent, "handoff_write", key, fp, str(new_id), now or datetime.now(UTC)
+            )
     return new_id
 
 

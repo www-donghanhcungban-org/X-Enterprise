@@ -11,6 +11,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from . import idempotency
 from .store import Store
 
 KINDS = ("note", "question", "request", "decision", "handoff_notice")
@@ -64,11 +65,20 @@ def send(
     task_ref: str | None = None,
     importance: int = 0,
     reply_to: int | None = None,
+    idempotency_key: str | None = None,
     now: datetime | None = None,
 ) -> int:
-    """Gửi tin. `to` rỗng/None → phát cho mọi AI khác trong hub. Trả id tin."""
+    """Gửi tin. `to` rỗng/None → phát cho mọi AI khác trong hub. Trả id tin.
+
+    Có `idempotency_key`: gửi lại cùng khoá và cùng nội dung trả đúng id cũ, không tạo tin thứ hai và không tính vào
+    giới hạn tốc độ (BASE-DATA-008)."""
     moment = now or datetime.now(UTC)
     body = unicodedata.normalize("NFC", body)  # chuẩn hoá ở biên trước khi lưu (BASE-DATA-002)
+    key = idempotency.check_key(idempotency_key)
+    fp = idempotency.fingerprint(
+        {"to": to, "body": body, "kind": kind, "repo": repo, "task_ref": task_ref, "importance": importance,
+         "reply_to": reply_to}
+    )  # fmt: skip
     if kind not in KINDS:
         raise MessageError(f"kind phải là một trong {KINDS}")
     if not body.strip():
@@ -86,6 +96,10 @@ def send(
         sender = store.conn.execute("SELECT name FROM agent WHERE id = ?", (from_agent,)).fetchone()
         if sender is None:
             raise MessageError("người gửi không tồn tại")
+        if key is not None:
+            earlier = idempotency.lookup(store, from_agent, "msg_send", key, fp)
+            if earlier is not None:
+                return int(earlier)
         since = _stamp(moment - RATE_WINDOW)
         recent = store.conn.execute(
             "SELECT COUNT(*), MIN(created_at) FROM message WHERE from_agent = ? AND created_at > ?",
@@ -137,6 +151,8 @@ def send(
         )
         store.index_text("message", str(message_id), body)
         store.append_event(sender["name"], "msg.sent", str(message_id), _stamp(moment), kind)
+        if key is not None:
+            idempotency.remember(store, from_agent, "msg_send", key, fp, str(message_id), moment)
     return message_id
 
 
