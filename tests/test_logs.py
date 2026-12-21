@@ -99,10 +99,13 @@ class GlobalHandlerTest(unittest.TestCase):
         async def boom() -> str:
             raise RuntimeError("SELECT * FROM agent /home/x/secret.py Traceback")
 
+        async def call() -> str:
+            return await boom()
+
         stream = io.StringIO()
         with patch.object(logs.get_logger().handlers[0], "stream", stream):
             with self.assertRaises(ToolFailure) as caught:
-                asyncio.run(boom())
+                asyncio.run(call())
         message = str(caught.exception)
         self.assertRegex(message, r"Mã tham chiếu: [0-9a-f]{12}")
         self.assertIsNone(LEAK.search(message))
