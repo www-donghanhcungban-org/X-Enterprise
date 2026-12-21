@@ -148,5 +148,59 @@ class CliReferenceTest(unittest.TestCase):
         self.assertIn("`--yes`", text)
 
 
+class McpReferenceTest(unittest.TestCase):
+    """BASE-DOC-007: giao diện MCP (tên tool, tham số, kiểu, mặc định) sinh từ `tools/list` đang chạy."""
+
+    mcp: ModuleType
+    text: str
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.mcp = load("gen_mcp_docs")
+        cls.text = cls.mcp.render()
+
+    def test_committed_reference_matches_running_servers(self) -> None:
+        committed = (ROOT / "docs" / "mcp-reference.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+        self.assertEqual(committed, self.text, "chạy python scripts/gen_mcp_docs.py")
+
+    def test_every_tool_of_every_endpoint_is_listed_with_its_parameters(self) -> None:
+        for name in (
+            "msg_send",
+            "handoff_write",
+            "claim",
+            "cad_commit",
+            "cad_query",
+            "branch_work",
+            "xe_task",
+        ):
+            self.assertIn(f"### `{name}`", self.text)
+        self.assertIn("| `limit` |", self.text)  # tham số bắt buộc của cad_query
+        self.assertIn("| `version` | integer | không | `0` |", self.text)  # mặc định lấy từ chữ ký hàm
+        self.assertNotIn(
+            "ctx", [line.split("`")[1] for line in self.text.splitlines() if line.startswith("| `")]
+        )
+
+    def test_check_flag_fails_when_file_drifts(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "mcp.md"
+            with patch.object(self.mcp, "OUTPUT", target):
+                err = io.StringIO()
+                with redirect_stderr(err):
+                    self.assertEqual(self.mcp.main(["--check"]), 1)  # chưa có tệp
+                self.assertIn("gen_mcp_docs.py", err.getvalue())
+                self.assertEqual(self.mcp.main([]), 0)
+                self.assertEqual(self.mcp.main(["--check"]), 0)
+                target.write_text(target.read_text(encoding="utf-8") + "sửa tay\n", encoding="utf-8")
+                with redirect_stderr(io.StringIO()):
+                    self.assertEqual(self.mcp.main(["--check"]), 1)
+
+    def test_handwritten_docs_do_not_carry_parameter_tables(self) -> None:
+        """Tài liệu viết tay chỉ dẫn tới tham chiếu sinh, không lặp bảng `| Tham số |` của tool."""
+        for name in ("README.md", "docs/specs/X-Enterprise.md", "docs/adr/0004-xe-project.md"):
+            self.assertNotIn("| Tham số |", (ROOT / name).read_text(encoding="utf-8"), name)
+
+
 if __name__ == "__main__":
     unittest.main()

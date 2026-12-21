@@ -24,6 +24,7 @@ dotnet test addin/tests/XmcpPure.Tests --no-restore --nologo
 Trên Linux dùng `.venv/bin/python` thay cho `.venv/Scripts/python.exe`. Chạy `python -m xmcp serve` trong môi trường ảo để mở hub trên `127.0.0.1:8930`. Xem [biến cấu hình](.env.example), [cách nâng cấp và phục hồi](docs/ops/RUNBOOK.md) và [giấy phép MIT](LICENSE). Đóng góp qua PR có kiểm thử hoặc [báo lỗi](https://github.com/www-donghanhcungban-org/X-MCP/issues). Báo lỗ hổng qua [kênh riêng](SECURITY.md).
 
 Tham chiếu đầy đủ các lệnh và tham số: [docs/cli-reference.md](docs/cli-reference.md), sinh từ parser bằng `scripts/gen_cli_docs.py`.
+Tham chiếu các tool MCP (tên, tham số, kiểu, mặc định): [docs/mcp-reference.md](docs/mcp-reference.md), sinh từ `tools/list` đang chạy bằng `scripts/gen_mcp_docs.py`.
 
 ## AI-Launch trên Windows
 
