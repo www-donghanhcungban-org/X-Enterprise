@@ -182,7 +182,7 @@ def main(argv: list[str] | None = None, *, fetch: Callable[[], list[dict[str, An
     today = datetime.now(UTC).date()
     if command == "newdeps":
         diff = subprocess.run(  # noqa: S603 - tham số cố định, không qua shell
-            ["git", "diff", f"{options.base}...HEAD", "--", "requirements/", "pyproject.toml"],  # noqa: S607
+            ["git", "diff", f"{options.base}...HEAD", "--", "requirements/", "pyproject.toml"],  # noqa: S607 - git có trong PATH của runner
             capture_output=True,
             text=True,
             cwd=ROOT,
