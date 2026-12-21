@@ -1,10 +1,20 @@
-# AI-Launch trong X-MCP
+# X-Enterprise trên Windows
+
+Mở **Trang chủ** để trò chuyện hoặc hỏi hồ sơ. Phần dự án có ba bộ lọc **Lối tắt**, **Gần đây**, **Yêu thích**. Nhấn Ctrl+K tại Trang chủ để tìm theo tên hoặc đường dẫn, có thể gõ không dấu. Nhấn N để thêm dự án. Bấm một dòng để thực hiện thao tác ghi bên phải. Chọn **Quản lý dự án** để chỉnh lối tắt, xem lệnh trước khi chạy hoặc nhập cấu hình. Mục **Máy chủ VPS** tách riêng các phiên SSH.
+
+Ứng dụng giữ tên tệp AI-Launch.exe và thư mục cấu hình cũ để các lối tắt và công cụ đã cài tiếp tục hoạt động.
+
+### Kiểm tra Trang chủ
+
+Quyết định D-021 ngày 21/12/2026 dựa trên luồng mở dự án của ứng dụng và hướng dẫn [NavigationView của Microsoft](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/navigationview). Cửa sổ rộng có thanh điều hướng bên trái. Cửa sổ nhỏ có bộ chọn trang trên cùng. Danh sách lối tắt hiện ngay khi mở, không tự thu sau 10 giây.
+
+Chạy `python launcher/build.py` rồi `python launcher/smoke.py --browser` để kiểm tra bằng Edge với hồ sơ tạm. Bài thử dùng tên dự án giả lập, chặn các yêu cầu mở dự án, AI và SSH. Ảnh lưu ở `.build/launcher/home-*.png`. Kiểm màu bằng `python .xtemplates/scripts/xt.py contrast launcher/ui/app.css --pairs launcher/home-contrast.txt`.
 
 Khi tra hồ sơ thường với hơn bốn mã, công cụ vẫn tìm trong hồ sơ dự án và bỏ qua bộ nhớ. Muốn đối chiếu các mục trong bộ nhớ, hãy chia câu hỏi thành từng nhóm tối đa bốn mã.
 
 Tài khoản `qwen-local` chỉ dùng để tra nguồn, đọc bộ nhớ và truy vấn CAD. Hub loại tài khoản này khỏi `token grant --all` và từ chối cấp quyền ghi CAD đích danh. Với `/nhoai`, mỗi câu hỏi so sánh tối đa bốn mã. Ví dụ `/nhoai So sánh XN-19 với XN-18`.
 
-Trên màn hình chính, bấm **Mở Qwen3.5** ở góc trên bên phải để trò chuyện riêng. Nút hiển thị dung lượng model đang chọn. Không cần chọn dự án hay hồ sơ VPS.
+Trên Trang chủ, bấm **Trò chuyện với AI** để trò chuyện riêng. Nút hiển thị dung lượng model đang chọn. Không cần chọn dự án hay hồ sơ VPS.
 
 ### Qwen3.5 9B Q5_K_M trên máy đã cấu hình LM Studio
 

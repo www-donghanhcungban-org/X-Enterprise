@@ -36,10 +36,7 @@
   viewNames.vps = titles.vps = 'Máy chủ VPS';
   const examplePaths = {'x-templates': '~/projects/xtemplates', 'x-working': '~/projects/x-working', 'agent-desktop': '~/projects/agent-desktop'};
   const launcherModes = {terminal: 'Mở terminal', command: 'Chạy lệnh mặc định', editor: 'Mở bằng VS Code', folder: 'Mở thư mục'};
-  // One of the six neighboring positions is reserved for Settings at the bottom.
-  const launcherSlots = [[0, -.94], [.81, -.47], [-.81, -.47], [.81, .47], [-.81, .47]];
-  const shortcutsPerPage = launcherSlots.length;
-  const launcherOpenDuration = 10000;
+  viewNames.home = titles.home = 'Trang chủ';
   const params = new URLSearchParams(location.search);
   let token = params.get('token') || '';
   try {
@@ -51,7 +48,7 @@
     history.replaceState({}, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash);
   }
 
-  const state = {config: null, system: {}, version: '1.4.1', configPath: '', selectedId: '', chosenCommands: {}, view: 'all', query: '', busy: false, mutating: false, quitting: false};
+  const state = {config: null, system: {}, version: '1.4.1', configPath: '', selectedId: '', chosenCommands: {}, view: 'home', query: '', busy: false, mutating: false, quitting: false};
   let editor = null;
   let confirmCallback = null;
   let heartbeatFailures = 0;
@@ -59,15 +56,10 @@
   let settingsTheme = null;
   let themeFilter = 'all';
   let noteDismissed = false;
-  let launcherPage = 0;
-  let launcherDeadline = 0;
-  let launcherTimer;
+  let homeList = 'shortcuts';
   let clonePathEdited = false;
   let clonePending = false;
   const launcherHome = $('#launcher-home');
-  const launcherCore = $('#launcher-core');
-  const launcherCells = $('#launcher-cells');
-  launcherHome.style.setProperty('--launcher-open-time', `${launcherOpenDuration}ms`);
   try { noteDismissed = localStorage.getItem('ailaunch-hide-setup') === '1'; } catch (_) {}
   $('#setup-note').hidden = noteDismissed;
 
@@ -84,13 +76,13 @@
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.ok === false && result.error) {
         let message = typeof result.error === 'string' ? result.error : result.error?.message || result.message;
-        if (!message) message = response.status === 401 || response.status === 403 ? 'Phiên kết nối đã hết hiệu lực. Hãy đóng cửa sổ và mở lại AI-Launch.exe.' : `Không thể hoàn tất thao tác (${response.status}).`;
+        if (!message) message = response.status === 401 || response.status === 403 ? 'Phiên kết nối đã hết hiệu lực. Hãy đóng cửa sổ và mở lại X-Enterprise.' : `Không thể hoàn tất thao tác (${response.status}).`;
         throw new Error(message);
       }
       return result;
     } catch (error) {
       if (error.name === 'AbortError') throw new Error('Thao tác mất nhiều thời gian hơn dự kiến. Hãy kiểm tra WSL rồi thử lại.');
-      if (error instanceof TypeError) throw new Error('Mất kết nối với AI-Launch. Hãy kiểm tra ứng dụng đang mở rồi thử lại.');
+      if (error instanceof TypeError) throw new Error('Mất kết nối với X-Enterprise. Hãy kiểm tra ứng dụng đang mở rồi thử lại.');
       throw error;
     } finally { clearTimeout(timeout); }
   }
@@ -126,65 +118,59 @@
 
   function showOnLauncher(project) { return project.showOnLauncher ?? !isExampleProject(project); }
 
-  function setLauncherExpanded(expanded) {
-    clearTimeout(launcherTimer);
-    if (!expanded && launcherCells.contains(document.activeElement)) launcherCore.focus({preventScroll: true});
-    launcherHome.classList.toggle('is-expanded', expanded);
-    launcherCore.setAttribute('aria-expanded', String(expanded));
-    launcherCells.inert = !expanded;
-    launcherDeadline = expanded ? performance.now() + launcherOpenDuration : 0;
-    if (expanded) launcherTimer = setTimeout(collapseExpiredLauncher, launcherOpenDuration);
+  function navigate(view) {
+    closeMenus();
+    state.view = view;
+    state.query = '';
+    $('#search').value = '';
+    render();
+    $('.main').scrollTop = 0;
+    if (view === 'home') $('#home-title').focus({preventScroll: true});
   }
 
-  function collapseExpiredLauncher() {
-    if (!launcherDeadline) return;
-    const remaining = launcherDeadline - performance.now();
-    if (remaining > 0) {
-      clearTimeout(launcherTimer);
-      launcherTimer = setTimeout(collapseExpiredLauncher, remaining);
-      return;
-    }
-    const active = document.activeElement;
-    if (launcherCells.contains(active) && active.matches(':focus-visible')) return;
-    setLauncherExpanded(false);
+  function fold(text) {
+    return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd');
   }
 
   function renderLauncher() {
-    const shortcuts = state.config.projects.filter(showOnLauncher);
-    const totalPages = Math.max(1, Math.ceil(shortcuts.length / shortcutsPerPage));
-    launcherPage = Math.min(launcherPage, totalPages - 1);
-    const start = launcherPage * shortcutsPerPage;
-    const page = shortcuts.slice(start, start + shortcutsPerPage);
+    if (!state.config) return;
+    const query = fold($('#home-search').value.trim());
+    const projects = state.config.projects.filter(p => {
+      if (query) return fold(p.name + ' ' + p.path).includes(query);
+      if (homeList === 'recent') return projectTimestamp(p);
+      if (homeList === 'favorites') return p.favorite;
+      return showOnLauncher(p);
+    });
+    if (!query && homeList === 'recent') projects.sort((a,b) => projectTimestamp(b) - projectTimestamp(a));
+    $$('[data-list]').forEach(b => b.setAttribute('aria-pressed', String(!query && b.dataset.list === homeList)));
     const group = $('#launcher-projects');
-    const focusedId = group.contains(document.activeElement) ? document.activeElement.dataset.shortcutId : null;
-    const jewel = symbol => `<span class="hive-jewel" aria-hidden="true"><span class="hive-face"></span><span class="hive-facet"></span><span class="hive-sheen"></span>${svg(symbol)}</span>`;
-    group.innerHTML = page.length ? page.map((project, index) => {
-      const [x, y] = launcherSlots[index];
-      const mode = launcherModes[project.launcherMode] || launcherModes.terminal;
-      return `<button type="button" class="hive-cell repo-shortcut" data-shortcut-id="${esc(project.id)}" style="--x:${x};--y:${y};--tile-order:${index + 1};--jewel-color:${safeColor(project.color)}" aria-label="${mode} · ${esc(project.name)}" title="${mode} · ${esc(project.name)}\n${esc(project.path)}">${jewel(iconFor(project))}<span class="hive-label">${esc(project.name)}</span></button>`;
-    }).join('') : `<button type="button" class="hive-cell repo-shortcut new-shortcut" data-add-shortcut style="--x:0;--y:-.94;--tile-order:1">${jewel('plus')}<span class="hive-label">Thêm repo</span></button>`;
-    $('#launcher-pages').hidden = totalPages === 1;
-    $('#launcher-prev').setAttribute('aria-disabled', String(launcherPage === 0));
-    $('#launcher-next').setAttribute('aria-disabled', String(launcherPage === totalPages - 1));
-    $('#launcher-page').textContent = `${launcherPage + 1} / ${totalPages}`;
-    if (focusedId) ($(`[data-shortcut-id="${CSS.escape(focusedId)}"]`, group) || $('#launcher-core')).focus({preventScroll: true});
-  }
-
-  function showWorkspace(open) {
-    closeMenus();
-    if (open) setLauncherExpanded(false);
-    launcherHome.hidden = open;
-    $('#workspace').hidden = !open;
-    $(open ? '#back-to-launcher' : '#launcher-core').focus({preventScroll: true});
+    const focused = group.contains(document.activeElement) ? document.activeElement.dataset.shortcutId : null;
+    const empty = query ? 'Không tìm thấy dự án.' : {
+      recent: 'Chưa mở dự án nào.',
+      favorites: 'Bấm ngôi sao trên dự án để thêm vào yêu thích.',
+      shortcuts: 'Chưa có lối tắt. Chọn dự án để hiển thị trên Trang chủ.'
+    }[homeList];
+    group.innerHTML = projects.length ? projects.map(p => {
+      const command = p.commands?.find(c => c.id === p.defaultCommandId);
+      const mode = p.launcherMode === 'command' && command
+        ? 'Chạy ' + esc(command.label)
+        : launcherModes[p.launcherMode] || launcherModes.terminal;
+      return `<button class="xe-row repo-shortcut" data-shortcut-id="${esc(p.id)}" title="${esc(p.path)}">
+        <span class="xe-icon" style="--project:${safeColor(p.color)}">${svg(iconFor(p))}</span>
+        <span class="xe-name"><strong>${esc(p.name)}</strong><small>${esc(p.path)}</small></span>
+        <span class="xe-mode">${mode}</span>${svg('arrow')}</button>`;
+    }).join('') : `<div class="xe-empty">${svg(query ? 'search' : 'folder')}${empty}
+      ${!query ? '<button class="text-button" data-manage>Chọn dự án</button>' : ''}</div>`;
+    if (focused) ($(`[data-shortcut-id="${CSS.escape(focused)}"]`, group) || $('#home-search')).focus({preventScroll: true});
   }
 
   function projectsForView() {
-    const query = state.query.trim().toLocaleLowerCase('vi');
+    const query = fold(state.query.trim());
     let projects = (state.config?.projects || []).filter(p => {
       if (state.view === 'favorites' && !p.favorite) return false;
       if (state.view === 'recent' && !projectTimestamp(p)) return false;
       if (!query) return true;
-      return [p.name, p.description, p.path, p.distro, ...(p.commands || []).flatMap(c => [c.label, c.command])].join(' ').toLocaleLowerCase('vi').includes(query);
+      return fold([p.name, p.description, p.path, p.distro, ...(p.commands || []).flatMap(c => [c.label, c.command])].join(' ')).includes(query);
     });
     if (state.view === 'recent') projects.sort((a, b) => projectTimestamp(b) - projectTimestamp(a));
     else projects.sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite));
@@ -199,6 +185,7 @@
     if (!projects.some(p => p.id === state.selectedId)) state.selectedId = projects[0]?.id || '';
     $('#all-count').textContent = projects.length;
     $('#favorite-count').textContent = projects.filter(p => p.favorite).length;
+    $('#mobile-view').value = state.view;
     $('#breadcrumb-view').textContent = viewNames[state.view];
     $('#view-title').textContent = titles[state.view];
     $$('.nav-item[data-view]').forEach(button => {
@@ -206,9 +193,11 @@
       if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    $('#app-version').textContent = `AI-Launch · ${state.version}`;
+    $('#app-version').textContent = `X-Enterprise · ${state.version}`;
     renderLauncher();
-    $('#project-panel').hidden = state.view === 'vps';
+    launcherHome.hidden = state.view !== 'home';
+    $('#project-panel').hidden = state.view === 'vps' || !launcherHome.hidden;
+    if (!launcherHome.hidden) { renderSystem(); $('#vps-panel').hidden = true; return; }
     $('#vps-panel').hidden = state.view !== 'vps';
     if (state.view === 'vps') { loadVps(); return; }
     renderGrid();
@@ -227,7 +216,7 @@
       let iconName = 'plus';
       if (query) { title = 'Chưa tìm thấy dự án phù hợp'; description = `Thử tìm bằng tên, đường dẫn hoặc một phần của lệnh khác.`; iconName = 'search'; }
       else if (state.view === 'favorites') { title = 'Những dự án bạn muốn giữ gần bên'; description = 'Bấm ngôi sao trên thẻ dự án để thêm vào yêu thích.'; iconName = 'star'; }
-      else if (state.view === 'recent') { title = 'Mỗi lần bắt đầu đều được ghi nhớ'; description = 'Dự án sẽ xuất hiện ở đây sau khi bạn khởi chạy từ AI-Launch.'; iconName = 'clock'; }
+      else if (state.view === 'recent') { title = 'Mỗi lần bắt đầu đều được ghi nhớ'; description = 'Dự án sẽ xuất hiện ở đây sau khi bạn khởi chạy từ X-Enterprise.'; iconName = 'clock'; }
       grid.innerHTML = `<div class="empty-state">${svg(iconName)}<h3>${esc(title)}</h3><p>${esc(description)}</p>${state.view === 'all' && !query ? `<button class="button primary small" data-empty-add>${svg('plus')}Thêm dự án đầu tiên</button>` : ''}</div>`;
       $('[data-empty-add]', grid)?.addEventListener('click', () => openEditor());
       return;
@@ -312,7 +301,7 @@
     };
     setDot($('#wsl-dot'), state.system.wslAvailable, 'WSL');
     setDot($('#terminal-dot'), state.system.terminalAvailable, 'Windows Terminal');
-    $('#config-path').textContent = state.configPath || 'Cấu hình cục bộ của AI-Launch';
+    $('#config-path').textContent = state.configPath || 'Cấu hình cục bộ của X-Enterprise';
     const items = [
       ['Hệ điều hành', isWindows ? 'Windows' : state.system.platform || 'Đang kiểm tra'],
       ['WSL', state.system.wslAvailable ? 'Đã phát hiện' : 'Chưa phát hiện'],
@@ -331,7 +320,7 @@
     state.config.settings ||= {terminal: 'auto', keepOpen: true, theme: 'dark'};
     state.system = data.system || {};
     $('#launcher-knowledge').hidden = !data.assistant;
-    $('#launcher-qwen').lastChild.textContent = data.nine ? 'Mở Qwen3.5 9B' : 'Mở Qwen3.5 4B';
+    $('#xe-model').textContent = (data.nine ? 'Qwen3.5 9B' : 'Qwen3.5 4B') + ' · Trên máy';
     state.version = data.version || '1.4.1';
     state.configPath = data.configPath || '';
     render();
@@ -610,12 +599,12 @@
   function deleteProject(id) {
     const project = state.config.projects.find(p => p.id === id);
     if (!project) return;
-    confirmAction({title: `Xóa ${project.name}?`, description: 'Thao tác này xóa thẻ dự án và các lệnh đã lưu trong AI-Launch. Thư mục và mã nguồn của dự án vẫn được giữ nguyên.', action: 'Xóa dự án', danger: true, callback: async () => {
+    confirmAction({title: `Xóa ${project.name}?`, description: 'Thao tác này xóa thẻ dự án và các lệnh đã lưu trong X-Enterprise. Thư mục và mã nguồn của dự án vẫn được giữ nguyên.', action: 'Xóa dự án', danger: true, callback: async () => {
       const config = clone(state.config);
       config.projects = config.projects.filter(p => p.id !== id);
       await saveConfig(config);
       if ($('#project-dialog').open) $('#project-dialog').close();
-      toast(`Đã xóa ${project.name} khỏi AI-Launch.`);
+      toast(`Đã xóa ${project.name} khỏi X-Enterprise.`);
     }});
   }
 
@@ -689,9 +678,9 @@
     try {
       if (file.size > 2 * 1024 * 1024) throw new Error('File cấu hình quá lớn. Hãy chọn file JSON dưới 2 MB.');
       let parsed;
-      try { parsed = JSON.parse(await file.text()); } catch (_) { throw new Error('File chưa đúng định dạng JSON. Hãy chọn file cấu hình đã xuất từ AI-Launch.'); }
+      try { parsed = JSON.parse(await file.text()); } catch (_) { throw new Error('File chưa đúng định dạng JSON. Hãy chọn file cấu hình đã xuất từ X-Enterprise.'); }
       const config = parsed?.config || parsed;
-      if (!config || !Array.isArray(config.projects) || config.projects.length > 200 || config.projects.some(p => !p || typeof p.name !== 'string' || typeof p.path !== 'string' || !Array.isArray(p.commands))) throw new Error('File không có cấu trúc cấu hình AI-Launch hợp lệ.');
+      if (!config || !Array.isArray(config.projects) || config.projects.length > 200 || config.projects.some(p => !p || typeof p.name !== 'string' || typeof p.path !== 'string' || !Array.isArray(p.commands))) throw new Error('File không có cấu trúc cấu hình X-Enterprise hợp lệ.');
       const countCommands = config.projects.reduce((sum, p) => sum + p.commands.length, 0);
       const extra = `<div class="confirm-summary"><div><strong>${config.projects.length}</strong><span>dự án</span></div><div><strong>${countCommands}</strong><span>lệnh đã lưu</span></div></div><div class="confirm-project-list">${config.projects.slice(0, 20).map(p => esc(p.name)).join(' · ')}${config.projects.length > 20 ? '…' : ''}</div>`;
       confirmAction({title: 'Nhập không gian của bạn?', description: `File: ${file.name}\nCấu hình này sẽ thay thế danh sách dự án hiện tại. Bạn có thể xuất cấu hình hiện tại trước khi nhập. Các lệnh chỉ chạy khi bạn bấm Khởi chạy.`, action: 'Nhập cấu hình', extra, callback: async () => {
@@ -746,19 +735,18 @@
     try { await api('heartbeat', {}, {timeout: 8000}); heartbeatFailures = 0; }
     catch (_) {
       heartbeatFailures += 1;
-      if (heartbeatFailures === 3 && state.config) toast('Kết nối với AI-Launch đang bị gián đoạn. Hãy mở lại ứng dụng nếu thao tác không phản hồi.', 'error', 7000);
+      if (heartbeatFailures === 3 && state.config) toast('Kết nối với X-Enterprise đang bị gián đoạn. Hãy mở lại ứng dụng nếu thao tác không phản hồi.', 'error', 7000);
     }
   }
 
   function showConnectionError(message) {
-    $('#connection-title').textContent = 'Chưa kết nối được AI-Launch';
+    $('#connection-title').textContent = 'Chưa kết nối được X-Enterprise';
     $('#connection-message').textContent = message;
     $('#retry-connection').hidden = false;
     $('#connection-overlay').hidden = false;
   }
 
   // Main navigation and project selection.
-  launcherCore.addEventListener('click', () => setLauncherExpanded(!launcherDeadline));
   async function openAssistant(event) {
     const button = event.currentTarget;
     const project = button.id === 'launcher-knowledge';
@@ -775,29 +763,21 @@
   }
   $('#launcher-qwen').addEventListener('click', openAssistant);
   $('#launcher-knowledge').addEventListener('click', openAssistant);
-  launcherCells.addEventListener('focusout', () => {
-    if (launcherDeadline && performance.now() >= launcherDeadline) queueMicrotask(collapseExpiredLauncher);
-  });
-  $('#launcher-settings').addEventListener('click', () => showWorkspace(true));
-  $('#back-to-launcher').addEventListener('click', () => showWorkspace(false));
+  $('#home-add').addEventListener('click', () => openEditor());
+  $('#launcher-settings').addEventListener('click', () => navigate('all'));
+  $('#home-search').addEventListener('input', renderLauncher);
+  $$('[data-list]').forEach(b => b.addEventListener('click', () => {
+    homeList = b.dataset.list;
+    $('#home-search').value = '';
+    renderLauncher();
+  }));
   $('#launcher-projects').addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button || !state.config) return;
-    if (button.hasAttribute('data-add-shortcut')) {
-      showWorkspace(true);
-      openEditor();
-      return;
-    }
+    if (button.hasAttribute('data-manage')) return navigate('all');
     const project = state.config.projects.find(item => item.id === button.dataset.shortcutId);
     if (project) runLaunch(project.launcherMode || 'terminal', project.id, button, project.defaultCommandId);
   });
-  for (const [id, direction] of [['#launcher-prev', -1], ['#launcher-next', 1]]) {
-    $(id).addEventListener('click', event => {
-      if (event.currentTarget.getAttribute('aria-disabled') === 'true') return;
-      launcherPage += direction;
-      renderLauncher();
-    });
-  }
   async function loadVps() {
     const list = $('#vps-list'), status = $('#vps-status');
     list.replaceChildren();
@@ -837,8 +817,15 @@
     try { await api('vps/edit', {}); }
     catch (err) { toast(err.message, 'error'); }
   };
-  $('.brand').addEventListener('click', event => { event.preventDefault(); state.view = 'all'; state.query = ''; $('#search').value = ''; render(); });
-  $$('.nav-item[data-view]').forEach(button => button.addEventListener('click', () => { state.view = button.dataset.view; state.query = ''; $('#search').value = ''; render(); }));
+  $$('.nav-item[data-view]').forEach(b => {
+    const label = viewNames[b.dataset.view];
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    $('#mobile-view').add(new Option(label, b.dataset.view));
+  });
+  $('#mobile-view').addEventListener('change', e => navigate(e.target.value));
+  $('.brand').addEventListener('click', event => { event.preventDefault(); navigate('home'); });
+  $$('.nav-item[data-view]').forEach(button => button.addEventListener('click', () => navigate(button.dataset.view)));
   $('#search').addEventListener('input', event => { state.query = event.target.value; renderGrid(); });
   $('#new-project').addEventListener('click', () => state.config && openEditor());
   $('#clone-repo').addEventListener('click', openCloneDialog);
@@ -961,12 +948,12 @@
   ['#export-button', '#settings-export'].forEach(id => $(id).addEventListener('click', exportConfig));
   ['#import-button', '#settings-import'].forEach(id => $(id).addEventListener('click', () => $('#import-file').click()));
   $('#import-file').addEventListener('change', event => importConfig(event.target.files?.[0]));
-  $('#quit-button').addEventListener('click', () => confirmAction({title: 'Kết thúc phiên AI-Launch?', description: 'Các terminal đã mở sẽ tiếp tục hoạt động. Cấu hình của bạn đã được lưu trên máy.', action: 'Thoát AI-Launch', callback: async () => {
+  $('#quit-button').addEventListener('click', () => confirmAction({title: 'Kết thúc phiên X-Enterprise?', description: 'Các terminal đã mở sẽ tiếp tục hoạt động. Cấu hình của bạn đã được lưu trên máy.', action: 'Thoát X-Enterprise', callback: async () => {
     await api('quit', {});
     state.quitting = true;
     clearInterval(heartbeatTimer);
     $('#connection-title').textContent = 'Hẹn gặp ở ý tưởng tiếp theo.';
-    $('#connection-message').textContent = 'AI-Launch đã đóng. Bạn có thể đóng cửa sổ này.';
+    $('#connection-message').textContent = 'X-Enterprise đã đóng. Bạn có thể đóng cửa sổ này.';
     $('#retry-connection').hidden = true;
     $('#connection-overlay').hidden = false;
     setTimeout(() => window.close(), 300);
@@ -985,24 +972,23 @@
     const dialogOpen = !!$('dialog[open]');
     if (event.key === 'Escape') {
       if ($('.card-menu')) closeMenus();
-      else if (!dialogOpen && !$('#workspace').hidden) showWorkspace(false);
-      else if (!dialogOpen && launcherDeadline) setLauncherExpanded(false);
+      else if (!dialogOpen && !editing && state.view !== 'home') navigate('home');
       return;
     }
-    if (dialogOpen || !state.config || state.view === 'vps') return;
+    if (dialogOpen || !state.config) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
-      if ($('#workspace').hidden) showWorkspace(true);
-      $('#search').focus(); $('#search').select();
+      if (state.view === 'vps') navigate('home');
+      const input = $(state.view === 'home' ? '#home-search' : '#search');
+      input.focus(); input.select();
       return;
     }
     if (editing || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key.toLowerCase() === 'n') {
       event.preventDefault();
-      if ($('#workspace').hidden) showWorkspace(true);
       openEditor();
     }
-    if (!$('#workspace').hidden && event.key === 'Enter' && event.target.tagName !== 'BUTTON' && !event.target.closest('.project-card')) { event.preventDefault(); runLaunch('command'); }
+    if (!$('#project-panel').hidden && event.key === 'Enter' && event.target.tagName !== 'BUTTON' && !event.target.closest('.project-card')) { event.preventDefault(); runLaunch('command'); }
   });
 
   heartbeat();

@@ -29,12 +29,27 @@ with tempfile.TemporaryDirectory() as directory:
                 browser = driver.chromium.launch(channel="msedge", headless=True)
                 page = browser.new_page()
                 page.set_default_timeout(7000)
+                errors = []
+                page.on("pageerror", lambda error: errors.append(error.name))
                 calls = []
 
                 def capture(route):
                     calls.append(route.request.post_data_json)
                     route.fulfill(json={"ok": True})
 
+                def sample(route):
+                    response = route.fetch()
+                    state = response.json()
+                    for project, name in zip(
+                        state["config"]["projects"],
+                        ("Điện chiếu sáng", "Bản vẽ kết cấu", "Thống kê vật tư"),
+                        strict=False,
+                    ):
+                        project.update(name=name, showOnLauncher=True, launcherMode="folder")
+                    route.fulfill(response=response, json=state)
+
+                page.route("**/api/state", sample)
+                page.route("**/api/launch", capture)
                 page.route("**/api/vps/open", capture)
                 page.route("**/api/ai/open", capture)
                 page.route("**/api/ai/project", capture)
@@ -51,7 +66,38 @@ with tempfile.TemporaryDirectory() as directory:
                     raise RuntimeError("Standalone chat sent an unexpected request")
                 calls.clear()
                 print("Standalone Qwen click intercepted OK")
-                page.locator("#launcher-core").click()
+                page.keyboard.press("Control+k")
+                if not page.locator("#home-search").evaluate("e => e === document.activeElement"):
+                    raise RuntimeError("Search shortcut failed")
+                page.locator("#home-search").fill("no-results-xyz")
+                page.get_by_text("Không tìm thấy dự án.", exact=True).wait_for()
+                for tab in ("recent", "favorites", "shortcuts"):
+                    page.locator(f'[data-list="{tab}"]').click()
+                    if page.locator("#home-search").input_value():
+                        raise RuntimeError("Filter failed")
+                page.locator(".xe-row").first.wait_for()
+                page.locator(".toast").first.wait_for(state="hidden")
+                for width in (1280, 768, 390, 320):
+                    page.set_viewport_size({"width": width, "height": 800})
+                    page.screenshot(path=str(app.parent / f"home-{width}.png"), full_page=True)
+                    if page.evaluate("document.documentElement.scrollWidth > innerWidth"):
+                        raise RuntimeError(f"Overflow at {width}")
+                page.locator("#mobile-view").select_option("all")
+                page.locator("#project-panel").wait_for(state="visible")
+                page.locator("#mobile-view").select_option("home")
+                page.set_viewport_size({"width": 1280, "height": 800})
+                page.locator("#home-search").fill("dien chieu")
+                row = page.locator(".xe-row")
+                if row.count() != 1 or "Điện chiếu sáng" not in row.inner_text():
+                    raise RuntimeError("Accent-insensitive search failed")
+                with page.expect_response("**/api/launch"):
+                    row.click()
+                if calls.pop()["mode"] != "folder":
+                    raise RuntimeError("Wrong launch mode")
+                page.locator("#home-search").fill("")
+                page.locator("#home-add").click()
+                page.locator("dialog[open]").wait_for()
+                page.keyboard.press("Escape")
                 page.locator("#launcher-settings").click()
                 page.locator('[data-view="vps"]').click()
                 page.get_by_role("button", name="Mở AI + SSH · Instabox").click()
@@ -60,10 +106,14 @@ with tempfile.TemporaryDirectory() as directory:
                     raise RuntimeError("Unexpected VPS action")
                 page.locator('[data-view="all"]').click()
                 page.locator("#project-panel").wait_for(state="visible")
+                page.locator('[data-view="home"]').click()
+                page.locator("#launcher-home").wait_for(state="visible")
+                if errors:
+                    raise RuntimeError(errors)
                 browser.close()
                 print("Instabox click intercepted OK")
         for path, expected in [
-            ("/", b"X-MCP"),
+            ("/", b"X-Enterprise"),
             ("/app.js", b"updateClonePath"),
             ("/app.js", b"Qwen3.5"),
             ("/health", b"1.4.1"),

@@ -141,3 +141,10 @@
 - Chọn: Mở quét phụ thuộc cho mỗi PR, xác minh lại bằng chứng theo nhóm rồi kiểm tra công bố
 - Lý do (tiêu chí chất lượng cuối): Quét cả thay đổi công cụ và tệp nguồn, giữ các cổng hiện có và chữ ký cuối
 - Đường lùi: Hoàn nguyên từng PR nếu có lỗi, giữ bản 0.4.0
+
+### D-021 · 2026-12-21T04:37:32+00:00 · Tổ chức giao diện X-Enterprise theo cách nào?
+
+- Phương án: (1) Giữ tổ ong và thêm nhãn · (2) Trang chủ cố định theo tác vụ, lối tắt và bộ lọc
+- Chọn: Trang chủ cố định theo tác vụ, lối tắt và bộ lọc
+- Lý do (tiêu chí chất lượng cuối): Giảm bước mở dự án, nhìn thấy thao tác trước khi chạy và tách máy chủ khỏi trợ lý cục bộ. Kiểm qua Edge bằng dữ liệu mẫu.
+- Đường lùi: Dựng lại launcher từ phiên bản trước. Cấu hình dự án và đường dẫn ứng dụng giữ nguyên.
