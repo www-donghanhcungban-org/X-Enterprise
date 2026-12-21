@@ -6,19 +6,19 @@
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 516f23b | 2026-12-20 | ranh giới hub, launcher và cầu CAD |
-| 2 | SEC | Bảo mật | rút gọn | 516f23b | 2026-12-20 | quyền ghi, DPAPI và gỡ cài đặt |
-| 3 | CODE | Chất lượng mã | rút gọn | 516f23b | 2026-12-20 | so khớp mã và Unicode |
-| 4 | TEST | Kiểm thử | rút gọn | 516f23b | 2026-12-20 | hồi quy hub, launcher, Office, C# |
-| 5 | PERF | Hiệu năng | rút gọn | 516f23b | 2026-12-20 | giới hạn trích và hai truy vấn giả lập |
-| 6 | A11Y | A11y & UX | rút gọn | 516f23b | 2026-12-20 | bàn phím và tương phản trên Edge, chưa thử trình đọc màn hình |
-| 7 | DEP | Phụ thuộc | rút gọn | 516f23b | 2026-12-20 | hash Python nhúng, thiếu khoá toàn cây |
-| 8 | CI | CI/CD | rút gọn | 516f23b | 2026-12-20 | sáu kiểm tra bắt buộc và cấu hình CI |
-| 9 | DOC | Tài liệu | rút gọn | 516f23b | 2026-12-20 | hướng dẫn nâng cấp, giới hạn CAD |
-| 10 | DATA | Dữ liệu | rút gọn | 516f23b | 2026-12-20 | phát lại, sao lưu và chuẩn hoá |
-| 11 | CFG | Cấu hình & bí mật | rút gọn | 516f23b | 2026-12-20 | chế độ cài thử và bí mật lúc chạy |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 516f23b | 2026-12-20 | đối chiếu phiên bản hub và add-in |
-| 13 | HAR | Harness & quy trình agent | rút gọn | 516f23b | 2026-12-20 | chạy gate qua Git Bash trên Windows |
+| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 1e718df | 2026-12-20 | ranh giới hub, launcher và cầu CAD |
+| 2 | SEC | Bảo mật | rút gọn | 1e718df | 2026-12-20 | quyền ghi, DPAPI và gỡ cài đặt |
+| 3 | CODE | Chất lượng mã | rút gọn | 1e718df | 2026-12-20 | so khớp mã và Unicode |
+| 4 | TEST | Kiểm thử | rút gọn | 1e718df | 2026-12-20 | hồi quy hub, launcher, Office, C# |
+| 5 | PERF | Hiệu năng | rút gọn | 1e718df | 2026-12-20 | giới hạn trích và hai truy vấn giả lập |
+| 6 | A11Y | A11y & UX | rút gọn | 1e718df | 2026-12-20 | bàn phím và tương phản trên Edge, chưa thử trình đọc màn hình |
+| 7 | DEP | Phụ thuộc | rút gọn | 1e718df | 2026-12-20 | hash Python nhúng, thiếu khoá toàn cây |
+| 8 | CI | CI/CD | rút gọn | 1e718df | 2026-12-20 | sáu kiểm tra bắt buộc và cấu hình CI |
+| 9 | DOC | Tài liệu | rút gọn | 1e718df | 2026-12-20 | hướng dẫn nâng cấp, giới hạn CAD |
+| 10 | DATA | Dữ liệu | rút gọn | 1e718df | 2026-12-20 | phát lại, sao lưu và chuẩn hoá |
+| 11 | CFG | Cấu hình & bí mật | rút gọn | 1e718df | 2026-12-20 | chế độ cài thử và bí mật lúc chạy |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 1e718df | 2026-12-20 | đối chiếu phiên bản hub và add-in |
+| 13 | HAR | Harness & quy trình agent | rút gọn | 1e718df | 2026-12-20 | chạy gate qua Git Bash trên Windows |
 
 ## Phát hiện
 
@@ -46,3 +46,8 @@
 | AUD-XFEAT-003 | 🟠 | đã sửa | Thứ tự slide khác thứ tự tệp | đo được: mẫu PPTX có slide 2 đứng đầu | `python scripts/check_project.py --extras-only` | ee6beed |
 | AUD-XFEAT-004 | 🟠 | đã sửa | Số layer thay đổi giữa hai trang | đo được: đổi tổng 32 thành 31 hoặc trang sau rỗng | `python scripts/check_project.py --extras-only` | ee6beed |
 | AUD-CFG-001 | 🟠 | đã sửa | Chuỗi mô tả cấu hình có thể chứa token | đo được: kiểm tra repr của BridgeClient và biến doctor với dấu hiệu giả | `.venv/Scripts/python.exe -m unittest tests.test_release` | ee6beed |
+| AUD-CODE-005 | 🟠 | đã sửa | Mất kết quả D21.dwg | đo được: D21 bị loại khi có đuôi tệp | `.venv/Scripts/python.exe -m unittest tests.test_memory tests.test_project_search` | PR #94 |
+| AUD-XFEAT-005 | 🟠 | đã sửa | Đường dẫn tương đối của slide | đo được: ./slides/slide2.xml không khớp tên trong ZIP | `python scripts/check_project.py --extras-only` | PR #94 |
+| AUD-DEP-003 | 🟠 | mở | Xóa phụ thuộc trực tiếp chưa làm đỏ cổng | đo được: bỏ Pillow trong bộ nhớ trên 8d184c1 vẫn qua kiểm tra | `.venv/Scripts/python.exe -m unittest tests.test_locks` | nợ-review: #95, chờ CI xác nhận đối chiếu hai chiều |
+| AUD-CI-004 | 🟠 | mở | Công cụ quét có thể thay đổi môi trường đích | đo được: job 156284361629 tải pip-audit từ khoảng phiên bản | `gh pr checks 95` | nợ-review: #95, chờ kiểm chứng môi trường quét tách riêng |
+| AUD-CI-005 | 🟠 | mở | Quét NuGet khôi phục gói lần hai | đo được: job 156284361629 chạy restore hai lần | `gh pr checks 95` | nợ-review: #95, chờ xác minh log với --no-restore |

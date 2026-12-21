@@ -29,3 +29,7 @@ Rà soát thay đổi tới 539648d theo ba phần độc lập gồm hub, launc
 - Đối chiếu ruleset 30041030 với sáu kiểm tra bắt buộc. D-017 giữ quét cả công cụ và thư viện kiểm thử.
 
 Chưa thử gỡ trên máy có dữ liệu thật, chưa nghiệm thu Revit và chưa xác nhận khả năng truy cập bằng bàn phím. Trước khi nâng cấp, sao lưu kho và tránh chạy trình gỡ cũ. Bộ cài không kèm trọng số. Chỉ dùng bộ chọn thử nghiệm khi yêu cầu rõ.
+
+## Kiểm tra bổ sung đến 1e718df
+
+Đã rà thay đổi từ #90 đến #94, gồm NuGet, phục hồi bộ nhớ, tra mã kỹ thuật, thứ tự slide, phân trang CAD và CLI. Hai ca hồi quy D21.dwg và ./slides/slide2.xml đã qua kiểm thử sau #94. Cờ đầy đủ --no-color hoạt động đúng. Dạng viết tắt --no-col vẫn có thể in màu khi FORCE_COLOR=1. Đã thử khôi phục NuGet với --locked-mode và chạy lại 151 kiểm thử không khôi phục lần hai.

@@ -12,6 +12,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import tomllib
 import urllib.request
 import zipfile
 from datetime import UTC, datetime
@@ -53,7 +55,15 @@ def find_iscc() -> str:
 
 
 def main() -> None:
+    if sys.prefix == sys.base_prefix:
+        raise SystemExit("Cần dùng môi trường ảo riêng để dựng bộ cài")
     version = addin_version()
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    for name, dependencies in (("runtime", project["project"]["dependencies"]), ("build", project["build-system"]["requires"])):
+        locked = (ROOT / "requirements" / f"{name}.txt").read_text(encoding="utf-8")
+        pins = {line.split()[0].lower() for line in locked.splitlines() if line and line[0].isalnum()}
+        if not {dep.lower() for dep in dependencies}.issubset(pins):
+            raise SystemExit(f"Khóa {name} chưa khớp pyproject.toml")
     if PYTHON_VERSION not in EMBED_SHA256:
         raise SystemExit("Chưa xác minh SHA-256 cho Python nhúng " + PYTHON_VERSION)
     if STAGE.exists():
@@ -87,12 +97,20 @@ def main() -> None:
     # 3) hub + phụ thuộc vào site-packages của Python nhúng (cùng ABI với venv này)
     site = py_dir / "Lib" / "site-packages"
     site.mkdir(parents=True)
-    run([sys.executable, "-m", "pip", "install", "--target", str(site), "--no-compile", "--disable-pip-version-check", str(ROOT)])
+    pip = [sys.executable, "-m", "pip", "install", "--no-compile", "--disable-pip-version-check"]
+    locks = ROOT / "requirements"
+    run([*pip, "--force-reinstall", "--only-binary=:all:", "--require-hashes", "-r", str(locks / "build.txt")])
+    run([*pip, "--target", str(site), "--only-binary=:all:", "--require-hashes", "-r", str(locks / "runtime.txt")])
+    # pip --target bỏ qua cả thư mục bin khi đã có script của phụ thuộc.
+    with tempfile.TemporaryDirectory(dir=OUT) as package:
+        run([*pip, "--target", package, "--no-deps", "--no-index", "--no-build-isolation", str(ROOT)])
+        shutil.copytree(package, site, dirs_exist_ok=True)
 
     revision = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=10
     ).strip()
     (site / "xmcp" / "build.txt").write_text(f"{revision} {datetime.now(UTC).date()}\n", encoding="ascii")
+    run([str(py_dir / "python.exe"), "-B", "-m", "xmcp", "--version"])
 
     # 4) script hub + đăng ký tác vụ
     run([sys.executable, str(ROOT / "launcher" / "build.py"), "--output", str(STAGE / "launcher")])

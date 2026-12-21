@@ -12,10 +12,13 @@ Cần Python 3.13 trở lên và Git. Trên Windows, dùng Python 3.15.2 khi d�
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install -e ".[dev]"
+.venv/Scripts/python.exe -m pip install --only-binary=:all: --require-hashes -r requirements/build.txt -r requirements/dev.txt
+.venv/Scripts/python.exe -m pip install --no-index --no-build-isolation -e ".[dev]"
+.venv/Scripts/python.exe -m pip check
 .venv/Scripts/python.exe -m xmcp doctor --json
 .venv/Scripts/python.exe scripts/check_project.py
-dotnet test addin/tests/XmcpPure.Tests --nologo
+dotnet restore addin/tests/XmcpPure.Tests --locked-mode
+dotnet test addin/tests/XmcpPure.Tests --no-restore --nologo
 ```
 
 Trên Linux dùng `.venv/bin/python` thay cho `.venv/Scripts/python.exe`. Chạy `python -m xmcp serve` trong môi trường ảo để mở hub trên `127.0.0.1:8930`. Xem [biến cấu hình](.env.example), [cách nâng cấp và phục hồi](docs/ops/RUNBOOK.md) và [giấy phép MIT](LICENSE). Đóng góp qua PR có kiểm thử hoặc [báo lỗi](https://github.com/www-donghanhcungban-org/X-MCP/issues). Báo lỗ hổng qua [kênh riêng](SECURITY.md).
