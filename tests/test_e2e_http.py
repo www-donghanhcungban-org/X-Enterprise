@@ -115,7 +115,7 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
 
     async def test_cad_endpoint_requires_hub_token(self) -> None:
         for token in (None, "xmcp_sai"):
-            with self.assertRaises(Exception):  # noqa: B017
+            with self.assertRaises(Exception):  # noqa: B017 - kiểm lỗi chung từ thư viện
                 async with self._client(token, "/mcp/cad") as cad:
                     await cad.list_tools()
         self.assertTrue(

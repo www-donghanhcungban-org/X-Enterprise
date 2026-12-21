@@ -22,8 +22,8 @@ from xmcp.store import Store
 _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
 
 
-def _json(text: str) -> dict:  # type: ignore[type-arg]
-    return json.loads("\n".join(line for line in text.splitlines() if not line.startswith("#")))  # type: ignore[no-any-return]
+def _json(text: str) -> dict:  # type: ignore[type-arg]  # kiểu trả về của hàm trợ giúp test
+    return json.loads("\n".join(line for line in text.splitlines() if not line.startswith("#")))  # type: ignore[no-any-return]  # json.loads trả Any
 
 
 class RenderTest(unittest.TestCase):
@@ -106,7 +106,7 @@ class CliTest(unittest.TestCase):
         (root / "PROGRESS.md").write_text("## Đang làm\n- việc một\n", encoding="utf-8")
         subprocess.run(
             ["git", *_ID, "-C", str(root), "init", "-q", "-b", "main"], capture_output=True, check=True
-        )  # noqa: S603, S607
+        )  # noqa: S603, S607 - chương trình và tham số cố định, không qua shell; git có trong PATH của môi trường phát triển
         store = Store.open(self.db)
         add_repo(store, "own/x", "/x")
         store.conn.execute("UPDATE repo SET path = ?, win_path = ?", (str(root), str(root)))

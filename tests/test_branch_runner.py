@@ -176,7 +176,7 @@ class BranchRunnerTest(unittest.IsolatedAsyncioTestCase):
 
         def fake_run(coro: object) -> int:
             seen.append(signal.getsignal(signal.SIGINT))
-            coro.close()  # type: ignore[attr-defined]
+            coro.close()  # type: ignore[attr-defined]  # thuộc tính chỉ có lúc chạy
             return 0
 
         before = signal.getsignal(signal.SIGINT)

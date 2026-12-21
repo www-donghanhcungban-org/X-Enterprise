@@ -151,7 +151,7 @@ class BridgeClient:
         if body is not None:
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
             headers["Content-Type"] = "application/json"
-        request = urllib.request.Request(self.base_url + path, data=data, headers=headers, method=method)  # noqa: S310
+        request = urllib.request.Request(self.base_url + path, data=data, headers=headers, method=method)  # noqa: S310 - URL http(s) do mã dựng, không nhận file:
         opener = urllib.request.build_opener(
             _NoRedirect, urllib.request.ProxyHandler({})
         )  # không qua proxy hệ thống

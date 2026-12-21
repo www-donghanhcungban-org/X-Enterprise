@@ -29,7 +29,7 @@ class SetupTest(unittest.TestCase):
         self.env: dict[str, str] = {}
 
     def run_setup(self, client: str, **kw: object) -> SetupResult:
-        return setup(self.store, client, home=self.home, set_env=self.env.__setitem__, **kw)  # type: ignore[arg-type]
+        return setup(self.store, client, home=self.home, set_env=self.env.__setitem__, **kw)  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
 
     def agent_row(self, name: str) -> dict[str, object] | None:
         row = self.store.conn.execute("SELECT name, cad_write FROM agent WHERE name = ?", (name,)).fetchone()

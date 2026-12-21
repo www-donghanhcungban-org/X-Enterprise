@@ -105,8 +105,8 @@ class LinkTest(unittest.TestCase):
         with patch("urllib.request.urlopen", return_value=ok):
             self.assertTrue(links.probe("https://a.b"))
         for error, alive in (
-            (urllib.error.HTTPError("u", 403, "x", None, None), True),  # type: ignore[arg-type]
-            (urllib.error.HTTPError("u", 404, "x", None, None), False),  # type: ignore[arg-type]
+            (urllib.error.HTTPError("u", 403, "x", None, None), True),  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
+            (urllib.error.HTTPError("u", 404, "x", None, None), False),  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
             (urllib.error.URLError("down"), False),
             (TimeoutError(), False),
         ):

@@ -294,7 +294,7 @@ class ReportTest(unittest.TestCase):
 class RealHttpTest(unittest.TestCase):
     def test_http_get_against_local_server(self) -> None:
         class H(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:  # noqa: N802
+            def do_GET(self) -> None:  # noqa: N802 - tên phương thức do http.server quy định
                 if self.path == "/health":
                     body = HEALTH.encode()
                     self.send_response(200)

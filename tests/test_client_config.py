@@ -58,7 +58,7 @@ class RenderTest(unittest.TestCase):
         with self.assertRaises(ClientConfigError):
             render("codex", name='x"\n[evil]')  # chặn chèn TOML/JSON qua tên
         with self.assertRaises(ConfigError):
-            render("codex", host="0.0.0.0")  # noqa: S104
+            render("codex", host="0.0.0.0")  # noqa: S104 - kiểm hub từ chối địa chỉ nghe rộng
         with self.assertRaises(ConfigError):
             render("codex", port=0)
 
@@ -76,7 +76,7 @@ class CliConfigTest(unittest.TestCase):
         self.assertIn("[mcp_servers.xmcp]", out)
 
     def test_errors_exit_2(self) -> None:
-        self.assertEqual(self.run_cli("config", "codex", "--host", "0.0.0.0")[0], 2)  # noqa: S104
+        self.assertEqual(self.run_cli("config", "codex", "--host", "0.0.0.0")[0], 2)  # noqa: S104 - kiểm hub từ chối địa chỉ nghe rộng
         self.assertEqual(self.run_cli("config", "codex", "--name", "a b")[0], 2)
 
 

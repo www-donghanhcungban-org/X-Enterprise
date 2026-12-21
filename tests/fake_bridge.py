@@ -110,10 +110,10 @@ class FakeBridge:
                     return self._send(status, payload, extra)
                 return self._send(404, {"error": "không có route"})
 
-            def do_GET(self) -> None:  # noqa: N802
+            def do_GET(self) -> None:  # noqa: N802 - tên phương thức do http.server quy định
                 self._handle("GET")
 
-            def do_POST(self) -> None:  # noqa: N802
+            def do_POST(self) -> None:  # noqa: N802 - tên phương thức do http.server quy định
                 self._handle("POST")
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

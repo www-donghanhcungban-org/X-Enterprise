@@ -206,7 +206,7 @@ class CliStoreTest(unittest.TestCase):
         root = Path(self.tmp.name) / "repo"
         root.mkdir()
         for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "c"]):
-            subprocess.run(["git", *_ID, "-C", str(root), *args], capture_output=True, check=True)  # noqa: S603, S607
+            subprocess.run(["git", *_ID, "-C", str(root), *args], capture_output=True, check=True)  # noqa: S603, S607 - chương trình và tham số cố định, không qua shell; git có trong PATH của môi trường phát triển
         store = self.store()
         add_repo(store, "own/x", "/x")
         store.conn.execute("UPDATE repo SET path = ?, win_path = ?", (str(root), str(root)))
@@ -217,7 +217,7 @@ class CliStoreTest(unittest.TestCase):
         self.assertEqual(self.run_cli("handoff", "show", "không/có")[0], 2)
 
     def test_serve_refuses_non_loopback_before_touching_db(self) -> None:
-        code, _, err = self.run_cli("serve", "--host", "0.0.0.0")  # noqa: S104
+        code, _, err = self.run_cli("serve", "--host", "0.0.0.0")  # noqa: S104 - kiểm hub từ chối địa chỉ nghe rộng
         self.assertEqual(code, 2)
         self.assertIn("loopback", err)
         self.assertFalse(self.db.exists())

@@ -24,7 +24,7 @@ _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.
 
 
 def _git(root: Path, *args: str) -> None:
-    subprocess.run(["git", *_ID, "-C", str(root), *args], capture_output=True, check=True)  # noqa: S603, S607
+    subprocess.run(["git", *_ID, "-C", str(root), *args], capture_output=True, check=True)  # noqa: S603, S607 - chương trình và tham số cố định, không qua shell; git có trong PATH của môi trường phát triển
 
 
 def _text(result: Any) -> str:
@@ -37,7 +37,7 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(validate_listen("::1", 1), ("::1", 1))
         for host in ("192.168.1.2", "172.31.0.1", "10.0.0.8", "fd01::1"):
             self.assertEqual(validate_listen(host, 8930), (host, 8930))
-        for host in ("0.0.0.0", "8.8.8.8", "::", "172.32.0.1", "169.254.1.1", "localhost", "", "example.com"):  # noqa: S104
+        for host in ("0.0.0.0", "8.8.8.8", "::", "172.32.0.1", "169.254.1.1", "localhost", "", "example.com"):  # noqa: S104 - kiểm hub từ chối địa chỉ nghe rộng
             with self.assertRaises(ConfigError, msg=host):
                 validate_listen(host, 8930)
         for port in (0, 65536, -1):
@@ -45,9 +45,9 @@ class ConfigTest(unittest.TestCase):
                 validate_listen("127.0.0.1", port)
 
     def test_data_dir_override_and_defaults(self) -> None:
-        with mock.patch.dict(os.environ, {config.ENV_HOME: "/tmp/xm"}):  # noqa: S108
-            self.assertEqual(data_dir(), Path("/tmp/xm"))  # noqa: S108
-            self.assertEqual(db_path(), Path("/tmp/xm/hub.db"))  # noqa: S108
+        with mock.patch.dict(os.environ, {config.ENV_HOME: "/tmp/xm"}):  # noqa: S108 - đường dẫn giả trong test, không ghi đĩa
+            self.assertEqual(data_dir(), Path("/tmp/xm"))  # noqa: S108 - đường dẫn giả trong test, không ghi đĩa
+            self.assertEqual(db_path(), Path("/tmp/xm/hub.db"))  # noqa: S108 - đường dẫn giả trong test, không ghi đĩa
         env = {k: v for k, v in os.environ.items() if k != config.ENV_HOME}
         with mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(data_dir().name, "xmcp")
@@ -386,7 +386,7 @@ class HubGuardTest(unittest.IsolatedAsyncioTestCase):
             (dict(auth=good, origin="https://evil.example"), 403),
         ]
         for kwargs, status in cases:
-            got, body = await self._request(**kwargs)  # type: ignore[arg-type]
+            got, body = await self._request(**kwargs)  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
             self.assertEqual(got, status, str(kwargs))
             self.assertIn(b"error", body)
         self.assertEqual(self.reached, [])
@@ -411,7 +411,7 @@ class HubGuardTest(unittest.IsolatedAsyncioTestCase):
         async def inner(scope: Any, receive: Any, send: Any) -> None:
             seen.append(scope["type"])
 
-        await HubGuard(inner, self.store)({"type": "lifespan"}, None, None)  # type: ignore[arg-type]
+        await HubGuard(inner, self.store)({"type": "lifespan"}, None, None)  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
         self.assertEqual(seen, ["lifespan"])
 
 
@@ -420,7 +420,7 @@ class BuildAppTest(unittest.TestCase):
         store = Store.open(":memory:")
         self.addCleanup(store.close)
         with self.assertRaises(ConfigError):
-            build_app(store, "0.0.0.0", 8930)  # noqa: S104
+            build_app(store, "0.0.0.0", 8930)  # noqa: S104 - kiểm hub từ chối địa chỉ nghe rộng
         self.assertTrue(callable(build_app(store, "127.0.0.1", 8930)))
         asyncio.run(asyncio.sleep(0))
 

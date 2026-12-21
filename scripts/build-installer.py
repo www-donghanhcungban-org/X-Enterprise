@@ -33,7 +33,7 @@ EMBED_URL = f"https://www.python.org/ftp/python/{PYTHON_VERSION}/python-{PYTHON_
 
 def run(cmd: list[str], **kw: object) -> None:
     print("+", " ".join(cmd), flush=True)
-    subprocess.run(cmd, check=True, **kw)  # noqa: S603
+    subprocess.run(cmd, check=True, **kw)  # noqa: S603 - chương trình và tham số cố định, không qua shell
 
 
 def addin_version() -> str:

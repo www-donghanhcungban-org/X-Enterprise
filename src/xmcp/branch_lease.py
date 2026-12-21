@@ -122,7 +122,7 @@ def run(
                 "release": ("released=?", (1,)),
             }[action]
             store.conn.execute(
-                "UPDATE branch_lease SET " + clause + " WHERE repo_id=? AND branch=?",  # noqa: S608
+                "UPDATE branch_lease SET " + clause + " WHERE repo_id=? AND branch=?",  # noqa: S608 - tên bảng cố định trong mã
                 (*values, repo_id, branch),
             )
         result = _read(store, repo_id, branch)
