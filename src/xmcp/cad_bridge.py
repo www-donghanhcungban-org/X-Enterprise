@@ -15,12 +15,13 @@ Quy tắc an toàn của bộ nối:
 from __future__ import annotations
 
 import json
-import os
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
+
+from .config import env
 
 APP_PORTS = {"autocad": 8766, "revit": 8765}  # bridge của Dhcb-Tools
 XMCP_PORTS = {"autocad": 8776}  # add-in riêng của X-MCP (addin/autocad), độc lập với Dhcb-Tools
@@ -54,13 +55,13 @@ class BridgeError(Exception):
 
 
 def token_file() -> Path:
-    base = os.environ.get("APPDATA") or str(Path.home() / ".config")
+    base = env("APPDATA") or str(Path.home() / ".config")
     return Path(base) / "DHCB" / "bridge-token.txt"
 
 
 def load_token(path: Path | None = None) -> str:
     """Env `DHCB_BRIDGE_TOKEN` ưu tiên, sau đó file. Không in, không ghi log, không lưu lại."""
-    value = os.environ.get(ENV_BRIDGE_TOKEN, "").strip()
+    value = env(ENV_BRIDGE_TOKEN).strip()
     if not value:
         try:
             value = (path or token_file()).read_text(encoding="utf-8").strip()
@@ -74,13 +75,13 @@ def load_token(path: Path | None = None) -> str:
 
 
 def xmcp_token_file() -> Path:
-    base = os.environ.get("APPDATA") or str(Path.home() / ".config")
+    base = env("APPDATA") or str(Path.home() / ".config")
     return Path(base) / "XMCP" / "autocad-bridge-token.txt"
 
 
 def load_xmcp_token(path: Path | None = None) -> str:
     """Token của add-in riêng X-MCP (tạo lần chạy đầu của add-in). Env hoặc file; không in, không log."""
-    value = os.environ.get(ENV_XMCP_BRIDGE_TOKEN, "").strip()
+    value = env(ENV_XMCP_BRIDGE_TOKEN).strip()
     if not value:
         try:
             value = (path or xmcp_token_file()).read_text(encoding="utf-8").strip()
@@ -327,7 +328,7 @@ def pick_bridge(app: str, *, write: bool = False, command: str | None = None) ->
     `XMCP_CAD_BRIDGE` = `auto` (mặc định) | `xmcp` | `dhcb` để ép. Với việc GHI (`write=True`), chế độ auto chỉ chọn
     add-in riêng khi chính nó khai lệnh `command` (xem trước và ghi phải tới cùng một bridge vì previewToken nằm ở đó);
     không nêu lệnh (job, huỷ) thì đi Dhcb vì add-in riêng chưa có job."""
-    mode = os.environ.get(ENV_CAD_BRIDGE, "auto").strip().lower()
+    mode = env(ENV_CAD_BRIDGE, "auto").strip().lower()
     dhcb = BridgeClient(app)
     if app not in XMCP_PORTS or mode == "dhcb":
         return dhcb

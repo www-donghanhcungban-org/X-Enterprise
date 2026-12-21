@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import codecs
 import contextlib
-import os
 import re
 from collections import Counter
 from collections.abc import Iterator
@@ -23,6 +22,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from .cad_bridge import BridgeError
+from .config import env
 
 ENV_DXF_DIR = "XMCP_DXF_DIR"
 MAX_FILE_BYTES = 100 * 1024 * 1024
@@ -210,7 +210,7 @@ class DxfBridge:
 
     def __init__(self, directory: Path | None = None) -> None:
         # Giá trị từ biến môi trường được cắt khoảng trắng (validate_environment cũng cắt); đường dẫn truyền tường minh giữ nguyên.
-        raw = os.environ.get(ENV_DXF_DIR, "").strip() if directory is None else str(directory)
+        raw = env(ENV_DXF_DIR).strip() if directory is None else str(directory)
         self._dir = Path(raw) if raw.strip() else None
 
     def __repr__(self) -> str:

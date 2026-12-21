@@ -10,7 +10,6 @@ import asyncio
 import contextlib
 import functools
 import json
-import os
 from collections.abc import Awaitable, Callable, MutableMapping
 from pathlib import Path
 from typing import Any, Literal
@@ -21,6 +20,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from . import __version__, branch_lease, claims, handoff, messages, tools
 from .auth import LOCAL_READER, Agent, AuthError, authenticate, bearer_token, check_request
+from .config import env as read_env
 from .config import is_lan, validate_listen
 from .logs import report_unexpected
 from .repo_reader import local_path, prefetch
@@ -133,9 +133,7 @@ def build_server(
     `allow_snapshots`: ảnh chụp việc dở ghi vào `.git` của repo khác (K-09) nên chỉ chạy khi chủ máy bật tường minh:
     hub khởi động với `XMCP_ALLOW_SNAPSHOTS=1` (mặc định lấy từ biến môi trường lúc dựng)."""
     snapshots_on = (
-        allow_snapshots
-        if allow_snapshots is not None
-        else os.environ.get(ENV_ALLOW_SNAPSHOTS, "").strip() == "1"
+        allow_snapshots if allow_snapshots is not None else read_env(ENV_ALLOW_SNAPSHOTS).strip() == "1"
     )
     server = MCPServer("xmcp", version=__version__, instructions=INSTRUCTIONS)
     who = make_who(store, fixed_agent, fixed_token)

@@ -236,6 +236,19 @@ class BaselineTest(unittest.TestCase):
         for phrase in ("không dùng `sudo`", "contents: read", "cad_write"):
             self.assertIn(phrase, security)
 
+    def test_environment_is_read_only_in_config_module(self) -> None:
+        """BASE-CFG-002: ngoài `config.py` không đâu trong `src/` được đọc `os.environ`/`os.getenv`."""
+        offenders = []
+        for path in sorted((ROOT / "src" / "xmcp").rglob("*.py")):
+            if path.name == "config.py":
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Attribute) and node.attr in {"environ", "getenv", "putenv"}:
+                    if isinstance(node.value, ast.Name) and node.value.id == "os":
+                        offenders.append(f"{path.relative_to(ROOT)}:{node.lineno}")
+        self.assertEqual(offenders, [])
+
     def test_every_suppression_has_a_reason(self) -> None:
         """GATE-003: mỗi `noqa`/`type: ignore` nêu lý do tại chỗ (sau ` - ` hoặc một chú thích `#` nữa)."""
         noqa = re.compile(r"#\s*noqa(?::\s*[A-Z0-9]+(?:,\s*[A-Z0-9]+)*)?(?P<rest>.*)$")
