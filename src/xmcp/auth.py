@@ -2,7 +2,7 @@
 
 - Mỗi AI có một token riêng; kho chỉ giữ băm SHA-256 (token ngẫu nhiên 256 bit nên băm nhanh là đủ).
 - Token chỉ hiện đúng một lần lúc cấp; không in, không ghi log ở đây.
-- `check_request` từ chối `Host`/`Origin` lạ (chống DNS rebinding) và địa chỉ nguồn không phải loopback.
+- `check_request` kiểm nguồn, Host và Origin theo địa chỉ lắng nghe.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from .config import is_lan
 from .store import Store
 
 _ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
@@ -139,13 +140,33 @@ def is_loopback(address: str) -> bool:
         return False
 
 
-def check_request(headers: Mapping[str, str], client_ip: str) -> None:
-    """Chặn yêu cầu không từ máy này. Gọi trước khi đọc thân yêu cầu."""
-    if not is_loopback(client_ip):
-        raise AuthError(403, "chỉ nhận kết nối từ loopback")
+def _lan_host(value: str) -> bool:
+    # Tên máy nội bộ có thể dùng hậu tố DNS riêng. Không tra DNS theo Host.
+    name, sep, port = value.partition(":") if not value.startswith("[") else value.rpartition("]:")
+    if value.startswith("["):
+        if not sep:
+            return value.endswith("]") and ":" in value and is_lan(value[1:-1])
+        name = name[1:]
+        valid = ":" in name and is_lan(name)
+    else:
+        valid = is_lan(name) or (
+            len(name) <= 254
+            and not re.fullmatch(r"[0-9.]+", name)
+            and all(
+                re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label)
+                for label in name.removesuffix(".").split(".")
+            )
+        )
+    return valid and (not sep or bool(re.fullmatch(r"[0-9]{1,5}", port) and 1 <= int(port) <= 65535))
+
+
+def check_request(headers: Mapping[str, str], client_ip: str, *, lan: bool = False) -> None:
+    """Kiểm nguồn socket thật. Gọi trước khi đọc thân yêu cầu."""
+    if not is_loopback(client_ip) and not (lan and is_lan(client_ip)):
+        raise AuthError(403, "nguồn kết nối ngoài phạm vi")
     lowered = {k.lower(): v for k, v in headers.items()}
     host = lowered.get("host")
-    if host is None or _host_only(host) not in _ALLOWED_HOSTS:
+    if host is None or (_host_only(host) not in _ALLOWED_HOSTS and not (lan and _lan_host(host))):
         raise AuthError(421, "Host không được phép")
     origin = lowered.get("origin")
     if origin is not None:

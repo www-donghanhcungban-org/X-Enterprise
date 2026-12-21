@@ -1,4 +1,4 @@
-"""Máy chủ MCP của hub (T-017, T-040): 13 tool trên `/mcp`, xác thực theo token, chỉ loopback.
+"""Máy chủ MCP của hub (T-017, T-040): 13 tool trên `/mcp`, xác thực theo token, loopback hoặc LAN.
 
 Danh tính lấy từ `Authorization: Bearer` của từng request (HTTP) hoặc từ `XMCP_TOKEN` lúc khởi động (stdio).
 Mọi tool chạy trong luồng của vòng lặp sự kiện nên dùng chung một kết nối SQLite an toàn.
@@ -21,7 +21,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from . import __version__, branch_lease, claims, handoff, messages, tools
 from .auth import LOCAL_READER, Agent, AuthError, authenticate, bearer_token, check_request
-from .config import validate_listen
+from .config import is_lan, validate_listen
 from .repo_reader import local_path, prefetch
 from .repos import find_repo
 from .store import Store
@@ -348,9 +348,15 @@ def render_claims(items: list[claims.Claim]) -> str:
 
 
 class HubGuard:
-    """Middleware ASGI: loopback, `Host`/`Origin`, token hợp lệ — trước khi request tới tầng MCP."""
+    """Middleware ASGI: nguồn, `Host`/`Origin`, token hợp lệ — trước khi request tới tầng MCP."""
 
-    def __init__(self, app: Callable[[Scope, Receive, Send], Awaitable[None]], store: Store) -> None:
+    def __init__(
+        self,
+        app: Callable[[Scope, Receive, Send], Awaitable[None]],
+        store: Store,
+        authority: bytes | None = None,
+    ) -> None:
+        self.authority = authority
         self.app = app
         self.store = store
 
@@ -365,7 +371,7 @@ class HubGuard:
             for key in (b"host", b"origin", b"authorization"):
                 if sum(k.lower() == key for k, _ in raw) > 1:
                     raise AuthError(400, "Header bị lặp.")
-            check_request(headers, client[0] if client else "")
+            check_request(headers, client[0] if client else "", lan=self.authority is not None)
             authenticate(self.store, bearer_token(headers))
         except AuthError as exc:
             body = json.dumps({"error": exc.reason}).encode()
@@ -373,6 +379,9 @@ class HubGuard:
                         "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})  # fmt: skip
             await send({"type": "http.response.body", "body": body})
             return
+        if self.authority is not None:
+            # SDK nhận địa chỉ chuẩn sau khi HubGuard kiểm nguồn, bí danh và token.
+            scope = dict(scope, headers=[(k, self.authority if k.lower() == b"host" else v) for k, v in raw])
         await self.app(scope, receive, send)
 
 
@@ -386,14 +395,16 @@ def build_app(
     """ASGI app cho `/mcp`, `/mcp/cad` và `/mcp/branch`, cùng bọc HubGuard.
 
     Tách endpoint theo nhu cầu (K-05) để `tools/list` của `/mcp` không phình.
-    Host/Origin lạ bị chặn ở cả HubGuard lẫn SDK.
+    LAN nhận bí danh máy chủ. Origin vẫn giới hạn ở loopback.
     """
     from .cad_server import build_cad_server
 
     host, port = validate_listen(host, port)
+    address = f"[{host}]" if ":" in host else host
+    authority = f"{address}:{port}" if is_lan(host) else None
     security = TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
-        allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"],
+        allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"] + ([authority] if authority else []),
         allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"],
     )
     main = build_server(store).streamable_http_app(transport_security=security, host=host)
@@ -403,16 +414,17 @@ def build_app(
     branch = build_branch_server(store).streamable_http_app(
         streamable_http_path=BRANCH_PATH, transport_security=security, host=host
     )
-    return _GuardedApp({"/mcp": main, CAD_PATH: cad, BRANCH_PATH: branch}, store)
+    return _GuardedApp({"/mcp": main, CAD_PATH: cad, BRANCH_PATH: branch}, store, authority)
 
 
 class _GuardedApp:
     """Điều phối theo đường dẫn tới từng ứng dụng MCP, mọi request HTTP đều qua HubGuard; gộp `lifespan` của các
     ứng dụng (trình quản lý phiên của mỗi bên cần được khởi động)."""
 
-    def __init__(self, apps: dict[str, Any], store: Store) -> None:
+    def __init__(self, apps: dict[str, Any], store: Store, authority: str | None = None) -> None:
+        canonical = authority.encode() if authority else None
         self.apps = apps
-        self.guards = {path: HubGuard(app, store) for path, app in apps.items()}
+        self.guards = {path: HubGuard(app, store, canonical) for path, app in apps.items()}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
