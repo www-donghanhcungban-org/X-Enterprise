@@ -190,3 +190,10 @@
 - Chọn: Lõi và phần soát câu bằng thống kê trong máy, tắt sẵn
 - Lý do (tiêu chí chất lượng cuối): Ứng dụng cam kết chỉ nối tới máy này. Phần gọi AI và nhật ký dựa vào .NET Framework, DPAPI và gửi chữ đang gõ ra ngoài. Phần thống kê không cần mạng và đã được đo ở X-typing.
 - Đường lùi: Tắt Soát cả câu trong Cài đặt, hoặc đồng bộ lại từ cde0de0 và hoàn nguyên phần nối.
+
+### D-028 · 2026-12-22T23:18:50+00:00 · Đặt trình duyệt tệp nhiều tab ở đâu và đổi tên ứng dụng desktop thế nào?
+
+- Phương án: (1) Trang Tệp trong ứng dụng Avalonia, hiển thị Explorer, tệp chạy X-Explorer.exe · (2) Trang trong AI-Launch, mở API tệp qua HTTP cục bộ · (3) Ứng dụng riêng tên Explorer.exe
+- Chọn: Trang Tệp trong ứng dụng Avalonia, hiển thị Explorer, tệp chạy X-Explorer.exe
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu tên Explorer và mọi tính năng chạy trong ứng dụng của dự án. Không phải mở API xoá tệp qua HTTP. Tên tệp chạy không trùng tiến trình của Windows.
+- Đường lùi: Hoàn nguyên PR. Thư mục dữ liệu và không gian tên không đổi nên không mất hội thoại.

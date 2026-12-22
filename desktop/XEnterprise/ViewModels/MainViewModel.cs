@@ -24,7 +24,7 @@ public sealed partial class MainViewModel : ObservableObject
     StoredChat? deleted;
     int toastNumber, refreshing;
 
-    internal MainViewModel(IChatClient client, Storage storage, Settings settings, TypingService typing)
+    internal MainViewModel(IChatClient client, Storage storage, Settings settings, TypingService typing, IFiles files)
     {
         this.client = client;
         this.storage = storage;
@@ -56,6 +56,8 @@ public sealed partial class MainViewModel : ObservableObject
             new("/phimtat", "Xem phím tắt", "F1", () => IsHelpOpen = true),
         ];
         IsSidebarOpen = settings.SidebarOpen;
+        Page = settings.Page;
+        Files = new FilesViewModel(files, settings, () => Save(storage.Save(settings)), ShowToast);
         foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
         Current = Fresh();
         Rebuild();
@@ -64,6 +66,26 @@ public sealed partial class MainViewModel : ObservableObject
     internal TypingService Typing { get; }
     public SettingsViewModel Options { get; }
     public double TextSize => settings.TextSize;
+
+    // ---- Trang ----
+
+    public FilesViewModel Files { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFiles), nameof(IsChat))]
+    public partial AppPage Page { get; private set; }
+    public bool IsFiles => Page == AppPage.Files;
+    public bool IsChat => Page == AppPage.Chat;
+
+    [RelayCommand]
+    public void ShowPage(AppPage page)
+    {
+        IsSettingsOpen = IsHelpOpen = false;
+        if (page == Page) return;
+        Page = page;
+        settings.Page = page;
+        Save(storage.Save(settings));
+    }
 
     // ---- Danh sách hội thoại ----
 
@@ -150,7 +172,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void NewChat()
     {
-        IsSettingsOpen = IsHelpOpen = false;
+        ShowPage(AppPage.Chat);
         if (!Current.IsEmpty) Current = Fresh();
         FocusComposer?.Invoke();
     }
@@ -416,6 +438,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsNarrow { get; set; }
+    public bool IsNarrowPaneOpen => IsNarrow && IsSidebarOpen;
     partial void OnIsNarrowChanged(bool value) => IsSidebarOpen = !value && settings.SidebarOpen;
 
     [ObservableProperty]
@@ -490,6 +513,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Dừng mọi câu trả lời và ghi phần đã nhận trước khi thoát.</summary>
     public void Shutdown()
     {
+        Files.Dispose();
         foreach (var chat in chats.Where(c => c.IsBusy).ToArray())
         {
             chat.Stop();

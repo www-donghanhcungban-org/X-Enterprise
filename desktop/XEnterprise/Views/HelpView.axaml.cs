@@ -10,6 +10,16 @@ public sealed partial class HelpView : UserControl
 {
     public static IReadOnlyList<KeyHelp> Keys { get; } =
     [
+        new("Trang Tệp, trang Trò chuyện", "Ctrl+Shift+E, Ctrl+Shift+A"),
+        new("Tab mới, đóng tab, mở lại tab vừa đóng", "Ctrl+T, Ctrl+W, Ctrl+Shift+T"),
+        new("Tab kế, tab trước, tab thứ 1 đến 9", "Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1…9"),
+        new("Đổi chỗ tab", "Ctrl+Shift+PgUp, PgDn"),
+        new("Quay lại, tiến tới, lên một cấp", "Alt+←, Alt+→, Alt+↑"),
+        new("Nhập đường dẫn, lọc trong thư mục", "Ctrl+L, Ctrl+F"),
+        new("Mở, mở trong tab mới", "Enter, Ctrl+Enter"),
+        new("Cắt, sao chép, dán, sao chép đường dẫn", "Ctrl+X, C, V, Ctrl+Shift+C"),
+        new("Đổi tên, Thùng rác, thư mục mới", "F2, Delete, Ctrl+Shift+N"),
+        new("Đọc lại, hiện tệp ẩn", "F5, Ctrl+H"),
         new("Gửi câu hỏi", "Enter"),
         new("Xuống dòng", "Shift+Enter"),
         new("Dừng trả lời, đóng cửa sổ con", "Esc"),

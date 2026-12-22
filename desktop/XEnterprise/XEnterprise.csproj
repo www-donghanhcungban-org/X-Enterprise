@@ -2,7 +2,11 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <AssemblyName>X-Enterprise</AssemblyName>
+    <!-- Không đặt là Explorer.exe: trùng tên tiến trình của Windows, dễ bị chặn vì giống mã giả mạo. -->
+    <AssemblyName>X-Explorer</AssemblyName>
+    <Product>Explorer</Product>
+    <AssemblyTitle>Explorer</AssemblyTitle>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>XEnterprise</RootNamespace>
     <ApplicationIcon>..\..\launcher\assets\app.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
@@ -16,7 +20,8 @@
     <PublishSingleFile>true</PublishSingleFile>
     <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- Biên dịch sẵn và không nén: mở trong 0,6 giây thay vì 1,5 giây, đổi lại tệp nặng 172 MB thay vì 53 MB. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>

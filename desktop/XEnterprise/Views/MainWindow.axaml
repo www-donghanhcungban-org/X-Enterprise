@@ -8,101 +8,206 @@
         x:Class="XEnterprise.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         x:Name="Root"
-        Title="X-Enterprise" Icon="/Assets/app.ico"
+        Title="Explorer" Icon="/Assets/app.ico"
         Width="1180" Height="780" MinWidth="560" MinHeight="480"
         WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="48">
+        ExtendClientAreaTitleBarHeightHint="48"
+        WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton">
   <Panel>
-    <SplitView x:Name="Split" IsPaneOpen="{Binding IsSidebarOpen}" OpenPaneLength="272"
-               PaneBackground="{DynamicResource Side}" DisplayMode="Inline">
+    <Grid RowDefinitions="48,*">
 
-      <!-- Thanh bên -->
-      <SplitView.Pane>
-        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
-          <Grid RowDefinitions="48,Auto,Auto,*,Auto">
-            <Panel>
-              <Border Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar" />
-              <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,0,8,0" IsHitTestVisible="True">
-                <StackPanel Orientation="Horizontal" Spacing="0" VerticalAlignment="Center" IsHitTestVisible="False">
-                  <c:Icon Data="{StaticResource IconPrompt}" Weight="2.6" TextElement.Foreground="{DynamicResource Mint}" />
-                  <c:Icon Data="{StaticResource IconCursor}" Weight="2.6" Margin="-5,0,0,0" TextElement.Foreground="{DynamicResource Mint}" />
-                </StackPanel>
-                <TextBlock Grid.Column="1" Text="X-Enterprise" FontWeight="SemiBold" Margin="8,0" VerticalAlignment="Center" IsHitTestVisible="False" />
-                <Button Grid.Column="2" Classes="square" Command="{Binding ToggleSidebarCommand}"
-                        ToolTip.Tip="Ẩn thanh bên (Ctrl+B)" AutomationProperties.Name="Ẩn thanh bên">
-                  <c:Icon Data="{StaticResource IconPanel}" />
-                </Button>
-              </Grid>
-            </Panel>
-
-            <Button Grid.Row="1" Classes="row" Margin="8,4,8,2" Command="{Binding NewChatCommand}">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <c:Icon Data="{StaticResource IconNew}" TextElement.Foreground="{DynamicResource Mint}" Weight="2" />
-                <TextBlock Grid.Column="1" Text="Hội thoại mới" Margin="10,0" Foreground="{DynamicResource Ink}" FontWeight="Medium" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Classes="key" Text="Ctrl+N" />
-              </Grid>
+      <!-- Một thanh duy nhất: thanh bên, chuyển trang, tab hoặc model, nút cửa sổ. Khoảng trống vẫn kéo được cửa sổ. -->
+      <Border Background="{DynamicResource Side}" WindowDecorationProperties.ElementRole="TitleBar" />
+      <Grid x:Name="TopBar" ColumnDefinitions="Auto,Auto,*" Margin="8,0">
+        <Button Classes="square" Command="{Binding ToggleSidebarCommand}" VerticalAlignment="Center"
+                ToolTip.Tip="Ẩn hoặc hiện thanh bên (Ctrl+B)" AutomationProperties.Name="Ẩn hoặc hiện thanh bên">
+          <c:Icon Data="{StaticResource IconPanel}" />
+        </Button>
+        <Border Grid.Column="1" Classes="pages" Margin="6,0,10,0" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="page" Classes.current="{Binding IsFiles}" Command="{Binding ShowPageCommand}" CommandParameter="{x:Static s:AppPage.Files}"
+                    ToolTip.Tip="Tệp (Ctrl+Shift+E)" AutomationProperties.Name="Tệp">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <c:Icon Data="{StaticResource IconFolder}" Size="16" />
+                <TextBlock Text="Tệp" IsVisible="{Binding !IsNarrow}" />
+              </StackPanel>
             </Button>
+            <Button Classes="page" Classes.current="{Binding IsChat}" Command="{Binding ShowPageCommand}" CommandParameter="{x:Static s:AppPage.Chat}"
+                    ToolTip.Tip="Trò chuyện (Ctrl+Shift+A)" AutomationProperties.Name="Trò chuyện">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <c:Icon Data="{StaticResource IconChat}" Size="16" />
+                <TextBlock Text="Trò chuyện" IsVisible="{Binding !IsNarrow}" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
 
-            <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="8,0,8,6">
-              <c:Icon Data="{StaticResource IconSearch}" Margin="10,0,0,0" TextElement.Foreground="{DynamicResource InkFaint}" />
-              <TextBox Grid.Column="1" x:Name="SearchBox" Classes="quiet" Text="{Binding Search}" Padding="10,8"
-                       PlaceholderText="Tìm hội thoại" t:TelexInput.Enabled="True"
-                       AutomationProperties.Name="Tìm hội thoại" />
-              <TextBlock Grid.Column="2" Classes="key" Text="Ctrl+K" Margin="0,0,10,0"
-                         IsVisible="{Binding !#SearchBox.IsFocused}" IsHitTestVisible="False" />
-            </Grid>
+        <!-- Tab thư mục -->
+        <c:TrailingPanel Grid.Column="2" x:Name="TabBar" IsVisible="{Binding IsFiles}" VerticalAlignment="Bottom" Height="40">
+          <ItemsControl x:Name="Tabs" ItemsSource="{Binding Files.Tabs}" PointerMoved="OnTabMoved" PointerReleased="OnTabReleased">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><c:TabPanel Current="{Binding Files.Current}" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:FolderTab">
+                <Border Classes="tab" Classes.current="{Binding IsCurrent}" PointerPressed="OnTabPressed"
+                        ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Title}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Title}" Margin="11,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Button Grid.Column="1" Classes="square close" Margin="0,0,6,0" Click="OnCloseTabClick" Focusable="False"
+                            ToolTip.Tip="Đóng tab (Ctrl+W)" AutomationProperties.Name="Đóng tab">
+                      <c:Icon Data="{StaticResource IconClose}" Size="12" />
+                    </Button>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Classes="square" Command="{Binding Files.NewTabCommand}" Margin="4,0,24,0" VerticalAlignment="Center"
+                  ToolTip.Tip="Tab mới (Ctrl+T)" AutomationProperties.Name="Tab mới">
+            <c:Icon Data="{StaticResource IconNew}" Size="16" />
+          </Button>
+        </c:TrailingPanel>
 
-            <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
-              <Panel>
-                <ItemsControl ItemsSource="{Binding Sidebar}" Margin="8,0,8,12">
-                  <ItemsControl.DataTemplates>
-                    <DataTemplate DataType="vm:GroupHeader">
-                      <TextBlock Classes="faint" Text="{Binding Title}" Margin="10,14,0,6" FontWeight="Medium" />
+        <!-- Chọn model cho trò chuyện -->
+        <Button Grid.Column="2" x:Name="ModelButton" Classes="pill" HorizontalAlignment="Left" IsVisible="{Binding IsChat}" VerticalAlignment="Center"
+                MaxWidth="360" Click="OnModelButtonClick" ToolTip.Tip="Chọn model (Ctrl+M)" AutomationProperties.Name="{Binding ModelLabel}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding ModelLabel}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+            <c:Icon Grid.Column="1" Data="{StaticResource IconDown}" Size="14" Margin="8,0,0,0" />
+          </Grid>
+        </Button>
+        <Popup PlacementTarget="{Binding #ModelButton}" Placement="Bottom" VerticalOffset="6"
+               IsLightDismissEnabled="True" IsOpen="{Binding IsModelMenuOpen, Mode=TwoWay}"
+               Opened="OnModelMenuOpened">
+          <Border Classes="sheet" Width="400" Padding="6" MaxHeight="420" Margin="32,8,32,44">
+            <Panel>
+              <ScrollViewer IsVisible="{Binding HasModel}">
+                <ItemsControl x:Name="ModelList" ItemsSource="{Binding Models}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="s:ModelInfo">
+                      <Button Classes="row" Click="OnModelClick" Padding="12,9">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Spacing="3">
+                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Ink}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Classes="faint" Text="{Binding Detail}" IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="1" Text="Đã nạp" FontSize="12.5" Foreground="{DynamicResource Mint}" VerticalAlignment="Center" IsVisible="{Binding Loaded}" />
+                        </Grid>
+                      </Button>
                     </DataTemplate>
-                    <DataTemplate DataType="vm:ChatViewModel">
-                      <Grid>
-                        <Button Classes="row" Classes.current="{Binding IsSelected}" IsVisible="{Binding !IsRenaming}"
-                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenCommand}"
-                                CommandParameter="{Binding}" ToolTip.Tip="{Binding DisplayTitle}">
-                          <Button.ContextMenu>
-                            <ContextMenu>
-                              <MenuItem Header="Đổi tên" Click="OnRenameClick" />
-                              <MenuItem Header="Xoá" Click="OnDeleteClick" />
-                            </ContextMenu>
-                          </Button.ContextMenu>
-                          <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{Binding DisplayTitle}" TextTrimming="CharacterEllipsis" />
-                            <c:Icon Grid.Column="1" Classes="cursor live" Data="{StaticResource IconCursor}" Size="14" Margin="6,0,0,0"
-                                    IsVisible="{Binding IsBusy}" />
-                          </Grid>
-                        </Button>
-                        <StackPanel Classes="reveal" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,4,0"
-                                    Background="{DynamicResource Hover}" VerticalAlignment="Center" IsVisible="{Binding !IsRenaming}">
-                          <Button Classes="square small" ToolTip.Tip="Đổi tên" AutomationProperties.Name="Đổi tên" Click="OnRenameClick">
-                            <c:Icon Data="{StaticResource IconEdit}" Size="16" />
-                          </Button>
-                          <Button Classes="square small danger" ToolTip.Tip="Xoá" AutomationProperties.Name="Xoá" Click="OnDeleteClick">
-                            <c:Icon Data="{StaticResource IconTrash}" Size="16" />
-                          </Button>
-                        </StackPanel>
-                        <TextBox Classes="field" IsVisible="{Binding IsRenaming}" Text="{Binding Title, Mode=OneWay}"
-                                 Padding="9,6" MaxLength="120" t:TelexInput.Enabled="True" AutomationProperties.Name="Tên hội thoại"
-                                 KeyDown="OnRenameKeyDown" LostFocus="OnRenameLostFocus" PropertyChanged="OnRenameBoxChanged" />
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.DataTemplates>
+                  </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Classes="faint" Margin="18,12" TextWrapping="Wrap" IsVisible="{Binding NothingFound}"
-                           Text="Không có hội thoại nào khớp. Có thể gõ không dấu." />
-                <TextBlock Classes="faint" Margin="18,12" TextWrapping="Wrap" IsVisible="{Binding NoHistory}"
-                           Text="Hội thoại của bạn sẽ nằm ở đây, chỉ lưu trên máy này." />
-              </Panel>
+              </ScrollViewer>
+              <StackPanel Margin="12" Spacing="10" IsVisible="{Binding !HasModel}">
+                <TextBlock TextWrapping="Wrap" Classes="soft" Text="Chưa thấy model nào. Mở LM Studio, tải một model rồi bật máy chủ ở mục Developer." />
+                <Button Classes="main" Content="Kiểm tra lại" Command="{Binding RefreshModelsCommand}" />
+              </StackPanel>
+            </Panel>
+          </Border>
+        </Popup>
+      </Grid>
+
+      <SplitView Grid.Row="1" x:Name="Split" IsPaneOpen="{Binding IsSidebarOpen}" OpenPaneLength="248"
+                 PaneBackground="{DynamicResource Side}" DisplayMode="Inline">
+
+        <!-- Thanh bên -->
+        <SplitView.Pane>
+          <Grid RowDefinitions="*,Auto">
+            <ScrollViewer IsVisible="{Binding IsFiles}" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl x:Name="PlaceList" ItemsSource="{Binding Files.Places}" Margin="8,6,8,12">
+                <ItemsControl.DataTemplates>
+                  <DataTemplate DataType="vm:GroupHeader">
+                    <TextBlock Classes="faint" Text="{Binding Title}" Margin="10,14,0,6" FontWeight="Medium" />
+                  </DataTemplate>
+                  <DataTemplate DataType="vm:Place">
+                    <Button Classes="row" Click="OnPlaceClick" PointerPressed="OnPlacePressed" ToolTip.Tip="{Binding Path}">
+                      <Button.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Mở trong tab mới" Click="OnPlaceTabClick" />
+                          <MenuItem Header="Bỏ ghim" IsVisible="{Binding Pinned}" Click="OnUnpinClick" />
+                        </ContextMenu>
+                      </Button.ContextMenu>
+                      <Grid ColumnDefinitions="Auto,*">
+                        <c:Icon Data="{Binding Kind, Converter={x:Static c:FileIcons.Shape}}" Size="17" TextElement.Foreground="{DynamicResource Mint}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.DataTemplates>
+              </ItemsControl>
             </ScrollViewer>
 
-            <Border Grid.Row="4" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="8">
+            <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsChat}">
+              <Button Classes="row" Margin="8,6,8,2" Command="{Binding NewChatCommand}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <c:Icon Data="{StaticResource IconNew}" TextElement.Foreground="{DynamicResource Mint}" Weight="2" />
+                  <TextBlock Grid.Column="1" Text="Hội thoại mới" Margin="10,0" Foreground="{DynamicResource Ink}" FontWeight="Medium" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="key" Text="Ctrl+N" />
+                </Grid>
+              </Button>
+
+              <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="8,0,8,6">
+                <c:Icon Data="{StaticResource IconSearch}" Margin="10,0,0,0" TextElement.Foreground="{DynamicResource InkFaint}" />
+                <TextBox Grid.Column="1" x:Name="SearchBox" Classes="quiet" Text="{Binding Search}" Padding="10,8"
+                         PlaceholderText="Tìm hội thoại" t:TelexInput.Enabled="True"
+                         AutomationProperties.Name="Tìm hội thoại" />
+                <TextBlock Grid.Column="2" Classes="key" Text="Ctrl+K" Margin="0,0,10,0"
+                           IsVisible="{Binding !#SearchBox.IsFocused}" IsHitTestVisible="False" />
+              </Grid>
+
+              <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+                <Panel>
+                  <ItemsControl ItemsSource="{Binding Sidebar}" Margin="8,0,8,12">
+                    <ItemsControl.DataTemplates>
+                      <DataTemplate DataType="vm:GroupHeader">
+                        <TextBlock Classes="faint" Text="{Binding Title}" Margin="10,14,0,6" FontWeight="Medium" />
+                      </DataTemplate>
+                      <DataTemplate DataType="vm:ChatViewModel">
+                        <Grid>
+                          <Button Classes="row" Classes.current="{Binding IsSelected}" IsVisible="{Binding !IsRenaming}"
+                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenCommand}"
+                                  CommandParameter="{Binding}" ToolTip.Tip="{Binding DisplayTitle}">
+                            <Button.ContextMenu>
+                              <ContextMenu>
+                                <MenuItem Header="Đổi tên" Click="OnRenameClick" />
+                                <MenuItem Header="Xoá" Click="OnDeleteClick" />
+                              </ContextMenu>
+                            </Button.ContextMenu>
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Text="{Binding DisplayTitle}" TextTrimming="CharacterEllipsis" />
+                              <c:Icon Grid.Column="1" Classes="cursor live" Data="{StaticResource IconCursor}" Size="14" Margin="6,0,0,0"
+                                      IsVisible="{Binding IsBusy}" />
+                            </Grid>
+                          </Button>
+                          <StackPanel Classes="reveal" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,4,0"
+                                      Background="{DynamicResource Hover}" VerticalAlignment="Center" IsVisible="{Binding !IsRenaming}">
+                            <Button Classes="square small" ToolTip.Tip="Đổi tên" AutomationProperties.Name="Đổi tên" Click="OnRenameClick">
+                              <c:Icon Data="{StaticResource IconEdit}" Size="16" />
+                            </Button>
+                            <Button Classes="square small danger" ToolTip.Tip="Xoá" AutomationProperties.Name="Xoá" Click="OnDeleteClick">
+                              <c:Icon Data="{StaticResource IconTrash}" Size="16" />
+                            </Button>
+                          </StackPanel>
+                          <TextBox Classes="field" IsVisible="{Binding IsRenaming}" Text="{Binding Title, Mode=OneWay}"
+                                   Padding="9,6" MaxLength="120" t:TelexInput.Enabled="True" AutomationProperties.Name="Tên hội thoại"
+                                   KeyDown="OnRenameKeyDown" LostFocus="OnRenameLostFocus" PropertyChanged="OnRenameBoxChanged" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.DataTemplates>
+                  </ItemsControl>
+                  <TextBlock Classes="faint" Margin="18,12" TextWrapping="Wrap" IsVisible="{Binding NothingFound}"
+                             Text="Không có hội thoại nào khớp. Có thể gõ không dấu." />
+                  <TextBlock Classes="faint" Margin="18,12" TextWrapping="Wrap" IsVisible="{Binding NoHistory}"
+                             Text="Hội thoại của bạn sẽ nằm ở đây, chỉ lưu trên máy này." />
+                </Panel>
+              </ScrollViewer>
+            </Grid>
+
+            <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="8,3">
               <Grid ColumnDefinitions="*,Auto,Auto">
-                <Button Classes="row" Command="{Binding RefreshModelsCommand}" ToolTip.Tip="Bấm để kiểm tra lại kết nối">
+                <Button Classes="row" Command="{Binding RefreshModelsCommand}" ToolTip.Tip="Bấm để kiểm tra lại kết nối" IsVisible="{Binding IsChat}">
                   <Grid ColumnDefinitions="Auto,*">
                     <Panel VerticalAlignment="Center">
                       <Ellipse Width="8" Height="8" Fill="{DynamicResource Mint}" IsVisible="{Binding IsOnline}" />
@@ -120,68 +225,21 @@
               </Grid>
             </Border>
           </Grid>
-        </Border>
-      </SplitView.Pane>
+        </SplitView.Pane>
 
-      <!-- Vùng hội thoại -->
-      <Grid RowDefinitions="48,*">
-        <Border Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar" />
-        <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,0" x:Name="TopBar">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsVisible="{Binding !IsSidebarOpen}">
-            <Button Classes="square" Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="Hiện thanh bên (Ctrl+B)" AutomationProperties.Name="Hiện thanh bên">
-              <c:Icon Data="{StaticResource IconPanel}" />
-            </Button>
-            <Button Classes="square" Command="{Binding NewChatCommand}" ToolTip.Tip="Hội thoại mới (Ctrl+N)" AutomationProperties.Name="Hội thoại mới">
-              <c:Icon Data="{StaticResource IconNew}" />
-            </Button>
-          </StackPanel>
-          <Button Grid.Column="1" x:Name="ModelButton" Classes="pill" HorizontalAlignment="Center" VerticalAlignment="Center"
-                  MaxWidth="360" Click="OnModelButtonClick" ToolTip.Tip="Chọn model (Ctrl+M)" AutomationProperties.Name="{Binding ModelLabel}">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="{Binding ModelLabel}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-              <c:Icon Grid.Column="1" Data="{StaticResource IconDown}" Size="14" Margin="8,0,0,0" />
-            </Grid>
-          </Button>
-          <Popup PlacementTarget="{Binding #ModelButton}" Placement="Bottom" VerticalOffset="6"
-                 IsLightDismissEnabled="True" IsOpen="{Binding IsModelMenuOpen, Mode=TwoWay}"
-                 Opened="OnModelMenuOpened">
-            <Border Classes="sheet" Width="400" Padding="6" MaxHeight="420" Margin="32,8,32,44">
-              <Panel>
-                <ScrollViewer IsVisible="{Binding HasModel}">
-                  <ItemsControl x:Name="ModelList" ItemsSource="{Binding Models}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate DataType="s:ModelInfo">
-                        <Button Classes="row" Click="OnModelClick" Padding="12,9">
-                          <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel Spacing="3">
-                              <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Ink}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                              <TextBlock Classes="faint" Text="{Binding Detail}" IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                            </StackPanel>
-                            <TextBlock Grid.Column="1" Text="Đã nạp" FontSize="12.5" Foreground="{DynamicResource Mint}" VerticalAlignment="Center" IsVisible="{Binding Loaded}" />
-                          </Grid>
-                        </Button>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </ScrollViewer>
-                <StackPanel Margin="12" Spacing="10" IsVisible="{Binding !HasModel}">
-                  <TextBlock TextWrapping="Wrap" Classes="soft" Text="Chưa thấy model nào. Mở LM Studio, tải một model rồi bật máy chủ ở mục Developer." />
-                  <Button Classes="main" Content="Kiểm tra lại" Command="{Binding RefreshModelsCommand}" />
-                </StackPanel>
-              </Panel>
-            </Border>
-          </Popup>
-        </Grid>
-        <v:ChatView Grid.Row="1" x:Name="Chat" />
-      </Grid>
-    </SplitView>
+        <Panel>
+          <v:FilesView x:Name="FilesPage" DataContext="{Binding Files}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsFiles}" />
+          <v:ChatView x:Name="Chat" IsVisible="{Binding IsChat}" />
+        </Panel>
+      </SplitView>
+    </Grid>
 
     <!-- Cài đặt và phím tắt -->
     <v:SettingsView IsVisible="{Binding IsSettingsOpen}" x:Name="SettingsLayer" />
     <v:HelpView IsVisible="{Binding IsHelpOpen}" x:Name="HelpLayer" />
 
-    <Border Classes="sheet" IsVisible="{Binding HasToast}" HorizontalAlignment="Center" VerticalAlignment="Top"
-            Margin="24,60,24,0" Padding="16,8,8,8" AutomationProperties.LiveSetting="Polite">
+    <Border Classes="sheet" IsVisible="{Binding HasToast}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+            Margin="24,0,24,56" Padding="16,8,8,8" AutomationProperties.LiveSetting="Polite">
       <StackPanel Orientation="Horizontal" Spacing="12" MinHeight="34">
         <TextBlock Text="{Binding Toast}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460" Margin="0,0,8,0" />
         <Button Classes="flat" Command="{Binding RunToastCommand}" Foreground="{DynamicResource Mint}" FontWeight="SemiBold"

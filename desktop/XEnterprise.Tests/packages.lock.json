@@ -381,7 +381,7 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
-      "X-Enterprise": {
+      "X-Explorer": {
         "type": "Project",
         "dependencies": {
           "Avalonia": "[12.2.2, )",

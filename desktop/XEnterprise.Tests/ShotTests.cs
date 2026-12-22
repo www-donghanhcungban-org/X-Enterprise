@@ -104,4 +104,78 @@ public class ShotTests
         await Task.Delay(400, TestContext.Current.CancellationToken);
         host.Shot("narrow-4-sidebar");
     }, width: 600, height: 720, prepare: host => { Seed(host); host.Chat.Problem = "Chưa kết nối được LM Studio."; });
+
+    /// <summary>Cây thư mục giống một dự án thật: tên dài, nhiều loại tệp, số tầng để thấy cách sắp xếp.</summary>
+    static string Project()
+    {
+        string root = Path.Combine(Directory.CreateTempSubdirectory("xe-shot-").FullName, "DA01 Nhà máy Bình Dương");
+        foreach (string folder in new[] { "01 Bản vẽ", "02 Khối lượng", "03 Hồ sơ trình duyệt", "04 Ảnh công trường" })
+            Directory.CreateDirectory(Path.Combine(root, folder));
+        (string, int)[] files = [("Tầng 2 - Thông gió.dwg", 4_812_000), ("Tầng 10 - Thông gió.dwg", 6_204_000), ("Bảng khối lượng ống gió.xlsx", 218_000),
+            ("Biên bản họp giao ban tuần 51 về tiến độ lắp đặt ống gió và bảo ôn tầng kỹ thuật.docx", 64_000), ("Thuyết minh thiết kế.pdf", 2_300_000),
+            ("Hiện trạng trục A5.png", 912_000), ("Hướng dẫn nghiệm thu.mp4", 9_400_000), ("Kiểm tra lưu lượng.py", 3_100), ("Hồ sơ gửi tư vấn.zip", 7_700_000)];
+        for (int i = 0; i < files.Length; i++)
+        {
+            string path = Path.Combine(root, files[i].Item1);
+            using (var stream = File.Create(path)) stream.SetLength(files[i].Item2);
+            File.SetLastWriteTime(path, new DateTime(2026, 12, 21 - i, 16 - i, 5 * i, 0));
+        }
+        return root;
+    }
+
+    static async Task ShowFiles(Host host, Func<string, Task> show)
+    {
+        string root = Project();
+        try
+        {
+            var files = host.Model.Files;
+            files.TogglePin(root);
+            await files.GoAsync(root);
+            files.OpenTab(Path.Combine(root, "02 Khối lượng"), activate: false);
+            files.OpenTab(Path.Combine(root, "04 Ảnh công trường"), activate: false);
+            await Host.Until(() => files.Current.Items.Count == 13);
+            await show(root);
+        }
+        finally
+        {
+            host.Model.Files.Dispose();
+            Directory.Delete(Path.GetDirectoryName(root)!, true);
+        }
+    }
+
+    [Theory]
+    [InlineData(ThemeChoice.Dark)]
+    [InlineData(ThemeChoice.Light)]
+    public Task Files_page_renders(ThemeChoice theme) => Host.Run(host => ShowFiles(host, async root =>
+    {
+        string name = theme.ToString().ToLowerInvariant();
+        host.Model.Options.ThemeIndex = (int)theme;
+        host.Shot(name + "-files-1-folder");
+        var list = host.Find<Avalonia.Controls.ListBox>("List");
+        list.Focus();
+        list.SelectedIndex = 4;
+        list.SelectedItems!.Add(host.Model.Files.Current.Items[6]);
+        host.Shot(name + "-files-2-selected");
+        host.Press(Key.L, RawInputModifiers.Control);
+        host.Shot(name + "-files-3-path");
+        host.Press(Key.Escape);
+        host.Press(Key.F, RawInputModifiers.Control);
+        host.Type("khong co");
+        host.Shot(name + "-files-4-nothing");
+        host.Press(Key.Escape);
+        await host.Model.Files.GoAsync(Path.Combine(root, "Đã xoá"));
+        host.Shot(name + "-files-5-missing");
+        for (int i = 0; i < 9; i++) host.Model.Files.NewTab();
+        await Host.Until(() => host.Model.Files.Current.Items.Count > 0);
+        host.Shot(name + "-files-6-many-tabs");
+    }), page: AppPage.Files);
+
+    [Fact]
+    public Task Files_page_fits_a_narrow_window() => Host.Run(host => ShowFiles(host, async _ =>
+    {
+        host.Shot("narrow-files-1");
+        host.Press(Key.B, RawInputModifiers.Control);
+        await Task.Delay(400, TestContext.Current.CancellationToken);
+        host.Shot("narrow-files-2-sidebar");
+    }), width: 600, height: 720, page: AppPage.Files);
 }

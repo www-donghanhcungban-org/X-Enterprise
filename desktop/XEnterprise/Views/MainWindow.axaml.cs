@@ -20,7 +20,7 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         // Windows vẽ ba nút cửa sổ đè lên góc phải của thanh trên.
-        if (OperatingSystem.IsWindows()) TopBar.Margin = new Thickness(8, 0, 146, 0);
+        if (OperatingSystem.IsWindows()) TopBar.Margin = new Thickness(8, 0, 142, 0);
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
         Activated += (_, _) => { Check(); pulse.Start(); };
         // Cửa sổ khuất không hỏi LM Studio và không đọc trạng thái X-Typing.
@@ -33,7 +33,7 @@ public sealed partial class MainWindow : Window
     {
         if (model is null) return;
         model.Typing.Refresh();
-        if (model.Link != Link.Online && !model.Current.IsBusy) _ = model.RefreshModelsAsync();
+        if (model.IsChat && model.Link != Link.Online && !model.Current.IsBusy) _ = model.RefreshModelsAsync();
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -42,14 +42,25 @@ public sealed partial class MainWindow : Window
         if (model is not null || DataContext is not MainViewModel next) return;
         model = next;
         model.CopyRequested += text => _ = CopyAsync(text);
-        model.FocusComposer += () => Dispatcher.UIThread.Post(Chat.FocusComposer);
+        model.FocusComposer += FocusPage;
         model.PropertyChanged += (_, change) =>
         {
             if (change.PropertyName == nameof(MainViewModel.IsSettingsOpen) && model.IsSettingsOpen)
                 Dispatcher.UIThread.Post(SettingsLayer.FocusFirst);
             if (change.PropertyName == nameof(MainViewModel.IsHelpOpen) && model.IsHelpOpen)
                 Dispatcher.UIThread.Post(HelpLayer.FocusFirst);
+            if (change.PropertyName == nameof(MainViewModel.Page))
+            {
+                FocusPage();
+                Check();
+            }
         };
+    }
+
+    void FocusPage()
+    {
+        if (model!.IsFiles) FilesPage.FocusList();
+        else Dispatcher.UIThread.Post(Chat.FocusComposer);
     }
 
     async Task CopyAsync(string text)
@@ -63,8 +74,10 @@ public sealed partial class MainWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        Chat.FocusComposer();
-        if (model is not null) _ = model.RefreshModelsAsync();
+        if (model is null) return;
+        model.Files.Owner = TryGetPlatformHandle()?.Handle ?? 0;
+        FocusPage();
+        _ = model.RefreshModelsAsync();
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -79,7 +92,20 @@ public sealed partial class MainWindow : Window
     void OnShortcut(object? sender, KeyEventArgs e)
     {
         if (model is null) return;
-        bool control = e.KeyModifiers == KeyModifiers.Control;
+        bool control = e.KeyModifiers == KeyModifiers.Control, controlShift = e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift);
+        if (controlShift && e.Key is Key.E or Key.A)
+        {
+            model.ShowPage(e.Key == Key.E ? AppPage.Files : AppPage.Chat);
+            e.Handled = true;
+            return;
+        }
+        bool covered = model.IsSettingsOpen || model.IsHelpOpen;
+        if (model.IsFiles && !covered)
+        {
+            if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && FilesPage.Escape() || FilesPage.Shortcut(e)) { e.Handled = true; return; }
+            // Phím của trang Trò chuyện không được chạy ngầm khi đang xem tệp.
+            if (control && e.Key is Key.M or Key.K) return;
+        }
         switch (e.Key)
         {
             case Key.Escape when model.Current.IsRenaming || Renaming() is not null: return;
@@ -98,6 +124,71 @@ public sealed partial class MainWindow : Window
         }
         e.Handled = true;
     }
+
+    // ---- Tab: bấm để chọn, bấm giữa để đóng, kéo ngang để đổi chỗ ----
+
+    FolderTab? dragged;
+
+    static FolderTab? TabOf(object? sender) => (sender as StyledElement)?.DataContext as FolderTab;
+
+    void OnTabPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (model is null || TabOf(sender) is not { } tab) return;
+        var properties = e.GetCurrentPoint(this).Properties;
+        if (properties.IsMiddleButtonPressed) model.Files.CloseTab(tab);
+        else if (properties.IsLeftButtonPressed)
+        {
+            model.Files.Activate(tab);
+            dragged = tab;
+            // Giữ con trỏ ở dải tab, vì khung của tab được dựng lại mỗi lần đổi chỗ.
+            e.Pointer.Capture(Tabs);
+            FilesPage.FocusList();
+        }
+        e.Handled = true;
+    }
+
+    void OnTabMoved(object? sender, PointerEventArgs e)
+    {
+        if (dragged is null || model is null) return;
+        double x = e.GetPosition(Tabs).X;
+        int from = model.Files.Tabs.IndexOf(dragged);
+        double Middle(int index) => Tabs.ContainerFromIndex(index)?.Bounds.Center.X ?? x;
+        // Chỉ đổi chỗ khi con trỏ đã qua giữa tab bên cạnh, nên rung tay lúc bấm không làm tab nhảy.
+        if (from > 0 && x < Middle(from - 1)) model.Files.MoveTab(dragged, from - 1);
+        else if (from >= 0 && from < model.Files.Tabs.Count - 1 && x > Middle(from + 1)) model.Files.MoveTab(dragged, from + 1);
+    }
+
+    void OnTabReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        dragged = null;
+        e.Pointer.Capture(null);
+    }
+
+    void OnCloseTabClick(object? sender, RoutedEventArgs e)
+    {
+        if (TabOf(sender) is { } tab) model?.Files.CloseTab(tab);
+        FilesPage.FocusList();
+    }
+
+    // ---- Thanh bên của trang Tệp ----
+
+    static Place? PlaceOf(object? sender) => (sender as StyledElement)?.DataContext as Place;
+
+    void OnPlaceClick(object? sender, RoutedEventArgs e)
+    {
+        if (model is null || PlaceOf(sender) is not { } place) return;
+        _ = model.Files.GoAsync(place.Path);
+        if (model.IsNarrow) model.IsSidebarOpen = false;
+        FilesPage.FocusList();
+    }
+
+    void OnPlacePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed && PlaceOf(sender) is { } place) model?.Files.OpenTab(place.Path, activate: false);
+    }
+
+    void OnPlaceTabClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.OpenTab(place.Path); }
+    void OnUnpinClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.TogglePin(place.Path); }
 
     ChatViewModel? Renaming() => model?.Sidebar.OfType<ChatViewModel>().FirstOrDefault(chat => chat.IsRenaming);
 

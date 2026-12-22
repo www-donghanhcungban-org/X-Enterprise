@@ -146,7 +146,7 @@
           <Grid ColumnDefinitions="30,*">
             <c:Icon Data="{StaticResource IconPrompt}" Weight="2.4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,6,0,0"
                     TextElement.Foreground="{DynamicResource Mint}" />
-            <TextBox Grid.Column="1" x:Name="Composer" Classes="quiet" Text="{Binding Current.Draft}" AcceptsReturn="True" TextWrapping="Wrap"
+            <TextBox Grid.Column="1" x:Name="Composer" NewLine="&#10;" Classes="quiet" Text="{Binding Current.Draft}" AcceptsReturn="True" TextWrapping="Wrap"
                      MaxHeight="240" Padding="0,5" FontSize="{Binding TextSize}" PlaceholderText="Nhập câu hỏi, hoặc / để xem lệnh"
                      t:TelexInput.Enabled="True" AutomationProperties.Name="Câu hỏi" />
           </Grid>

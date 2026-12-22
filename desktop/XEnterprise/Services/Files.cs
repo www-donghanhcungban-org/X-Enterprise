@@ -1,0 +1,244 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+
+namespace XEnterprise.Services;
+
+public enum FileKind { Folder, Drive, Document, Sheet, Image, Media, Cad, Archive, Code, Other }
+
+/// <summary>Một dòng trong danh sách tệp.</summary>
+public sealed record FileItem(string Name, string Path, FileKind Kind, string Type, long? Size, DateTime? Modified, bool Hidden = false)
+{
+    public bool IsFolder => Kind is FileKind.Folder or FileKind.Drive;
+    public string SizeText => Size is { } size ? FileText.Bytes(size) : "";
+    public string ModifiedText => Modified?.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) ?? "";
+}
+
+/// <summary>Lỗi tệp đã viết thành câu cho người dùng.</summary>
+public sealed class FileProblem(string message) : Exception(message);
+
+/// <summary>Mọi thao tác chạm ổ đĩa, tách riêng để bài test thay được phần của Windows.</summary>
+public interface IFiles
+{
+    Task<IReadOnlyList<FileItem>> ListAsync(string folder, CancellationToken cancel);
+    IReadOnlyList<FileItem> Drives();
+    bool FolderExists(string path);
+    bool FileExists(string path);
+    void Open(string path);
+    string CreateFolder(string parent);
+    string Rename(string path, string name);
+    /// <summary>Đưa vào Thùng rác. False khi người dùng bấm Hủy.</summary>
+    Task<bool> RecycleAsync(IReadOnlyList<string> paths, nint owner);
+    Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, nint owner);
+}
+
+public static class FileText
+{
+    static readonly Dictionary<string, (FileKind Kind, string Type)> Known = Build(
+        (FileKind.Document, "PDF", ".pdf"), (FileKind.Document, "Word", ".doc .docx .docm .rtf"),
+        (FileKind.Document, "Văn bản", ".txt .log .md"), (FileKind.Document, "PowerPoint", ".ppt .pptx .pptm"),
+        (FileKind.Sheet, "Excel", ".xls .xlsx .xlsm .xlsb"), (FileKind.Sheet, "Bảng CSV", ".csv .tsv"),
+        (FileKind.Cad, "Bản vẽ AutoCAD", ".dwg .dxf .dwt"), (FileKind.Cad, "Bản lưu tự động AutoCAD", ".sv$"), (FileKind.Other, "Bản sao lưu", ".bak"),
+        (FileKind.Cad, "Revit", ".rvt .rfa .rte .rft"), (FileKind.Cad, "Mô hình IFC", ".ifc .nwd .nwc .nwf"),
+        (FileKind.Image, "Ảnh", ".png .jpg .jpeg .gif .bmp .webp .svg .ico .tif .tiff .heic"),
+        (FileKind.Media, "Video", ".mp4 .mkv .mov .avi .webm .wmv"), (FileKind.Media, "Âm thanh", ".mp3 .wav .m4a .flac .ogg"),
+        (FileKind.Media, "Phụ đề", ".srt .ass .vtt"), (FileKind.Archive, "Tệp nén", ".zip .rar .7z .tar .gz .xz"),
+        (FileKind.Code, "Mã nguồn", ".cs .py .js .ts .tsx .html .css .axaml .xaml .sql .lsp .csproj"),
+        (FileKind.Code, "Dữ liệu", ".json .yaml .yml .xml .toml .ini"), (FileKind.Code, "Tập lệnh", ".ps1 .bat .cmd .sh"),
+        (FileKind.Other, "Ứng dụng", ".exe .msi"), (FileKind.Other, "Lối tắt", ".lnk .url"));
+
+    static Dictionary<string, (FileKind, string)> Build(params (FileKind Kind, string Type, string Extensions)[] rows) =>
+        rows.SelectMany(row => row.Extensions.Split(' ').Select(e => (e, row)))
+            .ToDictionary(p => p.e, p => (p.row.Kind, p.row.Type), StringComparer.OrdinalIgnoreCase);
+
+    public static (FileKind Kind, string Type) Describe(string name)
+    {
+        string extension = Path.GetExtension(name);
+        return Known.TryGetValue(extension, out var known) ? known
+            : (FileKind.Other, extension.Length > 1 ? "Tệp " + extension[1..].ToUpperInvariant() : "Tệp");
+    }
+
+    public static string Bytes(long size)
+    {
+        if (size < 1024) return size.ToString("N0", Vietnamese.Culture) + " B";
+        double value = size;
+        int unit = -1;
+        while (value >= 1024 && unit < 4) { value /= 1024; unit++; }
+        return value.ToString(value < 10 ? "0.#" : "0", Vietnamese.Culture) + " " + new[] { "KB", "MB", "GB", "TB", "PB" }[unit];
+    }
+
+    /// <summary>Đường dẫn gõ hoặc dán vào: bỏ ngoặc kép, mở biến môi trường, trả đường dẫn đầy đủ hoặc null.</summary>
+    public static string? Clean(string? text)
+    {
+        string path = Environment.ExpandEnvironmentVariables(text?.Trim().Trim('"').Trim() ?? "");
+        if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith(@"~\", StringComparison.Ordinal))
+            path = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..];
+        // “C:” trỏ tới thư mục hiện hành của ổ C, không phải gốc ổ.
+        if (path.Length == 2 && path[1] == ':') path += Path.DirectorySeparatorChar;
+        try { return Path.IsPathFullyQualified(path) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) : null; }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
+
+    static readonly HashSet<string> Reserved = new(
+        ["CON", "PRN", "AUX", "NUL", .. Enumerable.Range(1, 9).SelectMany(i => new[] { "COM" + i, "LPT" + i })],
+        StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Lý do tên không dùng được trên Windows, hoặc null. Kiểm giống nhau trên mọi hệ điều hành.</summary>
+    public static string? NameProblem(string name) =>
+        name.Length == 0 ? "Hãy nhập tên."
+        : name.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) >= 0 || name.Any(char.IsControl)
+            ? "Tên không được chứa \\ / : * ? \" < > |"
+        : name[^1] is '.' or ' ' ? "Tên không được kết thúc bằng dấu chấm hoặc dấu cách."
+        : Reserved.Contains(name.Split('.')[0]) ? "Windows dành riêng tên này."
+        : null;
+}
+
+public sealed partial class LocalFiles : IFiles
+{
+    static string Explain(Exception ex, string path) => ex switch
+    {
+        UnauthorizedAccessException => "Bạn chưa có quyền vào “" + path + "”.",
+        DirectoryNotFoundException or FileNotFoundException or DriveNotFoundException => "Không còn thấy “" + path + "”. Có thể đã bị đổi tên hoặc xoá.",
+        _ => "Chưa đọc được “" + path + "”: " + ex.Message,
+    };
+
+    static bool Expected(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.ComponentModel.Win32Exception;
+
+    public Task<IReadOnlyList<FileItem>> ListAsync(string folder, CancellationToken cancel) => Task.Run<IReadOnlyList<FileItem>>(() =>
+    {
+        try
+        {
+            var items = new List<FileItem>();
+            var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false };
+            foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
+            {
+                cancel.ThrowIfCancellationRequested();
+                bool hidden = (entry.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0;
+                if (entry is FileInfo file)
+                {
+                    var (kind, type) = FileText.Describe(file.Name);
+                    items.Add(new FileItem(file.Name, file.FullName, kind, type, file.Length, file.LastWriteTime, hidden));
+                }
+                else items.Add(new FileItem(entry.Name, entry.FullName, FileKind.Folder, "Thư mục", null, entry.LastWriteTime, hidden));
+            }
+            return items;
+        }
+        catch (Exception ex) when (Expected(ex)) { throw new FileProblem(Explain(ex, folder)); }
+    }, cancel);
+
+    public IReadOnlyList<FileItem> Drives()
+    {
+        var drives = new List<FileItem>();
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            try
+            {
+                if (!drive.IsReady) continue;
+                string label = drive.VolumeLabel is { Length: > 0 } name ? name : "Ổ đĩa";
+                drives.Add(new FileItem(label + " (" + drive.Name.TrimEnd('\\') + ")", drive.RootDirectory.FullName, FileKind.Drive,
+                    "Trống " + FileText.Bytes(drive.AvailableFreeSpace) + " / " + FileText.Bytes(drive.TotalSize), null, null));
+            }
+            // Ổ mạng rớt hoặc thẻ nhớ rút giữa chừng: bỏ qua ổ đó.
+            catch (Exception ex) when (Expected(ex)) { }
+        }
+        return drives;
+    }
+
+    public bool FolderExists(string path) => Directory.Exists(path);
+    public bool FileExists(string path) => File.Exists(path);
+
+    public void Open(string path)
+    {
+        try { using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) ?? "" }); }
+        catch (Exception ex) when (Expected(ex) || ex is InvalidOperationException) { throw new FileProblem("Chưa mở được “" + Path.GetFileName(path) + "”: " + ex.Message); }
+    }
+
+    public string CreateFolder(string parent)
+    {
+        try
+        {
+            string name = "Thư mục mới";
+            for (int i = 2; Path.Exists(Path.Combine(parent, name)); i++) name = "Thư mục mới (" + i + ")";
+            return Directory.CreateDirectory(Path.Combine(parent, name)).FullName;
+        }
+        catch (Exception ex) when (Expected(ex)) { throw new FileProblem("Chưa tạo được thư mục: " + ex.Message); }
+    }
+
+    public string Rename(string path, string name)
+    {
+        if (FileText.NameProblem(name) is { } problem) throw new FileProblem(problem);
+        string target = Path.Combine(Path.GetDirectoryName(path)!, name);
+        if (target == path) return path;
+        // Chỉ đổi hoa thường thì đích chính là tệp này trên Windows, không phải trùng tên.
+        if (!string.Equals(target, path, StringComparison.OrdinalIgnoreCase) && Path.Exists(target))
+            throw new FileProblem("Đã có “" + name + "” trong thư mục này.");
+        try
+        {
+            if (Directory.Exists(path)) Directory.Move(path, target);
+            else File.Move(path, target);
+            return target;
+        }
+        catch (Exception ex) when (Expected(ex)) { throw new FileProblem("Chưa đổi được tên: " + ex.Message); }
+    }
+
+    public Task<bool> RecycleAsync(IReadOnlyList<string> paths, nint owner) => Shell(Delete, paths, null, owner);
+
+    public Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, nint owner)
+    {
+        foreach (string path in paths)
+            if (Inside(folder, path)) throw new FileProblem("Không thể đưa “" + Path.GetFileName(path) + "” vào chính nó.");
+        return Shell(move ? Move : Copy, paths, folder, owner);
+    }
+
+    /// <summary>Thư mục đích nằm trong (hoặc chính là) mục đang chuyển.</summary>
+    internal static bool Inside(string folder, string path) =>
+        (Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar)
+            .StartsWith(Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    // Windows tự hiện tiến độ, hỏi khi trùng tên và cho Ctrl+Z trong File Explorer.
+    const uint Move = 1, Copy = 2, Delete = 3;
+    const ushort AllowUndo = 0x40, RenameOnCollision = 0x8, WarnIfPermanent = 0x4000;
+
+    static Task<bool> Shell(uint action, IReadOnlyList<string> paths, string? folder, nint owner)
+    {
+        if (!OperatingSystem.IsWindows()) throw new FileProblem("Thao tác này chỉ chạy trên Windows.");
+        ushort flags = AllowUndo;
+        if (action == Delete) flags |= WarnIfPermanent;
+        // Dán vào đúng thư mục nguồn: tạo “… - Copy” thay vì báo trùng.
+        else if (action == Copy && paths.All(p => string.Equals(Path.GetDirectoryName(p), folder, StringComparison.OrdinalIgnoreCase)))
+            flags |= RenameOnCollision;
+        var done = new TaskCompletionSource<bool>();
+        var thread = new Thread(() =>
+        {
+            var from = Marshal.StringToHGlobalUni(string.Join('\0', paths) + "\0\0");
+            var to = folder is null ? 0 : Marshal.StringToHGlobalUni(folder + "\0\0");
+            try
+            {
+                var request = new Operation { Owner = owner, Action = action, From = from, To = to, Flags = flags };
+                int code = SHFileOperation(ref request);
+                // 1223 và 0x75: người dùng bấm Hủy.
+                if (code is 0 or 1223 or 0x75) done.SetResult(code == 0 && request.Aborted == 0);
+                else done.SetException(new FileProblem("Windows chưa làm được thao tác này (mã " + code + ")."));
+            }
+            finally { Marshal.FreeHGlobal(from); Marshal.FreeHGlobal(to); }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Operation
+    {
+        public nint Owner;
+        public uint Action;
+        public nint From, To;
+        public ushort Flags;
+        public int Aborted;
+        public nint Mappings, Title;
+    }
+
+    [LibraryImport("shell32.dll", EntryPoint = "SHFileOperationW")]
+    private static partial int SHFileOperation(ref Operation request);
+}

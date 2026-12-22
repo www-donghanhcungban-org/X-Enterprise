@@ -243,6 +243,158 @@
     </Style.Animations>
   </Style>
 
+  <!-- Thanh trên: nhóm chuyển trang và tab. Tab đang mở cùng màu với trang bên dưới. -->
+  <Style Selector="Border.pages">
+    <Setter Property="Background" Value="{DynamicResource Raised}" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="Padding" Value="2" />
+  </Style>
+  <Style Selector="Button.page">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource InkSoft}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Padding" Value="11,5" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.page:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Hover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style Selector="Button.page.current /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Picked}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style Selector="Button.page.current c|Icon">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Mint}" />
+  </Style>
+  <Style Selector="Border.tab">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="9,9,0,0" />
+    <Setter Property="Margin" Value="1,0" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource InkSoft}" />
+  </Style>
+  <Style Selector="Border.tab:pointerover">
+    <Setter Property="Background" Value="{DynamicResource Hover}" />
+  </Style>
+  <Style Selector="Border.tab.current">
+    <Setter Property="Background" Value="{DynamicResource Page}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style Selector="Button.close">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.tab:pointerover Button.close, Border.tab.current Button.close">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+
+  <!-- Trang Tệp -->
+  <Style Selector="Border.bar">
+    <Setter Property="Background" Value="{DynamicResource Raised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Height" Value="34" />
+  </Style>
+  <Style Selector="Border.bar:focus-within">
+    <Setter Property="BorderBrush" Value="{DynamicResource Mint}" />
+  </Style>
+  <Style Selector="Border.bar:focus-within TextBlock.hint, :is(UserControl).medium Border.bar TextBlock.hint">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Button.crumb, Button.column">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource InkSoft}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="7,4" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.crumb:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.column:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Hover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style Selector="Button.column">
+    <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Button.column.sorted">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style Selector="TextBlock.cell">
+    <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontFeatures" Value="tnum" />
+    <Setter Property="Padding" Value="7,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
+  <Style Selector="Grid.columns > :is(Control).date"><Setter Property="Width" Value="136" /></Style>
+  <Style Selector="Grid.columns > :is(Control).kind"><Setter Property="Width" Value="190" /></Style>
+  <Style Selector="Grid.columns > :is(Control).size"><Setter Property="Width" Value="92" /></Style>
+  <Style Selector="TextBlock.size"><Setter Property="TextAlignment" Value="Right" /></Style>
+  <Style Selector="Button.size"><Setter Property="HorizontalContentAlignment" Value="Right" /></Style>
+  <Style Selector=":is(UserControl).medium Grid.columns > :is(Control).kind"><Setter Property="IsVisible" Value="False" /></Style>
+  <Style Selector=":is(UserControl).narrow Grid.columns > :is(Control).date"><Setter Property="IsVisible" Value="False" /></Style>
+  <Style Selector="c|Icon.file">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource InkFaint}" />
+  </Style>
+  <Style Selector="c|Icon.file.folder">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Mint}" />
+  </Style>
+  <Style Selector="ListBox.files">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="8,0,12,12" />
+  </Style>
+  <Style Selector="ListBox.files ListBoxItem">
+    <Setter Property="Padding" Value="11,0" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="2" BorderBrush="{DynamicResource Mint}" CornerRadius="7" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ListBox.files ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Hover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style Selector="ListBox.files ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.files ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter, ListBox.files ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Picked}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style Selector="ToggleButton.square">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource InkSoft}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="ToggleButton.square:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Hover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style Selector="ToggleButton.square:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.square:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource MintTint}" />
+    <Setter Property="Foreground" Value="{DynamicResource Mint}" />
+  </Style>
+  <Style Selector="Button.square:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource LineStrong}" />
+  </Style>
+
   <!-- Nút phụ chỉ hiện khi cần, nhưng vẫn tới được bằng bàn phím. -->
   <Style Selector="StackPanel.reveal">
     <Setter Property="Opacity" Value="0" />

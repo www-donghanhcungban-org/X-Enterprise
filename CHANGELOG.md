@@ -4,6 +4,7 @@
 
 ### Added
 
+- Explorer có trang Tệp: trình duyệt tệp nhiều tab trên thanh tiêu đề, lọc không dấu, ghim thư mục, khôi phục tab khi mở lại.
 - Bản mẫu ứng dụng desktop bằng Avalonia ở `desktop/`, trò chuyện qua LM Studio và gõ tiếng Việt bằng lõi X-Typing.
 - Tra cứu tệp và trích nguồn Office theo quyền dự án. Bộ nhớ theo phạm vi có bước duyệt.
 - Kiểm thử hồi quy cho AI-Launch, Office và gói cài Windows. Hai gói phát hành có tệp SHA-256 đi kèm.
@@ -13,6 +14,7 @@
 
 ### Changed
 
+- Ứng dụng desktop đổi tên thành Explorer, tệp chạy là `X-Explorer.exe`. Dữ liệu cũ giữ nguyên chỗ.
 - `xmcp serve` và `xmcp stdio` kiểm biến môi trường lúc khởi động và thoát mã 2 nếu `XMCP_CAD_BRIDGE`, `XMCP_ALLOW_SNAPSHOTS`, `XMCP_HOME`
   hoặc `XMCP_DXF_DIR` sai; thông báo chỉ nêu tên biến. `XMCP_HOME` tương đối trước đây được nhận, nay bị từ chối.
 - Tra cứu trực tiếp khi xác định được tệp hoặc ô duy nhất. Bộ chọn thử nghiệm chỉ chạy khi gọi `/lora`.
@@ -20,6 +22,7 @@
 
 ### Fixed
 
+- Shift+Enter trong ô câu hỏi trên Windows chèn đúng một ký tự xuống dòng. Tên ứng dụng không còn đè lên nút ở góc trái.
 - Giữ dữ liệu khi gỡ bản mới. Trước khi nâng cấp, dừng hub và sao lưu toàn bộ thư mục dữ liệu. Tránh chạy trình gỡ 0.4.0 trên thư mục chứa dữ liệu.
 - Giữ hiệu lực bản sao lưu khi phát lại yêu cầu không đổi. So khớp chủ đề Unicode và mã kỹ thuật đầy đủ.
 - Xác minh SHA-256 của Python nhúng trước khi giải nén.
