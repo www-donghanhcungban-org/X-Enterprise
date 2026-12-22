@@ -41,3 +41,16 @@ updates:
         update-types: ["minor", "patch"]
     commit-message:
       prefix: chore(deps)
+
+  - package-ecosystem: nuget
+    directories: [/desktop/XEnterprise, /desktop/XEnterprise.Tests]
+    open-pull-requests-limit: 3
+    schedule:
+      interval: monthly
+    groups:
+      # Các gói Avalonia phải cùng phiên bản.
+      desktop:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: chore(deps)
