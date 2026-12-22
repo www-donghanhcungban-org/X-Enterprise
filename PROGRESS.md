@@ -4,6 +4,8 @@
 
 ## Đang làm
 
+- D-024, D-025 · [Ứng dụng desktop Avalonia](desktop/README.md) là bản mẫu trong `desktop/`, tách khỏi AI-Launch. Kiểm bằng `python scripts/test_desktop.py`. Chờ thử trên Windows với LM Studio và X-Typing thật (gõ, chat dài, RAM, thời gian mở) trước khi chuyển thêm chức năng.
+
 - [AI-Launch tích hợp](launcher/README.md) · Dựng bằng `python launcher/build.py`, kiểm bằng `python launcher/smoke.py`. Repo ngoài chỉ quản lý đường dẫn và cách chạy. Khi clone mới dùng Double Folder.
 
 - D-008 · [Hub đa năng](docs/plans/2026-12-20-hub-da-nang.md) theo [ADR-0003](docs/adr/0003-hub-da-nang.md). Office đang ở mức CLI. VPS, website và webapp là hướng tích hợp sau, chưa kết nối máy chủ.

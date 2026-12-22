@@ -4,6 +4,7 @@
 
 ### Added
 
+- Bản mẫu ứng dụng desktop bằng Avalonia ở `desktop/`, trò chuyện qua LM Studio và gõ tiếng Việt bằng lõi X-Typing.
 - Tra cứu tệp và trích nguồn Office theo quyền dự án. Bộ nhớ theo phạm vi có bước duyệt.
 - Kiểm thử hồi quy cho AI-Launch, Office và gói cài Windows. Hai gói phát hành có tệp SHA-256 đi kèm.
 

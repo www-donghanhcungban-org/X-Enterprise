@@ -162,3 +162,17 @@
 - Chọn: Ngoại lệ có hạn cho pathspec vì chỉ là công cụ dev gián tiếp, không đóng gói
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: MPL-2.0 chỉ ràng buộc tệp của chính gói, không lây sang mã dự án, không phân phối. Bỏ mypy làm giảm chất lượng kiểm kiểu.
 - Đường lùi: Xoá mục pathspec ở license-policy.json và thay mypy bằng công cụ khác
+
+### D-024 · 2026-12-22T21:30:29+00:00 · Dùng nền tảng nào cho ứng dụng desktop không dựa trên web?
+
+- Phương án: (1) Avalonia 12 trên .NET 10 · (2) WPF hoặc WinUI 3 · (3) Rust với Slint hoặc egui
+- Chọn: Avalonia 12 trên .NET 10
+- Lý do (tiêu chí chất lượng cuối): Dùng lại nguyên văn lõi C# của X-Typing, tự vẽ được giao diện riêng, kiểm cửa sổ được trên CI Linux. Chi tiết ở ADR-0005.
+- Đường lùi: Xóa desktop/ và các bước CI tương ứng. AI-Launch không đổi.
+
+### D-025 · 2026-12-22T21:30:49+00:00 · Đưa X-Typing vào ứng dụng desktop bằng cách nào?
+
+- Phương án: (1) Chép nguyên văn sáu tệp lõi, ghim commit và mã băm · (2) Git submodule tới repo X-typing · (3) Chỉ dựa vào ứng dụng X-Typing đang chạy trên máy
+- Chọn: Chép nguyên văn sáu tệp lõi, ghim commit và mã băm
+- Lý do (tiêu chí chất lượng cuối): Clone và CI không cần bước thêm, máy kiểm được tệp chưa bị sửa tay, vẫn gõ được khi X-Typing chưa mở. Tự nhường khi X-Typing đang chạy.
+- Đường lùi: Chọn chế độ Tắt trong Cài đặt, hoặc xóa XTyping.Core và thư mục Typing.

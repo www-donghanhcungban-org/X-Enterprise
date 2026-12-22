@@ -49,6 +49,10 @@ Máy chủ MCP cục bộ cho một máy làm việc: nối AI với AutoCAD và
 
 **Trạng thái (2026-12-19): hub chạy được (nhắn tin, bàn giao, claim, CAD đọc/ghi có kiểm soát). Chưa thử trên Revit.**
 
+## Ứng dụng desktop (bản mẫu)
+
+Trò chuyện với model của LM Studio trong cửa sổ native, có sẵn bộ gõ X-Typing. Xem [cách chạy và dựng](desktop/README.md).
+
 ## Cài một file (Windows + AutoCAD 2026)
 
 Tải `XMCP-Setup-<phiên bản>.exe` ở mục Releases, đóng AutoCAD rồi chạy. Không cần quyền quản trị, không cần cài Python hay .NET.
