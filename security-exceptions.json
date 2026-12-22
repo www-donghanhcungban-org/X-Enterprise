@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "cve": "CVE-2026-137940",
+    "reason": "Pillow 13.0.0 là bản mới nhất, chưa có bản vá (GHSA-rr9w-vmjp-9cg9, mức vừa, tra 2026-12-23). Lỗi nằm ở phép chia và chia dư của ImageMath; mã dự án chỉ gọi Image.open, thumbnail, convert, save ở launcher/media.py. Có bản vá thì nâng và gỡ mục này.",
+    "approved_by": "Chủ repo www-donghanhcungban-org (duyệt 2026-12-23)",
+    "expires": "2027-01-22"
+  }
+]
