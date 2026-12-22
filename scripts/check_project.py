@@ -76,7 +76,15 @@ def main() -> None:
         framework(args.framework, args.record)
         return
     if not args.extras_only:
-        paths = ["src", "tests", "launcher", "office", "scripts/check_project.py"]
+        paths = [
+            "src",
+            "tests",
+            "launcher",
+            "office",
+            "scripts/check_project.py",
+            "scripts/sync_xtyping.py",
+            "scripts/test_desktop.py",
+        ]
         run(PY, "-m", "ruff", "format", "--check", *paths)
         run(PY, "-m", "ruff", "check", *paths)
         run(PY, "-m", "mypy")

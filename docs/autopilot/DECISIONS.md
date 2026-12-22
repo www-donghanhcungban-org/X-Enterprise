@@ -162,3 +162,31 @@
 - Chọn: Ngoại lệ có hạn cho pathspec vì chỉ là công cụ dev gián tiếp, không đóng gói
 - Lý do (tiêu chí chất lượng cuối): Đúng và an toàn: MPL-2.0 chỉ ràng buộc tệp của chính gói, không lây sang mã dự án, không phân phối. Bỏ mypy làm giảm chất lượng kiểm kiểu.
 - Đường lùi: Xoá mục pathspec ở license-policy.json và thay mypy bằng công cụ khác
+
+### D-024 · 2026-12-22T21:30:29+00:00 · Dùng nền tảng nào cho ứng dụng desktop không dựa trên web?
+
+- Phương án: (1) Avalonia 12 trên .NET 10 · (2) WPF hoặc WinUI 3 · (3) Rust với Slint hoặc egui
+- Chọn: Avalonia 12 trên .NET 10
+- Lý do (tiêu chí chất lượng cuối): Dùng lại nguyên văn lõi C# của X-Typing, tự vẽ được giao diện riêng, kiểm cửa sổ được trên CI Linux. Chi tiết ở ADR-0005.
+- Đường lùi: Xóa desktop/ và các bước CI tương ứng. AI-Launch không đổi.
+
+### D-025 · 2026-12-22T21:30:49+00:00 · Đưa X-Typing vào ứng dụng desktop bằng cách nào?
+
+- Phương án: (1) Chép nguyên văn sáu tệp lõi, ghim commit và mã băm · (2) Git submodule tới repo X-typing · (3) Chỉ dựa vào ứng dụng X-Typing đang chạy trên máy
+- Chọn: Chép nguyên văn sáu tệp lõi, ghim commit và mã băm
+- Lý do (tiêu chí chất lượng cuối): Clone và CI không cần bước thêm, máy kiểm được tệp chưa bị sửa tay, vẫn gõ được khi X-Typing chưa mở. Tự nhường khi X-Typing đang chạy.
+- Đường lùi: Chọn chế độ Tắt trong Cài đặt, hoặc xóa XTyping.Core và thư mục Typing.
+
+### D-026 · 2026-12-22T22:00:36+00:00 · Cập nhật lõi X-Typing khi bản 1.5.0 còn nằm ở PR #14 chưa merge?
+
+- Phương án: (1) Ghim commit 6dfe3f3 của PR #14 · (2) Chờ PR #14 merge rồi mới đồng bộ
+- Chọn: Ghim commit 6dfe3f3 của PR #14
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu cập nhật và đây là thay đổi duy nhất so với bản đang ghim. Nguồn vẫn ghim theo commit và mã băm, test desktop đạt.
+- Đường lùi: Checkout 836b1cf ở X-typing, chạy lại scripts/sync_xtyping.py và hoàn nguyên phần nối.
+
+### D-027 · 2026-12-22T22:09:25+00:00 · Đưa phần nào của X-Typing 1.6.0 (PR #16, chưa merge) vào ứng dụng desktop?
+
+- Phương án: (1) Lõi và phần soát câu bằng thống kê trong máy, tắt sẵn · (2) Toàn bộ, gồm hỏi AI bên ngoài, nhật ký và gửi báo cáo · (3) Chỉ lõi ghép chữ, không soát câu
+- Chọn: Lõi và phần soát câu bằng thống kê trong máy, tắt sẵn
+- Lý do (tiêu chí chất lượng cuối): Ứng dụng cam kết chỉ nối tới máy này. Phần gọi AI và nhật ký dựa vào .NET Framework, DPAPI và gửi chữ đang gõ ra ngoài. Phần thống kê không cần mạng và đã được đo ở X-typing.
+- Đường lùi: Tắt Soát cả câu trong Cài đặt, hoặc đồng bộ lại từ cde0de0 và hoàn nguyên phần nối.

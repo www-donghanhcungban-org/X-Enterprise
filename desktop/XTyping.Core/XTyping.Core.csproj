@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Lõi ghép chữ của X-Typing, chép nguyên văn vào engine/. Nguồn và commit: SOURCE.json.
+       Không sửa tay các tệp đó: sửa ở repo X-typing rồi chạy scripts/sync_xtyping.py. -->
+  <PropertyGroup>
+    <!-- Mã gốc viết cho .NET Framework 4.8, không có chú thích nullable. -->
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!-- Tên tài nguyên do Lexicon.cs và Foreign.cs quy định. -->
+  <ItemGroup>
+    <EmbeddedResource Include="engine\english.txt" LogicalName="XTyping.english.txt" />
+    <EmbeddedResource Include="engine\syllables.txt" LogicalName="XTyping.syllables.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="X-Enterprise" />
+    <InternalsVisibleTo Include="XEnterprise.Tests" />
+  </ItemGroup>
+
+</Project>

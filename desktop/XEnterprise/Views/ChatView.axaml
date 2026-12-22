@@ -1,0 +1,184 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:XEnterprise.Controls"
+             xmlns:t="using:XEnterprise.Typing"
+             xmlns:vm="using:XEnterprise.ViewModels"
+             x:Class="XEnterprise.Views.ChatView"
+             x:DataType="vm:MainViewModel">
+  <Grid RowDefinitions="*,Auto">
+
+    <!-- Hội thoại -->
+    <ScrollViewer x:Name="Thread" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !Current.IsEmpty}">
+      <ItemsControl ItemsSource="{Binding Current.Messages}" MaxWidth="792" Margin="24,8,24,28"
+                    TextElement.FontSize="{Binding TextSize}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:MessageViewModel">
+            <Panel>
+              <!-- Bạn: › -->
+              <Border IsVisible="{Binding IsUser}" Background="{DynamicResource Raised}" CornerRadius="10" Padding="10,11,16,11" Margin="0,22,0,0">
+                <Grid ColumnDefinitions="30,*">
+                  <c:Icon Data="{StaticResource IconPrompt}" Weight="2.4" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,2,0,0"
+                          TextElement.Foreground="{DynamicResource Mint}" AutomationProperties.Name="Bạn" />
+                  <SelectableTextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" LineSpacing="5"
+                                       SelectionBrush="{DynamicResource LineStrong}" />
+                </Grid>
+              </Border>
+              <!-- Trợ lý: _ -->
+              <Grid IsVisible="{Binding IsAnswer}" ColumnDefinitions="30,*" RowDefinitions="Auto,Auto,Auto" Margin="10,18,16,0" Background="Transparent">
+                <c:Icon Classes="cursor" Classes.live="{Binding IsStreaming}" Data="{StaticResource IconCursor}"
+                        VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.Name="Trợ lý" />
+                <c:AnswerView Grid.Column="1" IsVisible="{Binding HasText}" />
+                <TextBlock Grid.Column="1" Classes="soft" IsVisible="{Binding IsWaiting}" Text="Đang chờ model…" />
+                <Border Grid.Row="1" Grid.Column="1" IsVisible="{Binding HasNotice}" Background="{DynamicResource WarnTint}" CornerRadius="8" Padding="12,8" Margin="0,10,0,0" HorizontalAlignment="Left">
+                  <SelectableTextBlock Text="{Binding Notice}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" FontSize="13.5" />
+                </Border>
+                <StackPanel Grid.Row="2" Grid.Column="1" Classes="reveal" Classes.always="{Binding IsLast}" Orientation="Horizontal"
+                            Margin="-7,6,0,0" IsVisible="{Binding CanAct}">
+                  <Button Classes="square small" ToolTip.Tip="Sao chép" AutomationProperties.Name="Sao chép" IsVisible="{Binding HasText}"
+                          Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).CopyCommand}" CommandParameter="{Binding}">
+                    <c:Icon Data="{StaticResource IconCopy}" Size="16" />
+                  </Button>
+                  <Button Classes="square small" ToolTip.Tip="Tạo lại (Ctrl+R)" AutomationProperties.Name="Tạo lại" IsVisible="{Binding IsLast}"
+                          Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RegenerateCommand}">
+                    <c:Icon Data="{StaticResource IconRetry}" Size="16" />
+                  </Button>
+                  <Button Classes="square small" ToolTip.Tip="Sửa câu hỏi (↑)" AutomationProperties.Name="Sửa câu hỏi" IsVisible="{Binding IsLast}"
+                          Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).EditLastCommand}">
+                    <c:Icon Data="{StaticResource IconEdit}" Size="16" />
+                  </Button>
+                  <TextBlock Classes="faint" Text="{Binding Stats}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </StackPanel>
+              </Grid>
+            </Panel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+    <Button x:Name="ToEnd" Classes="square" Background="{DynamicResource Raised}" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1" CornerRadius="16"
+            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,8" IsVisible="False" Click="OnToEnd"
+            ToolTip.Tip="Xuống cuối" AutomationProperties.Name="Xuống cuối">
+      <c:Icon Data="{StaticResource IconDown}" />
+    </Button>
+
+    <!-- Lúc chưa có gì -->
+    <ScrollViewer IsVisible="{Binding Current.IsEmpty}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel VerticalAlignment="Center" MaxWidth="744" Margin="24,16">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="-6,0,0,14">
+          <c:Icon Data="{StaticResource IconPrompt}" Size="44" Weight="5" TextElement.Foreground="{DynamicResource Mint}" />
+          <c:Icon Data="{StaticResource IconCursor}" Size="44" Weight="5" Margin="-12,0,0,0" TextElement.Foreground="{DynamicResource Mint}" />
+        </StackPanel>
+        <TextBlock Text="Hôm nay bạn cần làm gì?" FontSize="28" FontWeight="SemiBold" LetterSpacing="-0.4" />
+        <TextBlock Classes="soft" Margin="0,8,0,26" TextWrapping="Wrap" FontSize="15"
+                   Text="Hỏi model chạy ngay trên máy bạn. Nội dung không gửi ra ngoài." />
+
+        <ItemsControl ItemsSource="{Binding Starters}" IsVisible="{Binding IsOnline}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><UniformGrid x:Name="StarterGrid" Columns="2" ColumnSpacing="10" RowSpacing="10" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:Starter">
+              <Button Classes="row" Padding="16,13" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="10"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).UseStarterCommand}" CommandParameter="{Binding}">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Classes="faint" Text="{Binding Hint}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Chưa có LM Studio: ba bước, tự nối lại khi máy chủ lên. -->
+        <Border IsVisible="{Binding IsOffline}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="20,18">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="heading" Text="Bật LM Studio để bắt đầu" />
+            <StackPanel Spacing="7">
+              <TextBlock Classes="soft" TextWrapping="Wrap" Text="1.  Mở LM Studio trên máy này." />
+              <TextBlock Classes="soft" TextWrapping="Wrap" Text="2.  Vào mục Developer, bật máy chủ (Start server)." />
+              <TextBlock Classes="soft" TextWrapping="Wrap" Text="3.  Nạp một model. Ứng dụng sẽ tự nối trong vài giây." />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+              <Button Classes="main" Content="Thử lại" Command="{Binding RefreshModelsCommand}" />
+              <Button Classes="flat" Content="Đổi địa chỉ" Command="{Binding ToggleSettingsCommand}" />
+            </StackPanel>
+            <TextBlock Classes="faint" Text="{Binding LinkProblem}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <Border IsVisible="{Binding HasNoModel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="20,18">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="heading" Text="LM Studio đang chạy nhưng chưa có model" />
+            <TextBlock Classes="soft" TextWrapping="Wrap" Text="Tải một model trong LM Studio. Ứng dụng sẽ tự nhận ra." />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Ô soạn -->
+    <StackPanel Grid.Row="1" MaxWidth="792" Margin="24,0,24,16">
+      <Border Classes="sheet" IsVisible="{Binding IsSlashOpen}" Padding="6" Margin="0,0,0,8">
+        <ItemsControl ItemsSource="{Binding Slash}" x:Name="SlashList">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:SlashCommand">
+              <Button Classes="row" Focusable="False" Padding="12,7"
+                      Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RunSlashCommand}" CommandParameter="{Binding}">
+                <Grid ColumnDefinitions="110,*,Auto">
+                  <TextBlock Text="{Binding Name}" FontFamily="{StaticResource MonoFont}" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource Mint}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Classes="key" Text="{Binding Shortcut}" />
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
+      <Grid IsVisible="{Binding !Current.IsEmpty}">
+        <Border IsVisible="{Binding IsOffline}" Background="{DynamicResource WarnTint}" CornerRadius="10" Padding="14,6,6,6" Margin="0,0,0,8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding LinkProblem}" Foreground="{DynamicResource Warn}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Classes="flat" Content="Thử lại" Command="{Binding RefreshModelsCommand}" />
+          </Grid>
+        </Border>
+      </Grid>
+
+      <Border Classes="box" Padding="10,10,8,8">
+        <Grid RowDefinitions="Auto,Auto">
+          <Grid ColumnDefinitions="30,*">
+            <c:Icon Data="{StaticResource IconPrompt}" Weight="2.4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,6,0,0"
+                    TextElement.Foreground="{DynamicResource Mint}" />
+            <TextBox Grid.Column="1" x:Name="Composer" Classes="quiet" Text="{Binding Current.Draft}" AcceptsReturn="True" TextWrapping="Wrap"
+                     MaxHeight="240" Padding="0,5" FontSize="{Binding TextSize}" PlaceholderText="Nhập câu hỏi, hoặc / để xem lệnh"
+                     t:TelexInput.Enabled="True" AutomationProperties.Name="Câu hỏi" />
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="0,6,0,0">
+            <Button Classes="flat" Padding="8,5" Margin="22,0,0,0" Command="{Binding ToggleTypingCommand}" ToolTip.Tip="{Binding TypingHint}" AutomationProperties.Name="{Binding TypingHint}" Focusable="False">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Border CornerRadius="4" Padding="5,1" Background="{DynamicResource MintTint}" IsVisible="{Binding TypingOn}">
+                  <TextBlock Text="VI" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource Mint}" />
+                </Border>
+                <Border CornerRadius="4" Padding="5,1" Background="{DynamicResource Hover}" IsVisible="{Binding !TypingOn}">
+                  <TextBlock Text="EN" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource InkSoft}" />
+                </Border>
+                <TextBlock Text="X-Typing" FontSize="13" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="1" Classes="flat" Padding="8,5" Click="OnSlashClick" ToolTip.Tip="Xem lệnh" Focusable="False">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <c:Icon Data="{StaticResource IconSlash}" Size="15" />
+                <TextBlock Text="Lệnh" FontSize="13" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <TextBlock Grid.Column="3" x:Name="SendHint" Classes="key" Margin="0,0,12,0" Text="Shift+Enter xuống dòng" IsVisible="{Binding !Current.IsBusy}" />
+            <TextBlock Grid.Column="3" Classes="key" Margin="0,0,12,0" Text="Esc để dừng" IsVisible="{Binding Current.IsBusy}" />
+            <Button Grid.Column="4" Classes="main round" Command="{Binding SendCommand}" IsVisible="{Binding !Current.IsBusy}" ToolTip.Tip="Gửi (Enter)" AutomationProperties.Name="Gửi">
+              <c:Icon Data="{StaticResource IconSend}" Weight="2.2" />
+            </Button>
+            <Button Grid.Column="4" Classes="main round" Command="{Binding StopCommand}" IsVisible="{Binding Current.IsBusy}" ToolTip.Tip="Dừng (Esc)" AutomationProperties.Name="Dừng">
+              <c:Icon Data="{StaticResource IconStop}" Filled="True" Size="16" />
+            </Button>
+          </Grid>
+        </Grid>
+      </Border>
+    </StackPanel>
+  </Grid>
+</UserControl>

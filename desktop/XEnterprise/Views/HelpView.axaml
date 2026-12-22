@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:XEnterprise.Controls"
+             xmlns:v="using:XEnterprise.Views"
+             xmlns:vm="using:XEnterprise.ViewModels"
+             x:Class="XEnterprise.Views.HelpView"
+             x:DataType="vm:MainViewModel"
+             KeyboardNavigation.TabNavigation="Cycle">
+  <Panel>
+    <Border Background="{DynamicResource Scrim}" PointerPressed="OnScrim" />
+    <Border Classes="sheet" MaxWidth="520" Margin="20,56,20,24" VerticalAlignment="Center" Background="{DynamicResource Page}">
+      <Grid RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="28,18,14,6">
+          <TextBlock Text="Phím tắt" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" x:Name="Close" Classes="square" Command="{Binding ToggleHelpCommand}" ToolTip.Tip="Đóng (Esc)" AutomationProperties.Name="Đóng">
+            <c:Icon Data="{StaticResource IconClose}" />
+          </Button>
+        </Grid>
+        <ScrollViewer Grid.Row="1">
+          <ItemsControl ItemsSource="{x:Static v:HelpView.Keys}" Margin="28,4,28,24">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="v:KeyHelp">
+                <Grid ColumnDefinitions="*,Auto" MinHeight="34">
+                  <TextBlock Text="{Binding Action}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <Border Grid.Column="1" Background="{DynamicResource Hover}" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Keys}" FontSize="12.5" Foreground="{DynamicResource InkSoft}" />
+                  </Border>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Panel>
+</UserControl>

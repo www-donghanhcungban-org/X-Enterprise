@@ -34,9 +34,9 @@ jobs:
       - name: licenses
         run: .venv/bin/python scripts/supply_chain.py licenses
       - name: format
-        run: .venv/bin/ruff format --check src tests launcher office scripts/check_project.py
+        run: .venv/bin/ruff format --check src tests launcher office scripts/check_project.py scripts/sync_xtyping.py scripts/test_desktop.py
       - name: lint
-        run: .venv/bin/ruff check src tests launcher office scripts/check_project.py
+        run: .venv/bin/ruff check src tests launcher office scripts/check_project.py scripts/sync_xtyping.py scripts/test_desktop.py
       - name: typecheck
         run: .venv/bin/mypy
       - name: build
@@ -56,6 +56,9 @@ jobs:
         run: |
           dotnet restore addin/tests/XmcpPure.Tests --locked-mode
           dotnet test addin/tests/XmcpPure.Tests --no-restore --nologo
+      # Cửa sổ Avalonia chạy ở chế độ headless nên không cần Windows.
+      - name: test desktop
+        run: .venv/bin/python scripts/test_desktop.py
 
   # Python mới nhất (máy dev chạy 3.15; `gate` ở trên giữ sàn 3.13). Job riêng để không đổi tên check bắt buộc `gate`.
   test-py-latest:
