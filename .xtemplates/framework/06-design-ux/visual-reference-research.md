@@ -1,7 +1,7 @@
 ---
 title: Nghiên cứu tham chiếu và chuyển thành quyết định UI
 kind: method
-updated: 2026-12-08
+updated: 2026-12-21
 ---
 
 # Nghiên cứu tham chiếu và chuyển thành quyết định UI
@@ -48,6 +48,11 @@ interaction hoặc mức độ sử dụng thực tế. Không gọi một patte
 Connector thiết kế như kho screen/flow chỉ dùng khi đã khả dụng và quyền truy cập phù hợp. Không
 cần thuê bao để thực hiện phương pháp: dùng nguồn người dùng cung cấp, nguồn công khai và công cụ
 đang có. Không tự cài provider, yêu cầu đăng nhập hoặc mua quyền để đạt đủ số tham chiếu.
+
+Kho tri thức ngoài `stored-kb` là nguồn tuỳ chọn: có trên PATH thì tra thêm với `min_evidence=3`,
+`reuse="permissive"` (cách gọi theo `--help` của công cụ; giao diện chưa xác minh trong khung), không có thì bỏ
+qua. Kết quả chỉ gợi nguồn cần đọc: vẫn tự đọc lại nguồn đã ghim SHA, ghi tên truy xuất ở cột nguồn, và
+không dùng điểm số của nó làm cổng. Không vendor dữ liệu của kho vào `framework/`.
 
 Chỉ truy xuất các mục liên quan dự án; không enumerate rồi gom catalog thành thư viện/dataset
 riêng. Điều kiện dịch vụ và quyền nguồn giới hạn việc dùng asset; quyền đọc một màn không đồng

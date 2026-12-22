@@ -6,8 +6,9 @@
 không tự nới được — AUD-HAR-685) + mảnh `changelog.d/`, ra ngoài hoặc chạm sổ sách (§2.2) thì bằng chứng đỏ; trong worktree
 đó máy không tick PLAN, task được giao có bằng chứng xanh coi như đã đóng (S-403). Cây chính và worktree không đăng ký (kể
 cả worktree do công cụ agent tạo — Q-2) so với HEAD và chỉ ghi `scope_outside`; task thuộc một mục đăng ký mang `pr`
-(worker ghi bằng `note_pr` khi mở PR) thì so thêm file của PR đã merge, ra ngoài hay không so được → đỏ (S-420). Lệnh
-ghi sổ trong worktree song song exit 2 (S-412). `loop status`: task kế nằm trong nhóm ≥ 2 task sẵn sàng có `files:` đôi một không giao (cùng phép so của
+(worker ghi bằng `note_pr` khi mở PR) thì so thêm file của PR đã merge, ra ngoài hay không so được → đỏ (S-420). Worker
+lượt cũ (lát đã giao lại, `epoch` của mục đăng ký thấp hơn lượt hiện hành) không ghi được bằng chứng xanh, số PR hay dấu
+tick (`epoch_problem`, AUD-HAR-1006). Lệnh ghi sổ trong worktree song song exit 2 (S-412). `loop status`: task kế nằm trong nhóm ≥ 2 task sẵn sàng có `files:` đôi một không giao (cùng phép so của
 `plan waves`) → `topology: parallel` kèm `wave`; `parallel: off` trong xt.yaml trả hành vi trước ADR-0075. CHANGELOG:
 `changelog-check` kiểm thêm mảnh, `changelog compile` gộp mảnh vào `[Unreleased]` rồi xoá (S-408).
 `core` là module `xt` (PLAN, git, state), truyền vào để không import vòng.
@@ -147,15 +148,56 @@ def _registration(core: ModuleType, base: Path, tree: Tree) -> Optional[tuple[st
     return (str(tree[0]), entry, main_st) if main and _valid_entry(entry) else None
 
 
+def _epoch(entry: Doc) -> int:
+    """Lượt giao của mục đăng ký; thiếu hay không phải số nguyên dương → 0 (thấp hơn mọi lượt thật)."""
+    value = entry.get("epoch")
+    return value if type(value) is int and value > 0 else 0
+
+
+def _outranked(table: object, entry: Doc) -> str:
+    """Lý do khi bảng `worktrees` có mục giao cùng task ở lượt cao hơn `entry` (giao lại trên cùng máy); không có → ""."""
+    mine = {str(a) for a in entry["assigned"]}
+    rivals = [e for e in (table.values() if isinstance(table, dict) else []) if _valid_entry(e)]
+    top = max((_epoch(e) for e in rivals if mine & {str(a) for a in e["assigned"]}), default=0)
+    return f"lượt r{_epoch(entry)} đã bị thay bằng r{top} (lát đã giao lại)" if top > _epoch(entry) else ""
+
+
+def epoch_problem(core: ModuleType, table: object, entry: Doc, branch: str = "", merged: bool = False) -> str:
+    """Rào lượt ở phía nhận (ADR-0124 P-4, AUD-HAR-1006): lý do từ chối khi `entry` không thuộc lượt hiện hành, hoặc "".
+    So với bảng `worktrees`; nhánh (`branch` đang đứng, không thì nhánh đã ghi trong mục) là ref nhận việc của
+    `xt_worker` thì so thêm với ref lượt cao nhất trên remote — nơi duy nhất thấy lượt giao ở máy khác. Lượt của worker
+    là số nhỏ hơn giữa `epoch` và lượt trong tên nhánh. Không đọc được ref → từ chối. Nhánh khác không gọi mạng.
+    `merged`: PR đã merge, ref của chính lượt đó có thể đã bị xoá nên chỉ lượt cao hơn mới là lệch."""
+    why = _outranked(table, entry)
+    worker = None if why else core.addon("worker")
+    names = [f"refs/heads/{n}" for n in (branch, entry.get("branch"))]
+    claimed = next((p for n in names if (p := worker.parse_ref(n))), None) if worker else None
+    if worker is None or claimed is None:
+        return why
+    plan, first, named = claimed
+    try:
+        held = worker.claims(worker.GhRemote(core).refs(plan))
+    except (core.PrInputError, ValueError) as exc:
+        return f"không đọc được ref lượt của {first}: {exc}"
+    own, top = min(_epoch(entry), named), int(held.get(first, {}).get("epoch", 0))
+    current = own > 0 and (own == top or (merged and top < own))
+    return "" if current else f"lượt r{own} của {first} khác lượt ref cao nhất r{top} — worker không giữ lượt hiện hành"
+
+
 def note_pr(core: ModuleType, base: Path, pr: int, head: str) -> bool:
     """Worker mở PR (S-420 vế 2, T-5321): ghi `pr` (số > 0), `head` (SHA đầy đủ) và `branch` (nhánh của worktree) vào mục
     đăng ký của worktree `base` trong state cây chính, dưới khoá. Phải gọi lại sau MỖI lần đẩy: `head` lệch `head.sha`
     của PR thì nhánh chính không tick. Cây chính, worktree không đăng ký, đầu vào hỏng hay
-    mục bị gỡ trước khi ghi → False, không ghi gì. Mục cũ không có ba trường vẫn hợp lệ (hành vi S-419/S-403)."""
+    mục bị gỡ trước khi ghi → False, không ghi gì. Lượt cũ (`epoch_problem`; bảng kiểm lại trong khoá) → False, in lý
+    do. Mục cũ không có ba trường vẫn hợp lệ (hành vi S-419/S-403)."""
     tree = _tree(core, base)
     reg = _registration(core, base, tree) if tree else None
     main = _main_project(core, base, tree) if tree and reg else None
     if tree is None or main is None or type(pr) is not int or pr <= 0 or not SHA_RE.fullmatch(head):
+        return False
+    stale = epoch_problem(core, reg[2][STATE_KEY], reg[1], tree[3]) if reg else ""
+    if stale:
+        print(f"✗ không ghi PR #{pr}: {stale}", file=sys.stderr)
         return False
     key = str(tree[0])
     done: list[str] = []
@@ -164,7 +206,7 @@ def note_pr(core: ModuleType, base: Path, pr: int, head: str) -> bool:
         done.clear()  # `update_state` áp lại khi `rev` lệch: chỉ lần áp cuối quyết định kết quả
         table = cur.get(STATE_KEY)
         entry = table.get(key) if isinstance(table, dict) else None
-        if not _valid_entry(entry):
+        if not _valid_entry(entry) or _outranked(table, entry):
             return None
         entry.update(pr=pr, head=head, branch=tree[3])
         done.append(key)
@@ -233,8 +275,8 @@ def _base_plan(core: ModuleType, base: Path, tree: Tree, sha: str, plan: str) ->
 
 def _registered(core: ModuleType, base: Path, tree: Tree, task: str, reg: tuple[str, Doc, Doc]) -> Doc:
     """Worktree song song (S-401/S-402/S-407): diff từ `base` của mục đăng ký so với hợp `files:` của `assigned` (PLAN ở
-    `base`); ra ngoài, chạm sổ sách, task ngoài `assigned`, task được giao thiếu `files:` hay không đọc được diff/PLAN →
-    `red` (lý do vào bằng chứng)."""
+    `base`); ra ngoài, chạm sổ sách, task ngoài `assigned`, task được giao thiếu `files:`, worker lượt cũ hay không đọc
+    được diff/PLAN → `red` (lý do vào bằng chứng)."""
     key, entry, main_st = reg
     head, plan = "✗ phạm vi worktree song song (F-131): ", str(main_st.get("plan") or "")
     why = _base_problem(core, base, entry["base"])
@@ -244,7 +286,9 @@ def _registered(core: ModuleType, base: Path, tree: Tree, task: str, reg: tuple[
     if tasks is None or files is None:
         return {"fields": {"worktree": key}, "red": head + (why or f"không đọc được diff từ {entry['base']}")}
     assigned = [str(a) for a in entry["assigned"]]
-    problems = [f"{a} không khai `files:` trong PLAN" for a in assigned if not tasks.get(a, {}).get("files")]
+    stale = epoch_problem(core, main_st[STATE_KEY], entry, tree[3])
+    problems = [stale] if stale else []
+    problems += [f"{a} không khai `files:` trong PLAN" for a in assigned if not tasks.get(a, {}).get("files")]
     problems += [] if task in assigned else [f"{task} không thuộc tập task được giao ({', '.join(assigned)})"]
     outside = _outside(
         base, tree, files, [f for a in assigned for f in tasks.get(a, {}).get("files", [])], assigned, ""
@@ -333,7 +377,7 @@ def _shared_state(core: ModuleType, base: Path, tree: Tree, st: Doc) -> Optional
 
 def _merged(core: ModuleType, base: Path, tree: Tree, st: Doc, task: str) -> Optional[Doc]:
     """S-420 vế 2: mục đăng ký mang `pr` có `task` trong `assigned` (bảng của cây chính, cả khi chạy ở worktree phụ không
-    đăng ký) → so file của PR đã merge; ra ngoài hay không so được → `red` (không tick). Không đọc được state cây chính
+    đăng ký) → so file của PR đã merge; ra ngoài, PR của lượt cũ hay không so được → `red` (không tick). Không đọc được state cây chính
     mà state đang có có mục như vậy → `red`. Không có mục nào (cây tuần tự, state cũ) → None = hành vi S-419."""
     shared = _shared_state(core, base, tree, st)
     entries = _pr_entries(shared if shared is not None else st, task)
@@ -342,7 +386,8 @@ def _merged(core: ModuleType, base: Path, tree: Tree, st: Doc, task: str) -> Opt
     plan, outside = str((shared or {}).get("plan") or ""), []
     problems = [] if shared is not None else ["không đọc được state của cây chính — không so được PR đã merge"]
     for e in entries if shared is not None else []:
-        got, why = _pr_outside(core, base, tree, e, plan)
+        stale = epoch_problem(core, (shared or {}).get(STATE_KEY), e, merged=True)
+        got, why = ([], f"PR #{e['pr']}: {stale}") if stale else _pr_outside(core, base, tree, e, plan)
         outside += got
         problems += [why] if why else ([f"PR #{e['pr']} ngoài phạm vi: {', '.join(got)}"] if got else [])
     head = "✗ phạm vi PR đã merge (S-420): "

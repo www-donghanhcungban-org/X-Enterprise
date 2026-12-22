@@ -3,7 +3,7 @@ title: File harness: PLAN · PROGRESS · BLUEPRINT · evidence · state
 kind: module
 prefix: LOOP-HARNESS
 applies_to: [all]
-updated: 2026-12-15
+updated: 2026-12-22
 ---
 
 # File harness: PLAN · PROGRESS · BLUEPRINT · evidence · state
@@ -61,7 +61,11 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   thoại lúc khởi động (changelog 2.1.332); docs ghi tên lạ chỉ bị bỏ qua kèm cảnh báo, phần còn lại của tệp vẫn hiệu
   lực). Cùng lệnh, `timeout` với guard của PreToolUse `Bash`, và `xt.yaml` `claude_min_version` ≥ 2.1.332
   (`LOOP-HARNESS-026`; test ghim cả hai). Payload thật của sự kiện chưa đối chiếu (test dùng `tool_input.command`).
-  Docs hooks §PreSkillShellCommand, settings §Fix a broken settings file, đọc 2026-11-27.
+  Docs hooks §PreSkillShellCommand, settings §Fix a broken settings file, đọc 2026-11-27. Lệnh của tool `PowerShell`
+  đọc ba cách, cách chặt nhất thắng (ADR-0178): nguyên văn như bash; viết lại cho bash (`\` thành `/`); từng câu
+  PowerShell — xoá theo luật xoá, `Get-Content` theo luật đọc bí mật, cmdlet ghi/chạy khác, `[Kiểu]::` không thuần và
+  đối số `(…)` của lệnh có luật → `BUDGET`.
+  Hàm/alias tự đặt thì guard không biết.
 - **Hàng rào qua lịch sử git** (AUD-SEC-988): không bị chặn như ghi hàng rào — (a) lệnh dời HEAD cả cây (`checkout
   <rev>`, `switch`, `reset [--hard|--soft] <rev>`, `symbolic-ref HEAD`, `pull`, `merge`) rồi khôi phục từ HEAD mới,
   `git apply`/`am`/`cherry-pick`/`revert -n`, `stash apply` (cả `stash store <commit>`), `git archive <rev> | tar -x`
@@ -227,7 +231,8 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   nó. Khoá chạy lệnh (`core.fsmonitor`, `core.pager`, `include.path`…) đặt một lần qua `-c`, `--config-env`,
   `GIT_CONFIG_KEY_*`, `GIT_CONFIG_PARAMETERS` — gán ở đầu lệnh hay gán/`export` ở lệnh trước trong cùng chuỗi — là
   `HOOK_BYPASS`; `--config-env=<khoá chạy lệnh>=VAR` mà guard không thấy giá trị VAR cũng vậy; khoá là biến
-  (`git -c "$K=$V" status`) và biến `export` ở shell cha của lệnh lồng (`export …; bash -c 'git status'`) thì chưa.
+  (`git -c "$K=$V" status`, trừ mục `http.`) và `core.hooksPath` trỏ thư mục khác `/dev/null`, `.husky`, `.husky/_`
+  cũng vậy (ADR-0178). Biến `export` ở shell cha của lệnh lồng (`export …; bash -c 'git status'`) thì chưa.
   Tuỳ chọn toàn cục của git đối chiếu `handle_options` (git.c 2.43 và master): đủ tuỳ chọn ăn token kế (`-C`, `-c`,
   `--git-dir`, `--work-tree`, `--namespace`, `--config-env`, `--shallow-file`, `--attr-source`); tuỳ chọn `--…` guard
   không biết đứng trước lệnh con → `UNRESOLVED_TARGET` (D-216). Gate đọc
@@ -433,7 +438,7 @@ theo lát của ADR-0064 — trạng thái ở dòng *Trạng thái triển khai
 | Gemini CLI | `BeforeTool` exit 2 / deny | không (`AfterAgent`) | vòng lặp ngoài thay Stop hook; sandbox tắt mặc định |
 | Cursor CLI | `beforeShellExecution` (`preToolUse` ở `-p`: chưa xác minh) | `-p` không phát `stop` (thứ cấp) | cần vòng lặp ngoài và sàn git hook |
 | Copilot CLI | `preToolUse` (exit khác 0 = deny, timeout fail-open) | `agentStop` | **tự đọc `.claude/settings.json`**: hook Claude đã chạy, adapter không nạp guard lần hai |
-| Grok Build | `PreToolUse` (fail-open, timeout 5 s) | `Stop` không chặn | đọc `.claude/settings.json`; vòng lặp ngoài |
+| Grok Build | `PreToolUse` (fail-open, timeout mặc định 5 s; mẫu của khung khai 10 s) | `Stop` không chặn | đọc `.claude/settings.json`; vòng lặp ngoài |
 | OpenCode | plugin `tool.execute.before` (`throw`) | không (`session.idle`) | không sandbox chính chủ: `doctor` nhóm `sandbox` cảnh báo |
 
 Mã thoát headless không phản ánh việc bị từ chối quyền ở mọi công cụ (`opencode run` giữ mã khi quyền bị từ chối; Cursor,

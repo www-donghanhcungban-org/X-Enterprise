@@ -22,6 +22,9 @@ phục dựng nguồn đã chọn dùng `/ui-rebuild`. Không bắt mọi sửa 
 
 3. Ưu tiên nguồn người dùng cung cấp, sản phẩm hiện có và tài liệu chính chủ. Tìm thêm theo câu hỏi
    khi còn thiếu; connector thiết kế chỉ là một lựa chọn nếu đã có quyền và khả năng truy cập.
+   Tuỳ chọn: nếu `stored-kb` có trên PATH thì tra thêm với `min_evidence=3`, `reuse="permissive"` (cách gọi theo
+   `--help` của nó; giao diện chưa xác minh trong khung); không có thì bỏ qua, không báo lỗi. Kết quả chỉ là
+   gợi ý nguồn: vẫn tự đọc lại nguồn đã ghim SHA, ghi tên truy xuất vào cột nguồn, không dùng điểm số của nó làm cổng.
 4. Ghi tên nguồn, URL/file, ngày, bề mặt, viewport/trạng thái và chi tiết đã thấy. Phân biệt quan sát,
    suy luận và điểm chưa biết; ảnh một màn không chứng minh cả flow, conversion hay design system.
 5. Với nguồn bên ngoài, lấy mẫu liên quan theo task, giữ liên kết/quyền dùng; không thu gom catalog thành

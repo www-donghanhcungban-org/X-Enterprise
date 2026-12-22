@@ -564,7 +564,7 @@ shard_pick() { # stdin=id (sắp xếp, bỏ trùng) $1=I $2=N → id của shar
   xt_py test-shard-plan "$1" "$2" --weights "$w"
 }
 test_shard() { # $1=I (1..N) $2=N [$3=thư mục dữ liệu coverage]
-  local i="$1" n="$2" min="${XT_MIN_TESTS:-1}" list unit ids total pick count rc
+  local i="$1" n="$2" min="${XT_MIN_TESTS:-1}" list unit ids total pick count rc id
   if ! [[ "$i" =~ ^[1-9][0-9]{0,5}$ && "$n" =~ ^[1-9][0-9]{0,5}$ && "$min" =~ ^[0-9]{1,9}$ ]] || [ "$i" -gt "$n" ]; then
     log "test-shard: cần 1 ≤ I ≤ N và XT_MIN_TESTS là số (nhận I='$i' N='$n' XT_MIN_TESTS='$min')"; return 2
   fi
@@ -572,7 +572,7 @@ test_shard() { # $1=I (1..N) $2=N [$3=thư mục dữ liệu coverage]
   unset XT_COV_DIR
   if [ -n "${3:-}" ]; then cov_dir "$3" || return 2; fi
   { guard_cached "$list" && guard_cached "$unit"; } || { guard_ok "$list" && guard_ok "$unit"; } || return 126
-  ids="$(cd "$ROOT" && bash -o pipefail -c "$list" | sed -E 's/[[:space:]]+$//' | grep -v '^$' | LC_ALL=C sort -u)" ||
+  ids="$(cd "$ROOT" && bash -o pipefail -c "$list" | sed 's/\r$//' | grep -v '^[[:space:]]*$' | LC_ALL=C sort -u)" ||
     { log "test-shard: 'test_list' đỏ hoặc không in id nào"; return 1; }
   total="$(printf '%s\n' "$ids" | grep -c .)"
   if [ "$total" -lt "$min" ]; then
@@ -591,7 +591,8 @@ test_shard() { # $1=I (1..N) $2=N [$3=thư mục dữ liệu coverage]
   count="$(printf '%s\n' "$pick" | grep -c .)"
   log "test-shard $i/$n: $count/$total id"
   slots_take "$(slot_want "$count")" # T-5339: không muốn quá số id của shard
-  printf '%s\n' "$pick" | (cd "$ROOT" && run_counted xargs -r -P "$(shard_jobs)" -n 1 bash -o pipefail -c "$unit" _)
+  while IFS= read -r id; do printf '%s\0' "$id"; done <<< "$pick" |
+    (cd "$ROOT" && run_counted xargs -0 -r -P "$(shard_jobs)" -n 1 bash -o pipefail -c "$unit" _)
   rc=$?
   slots_drop
   return "$rc"

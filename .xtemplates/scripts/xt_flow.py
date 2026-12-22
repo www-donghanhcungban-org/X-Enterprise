@@ -11,6 +11,7 @@ import math
 import os
 import re
 import sys
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, TypeGuard
 
@@ -449,6 +450,15 @@ def merged_events(base: Path, history: list[Path]) -> tuple[list[Doc], int, Doc]
     return list(unique.values()), invalid + bad, doc
 
 
+def _append_record(fd: int, line: bytes, size: int) -> None:
+    try:
+        if os.write(fd, line) != len(line):
+            raise OSError("ghi thiếu byte lịch sử")
+    except OSError:
+        os.ftruncate(fd, size)
+        raise
+
+
 def export_slices(base: Path, out: Path) -> Doc:
     """Gộp sổ lát của checkout `base` vào tệp lịch sử `out` (tạo nếu chưa có, chỉ nối thêm, không theo liên kết): sự kiện
     đã có trong `out` không ghi lại; mỗi dòng mới kèm `origin.commit` = HEAD của checkout. Không đọc được HEAD → ValueError."""
@@ -456,17 +466,25 @@ def export_slices(base: Path, out: Path) -> Doc:
     if not commit or not COMMIT_RE.fullmatch(commit):
         raise ValueError("không đọc được commit HEAD của dự án — bản xuất cần nguồn gốc commit")
     events, invalid = read_slices(base)
-    known = {event_key(r["event"]) for r in read_history([out])[0]} if out.is_file() else set()
+    fc = xt._fcntl()
+    if fc is None:
+        raise OSError("không có flock để khóa lịch sử")
     origin = {"commit": commit, "exported_at": xt.now_iso()}
-    fd = os.open(out, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    fd = os.open(out, os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
     written = 0
     try:
+        fc.flock(fd, fc.LOCK_EX)
+        known = {event_key(r["event"]) for r in read_history([out])[0]}
+        size = os.fstat(fd).st_size
+        prefix = b"\n" if size and os.pread(fd, 1, size - 1) != b"\n" else b""
         for ev in events:
             if (key := event_key(ev)) not in known:
                 known.add(key)
                 rec = {"schema": HISTORY_SCHEMA, "event": ev, "origin": origin}
                 # một lệnh write mỗi dòng trên O_APPEND: hai checkout xuất cùng lúc không xen dòng của nhau
-                os.write(fd, (json.dumps(rec, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"))
+                line = prefix + (json.dumps(rec, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
+                _append_record(fd, line, size)
+                prefix = b""
                 written += 1
     finally:
         os.close(fd)
@@ -495,15 +513,15 @@ def _layer_price(price: Doc, layer: str) -> object:
     return price.get("usd_per_mtok_out") if value is None and layer == "rs" else value
 
 
-def _cost_usd(data: Doc) -> float | None:
+def _cost_usd_exact(data: Doc) -> Fraction | None:
     """`usd` khai thẳng, hoặc token quy đổi bằng giá có nguồn và ngày; thiếu giá của một lớp có token → None (không đoán
     giá, không mượn giá lớp khác); lớp 0 token không cần giá."""
     if _amount(data.get("usd")):
-        return float(data["usd"])
+        return Fraction(str(data["usd"]))
     price, tokens = data.get("price"), data.get("tokens")
     if not (isinstance(price, dict) and isinstance(tokens, dict) and price.get("source") and price.get("as_of")):
         return None
-    total = 0.0
+    total = Fraction()
     for k in ("in", "out", *LAYER_KEYS):
         n = tokens.get(k)
         if k in LAYER_KEYS and n in (None, 0):
@@ -511,8 +529,21 @@ def _cost_usd(data: Doc) -> float | None:
         p = _layer_price(price, k)
         if not (_amount(n) and _amount(p)):
             return None
-        total += float(n) * float(p)
+        total += Fraction(str(n)) * Fraction(str(p))
     return total / 1_000_000
+
+
+def _usd_float(usd: Fraction) -> float:
+    """Giữ biểu diễn float cũ ở ranh giới báo cáo, kể cả tổng quá miền float."""
+    try:
+        return float(usd)
+    except OverflowError:
+        return math.inf
+
+
+def _cost_usd(data: Doc) -> float | None:
+    usd = _cost_usd_exact(data)
+    return None if usd is None else _usd_float(usd)
 
 
 def cost_per_slice(events: list[Doc]) -> tuple[Doc | None, str]:
@@ -669,7 +700,11 @@ def lead_time_hours(events: list[Doc]) -> tuple[Doc | None, str]:
     """{lát: giờ} từ `requirement` đầu tiên tới `deployed` production đầu tiên — theo đồng hồ, không cộng việc song song."""
     first: dict[tuple[str, str], Any] = {}
     for ev in events:
-        kind = f"deployed:{ev['ref']}" if ev["kind"] == "deployed" and ev["ref"] != "production" else ev["kind"]
+        kind = (
+            f"deployed:{ev['ref']}"
+            if ev["kind"] == "deployed" and ev["ref"] not in ("prod", "production")
+            else ev["kind"]
+        )
         at, key = xt._deploy_utc(ev["at"]), (ev["slice"], kind)
         first[key] = at if key not in first or at < first[key] else first[key]
     hours = {

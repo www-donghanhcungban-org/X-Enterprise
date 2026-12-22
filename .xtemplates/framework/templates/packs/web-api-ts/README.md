@@ -1,7 +1,7 @@
 ---
 title: Gói web-api-ts — API nhiều tenant trên Node 24 + Postgres
 kind: index
-updated: 2026-12-18
+updated: 2026-12-22
 ---
 
 # Gói `web-api-ts`
@@ -97,6 +97,8 @@ Ngoại lệ hẹp theo từng GHSA nằm ở `starter/pnpm-workspace.yaml` (`au
 `starter/audit-exceptions.json` (`cve`, lý do, người duyệt, hạn). Hết hạn thì xét lại hoặc bỏ; không hạ `--audit-level`.
 `pnpm audit:exceptions` (`scripts/check-audit-exceptions.ts`) đỏ khi ngoại lệ hết hạn, thiếu khoá, hay `ignoreGhsas`/
 `ignoreCves` lệch với file ngoại lệ; workflow `pack-acceptance` chạy bước này ngay sau `pnpm audit`, trước khi cài phụ thuộc.
+Danh sách bị bỏ qua lấy từ chính pnpm (`pnpm config list --json`, gồm cả `audit.ignore` của pnpm 12) nên dạng viết YAML
+nào pnpm áp dụng thì bộ kiểm cũng thấy; pnpm lỗi hay đầu ra không đọc được thì đỏ.
 [Xem phiên bản được hỗ trợ](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories).
 
 ## Ca sai cố ý (`mutants.json`)

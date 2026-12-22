@@ -82,14 +82,26 @@ def supersede(rollup: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _unknown_run(c: dict[str, Any]) -> bool:
+    """Biết bản check thuộc lần chạy nào nhưng không biết workflow (token thiếu `actions: read`) và bản chưa đạt. Hai lần
+    chạy cùng app/tên khi đó có thể là hai workflow, nên bản này không bị bản xanh của lần khác thay (AUD-HAR-617)."""
+    return run_order(c) >= 0 and _workflow(c) is None and _state(c) not in SUPERSEDED_QUIET
+
+
 def latest(rollup: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Mỗi khoá (loại, app, workflow, tên) chỉ giữ bản xếp hạng cao nhất; hoà (không có gì để xếp) → giữ cả. Khác app,
-    khác workflow hoặc khác nguồn (check-run/commit status) là check khác (AUD-CODE-007), trừ `not_run_shadows`."""
+    khác workflow hoặc khác nguồn (check-run/commit status) là check khác (AUD-CODE-007), trừ `not_run_shadows`. Không
+    biết workflow thì khoá thêm lần chạy (suite) cho bản chưa đạt: đỏ hoặc đang chạy ở suite nào cũng còn hiệu lực."""
     rollup = supersede(rollup)
     best: dict[Key, Rank] = {}
+    by_run: dict[tuple[Key, int], Rank] = {}
     for c in rollup:
-        best[_key(c)] = max(best.get(_key(c), rank(c)), rank(c))
-    return not_run_shadows([c for c in rollup if rank(c) == best[_key(c)]])
+        key, order = _key(c), rank(c)
+        best[key] = max(best.get(key, order), order)
+        by_run[key, run_order(c)] = max(by_run.get((key, run_order(c)), order), order)
+    return not_run_shadows(
+        [c for c in rollup if rank(c) == (by_run[_key(c), run_order(c)] if _unknown_run(c) else best[_key(c)])]
+    )
 
 
 def not_run_shadows(rollup: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -195,5 +207,5 @@ def suite_runs(pages: list[Any]) -> list[Suite]:
 
 def suite_workflows(pages: list[Any]) -> dict[int, str]:
     """{id check suite: định danh workflow} từ `actions/runs`. REST check-run không mang workflow; thiếu bản đồ thì
-    `supersede` không áp cho REST (chỉ còn xếp theo suite trong cùng tên)."""
+    `supersede` không áp cho REST và bản chưa đạt của mọi suite còn hiệu lực (`_unknown_run`)."""
     return {s.sid: s.flow for s in suite_runs(pages)}
