@@ -9,7 +9,7 @@
   ".claude/agents/reviewer.md": "sha256:0f39074726b4d491e0d1646e3eb97a60eea6af062ae81c0b6679a94c4937e763",
   ".claude/hooks/_lib.sh": "sha256:d205d9529113abec10d217f3f42dc85cc63b1f7a78b71cb5dcd116649178abf5",
   ".claude/hooks/auto-format.sh": "sha256:77b66366cf89c2577f2e0397346c2f438fda171629bba458477b016910767345",
-  ".claude/hooks/guard.py": "sha256:417f6d962dbf200adc451a2714cd25a5629a38b6a87faa5ebef4db73a2f0a32a",
+  ".claude/hooks/guard.py": "sha256:85de88394a89d3a5a8c42beb208458146d51ae4cc15502733398ad461863cfe0",
   ".claude/hooks/permission-denied.sh": "sha256:f1f23b77b2b9d900087fdcedd6c1786f11d0eb1937a733485ebe61cba0386b8a",
   ".claude/hooks/permission-request.sh": "sha256:a3707521b7c7ac58f1a9ce0fba18f7cd9d3a64967564b82f1666639e75988c26",
   ".claude/hooks/post-tool-failure.sh": "sha256:b98e21ae9ddb2788b5ce3e708dedab22c6514d6dd033293646c478c3d763332e",
@@ -50,7 +50,7 @@
   ".claude/skills/privacy-data/SKILL.md": "sha256:e7ceb102e8885601b14366f822e9ec427d35ff77d9c80475e2477ccfe1dc9db7",
   ".claude/skills/product-spec/SKILL.md": "sha256:c6a8e96357d766eef1b45df5b62e7aff4ba07887311c8c6b47cbea34e7e769b8",
   ".claude/skills/rag-engineering/SKILL.md": "sha256:01511a820527cd23c441d0bea8cd099e38f673fff0905ad1ac236e76d03f586b",
-  ".claude/skills/research/SKILL.md": "sha256:8ee3f006a560d2283cd9eb3729031186d49ea5dd8800d2e07a2efa3cccb6f538",
+  ".claude/skills/research/SKILL.md": "sha256:ebe4a18ad4cc3eb1190076a92bff42c68716e1e753aa0000fc13511956c7b77a",
   ".claude/skills/review/SKILL.md": "sha256:2879a5e4e9f6e0527a72dd3ac44d3dd72407dcfef6b586750e744fd202cd3ea9",
   ".claude/skills/service-observability/SKILL.md": "sha256:0634057248b2ef92d235260d25e4c09626ec0de0025f6050ceae8bc845d37776",
   ".claude/skills/supply-chain/SKILL.md": "sha256:f7527cac42bebce2f4d74d2cb97f6ada5b7ca2083a0cabbee4298361f5a82695",
@@ -71,7 +71,7 @@
   ".claude/skills/ui-mobile/SKILL.md": "sha256:d7e0ac26e545f16b1e5fbd42d64db946ec3ade3d83f801004c699971e45fe0cf",
   ".claude/skills/ui-motion/SKILL.md": "sha256:ad9723d092fc83df4e29a2bc7518afb181be764d9bf1aa9f3caa7444dd053056",
   ".claude/skills/ui-rebuild/SKILL.md": "sha256:a179bf7009a9ec24aecdedee7cbaa7d17624311ff316b22a6a9930ed372bf60f",
-  ".claude/skills/ui-reference/SKILL.md": "sha256:d82db0d563808550b3b7662c7944007d62dc0d3863e00ab9c9201bd1198d4b02",
+  ".claude/skills/ui-reference/SKILL.md": "sha256:036408ca9c0f811702cbc53f53af57f1fd4471030053f968467ffae5e47841f8",
   ".claude/skills/ui-store-assets/SKILL.md": "sha256:fdf84173d03b9b240f605bde984d8177f769a76c1e83d31d7e7665ec013a4afc",
   ".claude/skills/ui-swiftui/SKILL.md": "sha256:27f9c88b654c3c6458ba389afee2a3289e2397fed814559e400002a9c58ccebe",
   ".claude/skills/ui-system/SKILL.md": "sha256:f54b76f3ed18307a67a8bcd9130bec64727ed763d6816a1f6514b009406c8111",
@@ -84,5 +84,5 @@
   "AGENTS.md": "sha256:993c28addc193d19e7ddeb31c602466f006d2c512837241afc2c72a2015ae3ea",
   "CLAUDE.md": "sha256:1017925aee5fc49d0d0ad15ac363c7949b1964a54b6fbb64946a1f4cd58895c0",
   "PROGRESS.md": "sha256:d80a03db3cb157ee682314787afb2eb15911b2f4f86da2f564e49106f6f76941",
-  "xt.yaml": "sha256:c2137b0f49514db59f14a1619c2eb1993b62d9e689220d4a9ed512646bad8bbc"
+  "xt.yaml": "sha256:0e196093b53a03b20ededd0d19c0934dd1dee25e7d6d54f915ca0979c7202501"
 }

@@ -740,18 +740,24 @@ def _check_refs(docs: List[Doc], ids: Dict[str, str]) -> List[str]:
 
 
 # Không phân biệt hoa/thường: bảng stack của hồ sơ ghi "Xác minh ngày …" đầu câu (AUD-DOC-216).
-VERIFIED_AT_RE = re.compile(r"xác minh(?: lại)?[^\d\n]{0,12}(\d{4}-\d{2}-\d{2})", re.IGNORECASE)
+# "đọc"/"rà YYYY-MM-DD" cũng là ngày xác minh nguồn (AUD-DOC-228); nhóm 1 khác rỗng = phủ định ("chưa đọc lại …",
+# "403 khi đọc lại …"): không phải ngày xác minh, bên gọi bỏ qua.
+VERIFIED_AT_RE = re.compile(
+    r"(?:\b(chưa|không|403)[\s*_]+(?:(?:được|thể|từng|ai|khi)[\s*_]+)*)?\b(?:xác minh|đọc|rà)\b(?: lại)?"
+    r"(?:(?!\b(?:xác minh|đọc|rà|chưa|không)\b)[^\d\n]){0,12}(\d{4}-\d{2}-\d{2})",
+    re.IGNORECASE,
+)
 
 
 def stale_verifications(root: Path, days: int, today: _dt.date) -> List[Tuple[str, str]]:
-    """(vị trí, ngày) của mọi "xác minh YYYY-MM-DD" cũ hơn `days` ngày so với `today` (AUD-DOC-177) — nguồn cần tra lại."""
+    """(vị trí, ngày) của mọi "xác minh/đọc/rà YYYY-MM-DD" cũ hơn `days` ngày so với `today` (AUD-DOC-177) — nguồn cần tra lại."""
     docs, _ = load_docs(root)
     out: List[Tuple[str, str]] = []
     for d in docs:
         for n, line in _lines_outside_fences(d.body, d.body_offset + 1):
-            for day in VERIFIED_AT_RE.findall(line):
+            for denied, day in VERIFIED_AT_RE.findall(line):
                 with contextlib.suppress(ValueError):
-                    if (today - _dt.date.fromisoformat(day)).days > days:
+                    if not denied and (today - _dt.date.fromisoformat(day)).days > days:
                         out.append((f"{d.rel}.md:{n}", day))
     return out
 
@@ -2862,7 +2868,7 @@ def cmd_test_select(args: argparse.Namespace) -> int:
 
 
 def _stdin_ids() -> List[str]:
-    return sorted({ln.strip() for ln in sys.stdin.read().splitlines() if ln.strip()})
+    return sorted({ln.removesuffix("\r") for ln in sys.stdin.read().split("\n") if ln.strip()})
 
 
 def cmd_test_shard_plan(args: argparse.Namespace) -> int:
@@ -6707,7 +6713,9 @@ def merge_lane_reasons(pr: Dict[str, Any], risk_paths: List[str]) -> List[str]:
     labels = [str(lb.get("name", "")) for lb in pr.get("labels") or [] if isinstance(lb, dict)]
     out += [f"nhãn rủi ro: {n}" for n in labels if n.startswith("risk:") and n not in HARD_RISK_LABELS]
     for tag, rx in RISK_PATH_RES:
-        hit = [p for p in risky if rx.search(p) or (tag == "cổng/CI" and _gate_path(p))]
+        # lớp tác động tức thì (`_merge_eval` đặt, so không phân biệt hoa/thường) luôn là làn chuẩn (AUD-HAR-487)
+        gate = {*pr.get("immediatePaths", ()), *filter(_gate_path, risky)} if tag == "cổng/CI" else set()
+        hit = [p for p in risky if rx.search(p) or p in gate]
         if tag not in HARD_RISK_TAGS and hit:
             out.append(f"đường dẫn nhạy cảm ({tag}): {', '.join(hit[:3])}")
     lines = sum(
@@ -13078,6 +13086,7 @@ def _merge_eval(pr: Dict[str, Any], local: bool = False, refresh: bool = True) -
     )
     immediate = immediate_effect_paths(project_dir(), ref, list(_risky_paths(pr)), project_prefix())
     # tính pha harden như PR sửa xt.yaml (D-137): không hoãn review ở pha build, mọi bên đọc cùng pha (ADR-0095)
+    pr = {**pr, "immediatePaths": immediate}  # ép làn chuẩn, không thành ngoại lệ cứng như `risk` (AUD-HAR-487)
     if immediate:
         phase = "harden"
         phase_notes = [*phase_notes, f"{IMMEDIATE_NOTE}: {', '.join(sorted(set(immediate))[:3])}"]
@@ -15965,7 +15974,7 @@ def _validate_deploy_ledger(ledger: Any) -> Dict[str, Any]:
 DEV_DRIVER = "node scripts/dev-preview.mjs"
 DEV_ACTIONS = ("deploy", "smoke", "digest", "rollback")
 
-# Hằng chính sách công khai của adapter, dùng chung với xt_deploy.
+# Hằng chính sách công khai của adapter, dùng chung với xt_deploy (`_ENV_HOOKS`, `_ENV_NETWORK` ở đó nối thêm).
 DEPLOY_ENV_DROP = frozenset(
     {"BASH_ENV", "ENV", "SHELLOPTS", "BASHOPTS", "PS4", "NODE_OPTIONS", "NODE_PATH", "PERL5OPT", "PERL5LIB"}
     | {"RUBYOPT", "RUBYLIB", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"}
@@ -22871,7 +22880,7 @@ def build_parser() -> argparse.ArgumentParser:
         _derived().register(sub, sys.modules[__name__])
     pv = sub.add_parser("validate")
     pv.add_argument(
-        "--stale", type=int, metavar="N", help="cảnh báo mọi 'xác minh YYYY-MM-DD' cũ hơn N ngày (AUD-DOC-177)"
+        "--stale", type=int, metavar="N", help="cảnh báo mọi 'xác minh/đọc/rà YYYY-MM-DD' cũ hơn N ngày (AUD-DOC-177)"
     )
     pv.add_argument("--today", help="ngày so cho --stale (YYYY-MM-DD; mặc định hôm nay)")
     pv.set_defaults(fn=cmd_validate)

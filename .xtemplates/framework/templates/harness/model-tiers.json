@@ -54,6 +54,42 @@
    "claude-sonnet-5": {"std": [2, 2.5, 4, 0.2, 10]}
   }
  },
+ "eval_gate": {
+  "rule": "Đổi cấu hình định tuyến mà runtime dùng (bậc, nhà cung cấp, bí danh, ID) hoặc `roles` thì chạy bộ eval reviewer (suite), cập nhật `tiers_sha256` ở cùng commit, kèm số Recall/Noise mới hoặc lý do chưa chạy được (D-913, T-5779, T-5786). Giá và ngày đọc (`prices`, `as_of`) không đổi vân tay.",
+  "suite": "tests/fixtures/evaluation/reviewer-cases.json",
+  "procedure": "docs/ops/REVIEWER-EVAL.md",
+  "tiers_sha256": "b899ad85fdb4c204a964ad544c992b364243c8eb532024aebbe0468f1cd100e2"
+ },
+ "model_assumptions": [
+  {
+   "id": "MA-CORE-RULES",
+   "guard": "Nhắc luật lõi sau compaction (SessionStart/PreCompact hook nạp lại PROGRESS và luật lõi)",
+   "assumes": "Model sau nén vẫn làm theo luật lõi nếu được nhắc lại ở đầu ngữ cảnh mới; không giả định model nhớ luật qua tóm tắt.",
+   "evidence": ".claude/settings.json",
+   "on_model_change": "Chạy bộ eval reviewer và đo lại tỉ lệ vi phạm luật lõi sau compaction trước khi bỏ nhắc."
+  },
+  {
+   "id": "MA-EARLY-STOP",
+   "guard": "Chống dừng sớm (Stop hook đòi bằng chứng `loop verify` trước khi kết thúc)",
+   "assumes": "Model có thể khai xong khi chưa có bằng chứng; hook là hàng rào, không phải lời nhắc.",
+   "evidence": ".claude/settings.json",
+   "on_model_change": "Giữ hook; chỉ cân nhắc nới khi có số liệu khai xong sai trên model mới."
+  },
+  {
+   "id": "MA-EFFORT-CEILING",
+   "guard": "Trần effort của reviewer (ADR-0110; `xt_review_ceiling.py`, `doctor`)",
+   "assumes": "Effort khai ở frontmatter agent là mức yêu cầu, không phải mức thực mọi lượt; số đo ở docs/ops/MODEL-CHANGE.md §3 cho thấy hai mức lệch nhau.",
+   "evidence": "scripts/xt_review_ceiling.py",
+   "on_model_change": "Đọc lại thang effort của model mới ở nguồn chính thức, cập nhật trần và bảng bậc, rồi chạy bộ eval."
+  },
+  {
+   "id": "MA-AUTO-COMPACT",
+   "guard": "`autoCompactWindow` 500000 (D-613, D-779)",
+   "assumes": "Cửa sổ ngữ cảnh và chất lượng ở độ dài lớn của model hiện tại; PreCompact hook ghi checkpoint trước khi nén.",
+   "evidence": ".claude/settings.json",
+   "on_model_change": "Xét lại ngưỡng khi cửa sổ hoặc giá lớp cache đổi (`prices`)."
+  }
+ ],
  "main_session": {
   "model": "user-choice",
   "recommended": "top-2",

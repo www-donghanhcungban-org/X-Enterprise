@@ -1,5 +1,5 @@
-"""Worker ngoài phiên, lát 1 (SPEC-factory-parallel §2.3, F-133, T-3853): nhận việc bằng phép tạo ref cùng tên, trần đọc từ
-nhánh chính, chi phí cộng dồn đọc từ trailer, `worker next` (xét `sau:` và `files:`) và `worker status` (có
+"""Worker ngoài phiên, lát 1 (SPEC-factory-parallel §2.3, F-133, T-3853): nhận việc bằng phép tạo ref cùng tên (ref
+trỏ một commit rỗng mang giờ nhận — AUD-HAR-1008/1009), trần đọc từ nhánh chính, chi phí cộng dồn đọc từ trailer, `worker next` (xét `sau:` và `files:`) và `worker status` (có
 `Xt-Claimed-At`, AUD-HAR-704). Chưa có `loop run --worktree`, `reassign`,
 `stop` hay hàng đợi nhiều dự án (các lát sau). Mọi lệnh chỉ đọc remote trừ `claim`, và `claim` chưa có lệnh gọi."""
 
@@ -27,7 +27,8 @@ REQUIRED_LIMITS = ("worker_budget_usd", "worker_max_turns")  # thiếu một tro
 STALE_HOURS_DEFAULT = 24
 REF_RE = re.compile(r"^refs/heads/xt/(?P<plan>[^/]+)/(?P<slice>[A-Z][A-Z0-9]*-[0-9]+)/r(?P<epoch>[1-9][0-9]*)$")
 COST_TRAILER = "Xt-Cost-Usd"
-CLAIMED_TRAILER = "Xt-Claimed-At"  # thời điểm nhận, trên commit đầu tiên worker đẩy mỗi lượt (SPEC §2.3, Q-1)
+CLAIMED_TRAILER = "Xt-Claimed-At"  # thời điểm nhận, trên commit nhận việc đầu mỗi lượt (SPEC §2.3, D-927)
+SHA_RE = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 EXISTS = "exists"
 CREATED = "created"
 FAILED = "failed"
@@ -37,6 +38,7 @@ class Remote(Protocol):
     """Phần remote worker cần; bản thật là `GhRemote` (REST qua `gh api`), test dùng bản giả."""
 
     def refs(self, plan: str) -> list[Doc]: ...
+    def create_claim(self, base_sha: str, message: str) -> Optional[str]: ...
     def create_ref(self, name: str, sha: str) -> str: ...
     def ahead(self, base_sha: str, sha: str) -> tuple[int, Optional[str], Optional[str]]: ...
 
@@ -63,10 +65,18 @@ def claims(refs: list[Doc]) -> dict[str, Doc]:
     return best
 
 
-def claim(remote: Remote, plan: str, slice_first: str, main_sha: str, epoch: int = 1) -> str:
-    """Nhận việc: tạo ref lượt `epoch` trỏ đầu nhánh chính. `created` → có chủ; `exists` (422) → lát đã có chủ, chọn lát
-    kế; mọi lỗi khác → `failed`, coi như chưa nhận và không làm việc. Không có bước "liệt kê lại, sớm hơn thắng"."""
-    return remote.create_ref(ref_name(plan, slice_first, epoch), main_sha)
+def claim(
+    remote: Remote, plan: str, slice_first: str, base_sha: str, epoch: int = 1, now: Optional[dt.datetime] = None
+) -> str:
+    """Nhận việc hoặc giao lại: tạo commit rỗng mang `Xt-Claimed-At` trên `base_sha` (đầu nhánh chính; giao lại: đầu nhánh
+    lượt trước) rồi tạo ref lượt `epoch` trỏ vào đó, nên lát có tuổi ngay cả khi worker chết trước commit đầu
+    (AUD-HAR-1008) và lượt mới không thừa hưởng tuổi lượt cũ (AUD-HAR-1009). `created` → có chủ; `exists` (422) → lát đã
+    có chủ, chọn lát kế; mọi lỗi khác, kể cả không tạo được commit → `failed`, coi như chưa nhận và không làm việc. Không
+    có bước "liệt kê lại, sớm hơn thắng"; commit của bên thua không ref nào trỏ tới."""
+    when = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    message = f"chore(worker): nhận {slice_first} lượt r{epoch}\n\n{CLAIMED_TRAILER}: {when}"
+    sha = remote.create_claim(base_sha, message)
+    return remote.create_ref(ref_name(plan, slice_first, epoch), sha) if sha else FAILED
 
 
 def _clashes(core: ModuleType, entries: list[Doc]) -> None:
@@ -271,15 +281,18 @@ def _claims(message: object) -> list[str]:
 def status(
     remote: Remote, held: dict[str, Doc], main_sha: str, stale_hours: float, now: dt.datetime, open_slices: set[str]
 ) -> list[Doc]:
-    """Lát đang có chủ và còn việc: lượt, nhánh, số commit của worker, tuổi, quá hạn (chỉ báo, không tự tiếp quản), thời
-    điểm nhận `claimed_at` = trailer `Xt-Claimed-At` của commit mới nhất mang nó — lượt hiện tại, AUD-HAR-845 (chưa có
+    """Lát đang có chủ và còn việc: lượt, nhánh, số commit trên nhánh lượt (gồm commit nhận việc), tuổi = giờ từ lần nhận
+    hoặc commit cuối, lấy mốc muộn hơn; quá hạn (chỉ báo, không tự tiếp quản). Ref cũ không có commit nhận việc: tuổi theo
+    commit cuối, chưa có commit thì chưa rõ. Thời điểm nhận `claimed_at` = trailer `Xt-Claimed-At` của commit mới nhất mang nó — lượt hiện tại, AUD-HAR-845 (chưa có
     hay không đọc được → None)."""
     rows = []
     for first, c in sorted(held.items()):
         if first not in open_slices:
             continue
         ahead, last, claim_msg = remote.ahead(main_sha, c["sha"]) if c["sha"] else (0, None, None)
-        age = _age_hours(last, now) if ahead else None
+        claimed = claimed_at(claim_msg) if ahead else None
+        ages = [a for a in (_age_hours(last, now), _age_hours(claimed, now)) if a is not None]
+        age = min(ages) if ahead and ages else None
         rows.append(
             {
                 "slice": first,
@@ -289,7 +302,7 @@ def status(
                 "age_hours": age,
                 "stale": bool(age is not None and age > stale_hours),
                 "age_note": "ok" if age is not None else "chưa rõ tuổi",
-                "claimed_at": claimed_at(claim_msg) if ahead else None,
+                "claimed_at": claimed,
             }
         )
     return rows
@@ -305,11 +318,31 @@ class GhRemote:
         pages = self.core._gh_api(f"repos/{{owner}}/{{repo}}/git/matching-refs/heads/xt/{plan}/", paginate=True)
         return [item for page in pages if isinstance(page, list) for item in page if isinstance(item, dict)]
 
-    def create_ref(self, name: str, sha: str) -> str:
-        cmd = ["gh", "api", "-X", "POST", "repos/{owner}/{repo}/git/refs", "-f", f"ref={name}", "-f", f"sha={sha}"]
+    def _post(self, path: str, *fields: str) -> Optional[subprocess.CompletedProcess[str]]:
+        """POST `git/<path>` với các trường chuỗi; không chạy được `gh` hay quá giờ → None."""
+        cmd = ["gh", "api", "-X", "POST", f"repos/{{owner}}/{{repo}}/git/{path}"]
+        cmd += [part for field in fields for part in ("-f", field)]
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=self.core.GH_TIMEOUT)
+            return subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=self.core.GH_TIMEOUT)
         except (OSError, subprocess.TimeoutExpired):
+            return None
+
+    def create_claim(self, base_sha: str, message: str) -> Optional[str]:
+        """SHA commit rỗng (cùng cây với cha `base_sha`) mang `message`; đọc cha hay tạo commit lỗi → None."""
+        try:
+            tree = self.core._gh_one(f"repos/{{owner}}/{{repo}}/git/commits/{base_sha}").get("tree")
+            tree_sha = tree.get("sha") if isinstance(tree, dict) else None
+            fields = (f"message={message}", f"tree={tree_sha}", f"parents[]={base_sha}")
+            r = self._post("commits", *fields) if isinstance(tree_sha, str) else None
+            made = json.loads(r.stdout) if r is not None and r.returncode == 0 else None
+        except (self.core.PrInputError, ValueError):
+            return None
+        sha = made.get("sha") if isinstance(made, dict) else None
+        return sha if isinstance(sha, str) and SHA_RE.fullmatch(sha) else None
+
+    def create_ref(self, name: str, sha: str) -> str:
+        r = self._post("refs", f"ref={name}", f"sha={sha}")
+        if r is None:
             return FAILED
         if r.returncode == 0:
             return CREATED
