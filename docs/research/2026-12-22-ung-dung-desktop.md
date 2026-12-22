@@ -74,7 +74,7 @@ Logo `>_` được tách thành hai dấu trong hội thoại. `›` đứng tr�
 
 | Hạng mục | Kết quả |
 |---|---|
-| 100 test (sau khi lên X-Typing 1.5.0), gồm gõ qua cửa sổ headless và tương phản WCAG AA hai chủ đề | Pass |
+| 104 test (sau khi lên X-Typing 1.6.0), gồm gõ qua cửa sổ headless và tương phản WCAG AA hai chủ đề | Pass |
 | Cố ý phá sáu chỗ trong mã, test phải báo lỗi | Pass, bắt đủ sáu |
 | Ứng dụng thật trên Linux, phím thật, máy chủ giả lập LM Studio | Pass |
 | Dựng `.exe` cho Windows | Pass, chưa chạy |

@@ -164,6 +164,55 @@ public class TypingTests
     });
 
     [Fact]
+    public Task Sentence_check_is_off_until_chosen() => Host.Run(async host =>
+    {
+        host.Type("xaay duwng nhaf ");
+        await Task.Delay(900);
+        Host.Settle();
+        Assert.Equal("Xây dưng nhà ", host.Composer.Text);
+    });
+
+    [Fact]
+    public Task Sentence_check_fixes_an_earlier_word_and_backspace_takes_it_back() => Host.Run(async host =>
+    {
+        host.Model.Options.Sentences = true;
+        host.Type("xaay duwng nhaf ");
+        await Host.Until(() => host.Composer.Text == "Xây dựng nhà ");
+        Assert.Equal(host.Composer.Text!.Length, host.Composer.CaretIndex);
+        host.Press(Key.Back);
+        Assert.Equal("Xây dưng nhà ", host.Composer.Text);
+        // Đã lấy lại thì gõ tiếp cũng không đề nghị nữa.
+        host.Type("caof xaay duwng taangf ");
+        await Task.Delay(900);
+        Host.Settle();
+        Assert.Equal("Xây dưng nhà cào xây dưng tầng ", host.Composer.Text);
+    });
+
+    /// <summary>Từ cuối chờ một nhịp rồi mới xét; trong lúc đó người dùng có thể đã bắt đầu từ kế tiếp.</summary>
+    [Fact]
+    public Task Sentence_check_keeps_the_word_being_typed() => Host.Run(async host =>
+    {
+        host.Model.Options.Sentences = true;
+        host.Type("coong trinhf xaay duwng ");
+        host.Type("nhaf cao");
+        await Host.Until(() => host.Composer.Text!.StartsWith("Công trình xây dựng nhà", StringComparison.Ordinal));
+        host.Type("f");
+        Assert.Equal("Công trình xây dựng nhà cào", host.Composer.Text);
+    });
+
+    [Fact]
+    public Task Sentence_check_gives_up_once_the_caret_moved() => Host.Run(async host =>
+    {
+        host.Model.Options.Sentences = true;
+        host.Type("coong trinhf xaay duwng ");
+        host.Press(Key.Home);
+        await Task.Delay(900);
+        Host.Settle();
+        Assert.Equal("Công trình xây dưng ", host.Composer.Text);
+        Assert.Equal(0, host.Composer.CaretIndex);
+    });
+
+    [Fact]
     public Task Capitals_can_be_turned_off() => Host.Run(host =>
     {
         host.Model.Options.Capitals = false;

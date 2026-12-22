@@ -1,10 +1,11 @@
 {
   "repo": "https://github.com/www-donghanhcungban-org/X-typing",
-  "commit": "cde0de0b48d0650b13cade2f22a72b1bf5bb7345",
+  "commit": "65e40108af3815fc7daac23ca45a9611bb55ce45",
   "sha256": {
-    "Bilingual.cs": "af01cb376cb4985b36de433a36fcb68c1a37e8ca86e101f051485dd509df59e2",
-    "Context.cs": "a0f155da5226100c1eed7608bf5d5a18a9f7ea8086fab1d16cd1ef2fdc56128f",
+    "Bilingual.cs": "830f150e865692e8b8b298d4486f1543243f8f4a27d07574f78e2235afa8bbf2",
+    "Context.cs": "4afa8ed0171fb970cc0bcfc1c6e9d1c85355b6ad0728d3d74c11a4d9e84529e5",
     "Correction.cs": "d442b3ee1f5d49262389f34ea1001bf7ce9eeed347fe5568e964a2312705e206",
+    "Doubt.cs": "ba93db5df960091fc6f483acc7ab83dba9ea354a31225d6b92cb0100213a52d2",
     "Foreign.cs": "9bb47f50006837361d2143c60ad0204b12aa1b5e48d04bd566c1743950c6fbfb",
     "Legacy.cs": "1c0d76e26224e74d2c2dfb2c2b547a144d9311d894d9cf39aec08ec47dc18cbd",
     "Lexicon.cs": "47e71fa3dd335cf933b06a60d70006eadbbb908562d8188c0c420d17e60fa23f",

@@ -33,6 +33,9 @@ internal sealed class TelexInput
     readonly Session session;
     readonly Sentence sentence = new();
     int expectedCaret = -1;
+    // stamp đổi khi con trỏ có thể đã dời, review đổi sau mỗi từ gõ xong.
+    int stamp, review;
+    readonly HashSet<long> reviewed = [];
 
     TelexInput(TextBox box, TypingService service)
     {
@@ -55,6 +58,7 @@ internal sealed class TelexInput
     void Forget()
     {
         expectedCaret = -1;
+        stamp++;
         session.Reset();
         sentence.Forget();
     }
@@ -120,6 +124,7 @@ internal sealed class TelexInput
             int caret = Math.Min(Math.Min(box.SelectionStart, box.SelectionEnd), text.Length), from = Math.Max(0, caret - 40);
             // U+FFFF báo rằng phía trước còn chữ chưa đọc.
             sentence.Seed((from > 0 ? "\uFFFF" : "") + text[from..caret]);
+            session.Join(text[from..caret]);
         }
         if (!session.Active && !session.Literally && !HasSelection &&
             "sfrxjzwaeod".Contains(char.ToLowerInvariant(key))) Reopen(key);
@@ -137,7 +142,7 @@ internal sealed class TelexInput
         else if (key == '\b')
         {
             edit = session.Backspace();
-            sentence.Erase(active, session.Active || session.Stranded);
+            if (!session.Restored) sentence.Erase(active, session.Active || session.Stranded);
         }
         else
         {
@@ -155,6 +160,7 @@ internal sealed class TelexInput
                 if (edit is not null) edit.Insert += key;
             }
         }
+        if (service.Sentences && box.AcceptsReturn && " ,.;:!?".Contains(key)) _ = Review();
         if (edit is null || (edit.Remove == 0 && edit.Insert.Length == 1 && edit.Insert[0] == typed))
         {
             // TextBox tự chèn hoặc xoá một ký tự, giữ nguyên hoàn tác và giới hạn độ dài của nó.
@@ -162,6 +168,51 @@ internal sealed class TelexInput
             return false;
         }
         return Change(edit);
+    }
+
+    // Theo Proofreader.cs của X-Typing, chỉ giữ phần thống kê trong máy (D-015, D-016 ở repo đó).
+    const double Certain = 32;
+    static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(700);
+
+    /// <summary>
+    /// Đọc lại các từ vừa gõ như một câu và sửa từ gần như chắc chắn sai (xây dưng). Từ cuối chờ thêm một nhịp để có
+    /// từ đứng sau làm căn cứ.
+    /// </summary>
+    async Task Review()
+    {
+        var passage = session.Review();
+        int when = stamp, turn = ++review;
+        if (passage.Ids.Length == 0) return;
+        List<Suspect> suspects;
+        try { suspects = await Task.Run(() => service.Engine.Suspects(passage.Text, out _)); }
+        // Lỗi ở phần soát thêm không được làm hỏng việc gõ.
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return; }
+        if (suspects.Count == 0 || Amend(passage, suspects, when, patient: false)) return;
+        await Task.Delay(Patience);
+        if (turn == review) Amend(passage, suspects, when, patient: true);
+    }
+
+    /// <summary>False khi từ cuối còn phải chờ.</summary>
+    bool Amend(Passage passage, List<Suspect> suspects, int when, bool patient)
+    {
+        // Người dùng đã dời con trỏ, gửi câu hỏi, hoặc nội dung trước con trỏ không còn như lúc gõ.
+        if (when != stamp || !service.Active || !service.Sentences || box.IsReadOnly || HasSelection || Caret != expectedCaret ||
+            !(box.Text ?? "").AsSpan(0, Caret).EndsWith(session.Trail, StringComparison.Ordinal)) return true;
+        bool complete = true, open = passage.Text.EndsWith(' ') && char.IsLetter(passage.Text.TrimEnd(' ')[^1]);
+        var fixes = new Dictionary<long, string>();
+        foreach (var suspect in suspects)
+        {
+            int at = Array.IndexOf(passage.Starts, suspect.Start);
+            // Không biết chữ đứng trước thì "tòi" của "tìm tòi" cũng trông như gõ sai.
+            if (at < 0 || (at == 0 && passage.Cut) || suspect.Start < passage.Hidden) continue;
+            if (suspect.Margin < Certain || double.IsInfinity(suspect.Margin) || reviewed.Contains(passage.Ids[at])) continue;
+            if (open && !patient && at == passage.Ids.Length - 1) { complete = false; continue; }
+            reviewed.Add(passage.Ids[at]);
+            string[] options = service.Engine.Ask(passage.Text, suspect).Options;
+            if (options.Length > 1 && !service.IsDeclined(options[0], options[1])) fixes[passage.Ids[at]] = options[1];
+        }
+        if (fixes.Count > 0 && session.Amend(fixes) is { } edit) Change(edit);
+        return complete;
     }
 
     // Thêm dấu cho từ đã gõ xong nằm ngay trước con trỏ, dù từ đó đến từ đâu.

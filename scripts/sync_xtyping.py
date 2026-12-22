@@ -18,6 +18,7 @@ FILES = (
     "Bilingual.cs",
     "Context.cs",
     "Correction.cs",
+    "Doubt.cs",
     "Foreign.cs",
     "Legacy.cs",
     "Lexicon.cs",

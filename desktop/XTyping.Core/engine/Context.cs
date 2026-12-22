@@ -35,6 +35,8 @@ namespace XTyping
         // a Vietnamese correction must be.
         public string Previous => previous.ToLowerInvariant();
         public double English => glue > 0 ? 20 : english ? 6 : 0;
+        // The word before this one was replaced.
+        public void Follow(string shown) => previous = shown;
         public Context Copy() => (Context)MemberwiseClone();
 
         // Call when a word is finished, with its keys and with the text it became.

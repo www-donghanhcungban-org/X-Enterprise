@@ -46,7 +46,9 @@ python scripts/sync_xtyping.py D:\duong-dan\X-typing
 | Tích hợp | Luôn dùng bản trong ứng dụng. Tắt X-Typing của máy để tránh ghép dấu hai lần |
 | Tắt | Dành cho bộ gõ khác như UniKey |
 
-Bản đang ghim là X-Typing 1.5.0: giữ nguyên từ tiếng Anh, sửa lỗi gõ theo từ có khả năng nhất, viết hoa đầu câu trong ô câu hỏi. Sửa lỗi và viết hoa tắt được trong Cài đặt. F9 đổi từ đang gõ giữa phím gốc và cách đọc Telex. Muốn đổi cố định một từ thì thêm vào từ điển riêng của X-Typing.
+Bản đang ghim là X-Typing 1.6.0: giữ nguyên từ tiếng Anh, sửa lỗi gõ theo từ có khả năng nhất, viết hoa đầu câu trong ô câu hỏi. Sửa lỗi và viết hoa tắt được trong Cài đặt. F9 đổi từ đang gõ giữa phím gốc và cách đọc Telex. Muốn đổi cố định một từ thì thêm vào từ điển riêng của X-Typing.
+
+**Soát cả câu** tắt sẵn, bật trong Cài đặt. Sau mỗi từ, ứng dụng xét các từ bên cạnh và sửa từ gần như chắc chắn sai (`xây dưng` thành xây dựng). Backspace ngay sau đó để lấy lại. Phần này chạy trong máy. Từ còn lưỡng lự (`sử dung`) được để nguyên, vì ứng dụng không có phần hỏi AI, nhật ký và gửi báo cáo của X-Typing 1.6.0. Khi X-Typing của máy đang chạy thì các cài đặt của X-Typing áp dụng.
 
 Bản tích hợp đọc từ điển riêng `%LOCALAPPDATA%\X-Typing\words.txt` và không ghi vào đó.
 

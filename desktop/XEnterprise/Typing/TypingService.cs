@@ -73,11 +73,14 @@ internal sealed class TypingService
     readonly ISystemTyping system;
     bool systemRunning, systemVietnamese = true;
     string? rules;
+    // Lần sửa đã bị lấy lại thì không đề nghị nữa cho tới khi mở lại ứng dụng.
+    readonly HashSet<string> declined = new(StringComparer.OrdinalIgnoreCase);
 
     public TypingService(Settings settings, ISystemTyping system)
     {
         this.settings = settings;
         this.system = system;
+        Engine.Declined = (from, to) => declined.Add(from + ">" + to);
         Refresh();
     }
 
@@ -90,6 +93,9 @@ internal sealed class TypingService
     /// <summary>Bộ gõ tích hợp đang ghép chữ.</summary>
     public bool Active => settings.Typing != TypingMode.Off && !Yielding && settings.Vietnamese;
     public bool Vietnamese => Yielding ? systemVietnamese : Active;
+    /// <summary>Soát lại cả câu sau mỗi từ, ngay trong máy.</summary>
+    public bool Sentences => settings.Sentences && settings.AutoCorrect;
+    public bool IsDeclined(string from, string to) => declined.Contains(from + ">" + to);
     public bool Available => settings.Typing != TypingMode.Off;
 
     /// <summary>Đọc lại trạng thái X-Typing và thiết lập. Gọi khi cửa sổ được kích hoạt và theo nhịp chậm.</summary>

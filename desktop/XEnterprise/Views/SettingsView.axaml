@@ -62,6 +62,13 @@
               </StackPanel>
               <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCorrect}" AutomationProperties.Name="Tự sửa từ sai" />
             </Grid>
+            <Grid Classes="option" ColumnDefinitions="*,Auto" IsEnabled="{Binding AutoCorrect}">
+              <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="Soát cả câu" />
+                <TextBlock Classes="faint" Text="Sửa từ gần như chắc chắn sai dựa vào từ bên cạnh, ví dụ xây dưng. Chạy trong máy, không dùng AI." TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding Sentences}" AutomationProperties.Name="Soát cả câu" />
+            </Grid>
             <Grid Classes="option" ColumnDefinitions="*,Auto">
               <StackPanel VerticalAlignment="Center" Spacing="3">
                 <TextBlock Text="Viết hoa đầu câu" />

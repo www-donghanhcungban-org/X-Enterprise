@@ -1,6 +1,6 @@
 # ADR-0005 · Ứng dụng desktop bằng Avalonia, tích hợp lõi X-Typing
 
-Ngày 22/12/2026 · D-024, D-025, D-026 · Áp dụng cho bản mẫu
+Ngày 22/12/2026 · D-024 đến D-027 · Áp dụng cho bản mẫu
 
 ## Bối cảnh
 
@@ -27,6 +27,7 @@ Chủ dự án cần ứng dụng giống LM Studio hoặc Claude Code, không d
 - Phần hiển thị Markdown dựa vào MarkView, một dự án nhỏ có một người bảo trì chính. Mọi lời gọi nằm trong `Controls/AnswerView.cs` để có thể thay.
 - X-Typing chưa có tệp LICENSE. Chủ dự án sở hữu cả hai repo nên dùng nội bộ được. Cần thêm giấy phép trước khi người khác phân phối lại.
 - Từ bản 1.5.0, lõi kèm bảng tần suất âm tiết theo CC BY-SA 4.0 và danh sách từ SCOWL. Phải ghi nguồn khi phân phối.
+- Từ bản 1.6.0, chỉ lấy phần soát câu bằng thống kê trong máy. Phần hỏi AI bên ngoài, nhật ký và gửi báo cáo không được đưa vào.
 - Ứng dụng chỉ nối tới máy chủ trên chính máy này.
 
 Đường lùi là xóa `desktop/`, hai script `sync_xtyping.py` và `test_desktop.py`, cùng các bước CI tương ứng. AI-Launch không phụ thuộc phần này.

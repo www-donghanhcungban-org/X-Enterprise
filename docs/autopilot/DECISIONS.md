@@ -183,3 +183,10 @@
 - Chọn: Ghim commit 6dfe3f3 của PR #14
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu cập nhật và đây là thay đổi duy nhất so với bản đang ghim. Nguồn vẫn ghim theo commit và mã băm, test desktop đạt.
 - Đường lùi: Checkout 836b1cf ở X-typing, chạy lại scripts/sync_xtyping.py và hoàn nguyên phần nối.
+
+### D-027 · 2026-12-22T22:09:25+00:00 · Đưa phần nào của X-Typing 1.6.0 (PR #16, chưa merge) vào ứng dụng desktop?
+
+- Phương án: (1) Lõi và phần soát câu bằng thống kê trong máy, tắt sẵn · (2) Toàn bộ, gồm hỏi AI bên ngoài, nhật ký và gửi báo cáo · (3) Chỉ lõi ghép chữ, không soát câu
+- Chọn: Lõi và phần soát câu bằng thống kê trong máy, tắt sẵn
+- Lý do (tiêu chí chất lượng cuối): Ứng dụng cam kết chỉ nối tới máy này. Phần gọi AI và nhật ký dựa vào .NET Framework, DPAPI và gửi chữ đang gõ ra ngoài. Phần thống kê không cần mạng và đã được đo ở X-typing.
+- Đường lùi: Tắt Soát cả câu trong Cài đặt, hoặc đồng bộ lại từ cde0de0 và hoàn nguyên phần nối.
