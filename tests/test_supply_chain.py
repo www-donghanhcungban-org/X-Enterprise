@@ -62,7 +62,8 @@ class ExceptionTest(unittest.TestCase):
     def test_repository_file_is_valid(self) -> None:
         code, out, err = run("exceptions")
         self.assertEqual((code, err), (0, ""))
-        self.assertEqual(out.strip(), "")
+        # Đúng danh sách chủ repo đã duyệt: thêm hoặc gỡ ngoại lệ phải sửa cả dòng này. CVE-2026-137940: Pillow, tới 2027-01-22.
+        self.assertEqual(out.split(), ["--ignore-vuln", "CVE-2026-137940"])
 
     def test_ignore_flags_only_for_valid_unexpired(self) -> None:
         flags, problems = sc.ignore_flags([{"cve": "CVE-2026-0001", **GOOD}], TODAY)
