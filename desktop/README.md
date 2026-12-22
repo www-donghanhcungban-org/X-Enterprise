@@ -1,12 +1,15 @@
-# X-Enterprise desktop
+# Explorer
 
-Ứng dụng trò chuyện với model chạy trên máy qua LM Studio, viết bằng C# và Avalonia. Không dùng Electron hay WebView. Bộ gõ X-Typing nằm sẵn trong ô nhập.
+Ứng dụng desktop của X-Enterprise, viết bằng C# và Avalonia. Không dùng Electron hay WebView. Một cửa sổ có hai trang:
 
-Đây là bản mẫu để thử. AI-Launch trong [launcher/](../launcher/README.md) vẫn là ứng dụng chính và không bị thay đổi. Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md).
+- **Tệp**: trình duyệt tệp nhiều tab.
+- **Trò chuyện**: hỏi đáp với model chạy trên máy qua LM Studio, bộ gõ X-Typing nằm sẵn trong ô nhập.
+
+Đây là bản mẫu để thử. AI-Launch trong [launcher/](../launcher/README.md) vẫn là ứng dụng chính và không bị thay đổi. Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md) và [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md).
 
 ## Chạy
 
-Cần [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0). Mở LM Studio, nạp một model và bật máy chủ cục bộ (cổng 1234), rồi:
+Cần [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0). Trang Trò chuyện cần LM Studio đã nạp một model và bật máy chủ cục bộ (cổng 1234). Trang Tệp dùng được ngay.
 
 ```powershell
 dotnet run --project desktop/XEnterprise
@@ -18,9 +21,29 @@ Dựng một tệp `.exe` chạy được trên máy chưa cài .NET:
 dotnet publish desktop/XEnterprise -c Release -r win-x64 -o .build/desktop
 ```
 
-Tệp chưa ký số nên SmartScreen có thể cảnh báo. Nếu LM Studio bật xác thực, đặt token vào biến môi trường `LM_API_TOKEN` trước khi mở ứng dụng. Ứng dụng không lưu token.
+Tệp chạy là `X-Explorer.exe`, để không trùng tên với `explorer.exe` của Windows. Tệp chưa ký số nên SmartScreen có thể cảnh báo. Nếu LM Studio bật xác thực, đặt token vào biến môi trường `LM_API_TOKEN` trước khi mở ứng dụng. Ứng dụng không lưu token.
 
-## Phím tắt
+## Trang Tệp
+
+Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để đóng. Mỗi tab có thư mục, lịch sử, cách sắp xếp và bộ lọc riêng. Lần mở sau khôi phục các tab cũ.
+
+- Gõ chữ trong danh sách để lọc ngay, gõ không dấu cũng khớp (`tang 2` ra `Tầng 2.dwg`).
+- Tên có số xếp theo giá trị: Tầng 2 đứng trước Tầng 10.
+- Bấm vào thanh đường dẫn để dán đường dẫn. Dán đường dẫn của một tệp thì mở thư mục chứa nó và chọn tệp đó.
+- Chép, chuyển và xoá do Windows thực hiện, nên có hộp tiến độ, hỏi khi trùng tên, và xoá luôn vào Thùng rác. Cắt và dán dùng chung clipboard với File Explorer.
+- Danh sách tự cập nhật khi thư mục thay đổi. Ổ mạng không báo thay đổi thì nhấn F5.
+
+| Phím | Việc |
+|---|---|
+| Ctrl+T, Ctrl+W, Ctrl+Shift+T | Tab mới, đóng tab, mở lại tab vừa đóng |
+| Ctrl+Tab, Ctrl+1 đến Ctrl+9 | Tab kế, tab theo thứ tự |
+| Alt+←, Alt+→, Alt+↑ | Quay lại, tiến tới, lên một cấp |
+| Ctrl+L, Ctrl+F | Nhập đường dẫn, lọc |
+| Enter, Ctrl+Enter | Mở, mở trong tab mới |
+| F2, Delete, Ctrl+Shift+N | Đổi tên, đưa vào Thùng rác, thư mục mới |
+| Ctrl+Shift+E, Ctrl+Shift+A | Sang trang Tệp, trang Trò chuyện |
+
+## Trang Trò chuyện
 
 | Phím | Việc |
 |---|---|
@@ -54,7 +77,8 @@ Bản tích hợp đọc từ điển riêng `%LOCALAPPDATA%\X-Typing\words.txt`
 
 ## Dữ liệu và quyền riêng tư
 
-- Hội thoại và cài đặt là tệp JSON ở `%LOCALAPPDATA%\X-Enterprise\desktop`, không mã hóa. Có thể tắt lưu hội thoại trong Cài đặt. Đổi thư mục bằng biến `XE_DESKTOP_DATA`.
+- Hội thoại, cài đặt, các tab đang mở và thư mục đã ghim là tệp JSON ở `%LOCALAPPDATA%\X-Enterprise\desktop`, không mã hóa. Có thể tắt lưu hội thoại trong Cài đặt. Đổi thư mục bằng biến `XE_DESKTOP_DATA`.
+- Trang Tệp không gửi gì ra ngoài. Tên và nội dung tệp không được đưa cho model.
 - Chỉ nối tới `http` trên chính máy này. Địa chỉ khác bị từ chối, chuyển hướng không được theo.
 - Ảnh từ xa trong câu trả lời bị chặn, vì một câu trả lời bị cài cắm có thể dùng địa chỉ ảnh để gửi dữ liệu ra ngoài. Liên kết chỉ mở khi bấm.
 
@@ -76,6 +100,7 @@ Mỗi lần biên dịch, gói Avalonia có thể gửi thống kê ẩn danh. `
 
 ## Chưa có
 
-- Chưa thử trên Windows với LM Studio và X-Typing thật.
+- Đã mở và chụp cửa sổ thật trên Windows 11, chưa thử trò chuyện với LM Studio và X-Typing thật.
+- Trang Tệp chưa kéo thả được tệp, chưa xem trước và chưa tìm trong thư mục con.
 - Chưa gửi được ảnh hay tệp, chưa gọi công cụ MCP của hub.
 - Trước khi phát hành cho người khác cần kèm thông báo giấy phép của các gói và ký số.

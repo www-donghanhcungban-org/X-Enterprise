@@ -1,0 +1,148 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:XEnterprise.Controls"
+             xmlns:s="using:XEnterprise.Services"
+             xmlns:t="using:XEnterprise.Typing"
+             xmlns:vm="using:XEnterprise.ViewModels"
+             x:Class="XEnterprise.Views.FilesView"
+             x:DataType="vm:FilesViewModel">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+    <!-- Đi lại, đường dẫn, lọc -->
+    <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,8,12,6">
+      <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
+        <Button Classes="square" Command="{Binding BackCommand}" IsEnabled="{Binding Current.CanGoBack}"
+                ToolTip.Tip="Quay lại (Alt+←)" AutomationProperties.Name="Quay lại">
+          <c:Icon Data="{StaticResource IconBack}" />
+        </Button>
+        <Button Classes="square" Command="{Binding ForwardCommand}" IsEnabled="{Binding Current.CanGoForward}"
+                ToolTip.Tip="Tiến tới (Alt+→)" AutomationProperties.Name="Tiến tới">
+          <c:Icon Data="{StaticResource IconForward}" />
+        </Button>
+        <Button Classes="square" Command="{Binding UpCommand}" IsEnabled="{Binding Current.CanGoUp}"
+                ToolTip.Tip="Lên một cấp (Alt+↑)" AutomationProperties.Name="Lên một cấp">
+          <c:Icon Data="{StaticResource IconUp}" />
+        </Button>
+        <Button Classes="square" Command="{Binding RefreshCommand}" ToolTip.Tip="Đọc lại (F5)" AutomationProperties.Name="Đọc lại">
+          <c:Icon Data="{StaticResource IconRetry}" />
+        </Button>
+      </StackPanel>
+
+      <Border Grid.Column="1" Classes="bar" x:Name="PathBar" PointerPressed="OnPathBarPressed" Cursor="IBeam"
+              ToolTip.Tip="Bấm chỗ trống để nhập đường dẫn (Ctrl+L)" ToolTip.ShowDelay="900">
+        <Panel>
+          <ItemsControl x:Name="Crumbs" ItemsSource="{Binding Current.Crumbs}" IsVisible="{Binding !IsEditingPath}"
+                        HorizontalAlignment="Left" Margin="4,0,28,0">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><c:CrumbPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:Crumb">
+                <Grid ColumnDefinitions="Auto,*">
+                  <c:Icon Data="{StaticResource IconForward}" Size="11" Margin="1,0" TextElement.Foreground="{DynamicResource InkFaint}" />
+                  <!-- Bàn phím đã có Alt+↑ và Ctrl+L, nên không bắt Tab đi qua từng cấp. -->
+                  <Button Grid.Column="1" Classes="crumb" IsTabStop="False" VerticalAlignment="Center"
+                          Command="{Binding $parent[UserControl].((vm:FilesViewModel)DataContext).GoCommand}" CommandParameter="{Binding Path}">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                  </Button>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBox x:Name="PathBox" Classes="quiet" IsVisible="{Binding IsEditingPath}" Padding="8,7" VerticalAlignment="Center"
+                   PlaceholderText="Nhập hoặc dán đường dẫn" AutomationProperties.Name="Đường dẫn"
+                   KeyDown="OnPathKey" LostFocus="OnPathLostFocus" />
+        </Panel>
+      </Border>
+
+      <Border Grid.Column="2" Classes="bar" x:Name="FilterBar" Width="230" Margin="8,0,0,0">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <c:Icon Data="{StaticResource IconSearch}" Size="16" Margin="10,0,0,0" TextElement.Foreground="{DynamicResource InkFaint}" />
+          <TextBox Grid.Column="1" x:Name="FilterBox" Classes="quiet" Padding="8,7" VerticalAlignment="Center"
+                   Text="{Binding Current.Filter}" PlaceholderText="Lọc theo tên" t:TelexInput.Enabled="True"
+                   AutomationProperties.Name="Lọc trong thư mục" KeyDown="OnFilterKey" />
+          <TextBlock Grid.Column="2" Classes="key hint" Text="Ctrl+F" Margin="0,0,10,0" IsHitTestVisible="False" />
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Tiêu đề cột: bấm để sắp xếp -->
+    <Grid Grid.Row="1" x:Name="Header" Classes="columns" Margin="12,0,24,2" ColumnDefinitions="*,Auto,Auto,Auto">
+      <Button Classes="column" CommandParameter="{x:Static vm:SortKey.Name}" Command="{Binding SortByCommand}" Tag="Tên" />
+      <Button Grid.Column="1" Classes="column date" CommandParameter="{x:Static vm:SortKey.Modified}" Command="{Binding SortByCommand}" Tag="Sửa lúc" />
+      <Button Grid.Column="2" Classes="column kind" CommandParameter="{x:Static vm:SortKey.Type}" Command="{Binding SortByCommand}" Tag="Loại" />
+      <Button Grid.Column="3" Classes="column size" CommandParameter="{x:Static vm:SortKey.Size}" Command="{Binding SortByCommand}" Tag="Kích thước" />
+    </Grid>
+
+    <Panel Grid.Row="2" x:Name="Body" Background="Transparent">
+      <ListBox x:Name="List" Classes="files" ItemsSource="{Binding Current.Items}" SelectionMode="Multiple" Focusable="True"
+               SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTapped"
+               AutomationProperties.Name="Danh sách tệp">
+        <ListBox.ContextMenu>
+          <ContextMenu x:Name="Menu" Opening="OnMenuOpening">
+            <MenuItem x:Name="MenuOpen" Header="Mở" InputGesture="Enter" Click="OnOpenClick" />
+            <MenuItem x:Name="MenuOpenTab" Header="Mở trong tab mới" InputGesture="Ctrl+Enter" Click="OnOpenTabClick" />
+            <MenuItem x:Name="MenuPin" Header="Ghim vào thanh bên" Click="OnPinClick" />
+            <MenuItem x:Name="MenuCopyPath" Header="Sao chép đường dẫn" InputGesture="Ctrl+Shift+C" Click="OnCopyPathClick" />
+            <Separator />
+            <MenuItem x:Name="MenuCut" Header="Cắt" InputGesture="Ctrl+X" Click="OnCutClick" />
+            <MenuItem x:Name="MenuCopy" Header="Sao chép" InputGesture="Ctrl+C" Click="OnCopyClick" />
+            <MenuItem x:Name="MenuPaste" Header="Dán" InputGesture="Ctrl+V" Click="OnPasteClick" />
+            <Separator />
+            <MenuItem x:Name="MenuNew" Header="Thư mục mới" InputGesture="Ctrl+Shift+N" Click="OnNewFolderClick" />
+            <MenuItem x:Name="MenuRename" Header="Đổi tên" InputGesture="F2" Click="OnRenameClick" />
+            <MenuItem x:Name="MenuDelete" Header="Đưa vào Thùng rác" InputGesture="Delete" Click="OnDeleteClick" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="s:FileItem">
+            <Grid Classes="columns" ColumnDefinitions="*,Auto,Auto,Auto" Opacity="{Binding Hidden, Converter={x:Static c:FileIcons.Faded}}">
+              <c:Icon Data="{Binding Kind, Converter={x:Static c:FileIcons.Shape}}" Classes.folder="{Binding IsFolder}" Classes="file"
+                      HorizontalAlignment="Left" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Name}" Margin="30,0,12,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Classes="cell date" Text="{Binding ModifiedText}" />
+              <TextBlock Grid.Column="2" Classes="cell kind" Text="{Binding Type}" />
+              <TextBlock Grid.Column="3" Classes="cell size" Text="{Binding SizeText}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <TextBlock Classes="faint" Text="{Binding Current.EmptyText}" IsVisible="{Binding Current.IsEmpty}" IsHitTestVisible="False"
+                 HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24,72,24,0" TextWrapping="Wrap" />
+      <StackPanel IsVisible="{Binding Current.Problem, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="12"
+                  HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24,64,24,0" MaxWidth="460">
+        <TextBlock Classes="soft" Text="{Binding Current.Problem}" TextWrapping="Wrap" TextAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite" />
+        <Button Classes="main" Content="Thử lại" Command="{Binding RefreshCommand}" HorizontalAlignment="Center" />
+      </StackPanel>
+
+      <Popup x:Name="RenamePopup" Placement="AnchorAndGravity" PlacementAnchor="TopLeft" PlacementGravity="BottomRight"
+             IsLightDismissEnabled="True">
+        <Border Classes="sheet" Padding="4">
+          <TextBox x:Name="RenameBox" Classes="field" Width="340" Padding="9,6" MaxLength="255" t:TelexInput.Enabled="True"
+                   AutomationProperties.Name="Tên mới" KeyDown="OnRenameKey" />
+        </Border>
+      </Popup>
+    </Panel>
+
+    <!-- Trạng thái và thao tác theo mục đang chọn -->
+    <Border Grid.Row="3" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="40">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="faint" Text="{Binding Current.Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+          <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding Current.Selected.Count}">
+            <Button Classes="square" Click="OnCutClick" ToolTip.Tip="Cắt (Ctrl+X)" AutomationProperties.Name="Cắt"><c:Icon Data="{StaticResource IconCut}" /></Button>
+            <Button Classes="square" Click="OnCopyClick" ToolTip.Tip="Sao chép (Ctrl+C)" AutomationProperties.Name="Sao chép"><c:Icon Data="{StaticResource IconCopy}" /></Button>
+            <Button Classes="square" Click="OnRenameClick" ToolTip.Tip="Đổi tên (F2)" AutomationProperties.Name="Đổi tên"><c:Icon Data="{StaticResource IconEdit}" /></Button>
+            <Button Classes="square danger" Click="OnDeleteClick" ToolTip.Tip="Đưa vào Thùng rác (Delete)" AutomationProperties.Name="Đưa vào Thùng rác"><c:Icon Data="{StaticResource IconTrash}" /></Button>
+            <Border Width="1" Height="18" Margin="6,0" Background="{DynamicResource Line}" />
+          </StackPanel>
+          <Button Classes="square" Click="OnPasteClick" ToolTip.Tip="Dán (Ctrl+V)" AutomationProperties.Name="Dán" IsEnabled="{Binding !Current.IsHome}"><c:Icon Data="{StaticResource IconPaste}" /></Button>
+          <Button Classes="square" Click="OnNewFolderClick" ToolTip.Tip="Thư mục mới (Ctrl+Shift+N)" AutomationProperties.Name="Thư mục mới" IsEnabled="{Binding !Current.IsHome}"><c:Icon Data="{StaticResource IconFolderNew}" /></Button>
+          <ToggleButton Classes="square" IsChecked="{Binding ShowHidden}" ToolTip.Tip="Hiện tệp ẩn (Ctrl+H)" AutomationProperties.Name="Hiện tệp ẩn"><c:Icon Data="{StaticResource IconEye}" /></ToggleButton>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

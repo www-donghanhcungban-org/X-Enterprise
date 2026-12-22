@@ -70,18 +70,20 @@ sealed class Host : IDisposable
     readonly bool ownsFolder;
     public FakeChat Chat { get; }
     public FakeSystem System { get; } = new();
+    public FakeFiles Files { get; } = new();
     public string Folder { get; }
     public MainViewModel Model { get; }
     public MainWindow Window { get; }
     public TextBox Composer => Find<TextBox>("Composer");
 
-    Host(double width, double height, string? folder, Action<Host>? prepare)
+    Host(double width, double height, string? folder, Action<Host>? prepare, AppPage page)
     {
         ownsFolder = folder is null;
         Folder = folder ?? Directory.CreateTempSubdirectory("xe-test-").FullName;
         Chat = new FakeChat();
         prepare?.Invoke(this);
-        Model = ((App)Application.Current!).Compose(Chat, new Storage(Folder), System);
+        Model = ((App)Application.Current!).Compose(Chat, new Storage(Folder), System, Files);
+        Model.ShowPage(page);
         Window = new MainWindow { DataContext = Model, Width = width, Height = height };
         if (Environment.GetEnvironmentVariable("XE_SHOTS_SCALE") == "2") Window.SetRenderScaling(2);
         Window.Show();
@@ -89,15 +91,15 @@ sealed class Host : IDisposable
     }
 
     public static Task Run(Func<Host, Task> test, double width = 1180, double height = 780, string? folder = null,
-        Action<Host>? prepare = null) => Session.Dispatch(async () =>
+        Action<Host>? prepare = null, AppPage page = AppPage.Chat) => Session.Dispatch(async () =>
     {
-        using var host = new Host(width, height, folder, prepare);
+        using var host = new Host(width, height, folder, prepare, page);
         await test(host);
         return true;
     }, TestContext.Current.CancellationToken);
 
     public static Task Run(Action<Host> test, double width = 1180, double height = 780, string? folder = null,
-        Action<Host>? prepare = null) => Run(host => { test(host); return Task.CompletedTask; }, width, height, folder, prepare);
+        Action<Host>? prepare = null, AppPage page = AppPage.Chat) => Run(host => { test(host); return Task.CompletedTask; }, width, height, folder, prepare, page);
 
     public T Find<T>(string name) where T : Control =>
         Window.GetVisualDescendants().OfType<T>().First(control => control.Name == name);

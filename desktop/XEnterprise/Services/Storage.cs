@@ -24,6 +24,7 @@ public sealed class StoredChat
 
 public enum TypingMode { Auto, BuiltIn, Off }
 public enum ThemeChoice { Dark, Light, System }
+public enum AppPage { Files, Chat }
 
 public sealed class Settings
 {
@@ -40,6 +41,12 @@ public sealed class Settings
     public bool Capitals { get; set; } = true;
     public bool ModernTone { get; set; }
     public bool SidebarOpen { get; set; } = true;
+    public AppPage Page { get; set; }
+    /// <summary>Thư mục của từng tab; chuỗi rỗng là trang Máy này.</summary>
+    public List<string> Tabs { get; set; } = [];
+    public int Tab { get; set; }
+    public List<string> Pins { get; set; } = [];
+    public bool ShowHidden { get; set; }
 }
 
 /// <summary>Tệp JSON trong hồ sơ người dùng. Ghi qua tệp tạm nên mất điện không làm hỏng bản cũ.</summary>
@@ -91,8 +98,15 @@ public sealed class Storage(string folder)
             ?? LmStudioClient.DefaultServer;
         settings.TextSize = double.IsFinite(settings.TextSize) ? Math.Clamp(settings.TextSize, 12, 22) : 15;
         settings.Instructions ??= "";
+        settings.Tabs = Folders(settings.Tabs, home: true);
+        settings.Pins = Folders(settings.Pins, home: false);
+        if (!Enum.IsDefined(settings.Page)) settings.Page = AppPage.Files;
         return settings;
     }
+
+    /// <summary>Bỏ đường dẫn hỏng trong tệp cài đặt. Thư mục đã mất vẫn giữ, vì có thể là ổ chưa cắm.</summary>
+    static List<string> Folders(List<string>? saved, bool home) =>
+        [.. (saved ?? []).Select(path => home && path == "" ? path : FileText.Clean(path)).OfType<string>()];
 
     public bool Save(Settings settings) => Write(SettingsFile, settings);
 
