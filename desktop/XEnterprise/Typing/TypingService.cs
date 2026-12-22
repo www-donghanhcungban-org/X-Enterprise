@@ -98,11 +98,13 @@ internal sealed class TypingService
         bool running = system.Running, vietnamese = !running || system.Vietnamese;
         string latest = system.Rules();
         bool changed = running != systemRunning || vietnamese != systemVietnamese || latest != rules ||
-            Engine.AutoCorrect != settings.AutoCorrect || Engine.Modern != settings.ModernTone;
+            Engine.AutoCorrect != settings.AutoCorrect || Engine.Modern != settings.ModernTone ||
+            Engine.Capitals != settings.Capitals;
         systemRunning = running;
         systemVietnamese = vietnamese;
         Engine.AutoCorrect = settings.AutoCorrect;
         Engine.Modern = settings.ModernTone;
+        Engine.Capitals = settings.Capitals;
         if (latest != rules)
         {
             rules = latest;

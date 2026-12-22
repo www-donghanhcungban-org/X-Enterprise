@@ -9,17 +9,23 @@ public class TypingTests
 {
     [Theory]
     [InlineData("Tieengs Vieetj", "Tiếng Việt")]
-    [InlineData("dduwowngf ddi", "đường đi")]
-    [InlineData("toio dduowcj nghir", "tôi được nghỉ")]
+    [InlineData("dduwowngf ddi", "Đường đi")]
+    [InlineData("toio dduowcj nghir", "Tôi được nghỉ")]
     [InlineData("TOOI YEEU VIEETJ NAM", "TÔI YÊU VIỆT NAM")]
-    [InlineData("reset password ", "reset password ")]        // từ tiếng Anh giữ nguyên
-    [InlineData("dduocwcj ", "được ")]                        // tự sửa khi bấm dấu cách
-    [InlineData("tooii \b", "tôii")]                          // Backspace lấy lại từ đã sửa
-    [InlineData("chao \bf", "chào")]                          // quay lại từ trước để thêm dấu
-    [InlineData("tieengs\b\b", "tiên")]                       // lùi theo phím gốc: bỏ dấu sắc, rồi chữ g
+    [InlineData("tooi dungf google vaf reset ", "Tôi dùng google và reset ")] // từ tiếng Anh giữ nguyên
+    [InlineData("nghanhf dduowfg ", "Ngành đường ")]          // tự sửa khi bấm dấu cách
+    [InlineData("tooii \b", "Tôii")]                          // Backspace lấy lại từ đã sửa
+    [InlineData("chao \bf", "Chào")]                          // quay lại từ trước để thêm dấu
+    [InlineData("tieengs\b\b", "Tiế")]                        // mỗi lần xoá đúng một chữ đang thấy
     [InlineData("D21 daif 10mm", "D21 dài 10mm")]
-    [InlineData("a@tooi", "a@tooi")]                          // địa chỉ không bị ghép
-    [InlineData("xong! ass", "xong! as")]
+    [InlineData("HDDQT", "HĐQT")]
+    [InlineData("a@tooi", "a@tooi")]                          // địa chỉ không bị ghép, không bị viết hoa
+    [InlineData("nam123", "nam123")]
+    [InlineData("iPhone", "iPhone")]
+    [InlineData("xong! ass", "Xong! As")]
+    [InlineData("vd. mootj, hai", "Vd. một, hai")]            // dấu chấm viết tắt không kết thúc câu
+    [InlineData("t\bt", "t")]                                 // xoá chữ hoa rồi gõ lại thì giữ chữ thường
+    [InlineData("(kool)", "(Kool)")]                          // ngoặc cũng trả lại phím gốc
     public Task Telex_composes_in_the_composer(string keys, string expected) => Host.Run(host =>
     {
         host.Type(keys);
@@ -33,7 +39,7 @@ public class TypingTests
         host.Type("ban hocj");
         for (int i = 0; i < 4; i++) host.Press(Key.Left);
         host.Type("j");
-        Assert.Equal("bạn học", host.Composer.Text);
+        Assert.Equal("Bạn học", host.Composer.Text);
         Assert.Equal(3, host.Composer.CaretIndex);
     });
 
@@ -44,7 +50,7 @@ public class TypingTests
         host.Type("ab hoa");
         host.Composer.CaretIndex = 3;
         host.Type("f");
-        Assert.Equal("ab fhoa", host.Composer.Text);
+        Assert.Equal("Ab fhoa", host.Composer.Text);
     });
 
     [Fact]
@@ -53,18 +59,18 @@ public class TypingTests
         host.Type("vieetj");
         host.Press(Key.A, RawInputModifiers.Control);
         host.Type("s");
-        Assert.Equal("s", host.Composer.Text);
+        Assert.Equal("S", host.Composer.Text);
     });
 
     [Fact]
     public Task F9_switches_between_word_and_raw_keys() => Host.Run(host =>
     {
-        host.Type("two");
-        Assert.Equal("tưo", host.Composer.Text);
+        host.Type("reset");
+        Assert.Equal("Reset", host.Composer.Text);
         host.Press(Key.F9);
-        Assert.Equal("two", host.Composer.Text);
+        Assert.Equal("Rết", host.Composer.Text);
         host.Press(Key.F9);
-        Assert.Equal("tưo", host.Composer.Text);
+        Assert.Equal("Reset", host.Composer.Text);
     });
 
     [Fact]
@@ -117,7 +123,7 @@ public class TypingTests
     public Task Keys_already_composed_by_another_input_method_survive() => Host.Run(host =>
     {
         host.Type("tie\bê" + "ng" + "\b\b\bếng" + " vie\bê" + "t" + "\b\bệt");
-        Assert.Equal("tiếng việt", host.Composer.Text);
+        Assert.Equal("Tiếng việt", host.Composer.Text);
     });
 
     [Fact]
@@ -139,6 +145,30 @@ public class TypingTests
         host.Press(Key.K, RawInputModifiers.Control);
         host.Type("bangr");
         Assert.Equal("bảng", host.Model.Search);
+    });
+
+    /// <summary>Gửi bằng Enter không có dấu cách để kết thúc từ cuối, nên phải trả lại từ tiếng Anh trước khi gửi.</summary>
+    [Fact]
+    public Task Enter_gives_back_a_foreign_word_before_sending() => Host.Run(async host =>
+    {
+        host.Type("firenze");
+        Assert.NotEqual("Firenze", host.Composer.Text);
+        host.Press(Key.Enter, RawInputModifiers.Shift);
+        Assert.StartsWith("Firenze", host.Composer.Text, StringComparison.Ordinal);
+        host.Type("firenze");
+        host.Press(Key.Enter);
+        await Host.Until(() => host.Chat.Requests.Count == 1);
+        Assert.Equal("Firenze\nFirenze", host.Chat.Requests[0][^1].Content);
+        host.Chat.End();
+        await Host.Until(() => !host.Model.Current.IsBusy);
+    });
+
+    [Fact]
+    public Task Capitals_can_be_turned_off() => Host.Run(host =>
+    {
+        host.Model.Options.Capitals = false;
+        host.Type("tooi. banj");
+        Assert.Equal("tôi. bạn", host.Composer.Text);
     });
 
     [Fact]

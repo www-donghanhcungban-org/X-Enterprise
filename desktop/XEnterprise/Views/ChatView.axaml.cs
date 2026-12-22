@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using XEnterprise.Typing;
 using XEnterprise.ViewModels;
 
 namespace XEnterprise.Views;
@@ -94,6 +95,7 @@ public sealed partial class ChatView : UserControl
         if (e.Key == Key.Enter && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Control)
         {
             e.Handled = true;
+            TelexInput.Settle(Composer);
             if (model.CanSend) model.SendCommand.Execute(null);
         }
         else if (e.Key == Key.Up && e.KeyModifiers == KeyModifiers.None && string.IsNullOrEmpty(Composer.Text))

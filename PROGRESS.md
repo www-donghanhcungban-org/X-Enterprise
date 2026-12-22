@@ -4,7 +4,7 @@
 
 ## Đang làm
 
-- D-024, D-025 · [Ứng dụng desktop Avalonia](desktop/README.md) là bản mẫu trong `desktop/`, tách khỏi AI-Launch. Kiểm bằng `python scripts/test_desktop.py`. Chờ thử trên Windows với LM Studio và X-Typing thật (gõ, chat dài, RAM, thời gian mở) trước khi chuyển thêm chức năng.
+- D-024, D-025, D-026 · [Ứng dụng desktop Avalonia](desktop/README.md) là bản mẫu trong `desktop/`, tách khỏi AI-Launch. Kiểm bằng `python scripts/test_desktop.py`. Chờ thử trên Windows với LM Studio và X-Typing thật (gõ, chat dài, RAM, thời gian mở) trước khi chuyển thêm chức năng. Lõi gõ ghim ở PR #14 của X-typing (1.5.0), đồng bộ lại khi PR đó merge.
 
 - [AI-Launch tích hợp](launcher/README.md) · Dựng bằng `python launcher/build.py`, kiểm bằng `python launcher/smoke.py`. Repo ngoài chỉ quản lý đường dẫn và cách chạy. Khi clone mới dùng Double Folder.
 

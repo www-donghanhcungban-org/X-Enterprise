@@ -31,6 +31,7 @@ internal sealed class TelexInput
     readonly TextBox box;
     readonly TypingService service;
     readonly Session session;
+    readonly Sentence sentence = new();
     int expectedCaret = -1;
 
     TelexInput(TextBox box, TypingService service)
@@ -55,6 +56,19 @@ internal sealed class TelexInput
     {
         expectedCaret = -1;
         session.Reset();
+        sentence.Forget();
+    }
+
+    /// <summary>
+    /// Kết thúc từ đang gõ trước khi ô bị đọc hay rời đi: từ không phải tiếng Việt trở lại phím gốc (kôl thành kool).
+    /// </summary>
+    public static void Settle(TextBox box) => box.GetValue(StateProperty)?.Settle();
+
+    void Settle()
+    {
+        if (service.Active && !box.IsReadOnly && !HasSelection && Caret == expectedCaret &&
+            session.Settle('\0', true) is { } settled) Change(settled);
+        Forget();
     }
 
     void OnKeyDown(object? sender, KeyEventArgs e)
@@ -77,8 +91,13 @@ internal sealed class TelexInput
             e.Handled = Feed('\b');
             return;
         }
+        if (e.Key is Key.Enter or Key.Tab && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) == 0)
+        {
+            Settle();
+            return;
+        }
         if ((e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta)) != 0 ||
-            e.Key is Key.Delete or Key.Enter or Key.Tab or Key.Escape or Key.Left or Key.Right or Key.Up or Key.Down
+            e.Key is Key.Delete or Key.Escape or Key.Left or Key.Right or Key.Up or Key.Down
                 or Key.Home or Key.End or Key.PageUp or Key.PageDown) Forget();
     }
 
@@ -91,26 +110,52 @@ internal sealed class TelexInput
     }
 
     /// <summary>True khi đã tự sửa ô nhập, tức là phím gốc không được chèn thêm.</summary>
-    bool Feed(char key)
+    bool Feed(char typed)
     {
-        if (expectedCaret != Caret || HasSelection) Forget();
+        char key = typed;
+        if (expectedCaret != Caret || HasSelection)
+        {
+            Forget();
+            string text = box.Text ?? "";
+            int caret = Math.Min(Math.Min(box.SelectionStart, box.SelectionEnd), text.Length), from = Math.Max(0, caret - 40);
+            // U+FFFF báo rằng phía trước còn chữ chưa đọc.
+            sentence.Seed((from > 0 ? "\uFFFF" : "") + text[from..caret]);
+        }
         if (!session.Active && !session.Literally && !HasSelection &&
             "sfrxjzwaeod".Contains(char.ToLowerInvariant(key))) Reopen(key);
-        Edit? edit;
-        if (Bilingual.IsLatin(key)) edit = session.Letter(key, Alphabet.Unicode);
-        else if (key == '\b') edit = session.Backspace();
-        else if (char.IsAsciiDigit(key) || key is '@' or '_')
+        Edit? edit = null;
+        bool active = session.Active;
+        if (char.IsLetter(key))
         {
-            edit = session.Literal();
-            edit.Insert += key;
+            // Ô một dòng là ô tìm kiếm hay tên, không phải câu văn.
+            if (sentence.Letter(key, !active) && service.Engine.Capitals && box.AcceptsReturn && !session.Literally)
+                key = char.ToUpperInvariant(key);
+            if (sentence.Raised && session.Camel(key)) session.Lower();
+            if (Bilingual.IsLatin(key)) edit = session.Letter(key, Alphabet.Unicode, sentence.Raised);
+            else session.End();
+        }
+        else if (key == '\b')
+        {
+            edit = session.Backspace();
+            sentence.Erase(active, session.Active || session.Stranded);
         }
         else
         {
-            edit = null;
-            if (" ,.;:!?".Contains(key)) edit = session.Commit(key);
-            else session.End();
+            if (sentence.Unwanted(key, session.IsAddress)) session.Lower();
+            sentence.Other(key);
+            if (char.IsDigit(key) || key is '@' or '_')
+            {
+                edit = session.Literal();
+                edit.Insert += key;
+            }
+            else if (" ,.;:!?".Contains(key)) edit = session.Commit(key);
+            else
+            {
+                edit = session.Settle(key, true);
+                if (edit is not null) edit.Insert += key;
+            }
         }
-        if (edit is null || (edit.Remove == 0 && edit.Insert.Length == 1 && edit.Insert[0] == key))
+        if (edit is null || (edit.Remove == 0 && edit.Insert.Length == 1 && edit.Insert[0] == typed))
         {
             // TextBox tự chèn hoặc xoá một ký tự, giữ nguyên hoàn tác và giới hạn độ dài của nó.
             expectedCaret = Caret + (key == '\b' ? -1 : 1);

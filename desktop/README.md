@@ -46,6 +46,8 @@ python scripts/sync_xtyping.py D:\duong-dan\X-typing
 | Tích hợp | Luôn dùng bản trong ứng dụng. Tắt X-Typing của máy để tránh ghép dấu hai lần |
 | Tắt | Dành cho bộ gõ khác như UniKey |
 
+Bản đang ghim là X-Typing 1.5.0: giữ nguyên từ tiếng Anh, sửa lỗi gõ theo từ có khả năng nhất, viết hoa đầu câu trong ô câu hỏi. Sửa lỗi và viết hoa tắt được trong Cài đặt. F9 đổi từ đang gõ giữa phím gốc và cách đọc Telex. Muốn đổi cố định một từ thì thêm vào từ điển riêng của X-Typing.
+
 Bản tích hợp đọc từ điển riêng `%LOCALAPPDATA%\X-Typing\words.txt` và không ghi vào đó.
 
 ## Dữ liệu và quyền riêng tư
@@ -64,6 +66,11 @@ python scripts/test_desktop.py --shots .build/shots
 Lệnh này kiểm lõi X-Typing chưa bị sửa tay, khôi phục gói theo khóa, rồi chạy từng lớp test trong tiến trình riêng. Test mở cửa sổ thật ở chế độ không màn hình, gõ bằng sự kiện phím và đo tương phản WCAG AA của hai chủ đề. `--shots` ghi ảnh các màn hình.
 
 Mỗi lần biên dịch, gói Avalonia có thể gửi thống kê ẩn danh. `Directory.Build.targets` tắt bước này.
+
+## Giấy phép dữ liệu gõ
+
+- `engine/syllables.txt` theo [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), đếm từ Wikipedia và Wiktionary tiếng Việt cùng [FrequencyWords](https://github.com/hermitdave/FrequencyWords). Tệp này không theo giấy phép MIT của kho. Khi phân phối phải ghi nguồn, bản sửa đổi của tệp phải giữ cùng giấy phép.
+- `engine/english.txt` lấy từ [SCOWL](http://wordlist.aspell.net), Copyright 2000-2018 by Kevin Atkinson. Thông báo đầy đủ nằm ở đầu tệp và phải đi kèm mọi bản sao.
 
 ## Chưa có
 

@@ -176,3 +176,10 @@
 - Chọn: Chép nguyên văn sáu tệp lõi, ghim commit và mã băm
 - Lý do (tiêu chí chất lượng cuối): Clone và CI không cần bước thêm, máy kiểm được tệp chưa bị sửa tay, vẫn gõ được khi X-Typing chưa mở. Tự nhường khi X-Typing đang chạy.
 - Đường lùi: Chọn chế độ Tắt trong Cài đặt, hoặc xóa XTyping.Core và thư mục Typing.
+
+### D-026 · 2026-12-22T22:00:36+00:00 · Cập nhật lõi X-Typing khi bản 1.5.0 còn nằm ở PR #14 chưa merge?
+
+- Phương án: (1) Ghim commit 6dfe3f3 của PR #14 · (2) Chờ PR #14 merge rồi mới đồng bộ
+- Chọn: Ghim commit 6dfe3f3 của PR #14
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu cập nhật và đây là thay đổi duy nhất so với bản đang ghim. Nguồn vẫn ghim theo commit và mã băm, test desktop đạt.
+- Đường lùi: Checkout 836b1cf ở X-typing, chạy lại scripts/sync_xtyping.py và hoàn nguyên phần nối.

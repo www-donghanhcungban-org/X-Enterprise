@@ -58,9 +58,16 @@
             <Grid Classes="option" ColumnDefinitions="*,Auto">
               <StackPanel VerticalAlignment="Center" Spacing="3">
                 <TextBlock Text="Tự sửa từ sai" />
-                <TextBlock Classes="faint" Text="Sửa phím gõ nhầm khi bấm dấu cách. Backspace để lấy lại." TextWrapping="Wrap" />
+                <TextBlock Classes="faint" Text="Sửa lỗi gõ và giữ nguyên từ tiếng Anh khi bấm dấu cách. Backspace để lấy lại." TextWrapping="Wrap" />
               </StackPanel>
               <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCorrect}" AutomationProperties.Name="Tự sửa từ sai" />
+            </Grid>
+            <Grid Classes="option" ColumnDefinitions="*,Auto">
+              <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="Viết hoa đầu câu" />
+                <TextBlock Classes="faint" Text="Trong ô câu hỏi. Xoá chữ hoa rồi gõ lại để giữ chữ thường." TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding Capitals}" AutomationProperties.Name="Viết hoa đầu câu" />
             </Grid>
             <Grid Classes="option" ColumnDefinitions="*,Auto">
               <StackPanel VerticalAlignment="Center" Spacing="3">

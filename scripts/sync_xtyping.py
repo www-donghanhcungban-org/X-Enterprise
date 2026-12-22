@@ -14,7 +14,20 @@ CORE = Path(__file__).resolve().parents[1] / "desktop/XTyping.Core"
 SOURCE = CORE / "SOURCE.json"
 REPO = "https://github.com/www-donghanhcungban-org/X-typing"
 # Phần không phụ thuộc WinForms hay Windows API.
-FILES = ("Bilingual.cs", "Correction.cs", "Foreign.cs", "Legacy.cs", "Suggestions.cs", "Telex.cs")
+FILES = (
+    "Bilingual.cs",
+    "Context.cs",
+    "Correction.cs",
+    "Foreign.cs",
+    "Legacy.cs",
+    "Lexicon.cs",
+    "Sentence.cs",
+    "Spelling.cs",
+    "Suggestions.cs",
+    "Telex.cs",
+    "english.txt",
+    "syllables.txt",
+)
 
 
 def normal(data: bytes) -> bytes:
@@ -53,7 +66,7 @@ def sync(clone: Path) -> None:
 
 def check() -> list[str]:
     expected = json.loads(SOURCE.read_text(encoding="utf-8"))["sha256"]
-    actual = {path.name: digest(path.read_bytes()) for path in (CORE / "engine").glob("*.cs")}
+    actual = {path.name: digest(path.read_bytes()) for path in (CORE / "engine").iterdir()}
     return sorted(name for name in expected.keys() | actual.keys() if expected.get(name) != actual.get(name))
 
 

@@ -36,6 +36,7 @@ public sealed class Settings
     public TypingMode Typing { get; set; } = TypingMode.Auto;
     public bool Vietnamese { get; set; } = true;
     public bool AutoCorrect { get; set; } = true;
+    public bool Capitals { get; set; } = true;
     public bool ModernTone { get; set; }
     public bool SidebarOpen { get; set; } = true;
 }

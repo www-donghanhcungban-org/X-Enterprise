@@ -31,7 +31,7 @@ public class ChatTests
         Assert.Equal(2, host.Composer.Text!.Split('\n').Length);
         host.Press(Key.Enter);
         await Host.Until(() => host.Chat.Requests.Count == 1);
-        Assert.StartsWith("một", host.Chat.Requests[0][^1].Content, StringComparison.Ordinal);
+        Assert.Equal("Một\nHai", host.Chat.Requests[0][^1].Content);
         Assert.Equal("qwen-a", host.Chat.RequestedModels[0]);
         Assert.True(string.IsNullOrEmpty(host.Composer.Text));
         host.Chat.End();
@@ -49,7 +49,7 @@ public class ChatTests
         host.Type("hoir");
         host.Press(Key.Enter);
         Assert.Empty(host.Chat.Requests);
-        Assert.Contains("hỏi", host.Composer.Text, StringComparison.Ordinal);
+        Assert.Contains("Hỏi", host.Composer.Text, StringComparison.Ordinal);
         Assert.True(host.Model.IsOffline);
     });
 
@@ -65,7 +65,7 @@ public class ChatTests
         await Host.Until(() => !host.Model.Current.IsBusy);
         Assert.Equal("Đáp án.", host.Model.Current.Messages[^1].Answer);
         await Ask(host, "hai", "Tiếp.");
-        Assert.Equal(["một", "Đáp án.", "hai"], host.Chat.Requests[1].Select(t => t.Content));
+        Assert.Equal(["Một", "Đáp án.", "Hai"], host.Chat.Requests[1].Select(t => t.Content));
     });
 
     [Fact]
@@ -106,7 +106,7 @@ public class ChatTests
     {
         await Ask(host, "mootj", "A");
         host.Press(Key.Up);
-        Assert.Equal("một", host.Composer.Text);
+        Assert.Equal("Một", host.Composer.Text);
         Assert.True(host.Model.Current.IsEmpty);
     });
 
@@ -196,7 +196,7 @@ public class ChatTests
             await Host.Run(host =>
             {
                 var chat = Assert.Single(host.Model.Sidebar.OfType<ChatViewModel>());
-                Assert.Equal("một", chat.Title);
+                Assert.Equal("Một", chat.Title);
                 Assert.Equal("**Đáp**", chat.Messages[1].Answer);
             }, folder: folder);
             Assert.True(File.Exists(Path.Combine(folder, "chats", "hong.json")));

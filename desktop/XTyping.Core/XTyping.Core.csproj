@@ -8,6 +8,12 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
 
+  <!-- Tên tài nguyên do Lexicon.cs và Foreign.cs quy định. -->
+  <ItemGroup>
+    <EmbeddedResource Include="engine\english.txt" LogicalName="XTyping.english.txt" />
+    <EmbeddedResource Include="engine\syllables.txt" LogicalName="XTyping.syllables.txt" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="X-Enterprise" />
     <InternalsVisibleTo Include="XEnterprise.Tests" />

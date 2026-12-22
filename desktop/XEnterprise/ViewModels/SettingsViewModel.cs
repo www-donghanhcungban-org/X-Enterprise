@@ -97,6 +97,12 @@ public sealed class SettingsViewModel : ObservableObject
         set { Set(settings.AutoCorrect, value, v => settings.AutoCorrect = v); typing.Apply(); }
     }
 
+    public bool Capitals
+    {
+        get => settings.Capitals;
+        set { Set(settings.Capitals, value, v => settings.Capitals = v); typing.Apply(); }
+    }
+
     public bool ModernTone
     {
         get => settings.ModernTone;

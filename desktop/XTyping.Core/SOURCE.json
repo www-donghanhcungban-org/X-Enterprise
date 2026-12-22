@@ -1,12 +1,18 @@
 {
   "repo": "https://github.com/www-donghanhcungban-org/X-typing",
-  "commit": "836b1cf19d056a5e2ffca0cfd0207ce61f31ebd7",
+  "commit": "6dfe3f386aa6a842a9bad5bc7f899039a3c2c015",
   "sha256": {
-    "Bilingual.cs": "37394a7a80bf2371c528aa793e8861445209e0cc18f1243ec0eae65992904c97",
-    "Correction.cs": "ec0d96b2992036b1427c7a4b9b3036ecf2b47dd8f92ec577ee6c969f775a9978",
-    "Foreign.cs": "8779852e8f42b4685e31d601e57eaf33917c24d59160a81a6a43441548020c48",
+    "Bilingual.cs": "af01cb376cb4985b36de433a36fcb68c1a37e8ca86e101f051485dd509df59e2",
+    "Context.cs": "a0f155da5226100c1eed7608bf5d5a18a9f7ea8086fab1d16cd1ef2fdc56128f",
+    "Correction.cs": "d442b3ee1f5d49262389f34ea1001bf7ce9eeed347fe5568e964a2312705e206",
+    "Foreign.cs": "9bb47f50006837361d2143c60ad0204b12aa1b5e48d04bd566c1743950c6fbfb",
     "Legacy.cs": "1c0d76e26224e74d2c2dfb2c2b547a144d9311d894d9cf39aec08ec47dc18cbd",
+    "Lexicon.cs": "47e71fa3dd335cf933b06a60d70006eadbbb908562d8188c0c420d17e60fa23f",
+    "Sentence.cs": "3db134752088d53d1c7f403ae608af429c692a6932622b4d6a4ad986c0c43c69",
+    "Spelling.cs": "e610a205e509cb3771470f7394b9051e7f34905883d7fd599655f3ba2c46695a",
     "Suggestions.cs": "d74f751e7bab14175093ebc270475d94604631131b4a67f71da3c8f8f43a24a2",
-    "Telex.cs": "1945df3aa629badd58b6adb780a00e71904fc71e7acfec14b19000faca0bebe0"
+    "Telex.cs": "0ed9921ec5e3e7891ee9cf79f3665b0224a434b8b724d603bf1f1442ad4d0b19",
+    "english.txt": "4204fb33782d95c0fa1b7f489a67833375861f8318a46551a48d53160248b718",
+    "syllables.txt": "f6b912ee837493eb16eb039a3ba6bad963d0ed513769709fd0a6af9acbf6e2d6"
   }
 }
