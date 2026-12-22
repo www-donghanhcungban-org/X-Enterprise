@@ -1,0 +1,109 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:XEnterprise.Controls"
+             xmlns:t="using:XEnterprise.Typing"
+             xmlns:vm="using:XEnterprise.ViewModels"
+             x:Class="XEnterprise.Views.SettingsView"
+             x:DataType="vm:MainViewModel"
+             KeyboardNavigation.TabNavigation="Cycle">
+  <UserControl.Styles>
+    <Style Selector="Grid.option">
+      <Setter Property="ColumnSpacing" Value="20" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Margin" Value="0,6" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="Foreground" Value="{DynamicResource Mint}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,26,0,8" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="MinWidth" Value="190" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
+    </Style>
+    <Style Selector="ToggleSwitch">
+      <Setter Property="OnContent" Value="" />
+      <Setter Property="OffContent" Value="" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,-12,0" />
+    </Style>
+  </UserControl.Styles>
+  <Panel>
+    <Border Background="{DynamicResource Scrim}" PointerPressed="OnScrim" />
+    <Border Classes="sheet" MaxWidth="640" Margin="20,56,20,24" VerticalAlignment="Center" Background="{DynamicResource Page}">
+      <Grid RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="28,18,14,6">
+          <TextBlock Text="Cài đặt" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" x:Name="Close" Classes="square" Command="{Binding ToggleSettingsCommand}" ToolTip.Tip="Đóng (Esc)" AutomationProperties.Name="Đóng">
+            <c:Icon Data="{StaticResource IconClose}" />
+          </Button>
+        </Grid>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="28,0,28,28" DataContext="{Binding Options}">
+
+            <TextBlock Classes="section" Text="Gõ tiếng Việt" Margin="0,8,0,8" />
+            <Grid Classes="option" ColumnDefinitions="*,Auto">
+              <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="Bộ gõ X-Typing" />
+                <TextBlock Classes="faint" Text="{Binding TypingStatus}" TextWrapping="Wrap" />
+              </StackPanel>
+              <ComboBox Grid.Column="1" SelectedIndex="{Binding TypingIndex}" VerticalAlignment="Center" AutomationProperties.Name="Bộ gõ X-Typing">
+                <ComboBoxItem Content="Tự động" />
+                <ComboBoxItem Content="Luôn dùng tích hợp" />
+                <ComboBoxItem Content="Tắt" />
+              </ComboBox>
+            </Grid>
+            <Grid Classes="option" ColumnDefinitions="*,Auto">
+              <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="Tự sửa từ sai" />
+                <TextBlock Classes="faint" Text="Sửa phím gõ nhầm khi bấm dấu cách. Backspace để lấy lại." TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCorrect}" AutomationProperties.Name="Tự sửa từ sai" />
+            </Grid>
+            <Grid Classes="option" ColumnDefinitions="*,Auto">
+              <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="Đặt dấu kiểu mới" />
+                <TextBlock Classes="faint" Text="hoà, thuý thay cho hòa, thúy" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding ModernTone}" AutomationProperties.Name="Đặt dấu kiểu mới" />
+            </Grid>
+
+            <TextBlock Classes="section" Text="Giao diện" />
+            <Grid Classes="option" ColumnDefinitions="*,Auto">
+              <TextBlock Text="Chủ đề" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" SelectedIndex="{Binding ThemeIndex}" VerticalAlignment="Center" AutomationProperties.Name="Chủ đề">
+                <ComboBoxItem Content="Tối" />
+                <ComboBoxItem Content="Sáng" />
+                <ComboBoxItem Content="Theo Windows" />
+              </ComboBox>
+            </Grid>
+            <Grid Classes="option" ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding TextSize, StringFormat='Cỡ chữ hội thoại: {0:0}'}" VerticalAlignment="Center" />
+              <Slider Grid.Column="1" Minimum="12" Maximum="22" TickFrequency="1" IsSnapToTickEnabled="True" Width="190" Value="{Binding TextSize}" AutomationProperties.Name="Cỡ chữ hội thoại" />
+            </Grid>
+
+            <TextBlock Classes="section" Text="Trợ lý" />
+            <TextBlock Text="Chỉ dẫn chung" />
+            <TextBlock Classes="faint" Text="Gửi kèm mọi hội thoại, ví dụ cách xưng hô hoặc đơn vị đo." Margin="0,3,0,8" TextWrapping="Wrap" />
+            <TextBox Classes="field" Text="{Binding Instructions}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" MaxHeight="180"
+                     t:TelexInput.Enabled="True" PlaceholderText="Trả lời ngắn gọn bằng tiếng Việt, dùng đơn vị mm." AutomationProperties.Name="Chỉ dẫn chung" />
+            <TextBlock Text="Địa chỉ LM Studio" Margin="0,16,0,8" />
+            <TextBox Classes="field" Text="{Binding Server}" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Địa chỉ LM Studio" />
+            <TextBlock Text="{Binding ServerProblem}" IsVisible="{Binding HasServerProblem}" Foreground="{DynamicResource Danger}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" />
+
+            <TextBlock Classes="section" Text="Riêng tư" />
+            <Grid Classes="option" ColumnDefinitions="*,Auto">
+              <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock Text="Lưu hội thoại trên máy này" />
+                <TextBlock Classes="faint" Text="Khi tắt, hội thoại mới mất khi đóng ứng dụng. Hội thoại đã lưu vẫn còn." TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding SaveHistory}" AutomationProperties.Name="Lưu hội thoại trên máy này" />
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Panel>
+</UserControl>

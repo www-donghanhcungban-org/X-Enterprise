@@ -1,0 +1,67 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Nguồn màu duy nhất của ứng dụng. Các cặp chữ/nền được ContrastTests kiểm ở cả hai chủ đề. -->
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="Page" Color="#111615" />
+      <SolidColorBrush x:Key="Side" Color="#0B0F0E" />
+      <SolidColorBrush x:Key="Raised" Color="#1A2120" />
+      <SolidColorBrush x:Key="Hover" Color="#222B29" />
+      <SolidColorBrush x:Key="Picked" Color="#23302C" />
+      <SolidColorBrush x:Key="Line" Color="#27312F" />
+      <SolidColorBrush x:Key="LineStrong" Color="#61746E" />
+      <SolidColorBrush x:Key="Ink" Color="#E9F0ED" />
+      <SolidColorBrush x:Key="InkSoft" Color="#A9B8B2" />
+      <SolidColorBrush x:Key="InkFaint" Color="#8A9A94" />
+      <SolidColorBrush x:Key="Mint" Color="#92F2C6" />
+      <SolidColorBrush x:Key="MintHover" Color="#B2F8D8" />
+      <SolidColorBrush x:Key="MintTint" Color="#17302A" />
+      <SolidColorBrush x:Key="OnMint" Color="#06231A" />
+      <SolidColorBrush x:Key="Warn" Color="#F2C97D" />
+      <SolidColorBrush x:Key="WarnTint" Color="#2B2516" />
+      <SolidColorBrush x:Key="Danger" Color="#FF9F94" />
+      <SolidColorBrush x:Key="Scrim" Color="#B3050807" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="Page" Color="#FCFDFC" />
+      <SolidColorBrush x:Key="Side" Color="#F1F5F3" />
+      <SolidColorBrush x:Key="Raised" Color="#F3F7F5" />
+      <SolidColorBrush x:Key="Hover" Color="#E4ECE8" />
+      <SolidColorBrush x:Key="Picked" Color="#D9E6E0" />
+      <SolidColorBrush x:Key="Line" Color="#DCE5E1" />
+      <SolidColorBrush x:Key="LineStrong" Color="#758880" />
+      <SolidColorBrush x:Key="Ink" Color="#13201B" />
+      <SolidColorBrush x:Key="InkSoft" Color="#465850" />
+      <SolidColorBrush x:Key="InkFaint" Color="#566961" />
+      <SolidColorBrush x:Key="Mint" Color="#0A6B4E" />
+      <SolidColorBrush x:Key="MintHover" Color="#07553E" />
+      <SolidColorBrush x:Key="MintTint" Color="#DDF3E9" />
+      <SolidColorBrush x:Key="OnMint" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Warn" Color="#7A5200" />
+      <SolidColorBrush x:Key="WarnTint" Color="#FBF1DA" />
+      <SolidColorBrush x:Key="Danger" Color="#AE2A1D" />
+      <SolidColorBrush x:Key="Scrim" Color="#66101A16" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <FontFamily x:Key="MonoFont">Cascadia Code, Cascadia Mono, Consolas, SF Mono, DejaVu Sans Mono, monospace</FontFamily>
+
+  <!-- Nét vẽ trên lưới 20×20. -->
+  <StreamGeometry x:Key="IconPrompt">M7,4.5 L13,10 L7,15.5</StreamGeometry>
+  <StreamGeometry x:Key="IconCursor">M4,14.5 L16,14.5</StreamGeometry>
+  <StreamGeometry x:Key="IconNew">M10,4 L10,16 M4,10 L16,10</StreamGeometry>
+  <StreamGeometry x:Key="IconSearch">M8.75,3.5 A5.25,5.25 0 1 1 8.74,3.5 M12.6,12.6 L16.5,16.5</StreamGeometry>
+  <StreamGeometry x:Key="IconPanel">M5,3.5 L15,3.5 A2,2 0 0 1 17,5.5 L17,14.5 A2,2 0 0 1 15,16.5 L5,16.5 A2,2 0 0 1 3,14.5 L3,5.5 A2,2 0 0 1 5,3.5 M8,3.5 L8,16.5</StreamGeometry>
+  <StreamGeometry x:Key="IconSettings">M3,6 L9,6 M14,6 L17,6 M11.5,3.5 A2.5,2.5 0 1 1 11.49,3.5 M3,14 L5.5,14 M10.5,14 L17,14 M8,11.5 A2.5,2.5 0 1 1 7.99,11.5</StreamGeometry>
+  <StreamGeometry x:Key="IconKeyboard">M4,5 L16,5 A1.5,1.5 0 0 1 17.5,6.5 L17.5,13.5 A1.5,1.5 0 0 1 16,15 L4,15 A1.5,1.5 0 0 1 2.5,13.5 L2.5,6.5 A1.5,1.5 0 0 1 4,5 M5.5,8 L6,8 M8.5,8 L9,8 M11.5,8 L12,8 M14.2,8 L14.7,8 M7,12 L13,12</StreamGeometry>
+  <StreamGeometry x:Key="IconSend">M10,16 L10,4.5 M5,9.5 L10,4.5 L15,9.5</StreamGeometry>
+  <StreamGeometry x:Key="IconStop">M6,6 L14,6 L14,14 L6,14 Z</StreamGeometry>
+  <StreamGeometry x:Key="IconDown">M5.5,8 L10,12.5 L14.5,8</StreamGeometry>
+  <StreamGeometry x:Key="IconCheck">M4.5,10.5 L8.5,14.5 L15.5,6</StreamGeometry>
+  <StreamGeometry x:Key="IconClose">M5,5 L15,15 M15,5 L5,15</StreamGeometry>
+  <StreamGeometry x:Key="IconCopy">M8.5,7 L15,7 A1.5,1.5 0 0 1 16.5,8.5 L16.5,15 A1.5,1.5 0 0 1 15,16.5 L8.5,16.5 A1.5,1.5 0 0 1 7,15 L7,8.5 A1.5,1.5 0 0 1 8.5,7 M4.5,13 A1,1 0 0 1 3.5,12 L3.5,5 A1.5,1.5 0 0 1 5,3.5 L12,3.5 A1,1 0 0 1 13,4.5</StreamGeometry>
+  <StreamGeometry x:Key="IconRetry">M15.8,8 A6.2,6.2 0 1 0 16.2,11 M16.2,4 L16.2,8.2 L12,8.2</StreamGeometry>
+  <StreamGeometry x:Key="IconEdit">M12.5,4.5 L15.5,7.5 L7.5,15.5 L3.8,16.2 L4.5,12.5 Z M10.8,6.2 L13.8,9.2</StreamGeometry>
+  <StreamGeometry x:Key="IconTrash">M4,6 L16,6 M8,6 L8,3.8 L12,3.8 L12,6 M5.5,6 L6.3,16.2 L13.7,16.2 L14.5,6 M8.6,9 L8.8,13.3 M11.4,9 L11.2,13.3</StreamGeometry>
+  <StreamGeometry x:Key="IconSlash">M12.5,4 L7.5,16</StreamGeometry>
+</ResourceDictionary>

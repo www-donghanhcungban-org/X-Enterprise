@@ -1,0 +1,12 @@
+{
+  "repo": "https://github.com/www-donghanhcungban-org/X-typing",
+  "commit": "836b1cf19d056a5e2ffca0cfd0207ce61f31ebd7",
+  "sha256": {
+    "Bilingual.cs": "37394a7a80bf2371c528aa793e8861445209e0cc18f1243ec0eae65992904c97",
+    "Correction.cs": "ec0d96b2992036b1427c7a4b9b3036ecf2b47dd8f92ec577ee6c969f775a9978",
+    "Foreign.cs": "8779852e8f42b4685e31d601e57eaf33917c24d59160a81a6a43441548020c48",
+    "Legacy.cs": "1c0d76e26224e74d2c2dfb2c2b547a144d9311d894d9cf39aec08ec47dc18cbd",
+    "Suggestions.cs": "d74f751e7bab14175093ebc270475d94604631131b4a67f71da3c8f8f43a24a2",
+    "Telex.cs": "1945df3aa629badd58b6adb780a00e71904fc71e7acfec14b19000faca0bebe0"
+  }
+}

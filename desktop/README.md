@@ -1,0 +1,72 @@
+# X-Enterprise desktop
+
+Ứng dụng trò chuyện với model chạy trên máy qua LM Studio, viết bằng C# và Avalonia. Không dùng Electron hay WebView. Bộ gõ X-Typing nằm sẵn trong ô nhập.
+
+Đây là bản mẫu để thử. AI-Launch trong [launcher/](../launcher/README.md) vẫn là ứng dụng chính và không bị thay đổi. Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md).
+
+## Chạy
+
+Cần [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0). Mở LM Studio, nạp một model và bật máy chủ cục bộ (cổng 1234), rồi:
+
+```powershell
+dotnet run --project desktop/XEnterprise
+```
+
+Dựng một tệp `.exe` chạy được trên máy chưa cài .NET:
+
+```powershell
+dotnet publish desktop/XEnterprise -c Release -r win-x64 -o .build/desktop
+```
+
+Tệp chưa ký số nên SmartScreen có thể cảnh báo. Nếu LM Studio bật xác thực, đặt token vào biến môi trường `LM_API_TOKEN` trước khi mở ứng dụng. Ứng dụng không lưu token.
+
+## Phím tắt
+
+| Phím | Việc |
+|---|---|
+| Enter, Shift+Enter | Gửi, xuống dòng |
+| `/` | Mở danh sách lệnh |
+| Ctrl+Space | Bật hoặc tắt gõ tiếng Việt |
+| ↑ khi ô nhập trống | Sửa câu hỏi cuối |
+| Ctrl+R, Esc | Tạo lại, dừng câu trả lời |
+| Ctrl+N, Ctrl+K, Ctrl+M | Hội thoại mới, tìm, chọn model |
+| Ctrl+B, Ctrl+`,`, F1 | Ẩn thanh bên, Cài đặt, xem mọi phím tắt |
+
+## Gõ tiếng Việt
+
+Lõi trong `XTyping.Core/engine` là bản chép nguyên văn từ [X-typing](https://github.com/www-donghanhcungban-org/X-typing), ghim theo commit ở `SOURCE.json`. Sửa quy tắc gõ ở repo đó, rồi cập nhật tại đây:
+
+```powershell
+python scripts/sync_xtyping.py D:\duong-dan\X-typing
+```
+
+| Chế độ | Cách hoạt động |
+|---|---|
+| Tự động | Nhường ứng dụng X-Typing khi nó đang chạy, còn lại dùng bản tích hợp |
+| Tích hợp | Luôn dùng bản trong ứng dụng. Tắt X-Typing của máy để tránh ghép dấu hai lần |
+| Tắt | Dành cho bộ gõ khác như UniKey |
+
+Bản tích hợp đọc từ điển riêng `%LOCALAPPDATA%\X-Typing\words.txt` và không ghi vào đó.
+
+## Dữ liệu và quyền riêng tư
+
+- Hội thoại và cài đặt là tệp JSON ở `%LOCALAPPDATA%\X-Enterprise\desktop`, không mã hóa. Có thể tắt lưu hội thoại trong Cài đặt. Đổi thư mục bằng biến `XE_DESKTOP_DATA`.
+- Chỉ nối tới `http` trên chính máy này. Địa chỉ khác bị từ chối, chuyển hướng không được theo.
+- Ảnh từ xa trong câu trả lời bị chặn, vì một câu trả lời bị cài cắm có thể dùng địa chỉ ảnh để gửi dữ liệu ra ngoài. Liên kết chỉ mở khi bấm.
+
+## Kiểm
+
+```powershell
+python scripts/test_desktop.py
+python scripts/test_desktop.py --shots .build/shots
+```
+
+Lệnh này kiểm lõi X-Typing chưa bị sửa tay, khôi phục gói theo khóa, rồi chạy từng lớp test trong tiến trình riêng. Test mở cửa sổ thật ở chế độ không màn hình, gõ bằng sự kiện phím và đo tương phản WCAG AA của hai chủ đề. `--shots` ghi ảnh các màn hình.
+
+Mỗi lần biên dịch, gói Avalonia có thể gửi thống kê ẩn danh. `Directory.Build.targets` tắt bước này.
+
+## Chưa có
+
+- Chưa thử trên Windows với LM Studio và X-Typing thật.
+- Chưa gửi được ảnh hay tệp, chưa gọi công cụ MCP của hub.
+- Trước khi phát hành cho người khác cần kèm thông báo giấy phép của các gói và ký số.

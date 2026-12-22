@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>X-Enterprise</AssemblyName>
+    <RootNamespace>XEnterprise</RootNamespace>
+    <ApplicationIcon>..\..\launcher\assets\app.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- dotnet publish -r win-x64: một tệp .exe, máy đích không cần cài .NET. Chỉ đặt khi có nền tảng đích, vì
+       PublishSingleFile làm SDK tự thêm nền tảng của máy đang dựng và gói ILLink vào tệp khóa. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="MarkView.Avalonia" Version="12.5.1" />
+    <PackageReference Include="MarkView.Avalonia.SyntaxHighlighting" Version="12.5.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\XTyping.Core\XTyping.Core.csproj" />
+    <InternalsVisibleTo Include="XEnterprise.Tests" />
+    <AvaloniaResource Include="..\..\launcher\assets\app.ico" Link="Assets\app.ico" />
+    <AvaloniaResource Include="..\..\launcher\assets\app-icon.png" Link="Assets\app-icon.png" />
+  </ItemGroup>
+
+  <!-- Bỏ hơn 100 MB tệp ký hiệu của SkiaSharp và HarfBuzz khỏi thư mục phát hành. -->
+  <Target Name="DropSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -1,0 +1,117 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
+
+namespace XEnterprise.Services;
+
+public sealed class StoredMessage
+{
+    public string Role { get; set; } = "user";
+    public string Text { get; set; } = "";
+    public string? Model { get; set; }
+    public double? Seconds { get; set; }
+    public int? Tokens { get; set; }
+    public string? Notice { get; set; }
+}
+
+public sealed class StoredChat
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = "";
+    public DateTimeOffset Updated { get; set; } = DateTimeOffset.UtcNow;
+    public List<StoredMessage> Messages { get; set; } = [];
+}
+
+public enum TypingMode { Auto, BuiltIn, Off }
+public enum ThemeChoice { Dark, Light, System }
+
+public sealed class Settings
+{
+    public string Server { get; set; } = LmStudioClient.DefaultServer;
+    public string? Model { get; set; }
+    public ThemeChoice Theme { get; set; } = ThemeChoice.Dark;
+    public double TextSize { get; set; } = 15;
+    public string Instructions { get; set; } = "";
+    public bool SaveHistory { get; set; } = true;
+    public TypingMode Typing { get; set; } = TypingMode.Auto;
+    public bool Vietnamese { get; set; } = true;
+    public bool AutoCorrect { get; set; } = true;
+    public bool ModernTone { get; set; }
+    public bool SidebarOpen { get; set; } = true;
+}
+
+/// <summary>Tệp JSON trong hồ sơ người dùng. Ghi qua tệp tạm nên mất điện không làm hỏng bản cũ.</summary>
+public sealed class Storage(string folder)
+{
+    static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
+    public string Folder { get; } = folder;
+    string Chats => Path.Combine(Folder, "chats");
+    string SettingsFile => Path.Combine(Folder, "settings.json");
+    string ChatFile(Guid id) => Path.Combine(Chats, id.ToString("N") + ".json");
+
+    public static string DefaultFolder =>
+        Environment.GetEnvironmentVariable("XE_DESKTOP_DATA") is { Length: > 0 } custom ? custom :
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "X-Enterprise", "desktop");
+
+    static bool IsFileProblem(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException;
+
+    static T? Read<T>(string path) where T : class
+    {
+        try { return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) : null; }
+        catch (Exception ex) when (IsFileProblem(ex)) { return null; }
+    }
+
+    static bool Write<T>(string path, T value)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string temporary = path + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(value, Json));
+            File.Move(temporary, path, overwrite: true);
+            return true;
+        }
+        catch (Exception ex) when (IsFileProblem(ex)) { return false; }
+    }
+
+    public Settings LoadSettings()
+    {
+        var settings = Read<Settings>(SettingsFile) ?? new Settings();
+        settings.Server = LmStudioClient.ParseServer(settings.Server)?.ToString().TrimEnd('/')
+            ?? LmStudioClient.DefaultServer;
+        settings.TextSize = double.IsFinite(settings.TextSize) ? Math.Clamp(settings.TextSize, 12, 22) : 15;
+        settings.Instructions ??= "";
+        return settings;
+    }
+
+    public bool Save(Settings settings) => Write(SettingsFile, settings);
+
+    /// <summary>Tệp hỏng được bỏ qua và giữ nguyên trên đĩa để còn khôi phục.</summary>
+    public IReadOnlyList<StoredChat> LoadChats()
+    {
+        string[] files;
+        try { files = Directory.Exists(Chats) ? Directory.GetFiles(Chats, "*.json") : []; }
+        catch (Exception ex) when (IsFileProblem(ex)) { return []; }
+        return [.. files.Select(Read<StoredChat>).OfType<StoredChat>()
+            .Where(chat => chat.Id != Guid.Empty && chat.Title is not null && chat.Messages is { Count: > 0 } &&
+                chat.Messages.TrueForAll(m => m is { Text: not null, Role: "user" or "assistant" }))
+            .OrderByDescending(chat => chat.Updated)];
+    }
+
+    public bool Save(StoredChat chat) => Write(ChatFile(chat.Id), chat);
+
+    public bool Delete(Guid id)
+    {
+        try { File.Delete(ChatFile(id)); return true; }
+        catch (DirectoryNotFoundException) { return true; }
+        catch (Exception ex) when (IsFileProblem(ex)) { return false; }
+    }
+}

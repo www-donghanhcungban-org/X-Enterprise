@@ -37,3 +37,5 @@ htmlcov/
 !/workspaces/projects/README.md
 addin/**/bin/
 addin/**/obj/
+desktop/**/bin/
+desktop/**/obj/

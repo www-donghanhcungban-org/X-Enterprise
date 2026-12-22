@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Chạy trực tiếp bằng dotnet run, xem desktop/README.md. -->
+    <OutputType>Exe</OutputType>
+    <RootNamespace>XEnterprise.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\XEnterprise\XEnterprise.csproj" />
+    <ProjectReference Include="..\XTyping.Core\XTyping.Core.csproj" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

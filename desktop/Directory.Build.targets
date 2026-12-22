@@ -1,0 +1,6 @@
+<Project>
+  <!-- Avalonia.BuildServices gửi thống kê mỗi lần biên dịch (tên dự án đã băm, hệ điều hành, phiên bản). README của gói
+       cho phép tắt khi máy không có giấy phép Avalonia, bằng AVALONIA_TELEMETRY_OPTOUT=1. Định nghĩa rỗng ở đây có cùng
+       tác dụng mà không phụ thuộc việc từng máy đã đặt biến hay chưa. Ứng dụng khi chạy không gửi gì. -->
+  <Target Name="AvaloniaStats" />
+</Project>

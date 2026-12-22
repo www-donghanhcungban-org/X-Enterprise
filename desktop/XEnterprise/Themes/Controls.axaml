@@ -1,0 +1,253 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:XEnterprise.Controls"
+        xmlns:mv="using:MarkView.Avalonia">
+
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <!-- Màu của phần Markdown theo cùng bảng màu. -->
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#06231A" />
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#06231A" />
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#06231A" />
+          <SolidColorBrush x:Key="MarkdownMutedForeground" Color="#A9B8B2" />
+          <SolidColorBrush x:Key="MarkdownLinkForeground" Color="#92F2C6" />
+          <SolidColorBrush x:Key="MarkdownBlockquoteBorder" Color="#61746E" />
+          <SolidColorBrush x:Key="MarkdownTableBorder" Color="#3A4744" />
+          <SolidColorBrush x:Key="MarkdownTableHeaderBackground" Color="#1A2120" />
+          <SolidColorBrush x:Key="MarkdownThematicBreakBackground" Color="#27312F" />
+          <SolidColorBrush x:Key="MarkdownCodeBlockBackground" Color="#0B0F0E" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderBackground" Color="#0B0F0E" />
+          <SolidColorBrush x:Key="MarkdownCodeBlockBorder" Color="#27312F" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderForeground" Color="#A9B8B2" />
+          <SolidColorBrush x:Key="MarkdownCodeInlineBackground" Color="#222B29" />
+          <SolidColorBrush x:Key="MarkdownCodeInlineForeground" Color="#E9F0ED" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="MarkdownMutedForeground" Color="#465850" />
+          <SolidColorBrush x:Key="MarkdownLinkForeground" Color="#0A6B4E" />
+          <SolidColorBrush x:Key="MarkdownBlockquoteBorder" Color="#758880" />
+          <SolidColorBrush x:Key="MarkdownTableBorder" Color="#C3D0CA" />
+          <SolidColorBrush x:Key="MarkdownTableHeaderBackground" Color="#F3F7F5" />
+          <SolidColorBrush x:Key="MarkdownThematicBreakBackground" Color="#DCE5E1" />
+          <SolidColorBrush x:Key="MarkdownCodeBlockBackground" Color="#F3F7F5" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderBackground" Color="#F3F7F5" />
+          <SolidColorBrush x:Key="MarkdownCodeBlockBorder" Color="#DCE5E1" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderForeground" Color="#465850" />
+          <SolidColorBrush x:Key="MarkdownCodeInlineBackground" Color="#E4ECE8" />
+          <SolidColorBrush x:Key="MarkdownCodeInlineForeground" Color="#13201B" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <FontFamily x:Key="MarkdownCodeFontFamily">Cascadia Code, Cascadia Mono, Consolas, SF Mono, DejaVu Sans Mono, monospace</FontFamily>
+      <x:String x:Key="MarkdownStringCopyAsMarkdown">Sao chép dạng Markdown</x:String>
+      <x:String x:Key="MarkdownStringCopyLink">Sao chép liên kết</x:String>
+      <x:String x:Key="MarkdownStringCopyHeadingLink">Sao chép liên kết tới mục này</x:String>
+      <x:String x:Key="MarkdownStringCopyTable">Sao chép bảng</x:String>
+      <x:String x:Key="MarkdownStringCopyTableAsMarkdown">Sao chép bảng dạng Markdown</x:String>
+      <x:String x:Key="MarkdownStringSaveImage">Lưu ảnh…</x:String>
+      <x:String x:Key="MarkdownStringSelectAll">Chọn tất cả</x:String>
+      <x:String x:Key="MarkdownStringShowMore">Xem thêm</x:String>
+      <x:String x:Key="MarkdownStringShowLess">Thu gọn</x:String>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="Background" Value="{DynamicResource Page}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="FontFamily" Value="fonts:Inter#Inter, Segoe UI Variable Text, Segoe UI" />
+    <Setter Property="FontSize" Value="14" />
+  </Style>
+  <Style Selector="TextBlock.soft">
+    <Setter Property="Foreground" Value="{DynamicResource InkSoft}" />
+  </Style>
+  <Style Selector="TextBlock.faint">
+    <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
+    <Setter Property="FontSize" Value="12.5" />
+  </Style>
+  <Style Selector="TextBlock.key">
+    <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.heading">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="mv|MarkdownViewer">
+    <Setter Property="ShowCodeBlockLanguage" Value="True" />
+    <Setter Property="ShowCodeBlockCopyButton" Value="True" />
+    <Setter Property="IsImageZoomEnabled" Value="False" />
+  </Style>
+
+  <!-- Nút: mặc định là nút phẳng; mint chỉ dành cho hành động chính. -->
+  <Style Selector="Button.flat, Button.row, Button.square, Button.pill">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource InkSoft}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.square">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.small">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+  </Style>
+  <Style Selector="Button.row">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.pill">
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Padding" Value="14,6" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+  </Style>
+  <Style Selector="Button.flat:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.row:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.square:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.pill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Hover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style Selector="Button.pill:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+  </Style>
+  <Style Selector="Button.flat:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.row:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.square:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.pill:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Line}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style Selector="Button.current /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Picked}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+  </Style>
+
+  <Style Selector="Button.main">
+    <Setter Property="Background" Value="{DynamicResource Mint}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnMint}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="14,8" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.main:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.main:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource MintHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnMint}" />
+  </Style>
+  <Style Selector="Button.main:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Hover}" />
+    <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
+  </Style>
+  <Style Selector="Button.round">
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="CornerRadius" Value="17" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- Khung focus khi đi bằng bàn phím, theo góc bo của nút. -->
+  <Style Selector="Button">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="2" BorderBrush="{DynamicResource Mint}" CornerRadius="9" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.round">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="2" BorderBrush="{DynamicResource Ink}" CornerRadius="20" Margin="-3" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+
+  <!-- Ô nhập. Fluent làm mờ chữ gợi ý thêm một lần, khiến nó dưới mức đọc được;
+       cần :empty vì giá trị đặt trong khuôn thắng một style thường. -->
+  <Style Selector="TextBox:empty /template/ TextBlock#PART_Placeholder">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="TextBox.quiet:pointerover, TextBox.quiet:focus, TextBox.field:pointerover, TextBox.field:focus">
+    <Setter Property="PlaceholderForeground" Value="{DynamicResource InkFaint}" />
+  </Style>
+  <Style Selector="TextBox.field">
+    <Setter Property="Background" Value="{DynamicResource Page}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="11,8" />
+    <Setter Property="PlaceholderForeground" Value="{DynamicResource InkFaint}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Mint}" />
+  </Style>
+  <Style Selector="TextBox.quiet">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="PlaceholderForeground" Value="{DynamicResource InkFaint}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Mint}" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="TextBox.quiet:pointerover /template/ Border#PART_BorderElement, TextBox.quiet:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.field:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Page}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Mint}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.box">
+    <Setter Property="Background" Value="{DynamicResource Raised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="Transitions">
+      <Transitions><BrushTransition Property="BorderBrush" Duration="0:0:0.12" /></Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Border.box:focus-within">
+    <Setter Property="BorderBrush" Value="{DynamicResource Mint}" />
+  </Style>
+
+  <!-- Thẻ nổi: danh sách model, lệnh, cài đặt -->
+  <Style Selector="Border.sheet">
+    <Setter Property="Background" Value="{DynamicResource Raised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="BoxShadow" Value="0 12 32 0 #40000000" />
+  </Style>
+
+  <!-- Dấu _ của trợ lý: đứng yên khi xong, nhấp nháy như con trỏ khi đang viết. -->
+  <Style Selector="c|Icon.cursor">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource InkFaint}" />
+    <Setter Property="Weight" Value="2.4" />
+  </Style>
+  <Style Selector="c|Icon.cursor.live">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Mint}" />
+    <Style.Animations>
+      <Animation Duration="0:0:1.1" IterationCount="Infinite">
+        <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        <KeyFrame Cue="50%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        <KeyFrame Cue="60%"><Setter Property="Opacity" Value="0.15" /></KeyFrame>
+        <KeyFrame Cue="90%"><Setter Property="Opacity" Value="0.15" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!-- Nút phụ chỉ hiện khi cần, nhưng vẫn tới được bằng bàn phím. -->
+  <Style Selector="StackPanel.reveal">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="Grid:pointerover > StackPanel.reveal, StackPanel.reveal:focus-within, StackPanel.reveal.always">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+</Styles>
