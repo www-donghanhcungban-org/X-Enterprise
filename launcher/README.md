@@ -166,7 +166,7 @@ python -m launcher.tutorial build launcher\lessons\explorer\vi.json --voice "Ng�
 python -m launcher.tutorial build launcher\lessons\explorer\vi.json --kind meo --music nhac.mp3
 ```
 
-Video, phụ đề `.srt`, ảnh bìa và hồ sơ `.mp4.json` nằm trong thư mục `Video` cạnh clone chính. Lệnh từ chối ghi đè tệp không do nó tạo ra. `preview` vẽ một khung hình trong khoảng một giây, tiện khi soạn bài.
+Video, phụ đề `.srt`, ảnh bìa và hồ sơ `.mp4.json` nằm trong thư mục `Video` cạnh clone chính. Dựng lại chỉ ghi đè tệp do lần trước tạo ra và chưa ai sửa, nên phụ đề bạn đã chỉnh tay luôn còn. `preview` vẽ một khung hình trong khoảng một giây, tiện khi soạn bài.
 
 | Thể loại | Dùng khi |
 |---|---|

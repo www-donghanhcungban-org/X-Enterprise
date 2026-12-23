@@ -294,6 +294,30 @@ class NarrationTests(unittest.TestCase):
         self.assertEqual((checked["a"]["errors"], kept["a"]), (0.3, "1"))
 
 
+class WorkerTests(unittest.TestCase):
+    def test_model_code_runs_from_a_new_empty_folder_each_time(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "worker.py"
+            script.write_text(
+                "import json, os, sys\n"
+                "sys.stdin.read()\n"
+                "cache = os.environ['HF_MODULES_CACHE']\n"
+                "print(json.dumps({'cache': cache, 'inside': os.listdir(cache)}))\n"
+                "open(os.path.join(cache, 'ma.py'), 'w').close()\n",
+                encoding="utf-8",
+            )
+            with (
+                patch.object(voice, "PYTHON", Path(sys.executable)),
+                patch.object(voice, "WORKER", script),
+                patch.object(voice, "HOME", Path(folder)),
+                patch.dict(os.environ, {"HF_MODULES_CACHE": "cua-nguoi-khac"}),
+            ):
+                seen = [line for _ in range(2) for line in voice.worker("read", "cpu", [])]
+        self.assertEqual([line["inside"] for line in seen], [[], []])
+        self.assertNotEqual(seen[0]["cache"], seen[1]["cache"])
+        self.assertFalse(Path(seen[0]["cache"]).exists())
+
+
 class ReadTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -354,7 +378,7 @@ class ReadTests(unittest.TestCase):
         self.assertLess(shares[-1], 1)
         length = round(1.5 * len(groups) + voice.PAUSE * (len(groups) - 1), 3)
         self.assertEqual((lines[-1]["duration"], lines[-1]["errors"]), (length, 0.0))
-        marks = publish.call_args.args[3]
+        marks = publish.call_args.args[3]["sentences"]
         self.assertEqual([mark["text"] for mark in marks], voice.sentences(text))
         self.assertAlmostEqual(marks[len(groups[0])]["start"], 1.5 + voice.PAUSE, places=3)
 
@@ -370,7 +394,10 @@ class ReadTests(unittest.TestCase):
             {"out": self.root / "a.wav", "sentences": [], "heard": "x", "errors": 0.1, "words": [{}] * 90},
             {"out": self.root / "b.wav", "sentences": [], "heard": "y", "errors": 1.0, "words": [{}] * 10},
         ]
-        self.assertEqual(voice.join(takes, self.root / "ca.wav")["errors"], 0.19)
+        whole = voice.join(takes, self.root / "ca.wav")
+        self.assertEqual(whole["errors"], 0.19)
+        # Tỷ lệ chung thấp vẫn chỉ ra được đoạn hỏng hẳn nằm ở đâu.
+        self.assertEqual(whole["passages"], [{"start": 0.0, "errors": 0.1}, {"start": 0.82, "errors": 1.0}])
 
     def test_a_stopped_encoder_leaves_no_file(self):
         out = self.root / "ra/doc.mp3"
@@ -398,7 +425,7 @@ class ReadTests(unittest.TestCase):
             list(voice.read("Một câu.", "v", out))
         record = json.loads((self.root / "doc.mp3.json").read_text(encoding="utf-8"))
         self.assertTrue(record["ai_generated"])
-        self.assertEqual(record["audio_sha256"], voice.digest(out))
+        self.assertEqual(record["files"], {"doc.mp3": voice.digest(out)})
         self.assertEqual({path.name for path in self.root.iterdir()}, {"doc.mp3", "doc.mp3.json"})
 
     def test_a_recording_of_the_user_is_never_replaced(self):
@@ -407,6 +434,92 @@ class ReadTests(unittest.TestCase):
         with self.assertRaisesRegex(VoiceError, "Đã có tệp ghi-am.wav"):
             list(voice.read("Một câu.", "v", out))
         self.assertEqual(out.read_bytes(), b"cua nguoi dung")
+
+    def deliver(self, text, *names):
+        folder = self.root / "tam"
+        folder.mkdir(exist_ok=True)
+        (folder / "chinh").write_text(text, encoding="utf-8")
+        (folder / "kem").write_text(text + " kèm", encoding="utf-8")
+        out, beside = (self.root / name for name in names)
+        voice.deliver(folder / "chinh", out, {"voice": "v"}, {beside: folder / "kem"})
+        return out, beside
+
+    def test_only_unchanged_files_of_our_own_are_replaced(self):
+        names = ("a.mp4", "a.srt")
+        out, beside = self.deliver("một", *names)
+        self.deliver("hai", *names)
+        self.assertEqual(
+            (out.read_text(encoding="utf-8"), beside.read_text(encoding="utf-8")), ("hai", "hai kèm")
+        )
+        for path in (out, beside):
+            kept = path.read_bytes()
+            path.write_bytes(b"da sua tay")
+            with self.assertRaisesRegex(VoiceError, f"Đã có tệp {path.name}"):
+                self.deliver("ba", *names)
+            self.assertEqual(path.read_bytes(), b"da sua tay")
+            path.write_bytes(kept)
+
+    def test_a_record_that_is_not_ours_protects_everything(self):
+        out, record = self.root / "x.mp4", self.root / "x.mp4.json"
+        for other in (
+            "{}",
+            "[]",
+            "khong phai json",
+            '{"ai_generated": true}',
+            '{"ai_generated": true, "files": 7}',
+        ):
+            record.write_text(other, encoding="utf-8")
+            with self.subTest(record=other), self.assertRaisesRegex(VoiceError, "Đã có tệp x.mp4.json"):
+                voice.fresh(out)
+
+    def test_a_failure_midway_changes_nothing(self):
+        names = ("a.mp4", "a.srt")
+        self.deliver("một", *names)
+        before = {path.name: path.read_bytes() for path in self.root.glob("a.*")}
+        copy = shutil.copyfile
+
+        def full(source, target):
+            if Path(target).name == ".tao-a.mp4":
+                copy(source, target)
+                raise OSError(28, "hết chỗ")
+            return copy(source, target)
+
+        with (
+            patch.object(shutil, "copyfile", full),
+            self.assertRaisesRegex(VoiceError, "Không ghi được a.mp4"),
+        ):
+            self.deliver("hai", *names)
+        self.assertEqual(
+            {path.name: path.read_bytes() for path in self.root.iterdir() if path.is_file()}, before
+        )
+
+    @unittest.skipUnless(sys.platform == "win32", "chỉ Windows khoá tệp đang mở")
+    def test_a_file_open_elsewhere_changes_nothing(self):
+        names = ("a.mp4", "a.srt")
+        out, _ = self.deliver("một", *names)
+        before = {path.name: path.read_bytes() for path in self.root.glob("a.*")}
+        with out.open("rb"), self.assertRaisesRegex(VoiceError, "a.mp4. Tệp có thể đang mở"):
+            self.deliver("hai", *names)
+        self.assertEqual(
+            {path.name: path.read_bytes() for path in self.root.iterdir() if path.is_file()}, before
+        )
+
+    def test_a_broken_trial_is_made_again(self):
+        def ffmpeg(*args):
+            Path(args[-1]).write_bytes(b"am thanh")
+
+        with (
+            patch.object(voice, "HOME", self.root),
+            patch.object(voice, "speaker", return_value={"voice": "v"}),
+            patch.object(voice, "speak", self.speak),
+            patch.object(voice, "ffmpeg", ffmpeg),
+        ):
+            made = Path(list(voice.trial("v"))[-1]["file"])
+            made.write_bytes(b"")
+            list(voice.trial("v"))
+            self.assertEqual(made.read_bytes(), b"am thanh")
+            # Đã có bản nghe thử thì không đọc lại.
+            self.assertEqual(list(voice.trial("v")), [{"file": str(made)}])
 
     def test_limits(self):
         for text, name, message in (

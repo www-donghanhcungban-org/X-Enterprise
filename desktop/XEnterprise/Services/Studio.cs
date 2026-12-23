@@ -37,6 +37,7 @@ public sealed partial class LocalStudio : IStudio
 
     /// <summary>Ứng dụng nằm trong bản làm việc của X-Enterprise, nên đi ngược lên là gặp bộ máy.</summary>
     static readonly string? Root = FindRoot(AppContext.BaseDirectory);
+    internal static bool HasPython => Root is not null && File.Exists(Path.Combine(Root, ".venv", "Scripts", "python.exe"));
 
     internal static string? FindRoot(string start)
     {

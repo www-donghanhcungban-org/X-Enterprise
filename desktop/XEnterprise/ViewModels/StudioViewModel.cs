@@ -85,9 +85,11 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             {
                 var found = (await AllAsync("tutorial", ["list"])).Select(ToLesson).ToArray();
                 if (found.SequenceEqual(Lessons)) return;
-                string? path = Lesson?.Path;
+                var (before, picked) = (Lesson, Kind);
                 Fill(Lessons, found);
-                Lesson = Lessons.FirstOrDefault(l => l.Path == path) ?? Lessons.FirstOrDefault();
+                Lesson = Lessons.FirstOrDefault(l => l.Path == before?.Path) ?? Lessons.FirstOrDefault();
+                // Chọn lại bài thì thể loại về mặc định của bài; giữ thể loại người dùng đã tự đổi.
+                if (picked is not null && picked.Id != before?.Kind && Lesson?.Path == before?.Path) PickKind(picked);
             }
             else
             {
@@ -223,9 +225,10 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public async Task ReadAsync()
     {
         string text = Script.Trim();
-        List<string> arguments = ["read", "--voice", Voice!.Id, "--out", FreePath(Slug(text), ".mp3")];
+        string output = FreePath(Slug(text), ".mp3");
+        List<string> arguments = ["read", "--voice", Voice!.Id, "--out", output];
         if (Check) arguments.AddRange(["--check", IsVietnamese(text) ? "vi" : "en"]);
-        await WorkAsync("Đang đọc", "voice", arguments, text);
+        await WorkAsync("Đang đọc", "voice", arguments, text, output: output);
     }
 
     /// <summary>Có dấu tiếng Việt thì nghe lại bằng tiếng Việt.</summary>
@@ -319,11 +322,12 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public async Task BuildAsync()
     {
         string name = Slug(Lesson!.Title) + (Kind is { } kind && kind.Id != Lesson.Kind ? " - " + kind.Name.ToLowerInvariant() : "");
-        List<string> arguments = ["build", Lesson.Path, "--voice", Voice!.Id, "--out", FreePath(name, ".mp4")];
+        string output = FreePath(name, ".mp4");
+        List<string> arguments = ["build", Lesson.Path, "--voice", Voice!.Id, "--out", output];
         if (Kind is { } picked) arguments.AddRange(["--kind", picked.Id]);
         if (Music is not null) arguments.AddRange(["--music", Music]);
         if (!Effects) arguments.Add("--no-effects");
-        await WorkAsync("Đang dựng video", "tutorial", arguments, null);
+        await WorkAsync("Đang dựng video", "tutorial", arguments, null, output: output);
     }
 
     [RelayCommand]
@@ -423,7 +427,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     string? lastFile;
 
     /// <summary>Chạy một việc, cập nhật tiến độ. Trả true khi xong.</summary>
-    async Task<bool> WorkAsync(string title, string tool, IReadOnlyList<string> arguments, string? input, bool keep = true)
+    async Task<bool> WorkAsync(string title, string tool, IReadOnlyList<string> arguments, string? input, bool keep = true, string? output = null)
     {
         if (IsBusy) return false;
         using var turn = job = new CancellationTokenSource();
@@ -451,7 +455,11 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             }
             return true;
         }
-        catch (OperationCanceledException) { toast("Đã dừng. Phần dở dang được xoá.", null, null); }
+        catch (OperationCanceledException)
+        {
+            if (output is not null) Discard(output);
+            toast("Đã dừng. Phần dở dang được xoá.", null, null);
+        }
         catch (StudioProblem ex) { Failure = ex.Message; }
         finally
         {
@@ -462,6 +470,16 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         return false;
     }
 
+    /// <summary>Bộ máy bị dừng đúng lúc đang chép tệp ra thì bản chép dở mang tên .tao-… nằm cạnh tệp đích.</summary>
+    static void Discard(string output)
+    {
+        foreach (string path in (string[])[output, .. Beside(output)])
+        {
+            try { File.Delete(Path.Combine(Path.GetDirectoryName(path)!, ".tao-" + Path.GetFileName(path))); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
     void Describe(string made, JsonElement line)
     {
         Result = new StudioOutput(made, DateTime.Now);
@@ -470,7 +488,18 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             detail.Append(TimeSpan.FromSeconds(Math.Round(seconds)).ToString(@"m\:ss"));
         // Máy nghe cũng có thể nhầm, nên chỉ nói số đo, không kết luận bản đọc sai.
         if (line.TryGetProperty("errors", out var errors) && errors.TryGetDouble(out double wrong))
-            detail.Append(wrong == 0 ? " · máy nghe lại khớp hoàn toàn" : " · máy nghe lại lệch " + Percent(wrong) + "% số từ, nên nghe thử");
+        {
+            if (wrong == 0) detail.Append(" · máy nghe lại khớp hoàn toàn");
+            else
+            {
+                detail.Append(" · máy nghe lại lệch " + Percent(wrong) + "% số từ");
+                // Bản đọc dài: tỷ lệ chung nhỏ vẫn có thể giấu một đoạn hỏng hẳn.
+                if (line.TryGetProperty("worst", out var worst))
+                    detail.Append(", nhiều nhất ở đoạn từ " + TimeSpan.FromSeconds(Math.Round(worst.GetProperty("start").GetDouble())).ToString(@"m\:ss") +
+                        " (" + Percent(worst.GetProperty("errors").GetDouble()) + "%)");
+                detail.Append(", nên nghe thử");
+            }
+        }
         ResultDetail = detail.ToString();
     }
 

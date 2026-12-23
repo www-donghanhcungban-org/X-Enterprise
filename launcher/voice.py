@@ -9,6 +9,7 @@ python -m launcher.voice forget giong-toi
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -230,7 +231,8 @@ def enroll(name: str, sample: Path, owner: str, consent: Path | None) -> dict[st
     if not volume or float(volume[1]) < -50:
         raise VoiceError("Mẫu gần như im lặng. Thu lại gần micro hơn.")
     # Làm trong thư mục tạm của hệ thống: bị dừng giữa chừng thì mẫu giọng người thật không nằm lại trong kho giọng.
-    with tempfile.TemporaryDirectory(prefix="xmcp-giong-") as made:
+    sweep(Path(tempfile.gettempdir()), "xmcp-mau-*")
+    with tempfile.TemporaryDirectory(prefix="xmcp-mau-") as made:
         temp = Path(made) / name
         temp.mkdir()
         # Model chỉ dùng 8 giây đầu sau khi bỏ khoảng lặng, nên không giữ phần thừa của giọng người thật.
@@ -274,7 +276,7 @@ def enroll(name: str, sample: Path, owner: str, consent: Path | None) -> dict[st
 
 def store(made: Path, folder: Path) -> None:
     """Move a finished profile into the collection in one step, also from another drive."""
-    sweep()
+    sweep(VOICES)
     VOICES.mkdir(parents=True, exist_ok=True)
     try:
         made.rename(folder)
@@ -285,17 +287,22 @@ def store(made: Path, folder: Path) -> None:
             (Path(near) / folder.name).rename(folder)
 
 
-def sweep() -> None:
-    """Remove half-made voices that a killed run left behind."""
-    for left in VOICES.glob(".tao-*"):
-        if time.time() - left.stat().st_mtime > 3600:
-            shutil.rmtree(left, ignore_errors=True)
+def sweep(folder: Path, pattern: str = ".tao-*") -> None:
+    """Remove half-made files that a killed run left behind an hour ago or more."""
+    for left in folder.glob(pattern):
+        with contextlib.suppress(OSError):
+            if time.time() - left.stat().st_mtime <= 3600:
+                continue
+            if left.is_dir():
+                shutil.rmtree(left, ignore_errors=True)
+            else:
+                left.unlink()
 
 
 def forget(name: str) -> None:
     """Withdraw consent: remove the sample, the proof and the profile."""
     folder = profile_folder(name)
-    sweep()
+    sweep(VOICES)
     if not folder.is_dir():
         raise VoiceError(f"Không có giọng {name}.")
     shutil.rmtree(folder)
@@ -347,7 +354,13 @@ def worker(task: str, device: str, jobs: list[dict[str, Any]]) -> Iterator[dict[
     }
     env |= {"HF_HOME": str(HOME / "models"), "HF_HUB_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1"}
     request = {"task": task, "device": device, "jobs": jobs, "words": words()}
-    with tempfile.TemporaryFile() as log:
+    with (
+        tempfile.TemporaryFile() as log,
+        tempfile.TemporaryDirectory(prefix="xmcp-ma-", ignore_cleanup_errors=True) as code,
+    ):
+        # transformers chạy bản sao của tệp mã đi kèm model, và chỉ chép khi chưa có bản sao.
+        # Thư mục mới mỗi lượt buộc nó chép lại từ bản mà require() vừa kiểm mã băm.
+        env["HF_MODULES_CACHE"] = code
         process = subprocess.Popen(  # noqa: S603 - private runtime and a script from this repository
             [PYTHON, "-I", "-X", "utf8", WORKER],
             stdin=subprocess.PIPE,
@@ -374,6 +387,8 @@ def worker(task: str, device: str, jobs: list[dict[str, Any]]) -> Iterator[dict[
             if process.poll() is None:
                 process.kill()
             process.wait()
+            if process.stdout:
+                process.stdout.close()
 
 
 def perform(
@@ -461,26 +476,66 @@ def writable(folder: Path) -> None:
         ) from problem
 
 
-def fresh(out: Path, *beside: Path) -> Path:
-    """The record that goes with `out`. Refuse to replace files that an earlier run did not make."""
-    record = out.with_name(out.name + ".json")
-    if not record.exists():
-        for path in (out, *beside):
-            if path.exists():
-                raise VoiceError(
-                    f"Đã có tệp {path.name} ở đó và không phải do lần trước tạo ra. Chọn tên khác."
-                )
-    return record
+def record_of(out: Path) -> Path:
+    return out.with_name(out.name + ".json")
 
 
-def deliver(made: Path | str, target: Path) -> None:
-    """Copy beside the target, then rename, so nobody ever sees half a file."""
-    part = target.with_name(target.name + ".part")
-    if isinstance(made, str):
-        part.write_text(made, encoding="utf-8")
-    else:
-        shutil.copyfile(made, part)
-    part.replace(target)
+def fresh(out: Path, *beside: Path) -> None:
+    """Refuse to replace anything except files that an earlier run made and nobody has changed since."""
+    record = record_of(out)
+    known: dict[str, str] = {}
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+        found = json.loads(record.read_text(encoding="utf-8"))
+        known = dict(found["files"]) if found["ai_generated"] is True else {}
+    for path in (record, out, *beside):
+        try:
+            ours = bool(known) if path == record else path.is_file() and known.get(path.name) == digest(path)
+        except OSError:
+            ours = False
+        if path.exists() and not ours:
+            raise VoiceError(
+                f"Đã có tệp {path.name} không phải do lần trước tạo ra, hoặc đã được sửa sau đó. "
+                "Chọn tên khác, hoặc chuyển tệp đó đi."
+            )
+
+
+def deliver(made: Path, out: Path, facts: dict[str, Any], beside: dict[Path, Path] | None = None) -> None:
+    """Put a finished file, its companions and its record in place together. If one is locked, none is replaced."""
+    beside = beside or {}
+    # Trong lúc làm, người dùng có thể vừa sửa tệp cũ.
+    fresh(out, *beside)
+    record = {
+        "ai_generated": True,
+        "tool": MARK,
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+        **facts,
+        # Lần sau chỉ ghi đè tệp còn đúng mã băm này.
+        "files": {target.name: digest(source) for target, source in {**beside, out: made}.items()},
+    }
+    note = made.with_name("ho-so.json")
+    note.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Tệp chính đứng cuối: thấy nó thì chắc chắn đã có đủ hồ sơ và các tệp đi kèm.
+    files = {record_of(out): note, **beside, out: made}
+    # Chép vào cùng thư mục rồi mới đổi tên, nên không ai thấy tệp dở dang.
+    parts = {target: target.with_name(f".tao-{target.name}") for target in files}
+    sweep(out.parent)
+    target = out
+    try:
+        for target, source in files.items():
+            shutil.copyfile(source, parts[target])
+            if target.exists():
+                # Tệp đang mở trong chương trình khác thì Windows từ chối ngay ở đây, khi chưa thay tệp nào.
+                target.replace(target)
+        for target, part in parts.items():
+            part.replace(target)
+    except OSError as problem:
+        raise VoiceError(
+            f"Không ghi được {target.name}. Tệp có thể đang mở trong chương trình khác. Đóng lại rồi thử lại."
+        ) from problem
+    finally:
+        for part in parts.values():
+            with contextlib.suppress(OSError):
+                part.unlink(missing_ok=True)
 
 
 def passages(parts: list[str]) -> list[list[str]]:
@@ -495,7 +550,7 @@ def passages(parts: list[str]) -> list[list[str]]:
 
 def join(takes: list[dict[str, Any]], out: Path) -> dict[str, Any]:
     """Put the passages together with the usual pause and move their marks along."""
-    marks, frames = [], 0
+    marks, starts, frames = [], [], 0
     with wave.open(str(out), "wb") as whole:
         for number, take in enumerate(takes):
             with wave.open(str(take["out"])) as piece:
@@ -506,6 +561,7 @@ def join(takes: list[dict[str, Any]], out: Path) -> dict[str, Any]:
                     gap = round(PAUSE * rate)
                     whole.writeframes(bytes(gap * piece.getsampwidth() * piece.getnchannels()))
                     frames += gap
+                starts.append(round(frames / rate, 3))
                 marks += [
                     {**mark, "start": round(mark["start"] + frames / rate, 3)} for mark in take["sentences"]
                 ]
@@ -518,11 +574,15 @@ def join(takes: list[dict[str, Any]], out: Path) -> dict[str, Any]:
         made |= {
             "errors": round(wrong / sum(counts), 3),
             "heard": " ".join(take["heard"] for take in takes),
+            # Tỷ lệ chung có thể che mất một đoạn hỏng hẳn, nên giữ số đo của từng đoạn.
+            "passages": [
+                {"start": start, "errors": take["errors"]} for start, take in zip(starts, takes, strict=True)
+            ],
         }
     return made
 
 
-def publish(raw: Path, out: Path, voice: str, marks: list[dict[str, Any]]) -> None:
+def publish(raw: Path, out: Path, voice: str, take: dict[str, Any]) -> None:
     """Level the loudness, mark the file as AI speech, and keep a machine-readable record beside it."""
     made = raw.with_name("xong" + out.suffix.lower())
     ffmpeg(
@@ -538,18 +598,9 @@ def publish(raw: Path, out: Path, voice: str, marks: list[dict[str, Any]]) -> No
         made,
     )
     pinned = json.loads(MODELS.read_text(encoding="utf-8"))
-    record = {
-        "ai_generated": True,
-        "tool": MARK,
-        "models": {repo: model["revision"] for repo, model in pinned.items()},
-        "voice": voice,
-        "created": datetime.now(UTC).isoformat(timespec="seconds"),
-        "audio_sha256": digest(made),
-        "sentences": marks,
-    }
-    # Hồ sơ trước, âm thanh sau: thấy tệp âm thanh thì chắc chắn đã có hồ sơ ghi rõ giọng AI.
-    deliver(json.dumps(record, ensure_ascii=False, indent=2), out.with_name(out.name + ".json"))
-    deliver(made, out)
+    models = {repo: model["revision"] for repo, model in pinned.items()}
+    measured = {key: take[key] for key in ("sentences", "passages") if key in take}
+    deliver(made, out, {"models": models, "voice": voice, **measured})
 
 
 def read(
@@ -601,8 +652,10 @@ def read(
                 yield line
         raw = Path(folder) / "doc.wav"
         take = join([takes[job["id"]] for job in jobs], raw)
-        publish(raw, out, voice, take["sentences"])
+        publish(raw, out, voice, take)
         measured = {key: take[key] for key in ("duration", "errors", "heard") if key in take}
+        if len(take.get("passages", [])) > 1:
+            measured["worst"] = max(take["passages"], key=lambda passage: passage["errors"])
         yield {"file": str(out), **measured}
 
 
@@ -614,6 +667,9 @@ def trial(name: str, device: str = "auto") -> Iterator[dict[str, Any]]:
     if made.is_file() and made.stat().st_size:
         yield {"file": str(made)}
     else:
+        # Bản nghe thử là của riêng mô-đun này; phần sót lại của một lượt hỏng thì làm lại.
+        for left in (made, record_of(made)):
+            left.unlink(missing_ok=True)
         yield from read(TRIAL, name, made, device)
 
 
@@ -630,6 +686,9 @@ def show(line: dict[str, Any]) -> None:
     elif "file" in line:
         length = f" · {line['duration']} giây âm thanh" if "duration" in line else ""
         checked = f" · nghe lại sai {line['errors']:.0%} số từ" if "errors" in line else ""
+        if line.get("errors") and "worst" in line:
+            minutes, rest = divmod(round(line["worst"]["start"]), 60)
+            checked += f", nhiều nhất ở đoạn từ {minutes}:{rest:02} ({line['worst']['errors']:.0%})"
         print(f"{line['file']}{length}{checked}")
 
 

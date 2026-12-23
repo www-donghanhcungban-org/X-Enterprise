@@ -165,7 +165,8 @@ class LessonTests(unittest.TestCase):
         self.assertIn(f"comment={voice.MARK}", self.marks)
         record = json.loads((out.parent / "video.mp4.json").read_text(encoding="utf-8"))
         self.assertTrue(record["ai_generated"])
-        self.assertEqual(record["sha256"], voice.digest(out))
+        made = {name: voice.digest(out.parent / name) for name in ("video.mp4", "video.srt", "video.jpg")}
+        self.assertEqual(record["files"], made)
         self.assertEqual({path.suffix for path in out.parent.iterdir()}, {".mp4", ".srt", ".jpg", ".json"})
 
     def test_a_video_beside_its_lesson_never_replaces_the_lesson(self):
@@ -183,6 +184,29 @@ class LessonTests(unittest.TestCase):
                 self.build(out="anh.mp4")
             self.assertEqual(photo.read_bytes(), b"cua nguoi dung")
             photo.unlink()
+
+    def test_a_corrected_subtitle_is_never_replaced(self):
+        for name in ("phim.srt", "phim.jpg", "phim.mp4"):
+            _, _, out = self.build(out="phim.mp4")
+            made = (self.root / name).read_bytes()
+            (self.root / name).write_bytes(b"da sua tay")
+            with self.subTest(name=name), self.assertRaisesRegex(VoiceError, f"Đã có tệp {name}"):
+                self.build(out="phim.mp4")
+            self.assertEqual((self.root / name).read_bytes(), b"da sua tay")
+            (self.root / name).write_bytes(made)
+
+    def test_a_lesson_named_like_the_record_is_never_replaced(self):
+        lesson = self.write([scene(image="a.png"), scene(), scene()], kind="meo")
+        lesson = lesson.rename(self.root / "la.mp4.json")
+        before = lesson.read_bytes()
+        with self.assertRaisesRegex(VoiceError, "Đã có tệp la.mp4.json"):
+            self.build(out="la.mp4")
+        self.assertEqual(lesson.read_bytes(), before)
+
+    def test_listing_works_without_pillow(self):
+        lesson = self.write([scene(image="a.png"), scene(), scene()])
+        with patch.dict("sys.modules", {"PIL": None}):
+            self.assertEqual(tutorial.load(lesson)["title"], "Bài")
 
     def test_a_failed_render_leaves_no_files(self):
         with self.assertRaisesRegex(VoiceError, "hỏng"):

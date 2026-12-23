@@ -34,7 +34,7 @@ Chủ dự án cần nhân bản giọng tiếng Việt và tiếng Anh, kết h
 
 - Cài một lần, tải khoảng 9 GB. Model giọng cần 0,7 GB bộ nhớ GPU, máy nghe lại cần 4,8 GB nên không chạy cùng lúc với Qwen 9B trên GPU.
 - Khoá gói bỏ Gradio và dùng transformers 5, nên hết 61 lỗ hổng đã biết của bản khoá đầu tiên. CI quét lại tệp khoá này. Còn torch 2.8.0, bản mà VieNeu yêu cầu, có 9 lỗ hổng. Chúng cần tệp model độc hoặc người đã vào được máy. Bộ đọc không nhận model từ ngoài, trọng số không ở dạng pickle và được kiểm mã băm khi cài. Nâng torch khi VieNeu hỗ trợ.
-- Bộ giải mã âm thanh của model kèm tệp mã Python được chạy lúc nạp. Mã băm của tệp này được kiểm lại trước mỗi lượt đọc.
+- Bộ giải mã âm thanh của model kèm tệp mã Python được chạy lúc nạp. Mã băm của tệp này được kiểm lại trước mỗi lượt đọc, và mỗi lượt chạy từ một bản sao mới của tệp vừa kiểm.
 - Dấu nhận biết giọng AI nằm trong metadata, tệp hồ sơ và trên hình. Chưa đóng dấu chìm vào chính âm thanh, nên dấu sẽ mất nếu ai đó mã hoá lại tệp MP3. VieNeu có tuỳ chọn này qua gói `resemble-perth`, chưa bật vì chưa kiểm trọng số của gói đó.
 - Chỉ chạy trên Windows. Bài kiểm phần quy tắc, bố cục và hiệu ứng chạy được trên Linux trong CI.
 - Tiếng Anh đọc bằng giọng Việt còn nặng âm Việt, xem số đo trong [bản nghiên cứu](../research/2026-12-23-giong-doc-va-video.md).

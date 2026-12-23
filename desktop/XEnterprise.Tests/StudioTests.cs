@@ -104,12 +104,13 @@ public class StudioTests
     [Fact]
     public async Task An_engine_that_quits_before_reading_the_text_is_a_message_not_a_crash()
     {
+        Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
         // Mô-đun không tồn tại nên Python thoát ngay, trong khi văn bản dài hơn bộ đệm của ống dẫn.
         var problem = await Assert.ThrowsAsync<StudioProblem>(async () =>
         {
             await foreach (var _ in new LocalStudio().RunAsync("khong-co", [], new string('a', 200_000), TestContext.Current.CancellationToken)) { }
         });
-        Assert.NotEqual("", problem.Message);
+        Assert.Contains("khong", problem.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -137,11 +138,43 @@ public class StudioTests
     {
         studio.Show(StudioSection.Video);
         studio.Lesson = studio.Lessons[1];
+        var picked = studio.Kinds.Single(kind => kind.Id == "so-sanh");
+        studio.PickKind(picked);
         studio.Show(StudioSection.Read);
         host.Studio.MoreLessons.Add("""{"path": "C:/bai/moi.json", "title": "Bài mới", "lang": "vi", "kind": "meo"}""");
         studio.Show(StudioSection.Video);
         await Host.Until(() => studio.Lessons.Count == 3);
         Assert.Equal("C:/bai/meo.json", studio.Lesson!.Path);
+        // Thể loại người dùng đã đổi cũng còn, không lặng lẽ về mặc định của bài.
+        Assert.Equal(picked, Assert.Single(studio.Kinds, kind => kind.IsPicked));
+    });
+
+    [Fact]
+    public Task Stopping_while_a_file_is_copied_out_leaves_nothing() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Video);
+        var building = studio.BuildCommand.ExecuteAsync(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        string output = After(host.Studio.Jobs[0].Arguments, "--out"), name = Path.GetFileNameWithoutExtension(output);
+        string other = Path.Combine(host.Studio.Folder, ".tao-video-khac.mp4");
+        foreach (string ending in new[] { ".mp4", ".mp4.json", ".srt", ".jpg" })
+            File.WriteAllText(Path.Combine(host.Studio.Folder, ".tao-" + name + ending), "dở");
+        File.WriteAllText(other, "lượt khác");
+        studio.Cancel();
+        await building;
+        Assert.Equal([other], Directory.GetFiles(host.Studio.Folder));
+    });
+
+    [Fact]
+    public Task A_long_reading_names_its_worst_passage() => Run(async (host, studio) =>
+    {
+        studio.Script = "Xin chào.";
+        var reading = studio.ReadCommand.ExecuteAsync(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        host.Studio.Say("""{"file": "C:/ra.mp3", "duration": 166.1, "errors": 0.05, "worst": {"start": 83.2, "errors": 1.0}}""");
+        host.Studio.End();
+        await reading;
+        Assert.Equal("2:46 · máy nghe lại lệch 5% số từ, nhiều nhất ở đoạn từ 1:23 (100%), nên nghe thử", studio.ResultDetail);
     });
 
     [Fact]

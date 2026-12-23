@@ -15,11 +15,8 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterable, Iterator
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-
-from PIL import Image
 
 from launcher import voice
 from launcher.voice import VoiceError
@@ -56,6 +53,19 @@ def studio() -> Path:
     if not python.is_file():
         raise VoiceError(f"X-Studio chưa cài phụ thuộc. Chạy “uv sync --no-dev” trong {home}.")
     return python
+
+
+def shape(picture: Path) -> tuple[int, int] | None:
+    """Width and height. None on an install without Pillow, where the preview still shows a wrong picture."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    try:
+        with Image.open(picture) as opened:
+            return opened.size
+    except (OSError, Image.DecompressionBombError):
+        raise VoiceError(f"không mở được ảnh {picture.name}.") from None
 
 
 def load(path: Path) -> dict[str, Any]:
@@ -97,10 +107,9 @@ def load(path: Path) -> dict[str, Any]:
             )
             need((path.parent / image).is_file(), f"{where}: không thấy ảnh {image}.")
             try:
-                with Image.open(path.parent / image) as picture:
-                    wide, high = picture.size
-            except (OSError, Image.DecompressionBombError):
-                raise VoiceError(f"{path.name}: {where}: không mở được ảnh {image}.") from None
+                wide, high = shape(path.parent / image) or size
+            except VoiceError as problem:
+                raise VoiceError(f"{path.name}: {where}: {problem}") from None
             # Vùng nhấn và máy quay tính theo “size”; ảnh khác tỷ lệ thì chỉ sai chỗ.
             need(
                 abs(wide * size[1] / (high * size[0]) - 1) < 0.02,
@@ -172,6 +181,8 @@ def render(request: dict[str, Any]) -> Iterator[dict[str, Any]]:
             if process.poll() is None:
                 process.kill()
             process.wait()
+            if process.stdout:
+                process.stdout.close()
 
 
 def pictures(path: Path, scene: dict[str, Any]) -> dict[str, str]:
@@ -286,27 +297,23 @@ def finish(
         *("-metadata", f"title={lesson['title']}", "-metadata", f"comment={voice.MARK}", marked),
     )
     report = json.loads((root / "tutorial-report.json").read_text(encoding="utf-8"))
-    record = {
-        "ai_generated": True,
-        "tool": voice.MARK,
+    facts = {
         "voice": speaker,
         "title": lesson["title"],
         "lang": lesson["lang"],
         "kind": report["kind"],
-        "created": datetime.now(UTC).isoformat(timespec="seconds"),
         "duration_s": report["duration_s"],
         "size": [report["width"], report["height"]],
-        "sha256": voice.digest(marked),
         "scenes": [
             {"errors": take["errors"], "heard": take["heard"], "duration": take["duration"]}
             for take in takes.values()
         ],
     }
-    # Hồ sơ trước, video sau cùng: thấy video thì chắc chắn đã có đủ các tệp đi kèm.
-    voice.deliver(json.dumps(record, ensure_ascii=False, indent=2), out.with_name(out.name + ".json"))
-    voice.deliver(root / "tutorial.srt", out.with_suffix(".srt"))
-    voice.deliver(root / "tutorial.jpg", out.with_suffix(".jpg"))
-    voice.deliver(marked, out)
+    companions = {
+        out.with_suffix(".srt"): root / "tutorial.srt",
+        out.with_suffix(".jpg"): root / "tutorial.jpg",
+    }
+    voice.deliver(marked, out, facts, companions)
     return {
         "video": str(out),
         "duration": report["duration_s"],
