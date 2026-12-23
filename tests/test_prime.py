@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import tempfile
 import unittest
@@ -148,6 +149,40 @@ class ToolsTest(unittest.TestCase):
         self.assertIn("đã cắt", text)
         big = prime(self.store, self.b, "own/x", root=self.root, max_chars=10**9, now=T0)
         self.assertLessEqual(len(big), HARD_MAX_CHARS)
+
+    def test_long_message_does_not_push_out_the_rest(self) -> None:
+        long = messages.send(
+            self.store, self.a, to=["b"], body="đ" * 8000, repo="own/x", importance=2, now=T0
+        )
+        for i in range(20):
+            messages.send(self.store, self.a, to=["b"], body=f"tin {i} " + "x" * 250, repo="own/x", now=T0)
+        handoff.write(
+            self.store, self.a, "own/x", self.root, {"goal": "MỤC-TIÊU", "state_summary": "s"}, now=T0
+        )
+        text = prime(self.store, self.b, "own/x", root=self.root, now=T0)
+        for part in (
+            "MỤC-TIÊU",
+            "## Đang giữ",
+            "## Git",
+            "## PROGRESS.md",
+            "tin chưa hiện",
+            "đọc đủ bằng msg_inbox",
+        ):
+            self.assertIn(part, text)
+        read = {
+            r[0] for r in self.store.conn.execute("SELECT message_id FROM delivery WHERE read_at IS NOT NULL")
+        }
+        self.assertNotIn(long, read)  # mới thấy phần đầu thì chưa phải đã đọc
+        self.assertEqual(len(read), len(re.findall(r": tin \d", text)))
+
+    def test_search_needs_every_word_but_not_the_phrase(self) -> None:
+        messages.send(self.store, self.a, to=["b"], body="sửa đường dẫn cho repo WSL", now=T0)
+        messages.send(self.store, self.a, to=["c"], body="đường khác tới WSL", now=T0)
+        self.assertIn("sửa", search(self.store, self.b, "WSL đường"))
+        self.assertNotIn("tới", search(self.store, self.b, "WSL đường"))  # tin gửi cho người khác
+        self.assertIn("tới", search(self.store, self.a, "WSL đường"))
+        self.assertIn("không có kết quả", search(self.store, self.b, "WSL vắng"))
+        self.assertIn("không có kết quả", search(self.store, self.b, "?! \0"))
 
     def test_active_claims_ignore_expired_and_released(self) -> None:
         self._claim(self.a, expires="2020-01-01T00:00:00Z")

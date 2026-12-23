@@ -140,6 +140,14 @@ async def layers(call):
     return "Không kiểm chứng được đủ các trang hoặc tài liệu đã thay đổi. Chưa kết luận tổng số layer."
 
 
+def pretty(raw):
+    """Hub trả JSON một dòng cho ít token; người đọc thì cần thụt dòng. JSON bị cắt giữa chừng thì để nguyên."""
+    try:
+        return json.dumps(json.loads(raw), ensure_ascii=False, indent=1)
+    except ValueError:
+        return raw
+
+
 async def drawing(app, question):
     async with asyncio.timeout(45), session(True) as call:
         status = await call("cad_status", app=app)
@@ -160,5 +168,5 @@ async def drawing(app, question):
         raw = await call("cad_query", app=app, query=query, limit=30, max_chars=6000)
         return (
             f"Nguồn · {app} đang mở · cad_query({query}) · tối đa 30 mục. Kiểm tra đúng tài liệu trước khi áp dụng.\n"
-            + raw
+            + pretty(raw)
         )

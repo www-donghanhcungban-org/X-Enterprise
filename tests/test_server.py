@@ -212,6 +212,27 @@ class ToolsOverMcpTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result.is_error)
         self.assertIn("token không hợp lệ", _text(result))
 
+    async def test_inbox_is_bounded_and_marks_only_what_it_showed(self) -> None:
+        for body in ("a" * 3000, "b" * 3000, "c" * 7000):
+            await self._call(self.a, "msg_send", {"body": body, "to": ["b"]})
+        text = _text(await self._call(self.b, "msg_inbox"))
+        self.assertLessEqual(len(text), 6000)
+        self.assertIn("còn 2 tin chưa hiện", text)
+        self.assertIn("[chưa đọc: 2]", text)
+        text = _text(await self._call(self.b, "msg_inbox", {"max_chars": 20000}))
+        self.assertIn("c" * 7000, text)
+        self.assertIn("[chưa đọc: 0]", text)
+
+    async def test_long_handoff_is_cut_but_can_be_read_whole(self) -> None:
+        steps = [f"bước {i} " + "x" * 900 for i in range(40)]
+        fields = {"repo": "own/x", "goal": "g", "state_summary": "s", "next_steps": steps}
+        self.assertFalse((await self._call(self.a, "handoff_write", fields)).is_error)
+        short = _text(await self._call(self.b, "handoff_read", {"repo": "own/x"}))
+        self.assertLessEqual(len(short), 6000)
+        self.assertTrue(short.endswith("người dùng."))
+        whole = _text(await self._call(self.b, "handoff_read", {"repo": "own/x", "max_chars": 100000}))
+        self.assertIn(steps[-1], whole)
+
 
 class RenderTest(unittest.TestCase):
     def test_render_handoff_minimal(self) -> None:

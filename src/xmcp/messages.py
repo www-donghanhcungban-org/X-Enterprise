@@ -187,10 +187,7 @@ def inbox(
     with store.transaction():
         rows = store.conn.execute(sql, params).fetchall()
         if mark_read:
-            store.conn.executemany(
-                "UPDATE delivery SET read_at = COALESCE(read_at, ?) WHERE message_id = ? AND to_agent = ?",
-                [(stamp, r["id"], agent_id) for r in rows],
-            )
+            _mark(store, agent_id, [r["id"] for r in rows], stamp)
     return [
         Message(
             r["id"],
@@ -205,6 +202,19 @@ def inbox(
         )
         for r in rows
     ]
+
+
+def _mark(store: Store, agent_id: int, ids: list[int], stamp: str) -> None:
+    store.conn.executemany(
+        "UPDATE delivery SET read_at = COALESCE(read_at, ?) WHERE message_id = ? AND to_agent = ?",
+        [(stamp, number, agent_id) for number in ids],
+    )
+
+
+def mark_read(store: Store, agent_id: int, ids: list[int], *, now: datetime | None = None) -> None:
+    """Đánh dấu đã đọc đúng các tin đã hiện trọn; tin bị cắt vì trần ký tự vẫn là chưa đọc."""
+    with store.transaction():
+        _mark(store, agent_id, ids, _stamp(now or datetime.now(UTC)))
 
 
 def ack(store: Store, agent_id: int, message_id: int, *, now: datetime | None = None) -> bool:

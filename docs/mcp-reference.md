@@ -41,6 +41,7 @@ Nhận một bản bàn giao (mỗi bản chỉ nhận một lần). Claim của
 |---|---|---|---|---|
 | `repo` | string | có |  |  |
 | `task_ref` | string \| null | không | `null` |  |
+| `max_chars` | integer | không | `6000` |  |
 
 ### `handoff_write`
 
@@ -94,13 +95,14 @@ Xác nhận đã xử lý một tin (chỉ người nhận được xác nhận)
 
 ### `msg_inbox`
 
-Đọc tin chưa xác nhận gửi cho bạn (đánh dấu đã đọc, chưa xác nhận). Lọc theo repo hoặc thread.
+Đọc tin chưa xác nhận gửi cho bạn; tin hiện trọn được đánh dấu đã đọc. Lọc theo repo hoặc thread.
 
 | Tham số | Kiểu | Bắt buộc | Mặc định | Mô tả |
 |---|---|---|---|---|
 | `repo` | string \| null | không | `null` |  |
 | `thread_id` | integer \| null | không | `null` |  |
 | `limit` | integer | không | `20` |  |
+| `max_chars` | integer | không | `6000` |  |
 
 ### `msg_send`
 

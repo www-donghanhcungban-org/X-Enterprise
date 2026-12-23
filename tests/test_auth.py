@@ -57,6 +57,17 @@ class AuthTest(unittest.TestCase):
         self.assertTrue(found.cad_write)
         seen = self.store.conn.execute("SELECT last_seen FROM agent").fetchone()[0]
         self.assertEqual(seen, "2026-12-18T00:00:00Z")
+        for now, expected in (
+            (
+                datetime(2026, 12, 18, 0, 0, 30, tzinfo=UTC),
+                "2026-12-18T00:00:00Z",
+            ),  # trong một phút: không ghi lại
+            (datetime(2026, 12, 18, 0, 1, 0, tzinfo=UTC), "2026-12-18T00:01:00Z"),
+            (datetime(2026, 12, 17, tzinfo=UTC), "2026-12-17T00:00:00Z"),  # đồng hồ máy vừa chỉnh lùi
+        ):
+            authenticate(self.store, token, now=now)
+            seen = self.store.conn.execute("SELECT last_seen FROM agent").fetchone()[0]
+            self.assertEqual(seen, expected)
 
     def test_store_keeps_only_hash(self) -> None:
         _, token = issue_agent(self.store, "a", "codex")
