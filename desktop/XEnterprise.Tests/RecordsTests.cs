@@ -446,16 +446,17 @@ public class RecordsTests
     public void Closing_the_app_leaves_no_scratch_folder()
     {
         Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
-        string[] Left() => Directory.GetDirectories(Path.GetTempPath(), "xe-studio-*");
-        string[] before = Left();
+        // Chỉ theo dõi thư mục của chính lượt này: các lớp test chạy song song dùng chung thư mục tạm của máy.
+        string[] before = [.. LocalStudio.Scratches.Keys];
         // Lượt đọc đầu mở tiến trình rồi bị bỏ mặc, như khi ứng dụng đóng giữa chừng.
         using var closing = new CancellationTokenSource();
         var run = new LocalStudio().RunAsync("khong-co", [], null, closing.Token).GetAsyncEnumerator(closing.Token);
         var pending = run.MoveNextAsync().AsTask();
-        Assert.NotEmpty(Left().Except(before));
+        string mine = Assert.Single(LocalStudio.Scratches.Keys.Except(before));
+        Assert.True(Directory.Exists(mine));
         closing.Cancel();
         LocalStudio.RemoveAll();
-        Assert.Empty(Left().Except(before));
+        Assert.False(Directory.Exists(mine));
         Assert.ThrowsAny<Exception>(() => pending.GetAwaiter().GetResult());
     }
 
@@ -481,7 +482,9 @@ public class RecordsTests
         memory.Filter = "";
         Host.Settle();
         host.Type("quatj");
-        await Host.Until(() => memory.Items.Count == 1);
+        // Gõ chậm thì chữ dở dang cũng được lọc trước, nên chờ đúng chữ cuối.
+        await Host.Until(() => Last(host).Arguments[^1] == "--find=quạt" && !memory.IsReading);
+        Assert.Single(memory.Items);
         Assert.Equal(["memory", "list", "projects/DA01", "--find=quạt"], Last(host).Arguments);
         memory.Scope = memory.Scopes[0];
         await Host.Until(() => !memory.IsReading);
@@ -703,6 +706,39 @@ public class RecordsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public Task A_draft_asked_back_during_a_write_is_not_lost(bool refused) => Run(async (host, records) =>
+    {
+        var memory = await Open(host, records);
+        memory.Draft();
+        memory.Topic = "A";
+        host.Press(Key.Escape);
+        memory.Draft();
+        (memory.Topic, memory.Body, memory.Source) = ("B", "b", "c");
+        host.Studio.Records.Held = "add";
+        var writing = memory.StoreAsync();
+        host.Model.RunToast();
+        // Bản đang ghi đứng yên cho tới khi ghi xong.
+        Assert.Equal(("B", true), (memory.Topic, memory.IsWriting));
+        if (refused) host.Studio.Records.Problem = "Xung đột phiên bản.";
+        host.Studio.Records.Gate.SetResult();
+        await writing;
+        if (refused)
+        {
+            // Bị từ chối thì B còn nguyên cùng lý do, và A lại chờ trong thông báo.
+            Assert.Equal(("B", "Xung đột phiên bản."), (memory.Topic, memory.DraftProblem));
+            host.Model.RunToast();
+        }
+        Assert.Equal(("A", true), (memory.Topic, memory.IsDrafting));
+        // Lần ghi sau không mở lại A nữa.
+        (memory.Topic, memory.Body, memory.Source) = ("C", "b", "c");
+        host.Studio.Records.Problem = null;
+        await memory.StoreAsync();
+        Assert.False(memory.IsDrafting);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public Task A_draft_stays_with_its_project_when_the_folder_is_gone(bool cancelled) => Run(async (host, records) =>
     {
         records.Project = records.Projects[2];
@@ -755,6 +791,40 @@ public class RecordsTests
         Assert.Equal("Hỏi: D21 dùng bảo ôn nào? D25 dùng bảo ôn nào? D27?", records.Question);
         host.Press(Key.Z, RawInputModifiers.Control);
         Assert.Equal("Hỏi: ", records.Question);
+    });
+
+    [Theory]
+    [InlineData("FilterBox")]
+    [InlineData("TopicBox")]
+    [InlineData("SourceBox")]
+    public Task Pasted_lines_all_reach_the_memory_boxes(string name) => Run(async (host, records) =>
+    {
+        var memory = await Open(host, records);
+        memory.Draft();
+        Host.Settle();
+        var box = host.Find<TextBox>(name);
+        box.Focus();
+        await host.Window.Clipboard!.SetTextAsync("Bảo ôn ống D21\r\ntầng hầm 2");
+        host.Press(Key.V, RawInputModifiers.Control);
+        await Host.Until(() => box.Text?.Length > 0);
+        Assert.Equal("Bảo ôn ống D21 tầng hầm 2", box.Text);
+    });
+
+    [Fact]
+    public Task Coming_back_reads_the_projects_without_moving_the_page() => Run(async (host, records) =>
+    {
+        host.Press(Key.E, RawInputModifiers.Control | RawInputModifiers.Shift);
+        host.Studio.Records.Held = "status";
+        host.Studio.Records.Projects.Add("""{"project": "DA04", "ready": true, "reason": ""}""");
+        host.Press(Key.L, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Host.Settle();
+        var box = host.Find<TextBox>("QuestionBox");
+        double before = box.TranslatePoint(default, host.Window)!.Value.Y;
+        Assert.Equal(2, host.Studio.Records.Calls.Count(call => call.Arguments[0] == "status"));
+        Assert.False(records.IsLoading);
+        host.Studio.Records.Gate.SetResult();
+        await Host.Until(() => records.Projects.Count == 4);
+        Assert.Equal(before, box.TranslatePoint(default, host.Window)!.Value.Y);
     });
 
     [Fact]

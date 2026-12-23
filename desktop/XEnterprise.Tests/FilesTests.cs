@@ -115,6 +115,29 @@ public class FilesTests
     }
 
     [Fact]
+    public async Task Closing_while_the_folder_keeps_changing_leaves_the_next_window_alone()
+    {
+        string busy = Directory.CreateTempSubdirectory("xe-ghi-").FullName;
+        using var stop = new CancellationTokenSource();
+        var writing = Task.Run(() =>
+        {
+            for (int i = 0; !stop.IsCancellationRequested; i++)
+            {
+                string file = Path.Combine(busy, "a" + i % 50);
+                File.WriteAllText(file, "x");
+                File.Delete(file);
+            }
+        }, TestContext.Current.CancellationToken);
+        try { for (int i = 0; i < 12; i++) await Host.Run(host => host.Model.Files.GoAsync(busy), page: AppPage.Files); }
+        finally
+        {
+            stop.Cancel();
+            await writing;
+            Directory.Delete(busy, recursive: true);
+        }
+    }
+
+    [Fact]
     public Task Folders_come_first_and_numbers_sort_naturally() => Run((host, _) =>
     {
         Assert.Equal(["Bản vẽ", "Hồ sơ", "ảnh.png", "Bảo ôn ống gió.xlsx", "ghi chú.txt", "Tầng 2.dwg", "Tầng 10.dwg"], Names(host));

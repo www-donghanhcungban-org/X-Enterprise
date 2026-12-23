@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -18,7 +17,7 @@ public sealed partial class RecordsView : UserControl
         InitializeComponent();
         // Chạy trước bộ gõ và TextBox: Enter là gửi.
         QuestionBox.AddHandler(KeyDownEvent, OnQuestionKey, RoutingStrategies.Tunnel);
-        QuestionBox.PastingFromClipboard += OnPaste;
+        OneLinePaste.Attach(QuestionBox);
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -53,16 +52,6 @@ public sealed partial class RecordsView : UserControl
         e.Handled = true;
         TelexInput.Settle(QuestionBox);
         if (model.AskCommand.CanExecute(null)) model.AskCommand.Execute(null);
-    }
-
-    /// <summary>Ô một dòng tự bỏ mọi thứ sau chỗ xuống dòng, nên nối các dòng lại trước khi chèn.</summary>
-    async void OnPaste(object? sender, RoutedEventArgs e)
-    {
-        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        e.Handled = true;
-        try { if (await clipboard.TryGetTextAsync() is { Length: > 0 } text) QuestionBox.SelectedText = text.ReplaceLineEndings(" "); }
-        // Ứng dụng khác đang giữ clipboard; người dùng dán lại là được.
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or TimeoutException) { }
     }
 
     void OnTab(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(FocusFirst);

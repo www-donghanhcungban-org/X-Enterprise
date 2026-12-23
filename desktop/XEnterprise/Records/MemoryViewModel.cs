@@ -249,6 +249,7 @@ public sealed partial class MemoryViewModel : ObservableObject
         if (reply is { Problem: null }) toast(done + item.Id + ".", null, null);
         // Người dùng đã sang kho khác thì lỗi của kho này báo nổi, không ghi vào danh sách đang thấy.
         else if (reply is { Problem: { } problem } && (!shown || Scope != scope)) toast(problem, null, null);
+        FinishWrite(true);
         // Bị từ chối nghĩa là danh sách đang thấy đã cũ, nên cũng đọc lại.
         if (shown && Scope == scope) await LoadAsync(reply?.Problem);
     }
@@ -310,15 +311,27 @@ public sealed partial class MemoryViewModel : ObservableObject
         StopThinking();
         IsDrafting = false;
         var (topic, body, source, from, scope) = (Topic, Body, Source, Base, Scope);
-        if ((topic + body + source).Trim().Length > 0)
-            toast("Đã bỏ bản nháp đang soạn.", "Sửa tiếp", () =>
-            {
-                if (IsWriting) return;
-                CancelDraft();
-                if (scope is not null && !Scopes.Contains(scope)) Scopes.Add(scope);
-                Scope = scope;
-                Fill(topic, body, source, from);
-            });
+        if ((topic + body + source).Trim().Length > 0) Offer();
+
+        void Offer() => toast("Đã bỏ bản nháp đang soạn.", "Sửa tiếp", Resume);
+        void Resume()
+        {
+            // Chờ ghi xong mới mở lại. Lần ghi bị từ chối thì để yên bản vừa ghi và lý do của nó.
+            if (IsWriting) { written = stored => { if (stored) Resume(); else Offer(); }; return; }
+            CancelDraft();
+            if (scope is not null && !Scopes.Contains(scope)) Scopes.Add(scope);
+            Scope = scope;
+            Fill(topic, body, source, from);
+        }
+    }
+
+    /// <summary>Việc bấm "Sửa tiếp" để lại trong lúc đang ghi. Nhận true khi ghi được.</summary>
+    Action<bool>? written;
+    void FinishWrite(bool stored)
+    {
+        var next = written;
+        written = null;
+        next?.Invoke(stored);
     }
 
     bool CanStore => !IsWriting && Topic.Trim().Length > 0 && Body.Trim().Length > 0 && Source.Trim().Length > 0;
@@ -339,12 +352,13 @@ public sealed partial class MemoryViewModel : ObservableObject
         string text = JsonSerializer.Serialize(new Dictionary<string, object> { ["topic"] = Topic, ["body"] = Body, ["source"] = Source, ["base"] = from });
         var reply = await writing.RunAsync(text, "memory", "add", scope.Id);
         IsWriting = false;
-        if (reply is not { Problem: null }) { DraftProblem = reply?.Problem; return; }
+        if (reply is not { Problem: null }) { DraftProblem = reply?.Problem; FinishWrite(false); return; }
         IsDrafting = false;
         // Nháp mới phải thấy được trong danh sách. Danh sách đọc lại ngay dưới đây, nên bỏ lượt chờ ngừng gõ.
         Filter = "";
         typed++;
         toast("Đã ghi nháp #" + reply.Lines.Select(line => RecordEngine.Number(line, "id")).FirstOrDefault() + ". Xem lại rồi duyệt.", null, null);
+        FinishWrite(true);
         if (shown) await LoadAsync();
     }
 

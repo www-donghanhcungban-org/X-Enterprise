@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using XEnterprise.Typing;
 
 namespace XEnterprise.Records;
 
@@ -12,7 +13,11 @@ public sealed partial class MemoryView : UserControl
     /// <summary>Mục vừa bấm Thôi, để tiêu điểm về đúng nút đã mở câu hỏi.</summary>
     MemoryItem? asked;
 
-    public MemoryView() => InitializeComponent();
+    public MemoryView()
+    {
+        InitializeComponent();
+        OneLinePaste.Attach(FilterBox, TopicBox, SourceBox);
+    }
 
     IInputElement? Focused => TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
     /// <summary>Nút vừa bấm bị khoá hoặc ẩn đi thì tiêu điểm không còn ở đâu.</summary>

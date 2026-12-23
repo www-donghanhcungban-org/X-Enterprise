@@ -61,8 +61,8 @@ public sealed partial class RecordsViewModel : ObservableObject
         if (shown) return;
         shown = true;
         if (IsMemory) Memory.Enter();
-        // Thư mục dự án có thể vừa được thêm hoặc bỏ.
-        _ = LoadAsync();
+        // Thư mục dự án có thể vừa được thêm hoặc bỏ. Đã có danh sách thì đọc lại lặng lẽ, để trang không tụt xuống rồi nhảy lên.
+        _ = LoadAsync(quiet: Projects.Count > 0);
     }
 
     /// <summary>Rời trang hoặc đóng ứng dụng: dừng hẳn việc đang chạy, câu trả lời đã có thì giữ.</summary>
@@ -145,9 +145,11 @@ public sealed partial class RecordsViewModel : ObservableObject
     public bool IsBlocked => Project is { IsReady: false };
 
     [RelayCommand(CanExecute = nameof(CanSetUp))]
-    public async Task LoadAsync()
+    public Task LoadAsync() => LoadAsync(quiet: false);
+
+    async Task LoadAsync(bool quiet)
     {
-        Loading = "Đang đọc danh sách dự án…";
+        if (!quiet) Loading = "Đang đọc danh sách dự án…";
         if (await setup.RunAsync(null, "status") is not { } reply) return;
         Loading = null;
         Problem = reply.Problem;
