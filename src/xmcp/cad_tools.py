@@ -14,26 +14,18 @@ from collections.abc import Mapping
 from typing import Any
 
 from .cad_bridge import Bridge, BridgeError, load_token, load_xmcp_token
+from .tools import DEFAULT_MAX_CHARS as DEFAULT_MAX_CHARS
+from .tools import HARD_MAX_CHARS as HARD_MAX_CHARS
+from .tools import MIN_MAX_CHARS as MIN_MAX_CHARS
+from .tools import cap, fit
 
-DEFAULT_MAX_CHARS = 6000
-MIN_MAX_CHARS = 500
-HARD_MAX_CHARS = 20000
 MAX_LIMIT = 500
 MAX_PARAMS_BYTES = 64 * 1024
 _QUERY_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,63}$")
-_TRUNC = "\n… (đã cắt theo trần ký tự)"
 
 
 class CadToolError(ValueError):
     """Đầu vào tool CAD sai."""
-
-
-def _cap(max_chars: int) -> int:
-    return max(MIN_MAX_CHARS, min(max_chars, HARD_MAX_CHARS))
-
-
-def _fit(text: str, budget: int) -> str:
-    return text if len(text) <= budget else text[: max(0, budget - len(_TRUNC))] + _TRUNC
 
 
 def _has_token(client: Bridge) -> bool:
@@ -99,7 +91,7 @@ def catalog(
         for t in matched[:limit]
     ]
     head = f"{client.app}: {len(matched)}/{len(tools)} mục khớp" + (f" «{search}»" if needle else "")
-    return _fit("\n".join([head, *rows]), _cap(max_chars))
+    return fit("\n".join([head, *rows]), cap(max_chars))
 
 
 MAX_CLIP_DEPTH = 20  # sâu hơn nữa thì để trần ký tự chặn
@@ -152,7 +144,7 @@ def run_query(
     result = client.query(query, params=sent, document_id=document_id)
     notes: list[str] = []
     clipped = _clip_lists(result, limit, notes)
-    text = json.dumps(clipped, ensure_ascii=False, indent=1)
+    text = json.dumps(clipped, ensure_ascii=False, separators=(",", ":"))
     if notes:
         text += "\n[hub đã cắt: " + "; ".join(notes) + "]"
-    return _fit(text, _cap(max_chars))
+    return fit(text, cap(max_chars))

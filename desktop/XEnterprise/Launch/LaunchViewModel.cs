@@ -173,7 +173,7 @@ public sealed partial class LaunchViewModel : ObservableObject
 
     /// <summary>Việc đang chạy, để nút không bị bấm hai lần khi WSL còn khởi động.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(RunCommand), nameof(TestCommand), nameof(StoreCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(RunCommand), nameof(TestCommand))]
     public partial string? Working { get; private set; }
     bool IsIdle => Working is null;
     internal TimeSpan Pause { get; set; } = TimeSpan.FromSeconds(1);
@@ -289,6 +289,10 @@ public sealed partial class LaunchViewModel : ObservableObject
 
     void Save(LaunchOptions changed)
     {
+        // Công tắc chỉ vẽ lại khi giá trị thật sự đổi. Nhận giá trị mới trước, để khi không ghi được thì việc trả về có tác dụng.
+        options = changed;
+        OnPropertyChanged(nameof(TerminalIndex));
+        OnPropertyChanged(nameof(KeepOpen));
         try { book.Save(changed); }
         catch (LaunchProblem ex) { toast(ex.Message, null, null); }
         Reload();
@@ -346,27 +350,50 @@ public sealed partial class LaunchViewModel : ObservableObject
         Editor = new ProjectEditor(null, parent);
     }
 
-    [RelayCommand(CanExecute = nameof(IsIdle))]
-    public async Task StoreAsync()
+    [RelayCommand]
+    public Task StoreAsync()
     {
-        if (Editor is not { } editor || !IsIdle) return;
+        if (Editor is not { } editor) return Task.CompletedTask;
         var project = editor.Read();
-        if (editor.IsNew && editor.Url.Trim() is { Length: > 0 } url)
+        if (editor.IsNew && editor.Url.Trim() is { Length: > 0 } url) return DownloadAsync(editor, project, url);
+        if (Try(() => { if (editor.IsNew) book.Add(project); else book.Update(editor.Start, project); }, project.Id)) Editor = null;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Tên kho đang tải ở nền. Trong lúc đó vẫn mở và sửa được dự án khác.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDownloading))]
+    public partial string? Downloading { get; private set; }
+    public bool IsDownloading => Downloading is not null;
+
+    async Task DownloadAsync(ProjectEditor editor, Project project, string url)
+    {
+        try
         {
-            try
-            {
-                ProjectBook.Check(project);
-                RepoClone.Check(url, project.Path);
-                Working = "Đang tải " + project.Name + " về. Kho lớn có thể mất vài phút…";
-                await launcher.CloneAsync(project, url);
-            }
-            catch (LaunchProblem ex) { toast(ex.Message, null, null); return; }
-            finally { Working = null; }
-            // Đã tải xong. Nếu bước ghi danh sách hỏng thì lần Lưu sau không tải lại.
-            editor.Url = "";
-            toast("Đã tải xong " + project.Name + ".", null, null);
+            if (IsDownloading) throw new LaunchProblem("Đang tải một kho mã khác. Đợi xong rồi tải tiếp.");
+            ProjectBook.Check(project);
+            RepoClone.Check(url, project.Path);
         }
-        if (Try(() => { if (editor.IsNew) book.Add(project); else book.Update(editor.Start, project); }, project.Id) && Editor == editor) Editor = null;
+        catch (LaunchProblem ex) { toast(ex.Message, null, null); return; }
+        Editor = null;
+        Downloading = "Đang tải " + project.Name + " về. Kho lớn có thể mất vài phút.";
+        try
+        {
+            string distro = await launcher.CloneAsync(project, url);
+            // Đã tải xong. Nếu bước ghi danh sách hỏng thì lần Lưu sau chỉ ghi, không tải lại.
+            editor.Url = "";
+            if (distro.Length > 0) editor.Distro = distro;
+            book.Add(editor.Read());
+            Reload();
+            toast("Đã tải xong " + project.Name + ".", "Xem", () => { if (projects.FirstOrDefault(found => found.Id == project.Id) is { } added) Select(added); });
+        }
+        catch (LaunchProblem ex)
+        {
+            if (Editor is null) { Editor = editor; toast(ex.Message, null, null); }
+            // Đang sửa dự án khác thì không chen ngang.
+            else toast(ex.Message, "Mở lại", () => { Cancel(); Editor = editor; });
+        }
+        finally { Downloading = null; }
     }
 
     /// <summary>Đóng phần sửa. Có thay đổi thì vẫn lấy lại được.</summary>
@@ -424,8 +451,8 @@ public sealed partial class ProjectEditor : ObservableObject
     public partial string Url { get; set; } = "";
     partial void OnUrlChanged(string oldValue, string newValue)
     {
-        // Chỉ điền hộ khi người dùng chưa tự gõ đường dẫn khác.
-        if (Path.Length == 0 || Path == RepoClone.Suggest(oldValue ?? "", parent)) Path = RepoClone.Suggest(newValue, parent);
+        // Chỉ điền hộ khi người dùng chưa tự gõ đường dẫn khác. Xoá địa chỉ thì giữ đường dẫn, vì thư mục đó có thể đã có sẵn.
+        if (newValue.Trim().Length > 0 && (Path.Length == 0 || Path == RepoClone.Suggest(oldValue, parent))) Path = RepoClone.Suggest(newValue, parent);
     }
 
     [ObservableProperty]

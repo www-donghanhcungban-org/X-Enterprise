@@ -16,7 +16,7 @@ from mcp import Client
 
 from xmcp.auth import Agent
 from xmcp.cad_server import build_cad_server
-from xmcp.server import build_server
+from xmcp.server import _enterprise_server, build_branch_server, build_server
 from xmcp.store import Store
 
 SNAPSHOT = Path(__file__).parent / "snapshots" / "tools_list.json"
@@ -80,6 +80,23 @@ class CadToolsSnapshotTest(unittest.IsolatedAsyncioTestCase):
         for tool in tools:
             self.assertLessEqual(len(str(tool["description"])), MAX_DESCRIPTION_CHARS)
             self.assertNotIn("ctx", tool["inputSchema"].get("properties", {}))
+
+
+class TextOnlyTest(unittest.IsolatedAsyncioTestCase):
+    async def test_no_tool_sends_its_answer_twice(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        agent = Agent(1, "snapshot", "snapshot", False)
+        for server in (
+            build_server(store, fixed_agent=agent),
+            build_cad_server(store, fixed_agent=agent),
+            build_branch_server(store, fixed_agent=agent),
+            _enterprise_server(store),
+        ):
+            async with Client(server) as client:
+                tools = (await client.list_tools()).tools
+                self.assertTrue(tools)
+                self.assertEqual([t.name for t in tools if t.output_schema is not None], [])
 
 
 class ToolsSnapshotTest(unittest.IsolatedAsyncioTestCase):
