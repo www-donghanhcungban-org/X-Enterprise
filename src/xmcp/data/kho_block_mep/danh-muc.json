@@ -594,6 +594,116 @@
    "dvt": "bộ",
    "nhan_dien": "KEY_Hanger_REC → ống gió; KEY_Hanger_RO → theo ống gần nhất/hệ của khối chứa",
    "nguon": "KEY_Hanger_REC / KEY_Hanger_RO"
+  },
+  {
+   "ma": "OG-PK-GIAMLECH",
+   "he_code": "OG",
+   "he": "Ống gió",
+   "nhom": "Côn",
+   "ten": "Côn thu lệch ống gió",
+   "co": "-",
+   "dvt": "cái",
+   "nhan_dien": "theo tên block gốc chứa 'GIÃM LỆCH'",
+   "nguon": "GIÃM LỆCH"
+  },
+  {
+   "ma": "OG-PK-VAN-MOTCHIEU",
+   "he_code": "OG",
+   "he": "Ống gió",
+   "nhom": "Van gió",
+   "ten": "Van một chiều (NRD)",
+   "co": "-",
+   "dvt": "cái",
+   "nhan_dien": "theo tên block gốc chứa 'NonReturnDamper'",
+   "nguon": "NonReturnDamper"
+  },
+  {
+   "ma": "OG-PK-VAN-DIEUCHINH-MOTOR",
+   "he_code": "OG",
+   "he": "Ống gió",
+   "nhom": "Van gió",
+   "ten": "Van điều chỉnh gió có motor (MD)",
+   "co": "-",
+   "dvt": "cái",
+   "nhan_dien": "theo tên block gốc chứa 'MotorizedDamper'",
+   "nguon": "MotorizedDamper"
+  },
+  {
+   "ma": "OG-PK-MIENGGIO-OAG800x600",
+   "he_code": "OG",
+   "he": "Ống gió",
+   "nhom": "Miệng gió",
+   "ten": "Miệng gió tươi OAG 800x600",
+   "co": "800x600",
+   "dvt": "cái",
+   "nhan_dien": "theo tên block gốc chứa 'RC_MiengGio_Tuoi'",
+   "nguon": "RC_MiengGio_Tuoi"
+  },
+  {
+   "ma": "OG-PK-QUAT-D1000",
+   "he_code": "OG",
+   "he": "Ống gió",
+   "nhom": "Quạt",
+   "ten": "Quạt hướng trục D1000",
+   "co": "D1000",
+   "dvt": "cái",
+   "nhan_dien": "theo tên block gốc chứa 'AxialFan_D1000'",
+   "nguon": "AxialFan_D1000"
+  },
+  {
+   "ma": "OG-PK-CHANRE-W600",
+   "he_code": "OG",
+   "he": "Ống gió",
+   "nhom": "Chân rẽ",
+   "ten": "Chân rẽ (tap) ống gió W600",
+   "co": "W600",
+   "dvt": "cái",
+   "nhan_dien": "Tap: bề rộng mặt cuối tại x lớn nhất (gộp đoạn bị cắt)",
+   "nguon": "Rec_C_Tap"
+  },
+  {
+   "ma": "OG-PK-CHANRE-W1200",
+   "he_code": "OG",
+   "he": "Ống gió",
+   "nhom": "Chân rẽ",
+   "ten": "Chân rẽ (tap) ống gió W1200",
+   "co": "W1200",
+   "dvt": "cái",
+   "nhan_dien": "Tap: bề rộng mặt cuối tại x lớn nhất (gộp đoạn bị cắt)",
+   "nguon": "Rec_C_Tap"
+  },
+  {
+   "ma": "OG-PK-CHANRE-W1300",
+   "he_code": "OG",
+   "he": "Ống gió",
+   "nhom": "Chân rẽ",
+   "ten": "Chân rẽ (tap) ống gió W1300",
+   "co": "W1300",
+   "dvt": "cái",
+   "nhan_dien": "Tap: bề rộng mặt cuối tại x lớn nhất (gộp đoạn bị cắt)",
+   "nguon": "Rec_C_Tap"
+  },
+  {
+   "ma": "OG-PK-CHANRE-W1850",
+   "he_code": "OG",
+   "he": "Ống gió",
+   "nhom": "Chân rẽ",
+   "ten": "Chân rẽ (tap) ống gió W1850",
+   "co": "W1850",
+   "dvt": "cái",
+   "nhan_dien": "Tap: bề rộng mặt cuối tại x lớn nhất (gộp đoạn bị cắt)",
+   "nguon": "Rec_C_Tap"
+  },
+  {
+   "ma": "OG-ONG-TDC-KEO",
+   "he_code": "OG",
+   "he": "Ống gió",
+   "nhom": "Ống",
+   "ten": "Đốt ống gió TDC, block động kéo chiều dài và bề rộng",
+   "co": "-",
+   "dvt": "m (quy m² theo chu vi)",
+   "nhan_dien": "block động duct-TDC-keo: Distance1 = bề rộng, Distance2 = chiều dài",
+   "nguon": "duct-TDC-keo"
   }
  ]
 }
