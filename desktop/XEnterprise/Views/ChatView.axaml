@@ -70,7 +70,7 @@
         <TextBlock Classes="soft" Margin="0,8,0,26" TextWrapping="Wrap" FontSize="15"
                    Text="Hỏi model chạy ngay trên máy bạn. Nội dung không gửi ra ngoài." />
 
-        <ItemsControl ItemsSource="{Binding Starters}" IsVisible="{Binding IsOnline}">
+        <ItemsControl ItemsSource="{Binding Starters}" IsVisible="{Binding IsOnline}" Margin="0,0,0,10">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate><UniformGrid x:Name="StarterGrid" Columns="2" ColumnSpacing="10" RowSpacing="10" /></ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
@@ -87,26 +87,24 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <!-- Chưa có LM Studio: ba bước, tự nối lại khi máy chủ lên. -->
-        <Border Classes="panel" IsVisible="{Binding IsOffline}">
+        <!-- Chưa dùng được model: lý do, cách tự làm và nút khởi động nếu máy có sẵn Qwen 9B. Tự nối lại khi máy chủ lên. -->
+        <Border Classes="panel" IsVisible="{Binding HasGuide}">
           <StackPanel Spacing="12">
-            <TextBlock Classes="heading" Text="{Binding OfflineTitle}" TextWrapping="Wrap" />
-            <StackPanel Spacing="7" IsVisible="{Binding IsUnreachable}">
-              <TextBlock Text="{Binding LinkProblem}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" />
+            <TextBlock Classes="heading" Text="{Binding GuideTitle}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding GuideReason}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap"
+                       IsVisible="{Binding GuideReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Classes="soft" Text="{Binding LinkAdvice}" TextWrapping="Wrap" IsVisible="{Binding IsStarting}" />
+            <StackPanel Spacing="7" IsVisible="{Binding HasSteps}">
               <TextBlock Classes="soft" TextWrapping="Wrap" Text="1.  Mở LM Studio trên máy này." />
               <TextBlock Classes="soft" TextWrapping="Wrap" Text="2.  Vào mục Developer, bật máy chủ (Start server)." />
               <TextBlock Classes="soft" TextWrapping="Wrap" Text="3.  Nạp một model. Ứng dụng sẽ tự nối trong vài giây." />
             </StackPanel>
+            <TextBlock Classes="soft" TextWrapping="Wrap" Text="Tải một model trong LM Studio. Ứng dụng sẽ tự nhận ra." IsVisible="{Binding NeedsModel}" />
             <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
-              <Button Classes="main" Content="Thử lại" Command="{Binding RefreshModelsCommand}" />
-              <Button Classes="flat" Content="Đổi địa chỉ" Command="{Binding ToggleSettingsCommand}" />
+              <Button Classes="main" Content="{Binding StartLabel}" Command="{Binding StartQwenCommand}" IsVisible="{Binding HasStart}" IsEnabled="{Binding !IsStarting}" />
+              <Button Classes.main="{Binding !HasStart}" Classes.flat="{Binding HasStart}" Content="Thử lại" Command="{Binding RefreshModelsCommand}" IsVisible="{Binding CanRetry}" />
+              <Button Classes="flat" Content="Đổi địa chỉ" Command="{Binding ToggleSettingsCommand}" IsVisible="{Binding CanRetry}" />
             </StackPanel>
-          </StackPanel>
-        </Border>
-        <Border Classes="panel" IsVisible="{Binding HasNoModel}">
-          <StackPanel Spacing="10">
-            <TextBlock Classes="heading" Text="LM Studio đang chạy nhưng chưa có model" />
-            <TextBlock Classes="soft" TextWrapping="Wrap" Text="Tải một model trong LM Studio. Ứng dụng sẽ tự nhận ra." />
           </StackPanel>
         </Border>
       </StackPanel>
@@ -132,10 +130,11 @@
       </Border>
 
       <Grid IsVisible="{Binding !Current.IsEmpty}">
-        <Border Classes="notice" IsVisible="{Binding IsBlocked}" Padding="14,6,6,6" Margin="0,0,0,8">
-          <Grid ColumnDefinitions="*,Auto">
+        <Border Classes="notice" IsVisible="{Binding HasGuide}" Padding="14,6,6,6" Margin="0,0,0,8">
+          <Grid ColumnDefinitions="*,Auto,Auto">
             <TextBlock Text="{Binding LinkAdvice}" VerticalAlignment="Center" TextWrapping="Wrap" />
-            <Button Grid.Column="1" Classes="flat" Content="Thử lại" Command="{Binding RefreshModelsCommand}" />
+            <Button Grid.Column="1" Classes="flat" Content="{Binding StartLabel}" Command="{Binding StartQwenCommand}" IsVisible="{Binding HasStart}" IsEnabled="{Binding !IsStarting}" />
+            <Button Grid.Column="2" Classes="flat" Content="Thử lại" Command="{Binding RefreshModelsCommand}" IsVisible="{Binding CanRetry}" />
           </Grid>
         </Border>
       </Grid>

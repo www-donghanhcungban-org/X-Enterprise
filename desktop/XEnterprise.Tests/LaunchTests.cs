@@ -39,6 +39,8 @@ sealed class FakeLauncher : ILauncher
         if (Problem is not null || Broken == tool.Id) throw new LaunchProblem(Problem ?? "Chưa mở được " + tool.Program + ".");
         Opened.Add("công cụ " + tool.Id);
     }
+    public int Starts { get; private set; }
+    public Task StartQwenAsync(LocalTool qwen) { Starts++; return Note("khởi động " + qwen.Id); }
     public void EditServers() => Opened.Add("sửa máy chủ");
     public List<IGitHost> Hosts { get; } = [];
     public List<MergedPull>? Pulls { get; set; } = [];

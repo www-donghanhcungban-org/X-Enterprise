@@ -4,6 +4,7 @@
 
 ### Added
 
+- Trang Trò chuyện có nút **Khởi động Qwen 9B** (hoặc lệnh `/khoidong`) ở mọi chỗ báo chưa nối được LM Studio hay chưa có model. Bấm là LM Studio được mở và model được nạp ngầm, xong thì tự nối và chọn đúng model. Không được thì hiện đúng lý do.
 - X-Launch thành một trang trong ứng dụng desktop: danh sách dự án, mở terminal, chạy lệnh, mở VS Code, xem tệp, thêm và sửa dự án, tải kho mã từ Git, kiểm tra lệnh đã cài, tạo lối tắt trên màn hình nền, mở máy chủ SSH và trợ lý trên máy, nhập và xuất danh sách, sao chép lệnh để chạy trong PowerShell. Dùng chung danh sách với bản X-Launch riêng.
 - Trang X-Launch có trang riêng cho từng máy chủ, mở được SSH kèm Qwen, và ghi rõ tệp nào còn thiếu khi chưa kết nối được.
 - Trợ lý hồ sơ là một trang trong ứng dụng thay cho cửa sổ terminal: hỏi hồ sơ, bộ nhớ, tệp và bản vẽ đang mở, mở thẳng nguồn, đọc tài liệu và ảnh, soạn và duyệt bộ nhớ. Câu hỏi và câu trả lời không được lưu lại.

@@ -23,6 +23,8 @@ public interface ILauncher
     Task<string> LineAsync(Project project, ProjectCommand command);
     IReadOnlyList<LocalTool> Tools();
     void OpenTool(LocalTool tool, LaunchOptions options);
+    /// <summary>Bật LM Studio và nạp Qwen 9B, không hiện cửa sổ. Xong khi model đã sẵn sàng, ném lỗi kèm lý do khi không được.</summary>
+    Task StartQwenAsync(LocalTool qwen);
     /// <summary>Những nơi có kho mã: Windows và Ubuntu.</summary>
     Task<IReadOnlyList<IGitHost>> HostsAsync();
     /// <summary>Các PR đã merge của một kho GitHub, null khi không hỏi được.</summary>
@@ -174,6 +176,28 @@ public sealed partial class SystemLauncher : ILauncher
 
     public void OpenTool(LocalTool tool, LaunchOptions options) => Show(options, tool.Name, tool.Program, tool.Arguments, tool.Folder);
 
+    [GeneratedRegex(@"\x1B\[[0-9;?]*[@-~]")]
+    private static partial Regex Colour { get; }
+
+    public async Task StartQwenAsync(LocalTool qwen)
+    {
+        string script = Path.Combine(qwen.Folder, LocalTools.QwenScript);
+        LocalFiles.Writable(script);
+        // Chạy bằng -File thì PowerShell in theo bảng mã cũ của Windows và chữ tiếng Việt thành dấu hỏi.
+        string command = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; & " + PowerShellText(script) + " Max; if($?){exit 0}else{exit 1}";
+        try
+        {
+            // Không có hạn chờ: dừng giữa lúc nạp thì thiết lập GPU mà AI.ps1 đã đổi không được trả lại.
+            var (code, output, error) = await HiddenProcess.FinishAsync(new(qwen.Program, ["-NoProfile", "-Command", command])
+                { WorkingDirectory = qwen.Folder, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 });
+            // AI.ps1 in lý do ở dòng cuối của đầu ra thường. Không chạy nổi tập lệnh thì PowerShell báo ở luồng lỗi.
+            if (code != 0) throw new LaunchProblem(Last(output) ?? Last(error) ?? LocalTools.QwenScript + " dừng với mã " + code + ".");
+        }
+        catch (Win32Exception ex) { throw new LaunchProblem("Chưa chạy được PowerShell 7. " + ex.Message); }
+
+        static string? Last(string[] lines) => lines.Select(line => Colour.Replace(line, "").Trim()).LastOrDefault(line => line.Length > 0);
+    }
+
     public void EditServers()
     {
         try
@@ -257,6 +281,7 @@ public sealed partial class SystemLauncher : ILauncher
     /// <summary>PowerShell coi cả nháy cong là nháy đơn.</summary>
     [GeneratedRegex("['\u2018\u2019\u201A\u201B]")]
     private static partial Regex PowerShellQuote { get; }
+    static string PowerShellText(string text) => "'" + PowerShellQuote.Replace(text, "$0$0") + "'";
     [GeneratedRegex(@"\A[A-Za-z0-9._-]+\z")]
     private static partial Regex Plain { get; }
 
@@ -269,7 +294,7 @@ public sealed partial class SystemLauncher : ILauncher
         // Để người dùng đọc được lệnh. PowerShell 5 làm mất nháy kép, còn tab và ký tự xuống dòng bị ô nhập lệnh nuốt
         // hoặc tách thành hai lệnh khi dán, nên các trường hợp đó giữ base64.
         if (!script.Any(c => c == '"' || char.IsControl(c))) arguments[^1] = script;
-        return "wsl.exe " + string.Join(' ', arguments.Select(argument => Plain.IsMatch(argument) ? argument : "'" + PowerShellQuote.Replace(argument, "$0$0") + "'"));
+        return "wsl.exe " + string.Join(' ', arguments.Select(argument => Plain.IsMatch(argument) ? argument : PowerShellText(argument)));
     }
 
     static LaunchProblem Missing(Project project) => new("Không thấy thư mục " + ProjectPath.Show(project.Path) + ". Kiểm tra lại đường dẫn của dự án.");

@@ -22,6 +22,11 @@ public sealed record LocalTool(string Id, string Group, string Name, string Deta
 public static partial class LocalTools
 {
     internal const string Servers = "Máy chủ", Records = "ho-so", Qwen = "qwen";
+    /// <summary>Tên AI.ps1 đặt cho model khi nạp.</summary>
+    internal const string QwenModel = "xe-qwen35-9b";
+    internal const string QwenScript = "AI.ps1";
+    /// <summary>AI.ps1 chỉ mở máy chủ ở 127.0.0.1:1234. Đang đặt địa chỉ khác thì chạy nó cũng không nối được.</summary>
+    internal static bool IsQwenServer(string server) => LmStudioClient.ParseServer(server) is { Port: 1234, Host: "127.0.0.1" or "localhost" };
     const string Tools = "Công cụ trên máy", Vps = @"C:\VPS";
     static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     static readonly string PowerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -67,7 +72,7 @@ public static partial class LocalTools
                 found.Add(new("ssh:" + alias, Servers, alias, "SSH", Ssh, ["-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", alias], Home)
                     { About = "Kết nối bằng OpenSSH, theo mục Host " + alias + " trong " + SshConfig + "." });
 
-        string qwen = Path.Combine(Home, "LocalAI9B"), chat = Path.Combine(qwen, "AI.ps1");
+        string qwen = Path.Combine(Home, "LocalAI9B"), chat = Path.Combine(qwen, QwenScript);
         string data = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), pwsh = Path.Combine(data, "Microsoft", "WindowsApps", "pwsh.exe");
         // AI.ps1 khởi động LM Studio và đổi tuỳ chọn GPU trước khi nạp model, nên phải đủ model và công tắc 9B đang bật mới cho mở.
         found.Add(new(Qwen, Tools, "Qwen", "Nạp model và trò chuyện", pwsh, ["-NoProfile", "-File", chat, "Max", "-Interactive"], qwen)
