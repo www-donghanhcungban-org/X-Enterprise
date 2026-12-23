@@ -72,6 +72,23 @@ Mỗi câu hỏi tối đa 600 byte UTF-8. Công cụ đọc lại `workspaces/p
 
 Tra theo từ khóa không dấu hoặc mã. Tối đa bốn đoạn được gửi cho Qwen cục bộ. Chương trình chỉ nhận mã lựa chọn và lấy nội dung từ nguồn. Khi GPU lỗi, vẫn có thể đọc trích đoạn. Dùng `--search` để bỏ qua model. Hồ sơ gốc không tự được lập chỉ mục toàn văn.
 
+### Lệnh cho ứng dụng desktop
+
+Trang Trợ lý hồ sơ gọi `python -X utf8 -m launcher.records --json <lệnh>` từ gốc repo. Mỗi dòng ra là một JSON. Lỗi là `{"error": "…"}` kèm mã thoát 1. Bỏ `--json` để đọc bằng chữ thường.
+
+| Lệnh | Kết quả |
+|---|---|
+| `status` | Model đang dùng, rồi mỗi dự án một dòng `ready` và `reason`. Không ghi gì |
+| `open DA01` | Đăng ký ba kho global, office và dự án. Không cấp quyền cho trợ lý, `reason` ghi lệnh cần chạy |
+| `ask DA01 --source notes` | Câu hỏi ở stdin. Nguồn là `notes`, `memory`, `files`, `autocad` hoặc `revit`. Thêm `--search` để chỉ lấy nguồn, `--office` để tra thêm kho office |
+| `read DA01 --file "thư mục/tệp.pdf"` | Câu hỏi ở stdin. Đọc tài liệu hoặc ảnh theo đuôi tệp |
+| `memory list projects/DA01 --find D21` | Mọi mục trong kho, mới nhất trước, kèm `digest` |
+| `memory add projects/DA01` | Ghi bản nháp từ JSON `topic`, `body`, `source`, `base` ở stdin |
+| `memory suggest` | Qwen tóm tắt JSON `answer` ở stdin thành một dữ kiện. Không lưu |
+| `memory approve projects/DA01 1 --digest …` | Duyệt mục 1. `reject` bỏ nháp, `withdraw` thu hồi. Từ chối nếu mục đã khác bản trong `memory list` |
+
+`ask` và `read` trả `kind`, `title`, `text`, `sources`, `files`, `more`. Khi đã chọn `--source`, câu chữ và lệnh gạch chéo trong câu hỏi không đổi được nguồn. Hỏi hồ sơ vẫn tra bộ nhớ qua hub bằng quyền của trợ lý. Nhóm lệnh `memory` dùng quyền chủ máy như `xmcp memory`.
+
 ### Kiểm tra Qwen chọn nguồn
 
 Trong **Hỏi hồ sơ**, nhập `/lora D21 đi âm dùng bảo ôn nào?` để thử adapter cục bộ với ít nhất hai trích đoạn. Chỉ áp dụng cho câu đó. Hỏi bình thường dùng model gốc. LoRA có thể chọn sai hoặc bỏ qua dòng đúng, cần đối chiếu nguồn. Xem [kết quả, cách huấn luyện và cài lại](../docs/research/2026-12-20-qwen4b-lora.md). CLI nhận `python launcher/delegate.py select --lora` với các dòng A, B, C, D theo định dạng trong `launcher/qwen_data.py`.

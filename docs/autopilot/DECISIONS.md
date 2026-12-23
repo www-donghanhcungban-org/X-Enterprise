@@ -246,3 +246,10 @@
 - Chọn: Gỡ mã backend và giao diện web, thay tệp chạy cũ bằng một tệp nhỏ chuyển lời gọi sang ứng dụng desktop
 - Lý do (tiêu chí chất lượng cuối): Ứng dụng mới đã làm đủ việc và dùng cùng tham số, nên bỏ được khoảng 3.700 dòng mà không lối tắt nào hỏng. Giữ hai bản thì hai nơi cùng ghi một tệp cấu hình.
 - Đường lùi: Lấy lại launcher/backend, launcher/ui, launcher/smoke.py từ commit fd0af0c
+
+### D-037 · 2026-12-23T14:52:15+00:00 · Chuyển nốt máy chủ VPS và trợ lý hồ sơ vào ứng dụng desktop bằng cách nào
+
+- Phương án: (1) Trang riêng trong X-Launch cho từng máy chủ và cho trợ lý hồ sơ, trợ lý gọi launcher.knowledge qua JSON như Studio gọi bộ máy giọng · (2) Giữ cách mở trong terminal, chỉ thêm nút · (3) Đưa trợ lý hồ sơ vào trang Trò chuyện
+- Chọn: Trang riêng trong X-Launch cho từng máy chủ và cho trợ lý hồ sơ, trợ lý gọi launcher.knowledge qua JSON như Studio gọi bộ máy giọng
+- Lý do (tiêu chí chất lượng cuối): Người dùng yêu cầu chuyển nốt. Dùng lại lõi tra cứu và kiểm quyền đã có, không viết lại bằng C#. Hỏi hồ sơ là từng câu độc lập và không lưu ra đĩa, khác hội thoại ở trang Trò chuyện. Mở SSH kèm Qwen nay được chuyển, thay cho phần không chuyển ghi ở ADR-0008.
+- Đường lùi: Bỏ hai trang mới, dòng công cụ lại mở terminal như trước

@@ -11,6 +11,7 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from launcher import media, reader
+from launcher.answers import Answer, cite
 from launcher.delegate import conflicting_values, run, selected_instruction, use_nine
 from src.xmcp.config import data_dir
 from src.xmcp.memory import Memory
@@ -18,6 +19,12 @@ from src.xmcp.memory import Memory
 PROJECTS = Path(__file__).resolve().parents[1] / "workspaces/projects"
 SHEETS = {"Quy định", "Vật tư", "Cần xác nhận", "Quạt", "Rà đơn quạt", "Hồ sơ"}
 UNKNOWN = "Chưa đủ căn cứ trong hồ sơ tra cứu. Cần kiểm tra bản gốc."
+# Nguồn người dùng chọn hẳn thì không đoán lại theo câu chữ. Lệnh rỗng là ghi chú và bảng tra.
+SOURCES = {"notes": "", "memory": "/nhoai", "files": "/tep", "autocad": "/cad", "revit": "/revit"}
+
+
+def notice(text):
+    return Answer(text, "unknown", text)
 
 
 def valid(path):
@@ -34,6 +41,14 @@ def normalized(text):
     text = re.sub(r"\b(dn|d)\s*(?=\d)", r"\1", text)
     text = re.sub(r"\b(dn?\d+),(?=\d)", r"\1.", text)
     return text.replace("cach nhiet", "bao on")
+
+
+def projects(root):
+    if not root.is_dir() or not valid(root):
+        raise ValueError("Không có thư mục dự án.")
+    return sorted(
+        p.name for p in root.iterdir() if valid(p) and p.is_dir() and re.fullmatch(r"[\w-]{1,64}", p.name)
+    )
 
 
 def records(root, project):
@@ -186,45 +201,69 @@ def ask(
     if not search_only and not use_lora and not memory_only and any(".xlsx › " in ref for ref, _ in rows):
         exact = exact_table_row(question, rows)
         if exact and len(exact) > 1:
-            return UNKNOWN + "\nNhiều dòng cùng điều kiện · " + ", ".join(ref for ref, _ in exact[:4])
+            note = "Nhiều dòng cùng điều kiện · " + ", ".join(ref for ref, _ in exact[:4])
+            return Answer(
+                f"{UNKNOWN}\n{note}",
+                "unknown",
+                UNKNOWN,
+                "Nhiều dòng cùng điều kiện",
+                tuple(cite(*row) for row in exact[:4]),
+                more=len(exact) > 4,
+            )
         if exact and len(exact[0][1].encode()) <= 3000:
             ref, line = exact[0]
-            return f"Tra bảng · {project}\n{ref}\n{line}"
+            title = f"Tra bảng · {project}"
+            return Answer(f"{title}\n{ref}\n{line}", "table", line, title, (cite(ref, line, True),))
     for ref, text in retrieve(question, rows):
         if "<|" in text or len((prompt + text + "\n").encode()) > 3196:
             continue
-        sources.append(f"{ref}\n{text}")
+        sources.append(cite(ref, text))
         prompt += chr(64 + len(sources)) + ". " + text + "\n"
     excerpts = prompt.split("\n", 1)[1]
     if not sources or not all(contains(normalized(excerpts), code) for code in identifiers(question)):
-        return UNKNOWN
-    evidence = "\n\n".join(sources)
+        return notice(UNKNOWN)
+
+    def quote(items):
+        return "\n\n".join(f"{s.ref}\n{s.text}" for s in items)
+
+    evidence = quote(sources)
+    compare = f"Nguồn cần đối chiếu · {project}"
+    unsure = Answer(f"{UNKNOWN}\n{compare}\n{evidence}", "unknown", UNKNOWN, compare, tuple(sources))
     if search_only:
-        return evidence
+        return Answer(evidence, "sources", "", f"Trích đoạn · {project}", tuple(sources))
     if use_lora and len(sources) < 2:
-        return f"LoRA cần ít nhất hai trích đoạn. Nguồn hiện có · {project}\n{evidence}"
+        note = "LoRA cần ít nhất hai trích đoạn."
+        title = f"Nguồn hiện có · {project}"
+        return Answer(f"{note} {title}\n{evidence}", "sources", note, title, tuple(sources))
     codes = identifiers(question)
     if not use_lora and (
-        not any(all(contains(normalized(s.partition("\n")[2]), c) for c in codes) for s in sources)
+        not any(all(contains(normalized(s.text), c) for c in codes) for s in sources)
         or all(conflicting_values(prompt, key) for key in "ABCD"[: len(sources)])
         or any(selected_instruction(prompt, key) for key in "ABCD"[: len(sources)])
     ):
-        return f"{UNKNOWN}\nNguồn cần đối chiếu · {project}\n{evidence}"
+        return unsure
     try:
         answer = clean(run("select", prompt, use_lora=True) if use_lora else run("select", prompt))
     except (OSError, ValueError, subprocess.TimeoutExpired):
         if use_lora:
-            return f"Không chạy được LoRA. Kiểm tra bộ trọng số hoặc hỏi lại không kèm /lora.\n{evidence}"
-        answer = "Qwen chưa trả lời được. Xem trích đoạn bên dưới."
+            note = "Không chạy được LoRA. Kiểm tra bộ trọng số hoặc hỏi lại không kèm /lora."
+            return Answer(f"{note}\n{evidence}", "sources", note, sources=tuple(sources))
+        note = "Qwen chưa trả lời được. Xem trích đoạn bên dưới."
+        return Answer(str(unsure), "sources", note, compare, tuple(sources))
     # Never allow the model to join measurements from unrelated records or invent a reference.
     match = dict(zip("ABCD", sources, strict=False)).get(answer)
-    if not match or not all(
-        contains(normalized(match.partition("\n")[2]), code) for code in identifiers(question)
-    ):
-        return f"{UNKNOWN}\nNguồn cần đối chiếu · {project}\n{evidence}"
-    others = "\n\n".join(s for s in sources if s != match)
+    if not match or not all(contains(normalized(match.text), code) for code in identifiers(question)):
+        return unsure
+    others = [s for s in sources if s is not match]
     source_label = "LoRA thử nghiệm" if use_lora else "trích theo nguồn"
-    return f"Qwen · {source_label} · {project}\n{match}" + (f"\n\nĐối chiếu thêm\n{others}" if others else "")
+    title = f"Qwen · {source_label} · {project}"
+    return Answer(
+        f"{title}\n{quote([match])}" + (f"\n\nĐối chiếu thêm\n{quote(others)}" if others else ""),
+        "model",
+        match.text,
+        title,
+        (cite(match.ref, match.text, True), *others),
+    )
 
 
 def check_project(root, project):
@@ -236,9 +275,17 @@ def check_project(root, project):
             raise ValueError("Sai thư mục đã đăng ký.")
 
 
-def assist(root, project, q, search_only=False, office=False):
-    cmd, _, value = q.strip().partition(" ")
-    request = re.fullmatch(
+def attached(root, project, name, question, vision):
+    check_project(root, project)
+    result = media.read(root, project, name, question, vision)
+    check_project(root, project)
+    return result
+
+
+def assist(root, project, q, search_only=False, office=False, source=None):
+    """Answer one question. `source` is a key of SOURCES, or None to route by the wording."""
+    cmd, _, value = q.strip().partition(" ") if source is None else (SOURCES[source], "", q)
+    request = source is None and re.fullmatch(
         r'(?:đọc|xem|doc|xem ảnh|đọc ảnh)\s+"([^"]+\.(png|jpg|jpeg|pdf|docx|xlsx|xlsm|pptx))"\s*(.*)',
         q.strip(),
         re.I,
@@ -247,19 +294,16 @@ def assist(root, project, q, search_only=False, office=False):
         cmd = "/anh" if request[2].lower() in {"png", "jpg", "jpeg"} else "/doc"
         value = request[1] + "|" + request[3]
     if cmd in {"/anh", "/doc"}:
-        check_project(root, project)
         name, _, question = value.partition("|")
         if search_only and cmd == "/anh":
             raise ValueError("Bỏ --search để đọc ảnh bằng Qwen.")
-        result = media.read(root, project, name.strip(), question.strip(), cmd == "/anh")
-        check_project(root, project)
-        return result
-    text = clean(value if cmd in {"/cad", "/revit", "/tep", "/nhoai", "/lora"} else q)
+        return attached(root, project, name.strip(), question.strip(), cmd == "/anh")
+    text = clean(value if cmd == "/lora" or cmd in SOURCES.values() else q)
     if not text or len(text.encode()) > 600 or "<|" in text:
         raise ValueError("Cần câu hỏi từ 1 đến 600 byte.")
     key = normalized(text)
     memory_only = cmd == "/nhoai" or (
-        not cmd.startswith("/") and bool(re.match(r"^(?:tra |tim |xem )?bo nho\b", key))
+        source is None and not cmd.startswith("/") and bool(re.match(r"^(?:tra |tim |xem )?bo nho\b", key))
     )
     file_hint = re.search(r"\b(?:file|tep|pdf|dwg|rvt|xlsx|xlsm|docx|pptx|dxf|png|jpg|jpeg|csv)\b", key)
     files = cmd == "/tep" or bool(
@@ -268,7 +312,7 @@ def assist(root, project, q, search_only=False, office=False):
         and re.search(r"\b(?:duong dan|vi tri (?:file|tep)|thu muc nao|o dau)\b", key)
     )
     app = {"/cad": "autocad", "/revit": "revit"}.get(cmd)
-    if memory_only or cmd == "/lora":
+    if memory_only or cmd == "/lora" or source == "notes":
         files = False
         if cmd == "/lora" and search_only:
             raise ValueError("Bỏ --search khi dùng /lora.")
@@ -286,6 +330,7 @@ def assist(root, project, q, search_only=False, office=False):
         and not files
         and not memory_only
         and cmd != "/lora"
+        and source is None
         and not search_only
         and re.search(r"\b(?:file|tep|pdf|dwg|rvt|xlsx|png|bo nho)\b", key)
     ):
@@ -297,10 +342,12 @@ def assist(root, project, q, search_only=False, office=False):
             pass
     try:
         if app:
-            return asyncio.run(reader.drawing(app, key))
+            drawn = asyncio.run(reader.drawing(app, key))
+            title = {"autocad": "AutoCAD", "revit": "Revit"}[app] + " đang mở"
+            return Answer(drawn, "drawing", drawn, title)
         queries = sorted(identifiers(text))
         if len(queries) > 4 and memory_only:
-            return "Chỉ đối chiếu tối đa bốn mã mỗi lần. Hãy chia nhỏ câu hỏi."
+            return notice("Chỉ đối chiếu tối đa bốn mã mỗi lần. Hãy chia nhỏ câu hỏi.")
         if not queries:
             terms = [
                 w
@@ -313,12 +360,12 @@ def assist(root, project, q, search_only=False, office=False):
         result = asyncio.run(reader.lookup(project, text, queries, office, files, memory_only))
     except Exception as exc:
         raise ValueError("Không thể đọc qua X-MCP. Kiểm tra hub, quyền dự án, từ khóa và bridge.") from exc
-    listing = "\n".join(result["files"])
+    paths = result["files"]
     if files:
         check_project(root, project)
         extensions = set(re.findall(r"\b(?:dwg|dxf|rvt|pdf|docx|xlsx|xlsm|pptx|csv|png|jpg|jpeg|md)\b", key))
         if extensions:
-            paths = [p for p in result["files"] if Path(p).suffix.lower()[1:] in extensions]
+            paths = [p for p in paths if Path(p).suffix.lower()[1:] in extensions]
             locations = set(re.findall(r"\b[a-z]+\d+\b", key))
             if locations:
                 paths = [
@@ -328,9 +375,15 @@ def assist(root, project, q, search_only=False, office=False):
                         re.search(r"(?<!\w)" + re.escape(loc) + r"(?!\w)", normalized(p)) for loc in locations
                     )
                 ]
-            listing = "\n".join(paths)
-        return (f"Tệp · {project}\n" + listing if listing else "Không tìm thấy tệp.") + (
-            "\nKết quả đã giới hạn." if result["more"] else ""
+        title = f"Tệp · {project}"
+        empty = "" if paths else "Không tìm thấy tệp."
+        return Answer(
+            (empty or "\n".join([title, *paths])) + ("\nKết quả đã giới hạn." if result["more"] else ""),
+            "files",
+            empty,
+            title,
+            files=tuple(paths),
+            more=result["more"],
         )
 
     def versions():
@@ -354,16 +407,23 @@ def assist(root, project, q, search_only=False, office=False):
     )
     check_project(root, project)
     if versions() != before:
-        return "Nguồn thay đổi khi tra cứu. Cần hỏi lại."
+        return notice("Nguồn thay đổi khi tra cứu. Cần hỏi lại.")
     if any(ref.startswith("[") for ref, _ in result["notes"]):
         try:
             latest = asyncio.run(reader.lookup(project, text, queries, office, False, True))
         except Exception as exc:
             raise ValueError("Không thể kiểm tra lại quyền và nguồn bộ nhớ.") from exc
         if any(row not in latest["notes"] for row in result["notes"] if row[0].startswith("[")):
-            return "Bộ nhớ thay đổi khi tra cứu. Cần hỏi lại."
-    if answer == UNKNOWN and listing:
-        return answer + "\nTệp liên quan · dùng /doc hoặc /anh\n" + listing
+            return notice("Bộ nhớ thay đổi khi tra cứu. Cần hỏi lại.")
+    if answer == UNKNOWN and paths:
+        return Answer(
+            "\n".join([UNKNOWN, "Tệp liên quan · dùng /doc hoặc /anh", *paths]),
+            "unknown",
+            UNKNOWN,
+            "Tệp liên quan",
+            files=tuple(paths),
+            more=result["more"],
+        )
     return answer
 
 
@@ -373,6 +433,21 @@ HELP = """Hồ sơ · /tep từ khóa · /doc tệp | từ khóa · /anh tệp |
 Bộ nhớ · /tim từ khóa · /lichsu · /nho · /goiy
 /duyet ID · /bo ID (bỏ nháp) · /rut ID (thu hồi)
 /chung · /office · /duan để chọn kho. /hoi để trở về hỏi hồ sơ. Enter để thoát."""
+
+
+def register(mem, root, project):
+    mem.register("global")
+    mem.register("office", root.parent / "office")
+    mem.register(f"projects/{project}", root / project)
+
+
+def suggest(answer):
+    return clean(
+        run(
+            "draft",
+            f"Tóm tắt thành một dữ kiện, giữ phạm vi và tình trạng duyệt. Chỉ dùng dữ liệu sau: {answer[:850]}",
+        )
+    )
 
 
 def manage(mem, scope, command, last):
@@ -393,12 +468,7 @@ def manage(mem, scope, command, last):
         if cmd == "/goiy":
             if not last or not scope.startswith("projects/"):
                 return "Chỉ gợi ý sau khi đã hỏi hồ sơ, trong kho dự án."
-            body = clean(
-                run(
-                    "draft",
-                    f"Tóm tắt thành một dữ kiện, giữ phạm vi và tình trạng duyệt. Chỉ dùng dữ liệu sau: {last[:850]}",
-                )
-            )
+            body = suggest(last)
             print("Bản nháp Qwen:", body)
             if input("Gõ LƯU để tạo nháp: ").strip() != "LƯU":
                 return "Đã hủy."
@@ -429,14 +499,13 @@ def main(root=PROJECTS):
     interactive = sys.stdin.isatty()
     project = args.project
     if not project:
-        if not root.is_dir() or not valid(root):
-            parser.error("Không có thư mục dự án.")
-        choices = [
-            p.name for p in root.iterdir() if valid(p) and p.is_dir() and re.fullmatch(r"[\w-]+", p.name)
-        ]
+        try:
+            choices = projects(root)
+        except ValueError as exc:
+            parser.error(str(exc))
         if interactive:
             size = "9B" if use_nine() else "4B"
-            print(f"Qwen3.5 {size} · Hỏi hồ sơ cục bộ\nDự án:", ", ".join(sorted(choices)))
+            print(f"Qwen3.5 {size} · Hỏi hồ sơ cục bộ\nDự án:", ", ".join(choices))
         if len(choices) == 1:
             project = choices[0]
         elif interactive:
@@ -450,9 +519,7 @@ def main(root=PROJECTS):
     last = ""
     if interactive:
         print(HELP)
-        mem.register("global")
-        mem.register("office", root.parent / "office")
-        mem.register(scope, root / project)
+        register(mem, root, project)
         for entry in mem.context(scope, office=args.office):
             print(entry)
     else:

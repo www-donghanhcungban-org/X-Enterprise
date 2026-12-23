@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from launcher.answers import Answer
 from launcher.delegate import ROOT, local_nine, use_nine
 
 
@@ -139,6 +140,7 @@ def read(root, project, name, question, vision=False):
     before = item.stat()
     with item.open("rb") as file:
         sha = hashlib.file_digest(file, "sha256").hexdigest()[:16]
+    more = False
     if vision:
         body = describe(item, question)
     else:
@@ -172,4 +174,12 @@ def read(root, project, name, question, vision=False):
         after.st_ino,
     ):
         raise ValueError("Nguồn đã thay đổi khi đọc.")
-    return f"Nguồn · {project}/{name} · SHA-256 {sha}…\n{body}"
+    title = f"Nguồn · {project}/{name} · SHA-256 {sha}…"
+    return Answer(
+        f"{title}\n{body}",
+        "image" if vision else "file",
+        body if vision else "Trích từ tệp · chưa xác minh\n" + body,
+        title,
+        files=(Path(name).as_posix(),),
+        more=more,
+    )

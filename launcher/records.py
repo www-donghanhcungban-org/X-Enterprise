@@ -1,0 +1,211 @@
+"""Project questions and reviewed memory for the desktop page. The owner runs this on their own machine.
+
+python -m launcher.records status
+python -m launcher.records open DA01
+"D21 dùng bảo ôn nào?" | python -m launcher.records ask DA01 --source notes
+"D21" | python -m launcher.records read DA01 --file "thư mục/tệp.pdf"
+python -m launcher.records memory list projects/DA01 --find D21
+python -m launcher.records memory approve projects/DA01 1 --digest <giá trị trong memory list>
+"""
+
+import argparse
+import hashlib
+import json
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+from zipfile import BadZipFile
+
+from launcher import knowledge
+from launcher.delegate import use_nine
+from src.xmcp.config import data_dir
+from src.xmcp.memory import Memory, ScopeUnavailable
+
+PICTURES = {".png", ".jpg", ".jpeg"}
+SHOWN = ("id", "state", "topic", "body", "source", "author", "created", "expires", "base")
+MOST_INPUT = 64 * 1024
+PROBLEMS = (OSError, ValueError, ImportError, BadZipFile, sqlite3.Error, subprocess.TimeoutExpired)
+
+
+def explain(problem):
+    if isinstance(problem, UnicodeDecodeError):
+        return "Nội dung gửi vào phải là UTF-8."
+    if isinstance(problem, json.JSONDecodeError):
+        return "Nội dung gửi vào phải là một đối tượng JSON."
+    if isinstance(problem, ValueError):
+        return str(problem)
+    if isinstance(problem, subprocess.TimeoutExpired):
+        return "Qwen trả lời quá lâu. Thử lại sau."
+    if isinstance(problem, ImportError):
+        return f"Môi trường Python của dự án thiếu thư viện {problem.name}."
+    if isinstance(problem, BadZipFile):
+        return "Tệp Office hỏng hoặc đang được ghi."
+    return f"Không đọc được dữ liệu trên máy. {problem}"
+
+
+def state(root, project):
+    """Whether qwen-local may read this project at this folder. Writes nothing."""
+    reason = ""
+    try:
+        knowledge.check_project(root, project)
+    except ScopeUnavailable:
+        try:
+            with Memory(data_dir() / "memory").open("projects/" + project):
+                reason = (
+                    "Chưa cấp quyền đọc cho trợ lý. Từ thư mục X-Enterprise, chạy "
+                    f".venv/Scripts/python.exe -I launcher/connect_qwen.py {project}"
+                )
+        except ScopeUnavailable:
+            reason = "Chưa đăng ký. Mở dự án này để đăng ký."
+        except PROBLEMS as problem:
+            reason = explain(problem)
+    except PROBLEMS as problem:
+        reason = explain(problem)
+    return {"project": project, "ready": not reason, "reason": reason}
+
+
+def register(root, project):
+    if project not in knowledge.projects(root):
+        raise ValueError("Không có thư mục dự án hợp lệ.")
+    knowledge.register(Memory(data_dir() / "memory"), root, project)
+    return state(root, project)
+
+
+def read(root, project, name, question):
+    if len(question.encode()) > 600 or "<|" in question:
+        raise ValueError("Câu hỏi tối đa 600 byte, không chứa token điều khiển.")
+    return knowledge.attached(root, project, name, question, Path(name).suffix.lower() in PICTURES)
+
+
+def entries(scope, find=""):
+    """Every entry of the scope, newest first. `digest` covers exactly what the person sees."""
+    words = knowledge.normalized(find).split()
+    for row in Memory(data_dir() / "memory").history(scope):
+        text = knowledge.normalized(f"{row['topic']} {row['body']} {row['source']}")
+        if all(word in text for word in words):
+            item = {key: row[key] for key in SHOWN}
+            seen = json.dumps([scope, item], ensure_ascii=False, sort_keys=True)
+            yield {**item, "digest": hashlib.sha256(seen.encode()).hexdigest()}
+
+
+def entry(scope, number):
+    found = next((item for item in entries(scope) if item["id"] == number), None)
+    if not found:
+        raise ValueError("Không có mục này.")
+    return found
+
+
+def review(scope, number, action, digest):
+    if entry(scope, number)["digest"] != digest:
+        raise ValueError("Mục này vừa thay đổi. Xem lại rồi duyệt.")
+    # Nội dung một mục không sửa được sau khi ghi, còn trạng thái được review kiểm lại trong giao dịch của nó.
+    Memory(data_dir() / "memory").review(scope, number, action)
+    return {"id": number, "state": entry(scope, number)["state"]}
+
+
+def fields(text, *names):
+    data = json.loads(text)
+    if not isinstance(data, dict) or not all(isinstance(data.get(name), str) for name in names):
+        raise ValueError("Thiếu nội dung: " + ", ".join(names) + ".")
+    return data
+
+
+def add(scope, text):
+    data = fields(text, "topic", "body", "source")
+    mem = Memory(data_dir() / "memory")
+    return {"id": mem.propose(scope, data["topic"], data["body"], data["source"], data.get("base", 0))}
+
+
+def suggest(text):
+    answer = fields(text, "answer")["answer"]
+    if not answer.strip():
+        raise ValueError("Chưa có câu trả lời để tóm tắt.")
+    try:
+        return {"body": knowledge.suggest(answer)}
+    except OSError as problem:
+        raise ValueError("Qwen chưa trả lời được. Kiểm tra model rồi thử lại.") from problem
+
+
+def typed():
+    data = sys.stdin.buffer.read(MOST_INPUT + 1)
+    if len(data) > MOST_INPUT:
+        raise ValueError("Nội dung gửi vào quá dài.")
+    return data.decode("utf-8-sig").strip()
+
+
+def arguments():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--json", action="store_true", help="mỗi dòng kết quả là một JSON, dành cho Explorer")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("status")
+    commands.add_parser("open").add_argument("project")
+    asking = commands.add_parser("ask", help="câu hỏi ở stdin")
+    asking.add_argument("project")
+    asking.add_argument("--source", choices=knowledge.SOURCES, required=True)
+    asking.add_argument("--search", action="store_true", help="chỉ lấy nguồn, không hỏi Qwen")
+    asking.add_argument("--office", action="store_true", help="tra thêm bộ nhớ tài liệu chung")
+    reading = commands.add_parser("read", help="câu hỏi ở stdin")
+    reading.add_argument("project")
+    reading.add_argument("--file", required=True, help="đường dẫn tương đối trong dự án")
+    memory = commands.add_parser("memory").add_subparsers(dest="action", required=True)
+    listing = memory.add_parser("list")
+    listing.add_argument("scope", help="global, office hoặc projects/<mã>")
+    listing.add_argument("--find", default="")
+    memory.add_parser("add", help="JSON topic, body, source, base ở stdin").add_argument("scope")
+    memory.add_parser("suggest", help="JSON answer ở stdin")
+    for action in ("approve", "reject", "withdraw"):
+        reviewing = memory.add_parser(action)
+        reviewing.add_argument("scope")
+        reviewing.add_argument("id", type=int)
+        reviewing.add_argument("--digest", required=True, help="giá trị digest của mục trong memory list")
+    return parser
+
+
+def results(args, root):
+    """Pairs of JSON line and plain text."""
+    if args.command == "status":
+        model = "Qwen3.5 9B" if use_nine() else "Qwen3.5 4B"
+        yield {"model": model}, model
+        for project in knowledge.projects(root):
+            line = state(root, project)
+            yield line, f"{project} · {line['reason'] or 'Sẵn sàng'}"
+    elif args.command == "open":
+        line = register(root, args.project)
+        yield line, f"{args.project} · {line['reason'] or 'Sẵn sàng'}"
+    elif args.command == "ask":
+        answer = knowledge.assist(root, args.project, typed(), args.search, args.office, args.source)
+        yield answer.parts(), str(answer)
+    elif args.command == "read":
+        answer = read(root, args.project, args.file, typed())
+        yield answer.parts(), str(answer)
+    elif args.action == "list":
+        for item in entries(args.scope, args.find):
+            yield item, " · ".join(str(value) for value in item.values())
+    elif args.action == "add":
+        line = add(args.scope, typed())
+        yield line, f"Đã ghi nháp #{line['id']}."
+    elif args.action == "suggest":
+        line = suggest(typed())
+        yield line, line["body"]
+    else:
+        line = review(args.scope, args.id, args.action, args.digest)
+        yield line, f"#{line['id']} {line['state']}"
+
+
+def main(argv=None, root=knowledge.PROJECTS):
+    args = arguments().parse_args(argv)
+    try:
+        for line, text in results(args, root):
+            print(json.dumps(line, ensure_ascii=False) if args.json else text, flush=True)
+    except PROBLEMS as problem:
+        if args.json:
+            print(json.dumps({"error": explain(problem)}, ensure_ascii=False), flush=True)
+            raise SystemExit(1) from None
+        raise SystemExit(explain(problem)) from None
+
+
+if __name__ == "__main__":
+    main()
