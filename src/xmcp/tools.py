@@ -122,12 +122,18 @@ def prime(
 
     git = current.git
     if not git.is_repo:
-        git_text = "## Git\n(không đọc được repo tại đường dẫn đã đăng ký)"
+        why = f": {git.error}" if git.error else ""
+        git_text = f"## Git\n(không đọc được repo tại đường dẫn đã đăng ký{why})"
     else:
+        dirty = f"không rõ ({git.error})" if git.error else str(len(git.dirty))
         git_text = (
             f"## Git\nnhánh {git.branch} @ {(git.head_sha or '')[:7]}, main @ {(git.main_sha or '?')[:7]}, "
-            f"file bẩn: {len(git.dirty)}" + (" (đã cắt)" if git.dirty_truncated else "")
+            f"file bẩn: {dirty}" + (" (đã cắt)" if git.dirty_truncated else "")
         )
+        if git.behind_main:
+            git_text += (
+                f"\n⚠ Nhánh này thiếu {git.behind_main} commit của main, PROGRESS.md dưới đây có thể đã cũ."
+            )
 
     progress = current.progress
     if not progress.exists:
