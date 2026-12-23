@@ -13,7 +13,8 @@ public sealed record GroupHeader(string Title);
 
 public sealed record SlashCommand(string Name, string Title, string Shortcut, Action Run);
 
-public sealed record Starter(string Title, string Hint, string Prompt);
+/// <summary>Mẫu câu hỏi. Nội dung của người dùng nằm giữa <c>Before</c> và <c>After</c>.</summary>
+public sealed record Starter(string Title, string Hint, string Before, string After = "");
 
 public sealed partial class MainViewModel : ObservableObject
 {
@@ -22,7 +23,8 @@ public sealed partial class MainViewModel : ObservableObject
     readonly Settings settings;
     readonly SlashCommand[] commands;
     readonly List<ChatViewModel> chats = [];
-    StoredChat? deleted;
+    // Hội thoại chưa gửi câu nào. Giữ lại để chữ đang soạn còn nguyên khi xem hội thoại khác.
+    ChatViewModel? blank;
     int toastNumber, refreshing;
 
     internal MainViewModel(IChatClient client, Storage storage, Settings settings, TypingService typing, IFiles files, IStudio studio, ProjectBook projects, ILauncher launcher)
@@ -65,7 +67,7 @@ public sealed partial class MainViewModel : ObservableObject
         Launch = new LaunchViewModel(projects, launcher, ShowInFiles, ShowToast);
         Launch.CopyRequested += text => CopyRequested?.Invoke(text);
         foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
-        Current = Fresh();
+        Current = Blank();
         Rebuild();
     }
 
@@ -88,7 +90,7 @@ public sealed partial class MainViewModel : ObservableObject
     public LaunchViewModel Launch { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFiles), nameof(IsChat), nameof(IsStudio), nameof(IsLaunch))]
+    [NotifyPropertyChangedFor(nameof(IsFiles), nameof(IsChat), nameof(IsStudio), nameof(IsLaunch), nameof(IsToastOnTop))]
     public partial AppPage Page { get; private set; }
     public bool IsFiles => Page == AppPage.Files;
     public bool IsChat => Page == AppPage.Chat;
@@ -105,7 +107,7 @@ public sealed partial class MainViewModel : ObservableObject
     public void ShowPage(AppPage page)
     {
         IsSettingsOpen = IsHelpOpen = false;
-        if (page == Page) return;
+        if (page == Page) { FocusComposer?.Invoke(); return; }
         Page = page;
         settings.Page = page;
         Save(storage.Save(settings));
@@ -143,26 +145,25 @@ public sealed partial class MainViewModel : ObservableObject
         if (e.PropertyName is nameof(ChatViewModel.Draft) or nameof(ChatViewModel.IsBusy)) NotifySend();
     }
 
-    ChatViewModel Fresh()
+    ChatViewModel Blank()
     {
-        var chat = new ChatViewModel(client);
-        chat.Changed += OnChatChanged;
-        return chat;
+        if (blank is not null) return blank;
+        blank = new ChatViewModel(client);
+        blank.Changed += OnChatChanged;
+        return blank;
     }
 
     void Track(ChatViewModel chat)
     {
-        chat.Changed -= OnChatChanged;
         chat.Changed += OnChatChanged;
         chats.Add(chat);
     }
 
     void OnChatChanged(ChatViewModel chat)
     {
-        if (!chats.Contains(chat))
+        if (chat == blank)
         {
-            // Đã xoá trong lúc model còn trả lời: không ghi lại.
-            if (chat.IsEmpty || chat.Id == deleted?.Id) return;
+            blank = null;
             chats.Add(chat);
         }
         if (settings.SaveHistory && !chat.IsEmpty) Save(storage.Save(chat.Store()));
@@ -197,7 +198,8 @@ public sealed partial class MainViewModel : ObservableObject
     public void NewChat()
     {
         ShowPage(AppPage.Chat);
-        if (!Current.IsEmpty) Current = Fresh();
+        Current = Blank();
+        if (IsNarrow) IsSidebarOpen = false;
         FocusComposer?.Invoke();
     }
 
@@ -212,6 +214,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [RelayCommand]
     public void Rename(ChatViewModel chat) => chat.IsRenaming = true;
+    public bool IsRenaming => chats.Any(chat => chat.IsRenaming);
 
     public void FinishRename(ChatViewModel chat, string? title)
     {
@@ -226,22 +229,18 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void Delete(ChatViewModel chat)
     {
-        if (chat.IsEmpty) return;
-        deleted = chat.Store();
+        if (!chats.Remove(chat)) return;
+        // Gỡ trước khi dừng, để phần model đang trả lời không ghi tệp trở lại.
+        chat.Changed -= OnChatChanged;
         chat.Stop();
-        chats.Remove(chat);
         Save(storage.Delete(chat.Id));
-        if (chat == Current) Current = Fresh();
+        if (chat == Current) Current = Blank();
         Rebuild();
         ShowToast("Đã xoá “" + chat.DisplayTitle + "”.", "Hoàn tác", () =>
         {
-            if (deleted is not { Messages.Count: > 0 } saved) return;
-            deleted = null;
-            var restored = new ChatViewModel(client, saved);
-            Track(restored);
-            if (settings.SaveHistory) Save(storage.Save(saved));
-            Current = restored;
-            Rebuild();
+            Track(chat);
+            OnChatChanged(chat);
+            Current = chat;
         });
     }
 
@@ -255,27 +254,50 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LinkLabel), nameof(ModelLabel), nameof(IsOnline), nameof(IsOffline),
-        nameof(HasNoModel))]
+        nameof(HasNoModel), nameof(IsBlocked), nameof(LinkAdvice))]
     public partial Link Link { get; set; } = Link.Connecting;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LinkAdvice), nameof(OfflineTitle))]
     public partial string LinkProblem { get; set; } = "";
+
+    /// <summary>Không có gì ở địa chỉ LM Studio. Chỉ khi đó mới hướng dẫn bật máy chủ.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LinkLabel), nameof(LinkAdvice), nameof(OfflineTitle))]
+    public partial bool IsUnreachable { get; set; }
 
     [ObservableProperty]
     public partial bool IsModelMenuOpen { get; set; }
+    partial void OnIsModelMenuOpenChanged(bool value) { if (value) CheckModels(); }
 
     public bool HasModel => Model is not null;
     public bool IsOnline => Link == Link.Online;
     public bool IsOffline => Link == Link.Offline;
     public bool HasNoModel => Link == Link.NoModel;
-    public string ModelLabel => Model?.Name ?? (Link == Link.Connecting ? "Đang tìm model…" : "Chưa có model");
+    public bool IsBlocked => IsOffline || HasNoModel;
+    public string ModelLabel => Model?.Name ?? Link switch
+    {
+        Link.Connecting => "Đang tìm model…",
+        Link.Offline => "Chưa nối LM Studio",
+        _ => "Chưa có model",
+    };
+    public string OfflineTitle => IsUnreachable ? "Bật LM Studio để bắt đầu" : LinkProblem;
+    public string LinkAdvice => Link switch
+    {
+        Link.Offline => LinkProblem + (IsUnreachable ? " Mở LM Studio rồi bật máy chủ ở mục Developer." : ""),
+        Link.NoModel => "LM Studio đang chạy nhưng chưa có model. Tải một model trong LM Studio.",
+        _ => LinkLabel,
+    };
     public string LinkLabel => Link switch
     {
         Link.Connecting => "Đang kết nối LM Studio",
         Link.Online => "LM Studio · " + Models.Count + " model",
         Link.NoModel => "LM Studio chưa có model",
-        _ => "LM Studio chưa chạy",
+        _ => IsUnreachable ? "LM Studio chưa chạy" : "LM Studio chưa sẵn sàng",
     };
+
+    /// <summary>Hỏi lại danh sách model khi người dùng vừa quay lại hoặc sắp chọn, trừ lúc đang trả lời.</summary>
+    public void CheckModels() { if (!Current.IsBusy) _ = RefreshModelsAsync(); }
 
     [RelayCommand]
     public async Task RefreshModelsAsync()
@@ -287,7 +309,7 @@ public sealed partial class MainViewModel : ObservableObject
             var found = await client.ListModelsAsync(settings.Server, CancellationToken.None);
             if (number != refreshing) return;
             var chosen = found.FirstOrDefault(m => m.Name == (Model?.Name ?? settings.Model))
-                ?? found.FirstOrDefault(m => m.Loaded) ?? found.FirstOrDefault();
+                ?? found.FirstOrDefault(m => m.IsLoaded) ?? found.FirstOrDefault();
             if (!found.SequenceEqual(Models))
             {
                 Models.Clear();
@@ -303,6 +325,7 @@ public sealed partial class MainViewModel : ObservableObject
             Models.Clear();
             Model = null;
             LinkProblem = ex.Message;
+            IsUnreachable = ex.Unreachable;
             Link = Link.Offline;
         }
         OnPropertyChanged(nameof(LinkLabel));
@@ -323,9 +346,11 @@ public sealed partial class MainViewModel : ObservableObject
     // ---- Ô soạn ----
 
     public event Action? FocusComposer;
+    /// <summary>Đưa con trỏ tới đúng chỗ dán trong ô soạn.</summary>
+    public event Action<int>? PlaceCaret;
     public event Action<string>? CopyRequested;
 
-    public bool CanSend => !Current.IsBusy && HasModel && Current.Draft.Trim().Length > 0;
+    public bool CanSend => !Current.IsBusy && HasModel && !IsSlashOpen && Current.Draft.Trim().Length > 0;
     void NotifySend()
     {
         OnPropertyChanged(nameof(CanSend));
@@ -340,7 +365,7 @@ public sealed partial class MainViewModel : ObservableObject
         string text = chat.Draft;
         chat.Draft = "";
         await chat.SendAsync(text, settings.Server, model, settings.Instructions);
-        AfterAnswer(chat);
+        AfterAnswer(model, chat.Messages.LastOrDefault() is { HasNotice: true });
     }
 
     [RelayCommand]
@@ -348,14 +373,16 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Current.IsBusy || Model is not { } model) return;
         var chat = Current;
-        await chat.RegenerateAsync(settings.Server, model, settings.Instructions);
-        AfterAnswer(chat);
+        string? problem = await chat.RegenerateAsync(settings.Server, model, settings.Instructions);
+        // Hội thoại vừa bị xoá thì để nguyên thông báo có nút Hoàn tác.
+        if (problem is not null && chats.Contains(chat)) ShowToast("Vẫn giữ câu trả lời cũ. " + problem);
+        AfterAnswer(model, problem is not null || chat.Messages.LastOrDefault() is { HasNotice: true });
     }
 
-    void AfterAnswer(ChatViewModel chat)
+    void AfterAnswer(ModelInfo used, bool failed)
     {
-        // Lỗi kết nối giữa chừng: cập nhật ngay chấm trạng thái và hướng dẫn.
-        if (chat.Messages.LastOrDefault() is { HasNotice: true }) _ = RefreshModelsAsync();
+        // Lỗi giữa chừng thì cập nhật chấm trạng thái. Model vừa được nạp thì cập nhật nhãn, để câu sau không báo “Đang nạp”.
+        if (failed || used.Loaded == false) _ = RefreshModelsAsync();
     }
 
     [RelayCommand]
@@ -366,16 +393,27 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool TryEditLast()
     {
-        if (!Current.EditLast()) return false;
+        var chat = Current;
+        if (chat.EditLast() is not { } takeBack) return false;
         FocusComposer?.Invoke();
+        ShowToast("Đã đưa câu hỏi về ô soạn, bỏ câu trả lời cũ.", "Hoàn tác", () =>
+        {
+            if (!takeBack()) { ShowToast("Hội thoại đã có câu hỏi mới, không trả lại câu cũ được."); return; }
+            Current = chat;
+            FocusComposer?.Invoke();
+        });
         return true;
     }
 
     [RelayCommand]
     public void UseStarter(Starter starter)
     {
-        Current.Draft = starter.Prompt;
-        FocusComposer?.Invoke();
+        string kept = Current.Draft;
+        // Bấm nhầm thẻ rồi bấm thẻ khác thì đổi mẫu, không lồng mẫu này vào mẫu kia.
+        if (Starters.FirstOrDefault(s => kept.Length >= s.Before.Length + s.After.Length && kept.StartsWith(s.Before, StringComparison.Ordinal) &&
+            kept.EndsWith(s.After, StringComparison.Ordinal)) is { } last) kept = kept[last.Before.Length..^last.After.Length];
+        Current.Draft = starter.Before + kept + starter.After;
+        PlaceCaret?.Invoke(starter.Before.Length + kept.Length);
     }
 
     [RelayCommand]
@@ -400,15 +438,17 @@ public sealed partial class MainViewModel : ObservableObject
         new("Soạn email", "Ngắn, lịch sự, đúng việc",
             "Soạn một email ngắn, lịch sự bằng tiếng Việt về việc: "),
         new("Đối chiếu số liệu", "Tìm chỗ lệch giữa hai bảng",
-            "So hai bảng sau và liệt kê những dòng lệch nhau, kèm mức chênh:\n\nBảng 1:\n\n\nBảng 2:\n"),
+            "So hai bảng sau và liệt kê những dòng lệch nhau, kèm mức chênh:\n\nBảng 1:\n", "\n\nBảng 2:\n"),
         new("Giải thích đoạn mã", "Nó làm gì, có lỗi nào",
-            "Giải thích đoạn mã sau làm gì và chỉ ra lỗi nếu có:\n\n```\n\n```"),
+            "Giải thích đoạn mã sau làm gì và chỉ ra lỗi nếu có:\n\n```\n", "\n```"),
     ];
 
     // ---- Lệnh gạch chéo ----
 
     public ObservableCollection<SlashCommand> Slash { get; } = [];
     public bool IsSlashOpen => Slash.Count > 0;
+    /// <summary>Nút Lệnh chỉ dùng được khi không đè lên chữ đang soạn.</summary>
+    public bool CanSlash => IsSlashOpen || Current.Draft.Length == 0;
 
     [ObservableProperty]
     public partial int SlashIndex { get; set; }
@@ -424,6 +464,7 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var command in matches) Slash.Add(command);
         SlashIndex = 0;
         OnPropertyChanged(nameof(IsSlashOpen));
+        OnPropertyChanged(nameof(CanSlash));
     }
 
     public void MoveSlash(int step) => SlashIndex = (SlashIndex + step + Slash.Count) % Slash.Count;
@@ -466,10 +507,12 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnIsNarrowChanged(bool value) => IsSidebarOpen = !value && settings.SidebarOpen;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsToastOnTop))]
     public partial bool IsSettingsOpen { get; set; }
     partial void OnIsSettingsOpenChanged(bool value) { if (value) Launch.Reload(); }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsToastOnTop))]
     public partial bool IsHelpOpen { get; set; }
 
     [RelayCommand]
@@ -483,20 +526,30 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void ToggleSettings() { IsHelpOpen = false; IsSettingsOpen = !IsSettingsOpen; }
+    public void ToggleSettings()
+    {
+        IsHelpOpen = false;
+        IsSettingsOpen = !IsSettingsOpen;
+        if (!IsSettingsOpen) FocusComposer?.Invoke();
+    }
 
     [RelayCommand]
-    public void ToggleHelp() { IsSettingsOpen = false; IsHelpOpen = !IsHelpOpen; }
+    public void ToggleHelp()
+    {
+        IsSettingsOpen = false;
+        IsHelpOpen = !IsHelpOpen;
+        if (!IsHelpOpen) FocusComposer?.Invoke();
+    }
 
-    /// <summary>Esc: đóng lớp trên cùng, rồi mới dừng câu trả lời. False nếu không có gì để làm.</summary>
+    /// <summary>Esc: đóng lớp trên cùng, rồi mới dừng câu trả lời đang thấy. False nếu không có gì để làm.</summary>
     public bool Escape()
     {
         if (IsHelpOpen) IsHelpOpen = false;
         else if (IsSettingsOpen) IsSettingsOpen = false;
         else if (IsModelMenuOpen) IsModelMenuOpen = false;
-        else if (IsSlashOpen) Current.Draft = "";
+        else if (IsChat && IsSlashOpen) Current.Draft = "";
         else if (IsNarrow && IsSidebarOpen) IsSidebarOpen = false;
-        else if (Current.IsBusy) Current.Stop();
+        else if (IsChat && Current.IsBusy) Current.Stop();
         else return false;
         FocusComposer?.Invoke();
         return true;
@@ -506,20 +559,31 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasToast))]
     public partial string? Toast { get; set; }
     public bool HasToast => Toast is not null;
+    /// <summary>Ở Trò chuyện, đáy là ô soạn. Khi có lớp phủ thì mép trên lại là nút Đóng của lớp đó.</summary>
+    public bool IsToastOnTop => IsChat && !IsSettingsOpen && !IsHelpOpen;
+    /// <summary>Nút của thông báo là để lấy lại việc vừa làm, không phải để xem hay mở thêm.</summary>
+    public bool CanTakeBack => HasToast && ToastAction is "Hoàn tác" or "Sửa tiếp";
 
     [ObservableProperty]
     public partial string? ToastAction { get; set; }
     Action? toastRun;
-    internal TimeSpan ToastTime { get; init; } = TimeSpan.FromSeconds(6);
+    internal TimeSpan ToastTime { get; set; } = TimeSpan.FromSeconds(6);
 
-    async void ShowToast(string text, string? action = null, Action? run = null)
+    internal async void ShowToast(string text, string? action = null, Action? run = null)
     {
-        int number = ++toastNumber;
-        Toast = text;
+        int number = HoldToast(text, action, run);
+        // Có nút thì để lâu hơn, cho người dùng bàn phím và trình đọc màn hình kịp tới.
+        await Task.Delay(action is null ? ToastTime : ToastTime * 2.5);
+        if (number == toastNumber) Toast = null;
+    }
+
+    /// <summary>Thông báo ở lại cho tới khi có thông báo khác.</summary>
+    internal int HoldToast(string text, string? action = null, Action? run = null)
+    {
         ToastAction = action;
         toastRun = run;
-        await Task.Delay(ToastTime);
-        if (number == toastNumber) Toast = null;
+        Toast = text;
+        return ++toastNumber;
     }
 
     [RelayCommand]
@@ -546,7 +610,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             chat.Stop();
             var saved = chat.Store();
-            if (chat.Messages[^1] is { IsStreaming: true, HasText: true } partial)
+            // Đang tạo lại mà chưa có chữ mới thì câu trả lời cũ đã nằm trong bản ghi.
+            if (chat.Messages[^1] is { IsStreaming: true, HasText: true } partial && saved.Messages[^1].Role == "user")
             {
                 var kept = partial.Store();
                 kept.Notice = "Ứng dụng đóng khi đang trả lời.";

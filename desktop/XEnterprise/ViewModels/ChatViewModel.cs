@@ -43,6 +43,9 @@ public sealed partial class MessageViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsLast { get; set; }
 
+    /// <summary>Câu hiện trong lúc chưa có chữ nào.</summary>
+    public string Waiting { get; init; } = "";
+
     public bool HasNotice => !string.IsNullOrEmpty(Notice);
     public bool IsWaiting => IsStreaming && text.Length == 0;
     public bool HasText => text.Length > 0;
@@ -95,6 +98,8 @@ public sealed partial class ChatViewModel : ObservableObject
 {
     readonly IChatClient client;
     CancellationTokenSource? running;
+    // Câu trả lời cũ trong lúc tạo lại, tới khi câu mới có chữ.
+    MessageViewModel[] replaced = [];
 
     public ChatViewModel(IChatClient client, StoredChat? saved = null)
     {
@@ -151,26 +156,58 @@ public sealed partial class ChatViewModel : ObservableObject
         await AnswerAsync(server, model, instructions);
     }
 
-    /// <summary>Bỏ câu trả lời cuối rồi hỏi lại cùng câu.</summary>
-    public async Task RegenerateAsync(string server, ModelInfo model, string instructions)
+    int LastQuestion()
     {
-        if (IsBusy) return;
-        while (Messages.Count > 0 && Messages[^1].IsAnswer) Messages.RemoveAt(Messages.Count - 1);
-        if (Messages.Count > 0) await AnswerAsync(server, model, instructions);
-    }
-
-    /// <summary>Đưa câu hỏi cuối về ô soạn để sửa, bỏ câu trả lời của nó.</summary>
-    public bool EditLast()
-    {
-        if (IsBusy) return false;
         int at = Messages.Count - 1;
         while (at >= 0 && !Messages[at].IsUser) at--;
-        if (at < 0) return false;
-        string text = Messages[at].Text;
+        return at;
+    }
+
+    MessageViewModel[] CutFrom(int at)
+    {
+        MessageViewModel[] cut = [.. Messages.Skip(at)];
         while (Messages.Count > at) Messages.RemoveAt(Messages.Count - 1);
-        Draft = text;
+        return cut;
+    }
+
+    /// <summary>Hỏi lại câu cuối. Lượt mới không có chữ nào thì giữ câu trả lời cũ và trả về lý do.</summary>
+    public async Task<string?> RegenerateAsync(string server, ModelInfo model, string instructions)
+    {
+        int at = LastQuestion();
+        if (IsBusy || at < 0) return null;
+        var old = CutFrom(at + 1);
+        if (old.Any(m => m.Answer.Length > 0)) replaced = old;
+        await AnswerAsync(server, model, instructions);
+        bool failed = replaced.Length > 0 && Messages[^1].Answer.Length == 0;
+        replaced = [];
+        if (!failed) return null;
+        string reason = CutFrom(at + 1)[0].Notice ?? "Model chỉ suy nghĩ, không trả lời gì.";
+        foreach (var message in old) Messages.Add(message);
         Changed?.Invoke(this);
-        return true;
+        return reason;
+    }
+
+    /// <summary>
+    /// Đưa câu hỏi cuối về ô soạn để sửa, bỏ câu trả lời của nó. Trả về cách lấy lại, hoặc null khi không có gì để sửa.
+    /// Cách lấy lại trả false khi hội thoại đã đi tiếp.
+    /// </summary>
+    public Func<bool>? EditLast()
+    {
+        int at = LastQuestion();
+        if (IsBusy || at < 0) return null;
+        var taken = CutFrom(at);
+        string draft = Draft, question = taken[0].Text;
+        Draft = question;
+        Changed?.Invoke(this);
+        return () =>
+        {
+            if (IsBusy || Messages.Count != at) return false;
+            foreach (var message in taken) Messages.Add(message);
+            // Câu hỏi đã được sửa dở thì để nguyên chữ mới trong ô.
+            if (Draft == question) Draft = draft;
+            Changed?.Invoke(this);
+            return true;
+        };
     }
 
     public void Stop() => running?.Cancel();
@@ -182,7 +219,11 @@ public sealed partial class ChatViewModel : ObservableObject
         // Câu trả lời lỗi hoặc rỗng không có gì để model đọc lại.
         turns.AddRange(Messages.Where(m => m.Answer.Length > 0).Select(m => new ChatTurn(m.Role, m.Answer)));
 
-        var answer = new MessageViewModel("assistant", model: model.Name) { IsStreaming = true };
+        var answer = new MessageViewModel("assistant", model: model.Name)
+        {
+            IsStreaming = true,
+            Waiting = model.Loaded == false ? "Đang nạp " + model.Name + ", có thể mất vài phút." : "Đang chờ model…",
+        };
         using var cancel = running = new CancellationTokenSource();
         IsBusy = true;
         Messages.Add(answer);
@@ -232,8 +273,8 @@ public sealed partial class ChatViewModel : ObservableObject
     public StoredChat Store() => new()
     {
         Id = Id, Title = Title, Updated = Updated,
-        // Câu trả lời đang chạy được ghi khi xong.
-        Messages = [.. Messages.Where(m => !m.IsStreaming).Select(m => m.Store())],
+        // Câu trả lời đang chạy được ghi khi xong. Đang tạo lại mà chưa có chữ mới thì ghi câu cũ.
+        Messages = [.. Messages.Where(m => !m.IsStreaming).Concat(Messages is [.., { IsStreaming: true, Answer.Length: 0 }] ? replaced : []).Select(m => m.Store())],
     };
 
     public string ToMarkdown() => string.Join("\n\n", Messages.Where(m => m.Answer.Length > 0)

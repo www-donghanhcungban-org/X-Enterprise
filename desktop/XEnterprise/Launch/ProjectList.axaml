@@ -17,12 +17,12 @@
     <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="8,0,8,6">
       <c:Icon Data="{StaticResource IconSearch}" Margin="10,0,0,0" TextElement.Foreground="{DynamicResource InkFaint}" />
       <TextBox Grid.Column="1" x:Name="ProjectSearch" Classes="quiet" Text="{Binding Search}" Padding="10,8"
-               PlaceholderText="Tìm dự án" t:TelexInput.Enabled="True" AutomationProperties.Name="Tìm dự án" />
+               PlaceholderText="Tìm dự án" t:TelexInput.Enabled="True" AutomationProperties.Name="Tìm dự án" KeyDown="OnSearchKey" />
       <TextBlock Grid.Column="2" Classes="key" Text="Ctrl+K" Margin="0,0,10,0" IsVisible="{Binding !#ProjectSearch.IsFocused}" IsHitTestVisible="False" />
     </Grid>
     <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
       <Panel>
-        <ItemsControl ItemsSource="{Binding Rows}" Margin="8,0,8,12">
+        <ItemsControl x:Name="Results" ItemsSource="{Binding Rows}" Margin="8,0,8,12">
           <ItemsControl.DataTemplates>
             <DataTemplate DataType="l:ProjectRow">
               <Grid>

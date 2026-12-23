@@ -28,7 +28,7 @@
                 <c:Icon Classes="cursor" Classes.live="{Binding IsStreaming}" Data="{StaticResource IconCursor}"
                         VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.Name="Trợ lý" />
                 <c:AnswerView Grid.Column="1" IsVisible="{Binding HasText}" />
-                <TextBlock Grid.Column="1" Classes="soft" IsVisible="{Binding IsWaiting}" Text="Đang chờ model…" />
+                <TextBlock Grid.Column="1" Classes="soft" IsVisible="{Binding IsWaiting}" Text="{Binding Waiting}" TextWrapping="Wrap" />
                 <Border Grid.Row="1" Grid.Column="1" IsVisible="{Binding HasNotice}" Classes="notice" Margin="0,10,0,0" HorizontalAlignment="Left">
                   <SelectableTextBlock Text="{Binding Notice}" TextWrapping="Wrap" FontSize="13.5" />
                 </Border>
@@ -91,8 +91,9 @@
         <!-- Chưa có LM Studio: ba bước, tự nối lại khi máy chủ lên. -->
         <Border Classes="panel" IsVisible="{Binding IsOffline}">
           <StackPanel Spacing="12">
-            <TextBlock Classes="heading" Text="Bật LM Studio để bắt đầu" />
-            <StackPanel Spacing="7">
+            <TextBlock Classes="heading" Text="{Binding OfflineTitle}" TextWrapping="Wrap" />
+            <StackPanel Spacing="7" IsVisible="{Binding IsUnreachable}">
+              <TextBlock Text="{Binding LinkProblem}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" />
               <TextBlock Classes="soft" TextWrapping="Wrap" Text="1.  Mở LM Studio trên máy này." />
               <TextBlock Classes="soft" TextWrapping="Wrap" Text="2.  Vào mục Developer, bật máy chủ (Start server)." />
               <TextBlock Classes="soft" TextWrapping="Wrap" Text="3.  Nạp một model. Ứng dụng sẽ tự nối trong vài giây." />
@@ -101,7 +102,6 @@
               <Button Classes="main" Content="Thử lại" Command="{Binding RefreshModelsCommand}" />
               <Button Classes="flat" Content="Đổi địa chỉ" Command="{Binding ToggleSettingsCommand}" />
             </StackPanel>
-            <TextBlock Classes="faint" Text="{Binding LinkProblem}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
         <Border Classes="panel" IsVisible="{Binding HasNoModel}">
@@ -133,9 +133,9 @@
       </Border>
 
       <Grid IsVisible="{Binding !Current.IsEmpty}">
-        <Border Classes="notice" IsVisible="{Binding IsOffline}" Padding="14,6,6,6" Margin="0,0,0,8">
+        <Border Classes="notice" IsVisible="{Binding IsBlocked}" Padding="14,6,6,6" Margin="0,0,0,8">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="{Binding LinkProblem}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding LinkAdvice}" VerticalAlignment="Center" TextWrapping="Wrap" />
             <Button Grid.Column="1" Classes="flat" Content="Thử lại" Command="{Binding RefreshModelsCommand}" />
           </Grid>
         </Border>
@@ -162,13 +162,18 @@
                 <TextBlock Text="X-Typing" FontSize="13" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Grid.Column="1" Classes="flat" Padding="8,5" Click="OnSlashClick" ToolTip.Tip="Xem lệnh" AutomationProperties.Name="Xem lệnh" Focusable="False">
+            <Button Grid.Column="1" Classes="flat" Padding="8,5" Click="OnSlashClick" IsEnabled="{Binding CanSlash}" ToolTip.Tip="Xem lệnh" AutomationProperties.Name="Xem lệnh" Focusable="False">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <c:Icon Data="{StaticResource IconSlash}" Size="15" />
                 <TextBlock Text="Lệnh" FontSize="13" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <TextBlock Grid.Column="3" x:Name="SendHint" Classes="key" Margin="0,0,12,0" Text="Shift+Enter xuống dòng" IsVisible="{Binding !Current.IsBusy}" />
+            <Panel Grid.Column="2" Grid.ColumnSpan="2" HorizontalAlignment="Right" Margin="12,0" IsVisible="{Binding !Current.IsBusy}">
+              <TextBlock x:Name="SendHint" Classes="key" Text="Shift+Enter xuống dòng" IsVisible="{Binding HasModel}" />
+              <!-- Lý do Enter chưa gửi được. Trang hẹp vẫn phải thấy, khác với dòng nhắc ở trên. -->
+              <TextBlock x:Name="SendProblem" Classes="key" Text="{Binding LinkLabel}" Foreground="{DynamicResource Warn}" TextTrimming="CharacterEllipsis"
+                         IsVisible="{Binding !HasModel}" AutomationProperties.LiveSetting="Polite" />
+            </Panel>
             <TextBlock Grid.Column="3" Classes="key" Margin="0,0,12,0" Text="Esc để dừng" IsVisible="{Binding Current.IsBusy}" />
             <Button Grid.Column="4" Classes="main round" Command="{Binding SendCommand}" IsVisible="{Binding !Current.IsBusy}" ToolTip.Tip="Gửi (Enter)" AutomationProperties.Name="Gửi">
               <c:Icon Data="{StaticResource IconSend}" Weight="2.2" />

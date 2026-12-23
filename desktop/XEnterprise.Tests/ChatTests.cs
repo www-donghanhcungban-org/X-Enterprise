@@ -110,6 +110,284 @@ public class ChatTests
         Assert.True(host.Model.Current.IsEmpty);
     });
 
+    // ---- Không mất chữ, không mất câu trả lời ----
+
+    static Button Row(Host host, string title) => host.Window.GetVisualDescendants().OfType<Button>()
+        .First(button => button.IsEffectivelyVisible && button.Classes.Contains("row") && button.DataContext is ChatViewModel chat && chat.Title == title);
+    static void Undo(Host host) => host.Press(Key.Z, RawInputModifiers.Control);
+    static string[] Saved(Host host) => [.. new Storage(host.Folder).LoadChats().Single().Messages.Select(m => m.Text)];
+
+    [Fact]
+    public Task A_draft_survives_a_look_at_another_chat() => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "A");
+        host.Press(Key.N, RawInputModifiers.Control);
+        host.Type("nhaps daif");
+        FrameTests.Click(host, Row(host, "Một"));
+        Assert.Equal("Một", host.Model.Current.Title);
+        Assert.True(string.IsNullOrEmpty(host.Composer.Text));
+        // Ctrl+Z ở đây không được kéo chữ của hội thoại kia sang.
+        Undo(host);
+        Assert.True(string.IsNullOrEmpty(host.Composer.Text));
+        host.Press(Key.N, RawInputModifiers.Control);
+        Assert.Equal("Nháp dài", host.Composer.Text);
+    });
+
+    [Fact]
+    public Task Undo_after_editing_brings_the_answer_back() => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "A");
+        await Ask(host, "hai", "B");
+        host.Press(Key.Up);
+        Assert.Equal(2, host.Model.Current.Messages.Count);
+        // Con trỏ thật và con trỏ được vẽ phải cùng ở cuối câu.
+        Assert.Equal("Hai".Length, host.Composer.CaretIndex);
+        Assert.Equal("Hai".Length, host.Composer.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.TextPresenter>().Single().CaretIndex);
+        Undo(host);
+        Assert.Equal(["Một", "A", "Hai", "B"], host.Model.Current.Messages.Select(m => m.Answer));
+        Assert.True(string.IsNullOrEmpty(host.Composer.Text));
+        Assert.Equal(["Một", "A", "Hai", "B"], Saved(host));
+        // Đã gõ thêm thì Ctrl+Z trả chữ trong ô trước, rồi mới tới câu trả lời.
+        host.Press(Key.Up);
+        host.Type(" x");
+        Undo(host);
+        Assert.Equal(2, host.Model.Current.Messages.Count);
+        for (int i = 0; i < 3 && host.Model.Current.Messages.Count == 2; i++) Undo(host);
+        Assert.Equal(4, host.Model.Current.Messages.Count);
+    });
+
+    [Fact]
+    public Task The_pencil_gives_the_draft_back_and_never_overwrites_a_newer_question() => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "A");
+        host.Type("nhaps");
+        FrameTests.Click(host, FrameTests.Named(host, "Sửa câu hỏi"));
+        Assert.Equal("Một", host.Composer.Text);
+        FrameTests.Click(host, FrameTests.Named(host, "Hoàn tác"));
+        Assert.Equal("Nháp", host.Composer.Text);
+        Assert.Equal(2, host.Model.Current.Messages.Count);
+
+        FrameTests.Click(host, FrameTests.Named(host, "Sửa câu hỏi"));
+        host.Press(Key.Enter);
+        await Host.Until(() => host.Chat.Requests.Count == 2);
+        host.Chat.Say("B");
+        host.Chat.End();
+        await Host.Until(() => !host.Model.Current.IsBusy);
+        FrameTests.Click(host, FrameTests.Named(host, "Hoàn tác"));
+        Assert.StartsWith("Hội thoại đã có câu hỏi mới", host.Model.Toast);
+        Assert.Equal(["Một", "B"], host.Model.Current.Messages.Select(m => m.Answer));
+    });
+
+    [Theory]
+    [InlineData("lỗi")]
+    [InlineData("dừng")]
+    [InlineData("chỉ nghĩ")]
+    public Task A_failed_retry_keeps_the_old_answer(string how) => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "Câu cũ");
+        host.Press(Key.R, RawInputModifiers.Control);
+        await Host.Until(() => host.Chat.Requests.Count == 2);
+        // Đóng ứng dụng lúc này cũng không mất.
+        Assert.Equal(["Một", "Câu cũ"], Saved(host));
+        if (how == "lỗi") host.Chat.Fail("Mất kết nối với LM Studio khi đang trả lời.");
+        else if (how == "dừng") host.Press(Key.Escape);
+        else { host.Chat.Think("nghĩ mãi"); host.Chat.End(); }
+        await Host.Until(() => !host.Model.Current.IsBusy);
+        Assert.Equal(["Một", "Câu cũ"], host.Model.Current.Messages.Select(m => m.Answer));
+        Assert.Equal(["Một", "Câu cũ"], Saved(host));
+        Assert.StartsWith("Vẫn giữ câu trả lời cũ. " + how switch { "lỗi" => "Mất kết nối", "dừng" => "Đã dừng", _ => "Model chỉ suy nghĩ" }, host.Model.Toast);
+    });
+
+    [Fact]
+    public Task A_retry_with_words_replaces_the_old_answer() => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "Câu cũ");
+        host.Press(Key.R, RawInputModifiers.Control);
+        await Host.Until(() => host.Chat.Requests.Count == 2);
+        host.Chat.Say("Câu mới");
+        await Host.Until(() => host.Model.Current.Messages[^1].HasText);
+        host.Press(Key.Escape);
+        await Host.Until(() => !host.Model.Current.IsBusy);
+        Assert.Equal(["Một", "Câu mới"], Saved(host));
+    });
+
+    [Fact]
+    public Task Closing_during_a_retry_saves_only_one_answer() => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "Câu cũ");
+        host.Press(Key.R, RawInputModifiers.Control);
+        await Host.Until(() => host.Chat.Requests.Count == 2);
+        host.Chat.Think("đang nghĩ");
+        await Host.Until(() => host.Model.Current.Messages[^1].HasText);
+        host.Model.Shutdown();
+        Assert.Equal(["Một", "Câu cũ"], Saved(host));
+    });
+
+    [Fact]
+    public Task A_chat_emptied_by_editing_can_be_deleted_and_restored() => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "A");
+        var chat = host.Model.Current;
+        host.Press(Key.Up);
+        // Hội thoại đang sửa dở không được dùng lại làm hội thoại mới.
+        host.Press(Key.N, RawInputModifiers.Control);
+        Assert.NotSame(chat, host.Model.Current);
+        Assert.Equal("", host.Model.Current.Title);
+        FrameTests.Click(host, Row(host, "Một"));
+        host.Press(Key.A, RawInputModifiers.Control);
+        host.Type("/xoa");
+        host.Press(Key.Enter);
+        Assert.Empty(host.Model.Sidebar);
+        Assert.Empty(new Storage(host.Folder).LoadChats());
+        Undo(host);
+        Assert.Same(chat, host.Model.Current);
+        Assert.Single(host.Model.Sidebar.OfType<ChatViewModel>());
+    });
+
+    [Fact]
+    public Task A_starter_wraps_what_is_already_there() => Host.Run(host =>
+    {
+        host.Composer.Text = "Biên bản họp";
+        FrameTests.Click(host, FrameTests.Named(host, "Tóm tắt văn bản"));
+        Assert.EndsWith("ngoại lệ:\n\nBiên bản họp", host.Composer.Text);
+        // Bấm nhầm thẻ thì đổi mẫu, không lồng vào nhau.
+        FrameTests.Click(host, FrameTests.Named(host, "Giải thích đoạn mã"));
+        Assert.Equal("Giải thích đoạn mã sau làm gì và chỉ ra lỗi nếu có:\n\n```\nBiên bản họp\n```", host.Composer.Text);
+        host.Composer.Text = "";
+        FrameTests.Click(host, FrameTests.Named(host, "Giải thích đoạn mã"));
+        host.Type("1");
+        Assert.EndsWith("```\n1\n```", host.Composer.Text);
+        host.Composer.Text = "";
+        FrameTests.Click(host, FrameTests.Named(host, "Đối chiếu số liệu"));
+        host.Type("1");
+        Assert.EndsWith("Bảng 1:\n1\n\nBảng 2:\n", host.Composer.Text);
+    });
+
+    // ---- Trạng thái model ----
+
+    static string[] Texts(Host host) => [.. host.Window.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible && text.Text is not null).Select(text => text.Text!)];
+
+    [Fact]
+    public Task A_wrong_token_is_not_explained_as_a_stopped_server() => Host.Run(async host =>
+    {
+        const string reason = "LM Studio đang yêu cầu mã truy cập. Đặt biến môi trường LM_API_TOKEN rồi mở lại ứng dụng.";
+        host.Chat.Problem = reason;
+        host.Chat.Unreachable = false;
+        await host.Model.RefreshModelsAsync();
+        host.Type("hoir");
+        host.Press(Key.Enter);
+        Assert.Empty(host.Chat.Requests);
+        Assert.Equal(reason, host.Window.GetVisualDescendants().OfType<TextBlock>().First(text => text.IsEffectivelyVisible && text.Classes.Contains("heading")).Text);
+        Assert.DoesNotContain(Texts(host), text => text.StartsWith("1.  Mở LM Studio", StringComparison.Ordinal));
+        // Lý do chưa gửi được phải thấy ngay cạnh nút Gửi, kể cả khi trang hẹp.
+        var hint = host.Find<TextBlock>("SendProblem");
+        Assert.True(hint.IsEffectivelyVisible && hint.Bounds.Width > 0 && hint.Opacity > 0);
+        Assert.Equal("LM Studio chưa sẵn sàng", hint.Text);
+        Assert.Contains("Chưa nối LM Studio", Texts(host));
+        host.Chat.Problem = "Chưa kết nối được LM Studio.";
+        host.Chat.Unreachable = true;
+        await host.Model.RefreshModelsAsync();
+        Host.Settle();
+        Assert.Contains("Bật LM Studio để bắt đầu", Texts(host));
+        Assert.Contains(Texts(host), text => text.StartsWith("1.  Mở LM Studio", StringComparison.Ordinal));
+        Assert.Equal("LM Studio chưa chạy", hint.Text);
+    }, width: 560, height: 700);
+
+    [Fact]
+    public Task Running_out_of_models_is_told_inside_a_chat() => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "A");
+        host.Chat.Models.Clear();
+        await host.Model.RefreshModelsAsync();
+        Host.Settle();
+        Assert.Contains("LM Studio đang chạy nhưng chưa có model. Tải một model trong LM Studio.", Texts(host));
+        Assert.True(FrameTests.Named(host, "Thử lại").IsEffectivelyVisible);
+    });
+
+    [Fact]
+    public Task Loading_a_big_model_is_told_once() => Host.Run(async host =>
+    {
+        const string loading = "Đang nạp Gemma 4 26B A4B, có thể mất vài phút.";
+        host.Model.PickModel(host.Model.Models[1]);
+        host.Type("mootj");
+        host.Press(Key.Enter);
+        await Host.Until(() => host.Chat.Requests.Count == 1);
+        Assert.Contains(loading, Texts(host));
+        host.Chat.Models[1] = host.Chat.Models[1] with { Loaded = true };
+        host.Chat.Say("A");
+        host.Chat.End();
+        await Host.Until(() => host.Model.Model is { Loaded: true, Name: "Gemma 4 26B A4B" });
+        host.Type("hai");
+        host.Press(Key.Enter);
+        await Host.Until(() => host.Chat.Requests.Count == 2);
+        Assert.Contains("Đang chờ model…", Texts(host));
+        Assert.DoesNotContain(loading, Texts(host));
+        host.Chat.End();
+        await Host.Until(() => !host.Model.Current.IsBusy);
+    });
+
+    [Fact]
+    public void An_unknown_load_state_is_not_guessed() =>
+        Assert.Null(LmStudioClient.ParseOpenAi("""{"data":[{"id":"qwen"}]}""")!.Single().Loaded);
+
+    [Fact]
+    public Task Coming_back_or_opening_the_list_asks_for_models_again() => Host.Run(host =>
+    {
+        Assert.Equal(2, host.Model.Models.Count);
+        host.Chat.Models.Add(new("moi", "Model mới", "", false));
+        host.Press(Key.M, RawInputModifiers.Control);
+        Assert.Equal(3, host.Model.Models.Count);
+        var list = host.Find<ItemsControl>("ModelList");
+        Button Current() => list.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("current"));
+        Assert.True(Current().IsFocused);
+        // Danh sách đổi trong lúc đang mở: vẫn đánh dấu đúng, tiêu điểm không rơi mất.
+        host.Chat.Models[0] = host.Chat.Models[0] with { Detail = "khác" };
+        _ = host.Model.RefreshModelsAsync();
+        Host.Settle();
+        Assert.Equal("qwen-a", ((ModelInfo)Current().DataContext!).Id);
+        Assert.True(Current().IsFocused);
+        host.Model.IsModelMenuOpen = false;
+
+        host.Chat.Models.RemoveAt(2);
+        var other = new Window();
+        other.Show();
+        other.Activate();
+        Host.Settle();
+        host.Window.Activate();
+        Host.Settle();
+        Assert.Equal(2, host.Model.Models.Count);
+        other.Close();
+    });
+
+    [Fact]
+    public Task The_send_button_never_sends_a_command() => Host.Run(async host =>
+    {
+        var slash = FrameTests.Named(host, "Xem lệnh");
+        Assert.True(slash.IsEffectivelyEnabled);
+        host.Type("/xoa");
+        FrameTests.Click(host, FrameTests.Named(host, "Gửi"));
+        Assert.Empty(host.Chat.Requests);
+        Assert.Equal("/xoa", host.Composer.Text);
+        Assert.True(slash.IsEffectivelyEnabled);
+        host.Press(Key.Escape);
+        host.Type("/home/a");
+        Assert.False(slash.IsEffectivelyEnabled);
+        FrameTests.Click(host, FrameTests.Named(host, "Gửi"));
+        await Host.Until(() => host.Chat.Requests.Count == 1);
+        host.Chat.End();
+        await Host.Until(() => !host.Model.Current.IsBusy);
+    });
+
+    [Fact]
+    public Task A_new_chat_uncovers_the_composer_when_narrow() => Host.Run(host =>
+    {
+        host.Press(Key.B, RawInputModifiers.Control);
+        Assert.True(host.Model.IsNarrowPaneOpen);
+        FrameTests.Click(host, FrameTests.Named(host, "Hội thoại mới"));
+        Assert.False(host.Model.IsSidebarOpen);
+        Assert.True(host.Composer.IsFocused);
+    }, width: 600);
+
     [Fact]
     public Task Switching_chats_keeps_the_answer_running() => Host.Run(async host =>
     {

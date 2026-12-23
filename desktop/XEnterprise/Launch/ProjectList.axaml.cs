@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using XEnterprise.Typing;
 
 namespace XEnterprise.Launch;
 
@@ -18,6 +19,8 @@ public sealed partial class ProjectList : UserControl
     static ProjectRow? RowOf(object? sender) => (sender as StyledElement)?.DataContext as ProjectRow;
 
     public void FocusSearch() => Dispatcher.UIThread.Post(() => { ProjectSearch.Focus(); ProjectSearch.SelectAll(); });
+
+    void OnSearchKey(object? sender, KeyEventArgs e) => SearchKeys.ToResults(e, ProjectSearch, Results);
 
     void OnAdd(object? sender, RoutedEventArgs e) => Picked?.Invoke(this, EventArgs.Empty);
 

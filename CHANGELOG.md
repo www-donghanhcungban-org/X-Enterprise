@@ -49,6 +49,7 @@
 - Đối soát khối lượng nhận đủ các hệ gió, gồm khung EAD và chữ ghi PAF, FAF, EAF. Bản vẽ chỉ có một khung ghi EAD nay được hiểu là khung hệ như FAD, nên cần khai `frame`.
 - `layer_translate` và `entity_layer_assign` từ chối layer nguồn đang đóng băng, đúng như mô tả lệnh.
 - Bản xem trước lệnh ghi CAD nêu số dòng chưa hiện. Đơn sai cột được báo trước khi AutoCAD chạy.
+- Trang Trò chuyện không còn làm mất chữ đang soạn khi mở hội thoại khác, và lấy lại được câu trả lời sau khi sửa câu hỏi hoặc tạo lại hỏng. Ctrl+Z bấm nút Hoàn tác của thông báo ở mọi trang, Esc ở trang khác không còn dừng câu trả lời, lỗi LM Studio nêu đúng lý do, Cài đặt và Phím tắt mở đúng phần của trang đang đứng.
 - Ứng dụng không còn bị đóng khi mở nhiều tab hơn bề ngang của thanh tab.
 - Page Up và Page Down trong trang Tệp chuyển mục đang chọn. Trước đây chỉ cuộn danh sách.
 - `prime` đọc được trạng thái git của repo nằm trong WSL khi hub chạy trên Windows. Khi không đọc được thì nêu lý do, không đếm được tệp thay đổi thì ghi không rõ, và cảnh báo khi nhánh đang đứng thiếu commit của main.
