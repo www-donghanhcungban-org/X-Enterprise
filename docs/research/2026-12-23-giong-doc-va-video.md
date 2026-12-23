@@ -24,6 +24,7 @@ Máy nghe lại là Whisper large-v3-turbo (MIT). MMS_FA bị loại vì giấy 
 | Đọc bằng GPU | 6,48 giây âm thanh trong 0,92 giây, 702 MiB bộ nhớ GPU |
 | Đọc bằng CPU | 6,56 giây âm thanh trong 3,09 giây |
 | Nghe lại | Đỉnh 4.812 MiB bộ nhớ GPU |
+| Đọc và nghe lại 2.815 ký tự, bốn đoạn | 166 giây âm thanh trong 90 giây, lệch 2,2%, cả máy dùng tới 5.831 MiB bộ nhớ GPU |
 | Dựng video 52 giây, 1080p, 30 khung/giây | 99 giây từ đầu đến cuối |
 | Âm lượng sáu video mẫu | −15,9 đến −16,2 LUFS, mục tiêu −16 |
 
@@ -55,6 +56,7 @@ pip-audit không tra được torch bản CUDA. Quét riêng torch 2.8.0 ra 9 l�
 - Nhân bản mới thử bằng mẫu do chính giọng có sẵn tạo ra. Chưa thử với giọng người thật và micro thật.
 - Chưa có người nghe chấm điểm, mọi con số ở trên do máy đo.
 - Chưa chạy trên máy không có GPU NVIDIA hoặc máy khác.
+- Chưa đóng dấu chìm vào âm thanh, xem hệ quả ở ADR-0007.
 
 ## Pháp lý
 

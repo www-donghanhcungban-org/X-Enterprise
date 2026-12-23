@@ -4,6 +4,8 @@ import json
 import tempfile
 import unittest
 import wave
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -70,9 +72,51 @@ class LessonTests(unittest.TestCase):
         with self.assertRaisesRegex(VoiceError, "“lang”"):
             tutorial.load(self.write(good, lang="fr"))
 
-    def build(self, duration=2.0, errors=0.0, fail=False):
+    def test_a_value_of_the_wrong_type_is_a_message_not_a_crash(self):
+        for wrong in (None, 7, -1.5, True, "x", [], ["vi"], {}, {"a": 1}, [None] * 4, [[1], 2, 3, 4]):
+            for field in ("title", "lang", "kind", "size", "scenes"):
+                with self.subTest(field=field, wrong=wrong):
+                    path = self.write(**{"scenes": [scene(), scene(), scene()], field: wrong})
+                    try:
+                        tutorial.load(path)
+                    except VoiceError:
+                        pass
+            for field in ("title", "tip", "say", "image", "after", "focus", "click", "points", "transition"):
+                with self.subTest(field=field, wrong=wrong):
+                    path = self.write([scene(), scene(), scene(image="a.png") | {field: wrong}])
+                    try:
+                        tutorial.load(path)
+                    except VoiceError:
+                        pass
+
+    def test_one_broken_lesson_does_not_hide_the_others(self):
+        for name, lang in (("hong", ["vi"]), ("tot", "vi")):
+            folder = self.root / "bai-hoc/rieng"
+            folder.mkdir(parents=True, exist_ok=True)
+            lesson = {"title": name, "lang": lang, "size": [200, 100], "scenes": [scene()] * 3}
+            (folder / f"{name}.json").write_text(json.dumps(lesson), encoding="utf-8")
+        with (
+            patch.object(tutorial, "OWN", self.root / "bai-hoc"),
+            patch.object(tutorial, "LESSONS", self.root / "khong-co"),
+            redirect_stderr(StringIO()) as said,
+        ):
+            found = tutorial.lessons()
+        self.assertEqual([lesson["title"] for lesson in found], ["tot"])
+        self.assertIn("hong.json", said.getvalue())
+
+    def test_a_picture_of_another_shape_is_refused_before_reading(self):
+        Image.new("RGB", (200, 80), "white").save(self.root / "thap.png")
+        Image.new("RGB", (400, 200), "white").save(self.root / "net.png")
+        (self.root / "hong.png").write_bytes(b"khong phai anh")
+        rest = [scene(), scene()]
+        tutorial.load(self.write([scene(image="a.png", after="net.png"), *rest]))
+        for bad, message in (("thap.png", "khác tỷ lệ"), ("hong.png", "không mở được ảnh")):
+            with self.assertRaisesRegex(VoiceError, f"cảnh 1: .*{message}|cảnh 1: {message}"):
+                tutorial.load(self.write([scene(image="a.png", after=bad), *rest]))
+
+    def build(self, duration=2.0, errors=0.0, fail=False, out="ra/video.mp4"):
         path = self.write([scene(image="a.png"), scene(), scene()], kind="meo")
-        out = self.root / "ra/video.mp4"
+        out = self.root / out
         sent = {}
 
         def narrate(jobs, _lang, _device):
@@ -119,10 +163,50 @@ class LessonTests(unittest.TestCase):
         self.assertEqual(sent["seconds"], 9)
         self.assertEqual(sent["kind"], "meo")
         self.assertIn(f"comment={voice.MARK}", self.marks)
-        record = json.loads(out.with_suffix(".json").read_text(encoding="utf-8"))
+        record = json.loads((out.parent / "video.mp4.json").read_text(encoding="utf-8"))
         self.assertTrue(record["ai_generated"])
-        self.assertEqual(record["sha256"], voice.digest(out))
+        made = {name: voice.digest(out.parent / name) for name in ("video.mp4", "video.srt", "video.jpg")}
+        self.assertEqual(record["files"], made)
         self.assertEqual({path.suffix for path in out.parent.iterdir()}, {".mp4", ".srt", ".jpg", ".json"})
+
+    def test_a_video_beside_its_lesson_never_replaces_the_lesson(self):
+        _, _, out = self.build(out="bai.mp4")
+        self.assertTrue(out.is_file())
+        self.assertEqual(tutorial.load(self.root / "bai.json")["title"], "Bài")
+        # Dựng lại thì được ghi đè chính video của mình.
+        self.build(out="bai.mp4")
+
+    def test_files_from_elsewhere_are_never_replaced(self):
+        for name in ("anh.jpg", "anh.srt", "anh.mp4"):
+            photo = self.root / name
+            photo.write_bytes(b"cua nguoi dung")
+            with self.subTest(name=name), self.assertRaisesRegex(VoiceError, f"Đã có tệp {name}"):
+                self.build(out="anh.mp4")
+            self.assertEqual(photo.read_bytes(), b"cua nguoi dung")
+            photo.unlink()
+
+    def test_a_corrected_subtitle_is_never_replaced(self):
+        for name in ("phim.srt", "phim.jpg", "phim.mp4"):
+            _, _, out = self.build(out="phim.mp4")
+            made = (self.root / name).read_bytes()
+            (self.root / name).write_bytes(b"da sua tay")
+            with self.subTest(name=name), self.assertRaisesRegex(VoiceError, f"Đã có tệp {name}"):
+                self.build(out="phim.mp4")
+            self.assertEqual((self.root / name).read_bytes(), b"da sua tay")
+            (self.root / name).write_bytes(made)
+
+    def test_a_lesson_named_like_the_record_is_never_replaced(self):
+        lesson = self.write([scene(image="a.png"), scene(), scene()], kind="meo")
+        lesson = lesson.rename(self.root / "la.mp4.json")
+        before = lesson.read_bytes()
+        with self.assertRaisesRegex(VoiceError, "Đã có tệp la.mp4.json"):
+            self.build(out="la.mp4")
+        self.assertEqual(lesson.read_bytes(), before)
+
+    def test_listing_works_without_pillow(self):
+        lesson = self.write([scene(image="a.png"), scene(), scene()])
+        with patch.dict("sys.modules", {"PIL": None}):
+            self.assertEqual(tutorial.load(lesson)["title"], "Bài")
 
     def test_a_failed_render_leaves_no_files(self):
         with self.assertRaisesRegex(VoiceError, "hỏng"):
@@ -139,7 +223,12 @@ class LessonTests(unittest.TestCase):
 
     def test_a_scene_that_talks_too_long_must_be_split(self):
         with self.assertRaisesRegex(VoiceError, "Cảnh 1 .* Tách thành hai cảnh"):
-            self.build(duration=19.5)
+            self.build(duration=18.6)
+        self.build(duration=18.5)
+
+    def test_too_little_speech_for_the_scenes_is_explained(self):
+        with self.assertRaisesRegex(VoiceError, "chỉ dài 3.0 giây cho 3 cảnh"):
+            self.build(duration=1.0)
 
     def test_missing_studio_says_what_to_do(self):
         with (
@@ -189,6 +278,26 @@ class DrawingTests(unittest.TestCase):
                     self.assertGreaterEqual(min(left, top), 0)
                     self.assertLessEqual(right, 1180.001)
                     self.assertLessEqual(bottom, 780.001)
+
+    def test_a_highlight_at_the_edge_draws_at_every_moment(self):
+        corners = (
+            [1150, 2, 1178, 30],
+            [1168, 60, 1180, 780],
+            [0, 768, 1180, 780],
+            [0, 0, 6, 6],
+            [1160, 760, 1180, 780],
+        )
+        for kind in draw.KINDS:
+            for focus in corners:
+                view = draw.Scene(self.lesson(kind, focus=focus, click=focus[:2]), 1)
+                for tick in range(10, 38, 2):
+                    with self.subTest(kind=kind, focus=focus, t=tick / 10):
+                        view.picture(tick / 10)
+
+    def test_the_new_picture_may_have_another_size(self):
+        Image.new("RGB", (2360, 1562), "#c0b0a0").save(self.root / "lon.png")
+        view = draw.Scene(self.lesson("so-sanh", after=str(self.root / "lon.png")), 1)
+        self.assertEqual(view.frame(5.0).getpixel((view.view[0] + 40, view.view[1] + 40)), (192, 176, 160))
 
     def test_before_and_after_show_each_side_whole(self):
         view = draw.Scene(self.lesson("so-sanh", after=str(self.root / "b.png")), 1)

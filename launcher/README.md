@@ -141,7 +141,7 @@ python -m launcher.voice status
 Get-Content loi-doc.txt -Raw -Encoding utf8 | python -m launcher.voice read --voice "Ngọc Huyền" --check vi --out loi-doc.mp3
 ```
 
-`--check` cho máy nghe lại và đọc lại chỗ sai. Tệp ra là `.mp3`, `.wav` hoặc `.m4a`, kèm một tệp `.json` ghi rõ giọng do AI đọc. Chèn `[cười]`, `[thở dài]` hoặc `[hắng giọng]` vào văn bản để thêm sắc thái. Đọc tiếng Anh thì giọng `Adam` rõ nhất trong 12 giọng đã đo. Sửa cách đọc từ viết tắt trong `%LOCALAPPDATA%\XMCP\voice\words.json`, cùng dạng với [voice_words.json](voice_words.json).
+`--check` cho máy nghe lại và đọc lại đoạn sai. Tệp ra là `.mp3`, `.wav` hoặc `.m4a`, kèm một tệp `.json` ghi rõ giọng do AI đọc. Chèn `[cười]`, `[thở dài]` hoặc `[hắng giọng]` vào văn bản để thêm sắc thái. Đọc tiếng Anh thì giọng `Adam` rõ nhất trong 12 giọng đã đo. Sửa cách đọc từ viết tắt trong `%LOCALAPPDATA%\XMCP\voice\words.json`, cùng dạng với [voice_words.json](voice_words.json).
 
 ### Nhân bản giọng
 
@@ -166,7 +166,7 @@ python -m launcher.tutorial build launcher\lessons\explorer\vi.json --voice "Ng�
 python -m launcher.tutorial build launcher\lessons\explorer\vi.json --kind meo --music nhac.mp3
 ```
 
-Video, phụ đề `.srt`, ảnh bìa và tệp `.json` nằm trong thư mục `Video` cạnh clone chính. `preview` vẽ một khung hình trong khoảng một giây, tiện khi soạn bài.
+Video, phụ đề `.srt`, ảnh bìa và hồ sơ `.mp4.json` nằm trong thư mục `Video` cạnh clone chính. Dựng lại chỉ ghi đè tệp do lần trước tạo ra và chưa ai sửa, nên phụ đề bạn đã chỉnh tay luôn còn. `preview` vẽ một khung hình trong khoảng một giây, tiện khi soạn bài.
 
 | Thể loại | Dùng khi |
 |---|---|
@@ -176,12 +176,12 @@ Video, phụ đề `.srt`, ảnh bìa và tệp `.json` nằm trong thư mục `
 | `co-gi-moi` | Thông báo phiên bản mới. Từng ý hiện ra theo lời đọc |
 | `so-sanh` | Trước và sau. Thanh trượt giữa hai ảnh |
 
-Một bài là tệp JSON nằm cạnh ảnh của nó. Đặt bài của bạn trong `Video\bai-hoc\<chủ đề>\`, danh sách tự nhận.
+Một bài là tệp JSON nằm cạnh ảnh của nó. Đặt bài của bạn trong `Video\bai-hoc\<chủ đề>\`, trang Studio thấy bài mới khi mở mục Video.
 
 | Trường của cảnh | Ý nghĩa |
 |---|---|
-| `title`, `tip`, `say` | Tiêu đề, việc cần làm, lời đọc (tối đa 19 giây mỗi cảnh) |
-| `image`, `after` | Ảnh chụp, ảnh sau khi đổi. Bỏ `image` thì cảnh chỉ có chữ lớn |
+| `title`, `tip`, `say` | Tiêu đề, việc cần làm, lời đọc (tối đa 18,5 giây mỗi cảnh) |
+| `image`, `after` | Ảnh chụp, ảnh sau khi đổi, cùng tỷ lệ với `size` của bài. Bỏ `image` thì cảnh chỉ có chữ lớn |
 | `focus` | Vùng cần nhấn `[trái, trên, phải, dưới]`, tính theo `size` của bài |
 | `click` | Điểm con trỏ bấm `[ngang, dọc]` |
 | `points` | Các ý hiện dần, tối đa 5 |

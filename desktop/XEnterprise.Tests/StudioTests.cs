@@ -12,6 +12,9 @@ namespace XEnterprise.Tests;
 sealed class FakeStudio : IStudio
 {
     static readonly string[] Quick = ["status", "voices", "list", "kinds", "preview"];
+    public List<string> MoreVoices { get; } = [];
+    public List<string> MoreLessons { get; } = [];
+    public string? PreviewProblem { get; set; }
     public bool Installed { get; set; } = true;
     public string Folder { get; set; } = "";
     public List<string[]> Asked { get; } = [];
@@ -28,11 +31,13 @@ sealed class FakeStudio : IStudio
             """{"id": "chi-lan", "about": "Nhân bản · Nguyễn Lan", "cloned": true}""",
             """{"id": "Ngọc Huyền", "about": "Nữ, miền Bắc, rõ và ấm", "cloned": false}""",
             """{"id": "Thái Sơn", "about": "Nam, miền Nam, chắc giọng", "cloned": false}""",
+            .. MoreVoices,
         ],
         "list" =>
         [
             """{"path": "C:/bai/vi.json", "title": "Explorer: duyệt tệp bằng nhiều tab", "lang": "vi", "kind": "huong-dan"}""",
             """{"path": "C:/bai/meo.json", "title": "Mẹo: tìm tệp không cần dấu", "lang": "vi", "kind": "meo"}""",
+            .. MoreLessons,
         ],
         "kinds" =>
         [
@@ -52,6 +57,7 @@ sealed class FakeStudio : IStudio
         if (Quick.Contains(all[0]))
         {
             Asked.Add(all);
+            if (all[0] == "preview" && PreviewProblem is { } problem) throw new StudioProblem(problem);
             if (all[0] == "preview" && LocalStudio.FindRoot(AppContext.BaseDirectory) is { } root)
                 File.Copy(Path.Combine(root, "launcher", "lessons", "explorer", "thu-muc.webp"), all[^1]);
             foreach (string line in Answer(all)) yield return JsonDocument.Parse(line).RootElement;
@@ -93,6 +99,106 @@ public class StudioTests
         Host.Settle();
         Assert.Single(host.Studio.Asked, asked => asked[0] == "status");
         Assert.Equal(AppPage.Studio, new Storage(host.Folder).LoadSettings().Page);
+    });
+
+    [Fact]
+    public async Task An_engine_that_quits_before_reading_the_text_is_a_message_not_a_crash()
+    {
+        Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
+        // Mô-đun không tồn tại nên Python thoát ngay, trong khi văn bản dài hơn bộ đệm của ống dẫn.
+        var problem = await Assert.ThrowsAsync<StudioProblem>(async () =>
+        {
+            await foreach (var _ in new LocalStudio().RunAsync("khong-co", [], new string('a', 200_000), TestContext.Current.CancellationToken)) { }
+        });
+        Assert.Contains("khong", problem.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0.07, 7)]
+    [InlineData(0.14, 14)]
+    [InlineData(0.28, 28)]
+    [InlineData(0.001, 1)]
+    [InlineData(0.105, 11)]
+    [InlineData(1, 100)]
+    public void Error_rates_round_up_without_drifting(double share, double shown) => Assert.Equal(shown, StudioViewModel.Percent(share));
+
+    [Fact]
+    public Task A_failed_preview_says_why() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Video);
+        await Host.Until(() => studio.PictureNote.StartsWith("Chưa thấy X-Studio", StringComparison.Ordinal));
+        Assert.Null(studio.Picture);
+        host.Studio.PreviewProblem = null;
+        studio.PickKind(studio.Kinds[2]);
+        await Host.Until(() => studio.Picture is not null);
+    }, host => host.Studio.PreviewProblem = "Chưa thấy X-Studio ở C:/X-Studio.");
+
+    [Fact]
+    public Task A_new_lesson_appears_when_the_video_page_opens() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Video);
+        studio.Lesson = studio.Lessons[1];
+        var picked = studio.Kinds.Single(kind => kind.Id == "so-sanh");
+        studio.PickKind(picked);
+        studio.Show(StudioSection.Read);
+        host.Studio.MoreLessons.Add("""{"path": "C:/bai/moi.json", "title": "Bài mới", "lang": "vi", "kind": "meo"}""");
+        studio.Show(StudioSection.Video);
+        await Host.Until(() => studio.Lessons.Count == 3);
+        Assert.Equal("C:/bai/meo.json", studio.Lesson!.Path);
+        // Thể loại người dùng đã đổi cũng còn, không lặng lẽ về mặc định của bài.
+        Assert.Equal(picked, Assert.Single(studio.Kinds, kind => kind.IsPicked));
+    });
+
+    [Fact]
+    public Task Stopping_while_a_file_is_copied_out_leaves_nothing() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Video);
+        var building = studio.BuildCommand.ExecuteAsync(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        string output = After(host.Studio.Jobs[0].Arguments, "--out"), name = Path.GetFileNameWithoutExtension(output);
+        string other = Path.Combine(host.Studio.Folder, ".xmcp-video-khac.mp4");
+        foreach (string ending in new[] { ".mp4", ".mp4.json", ".srt", ".jpg" })
+            File.WriteAllText(Path.Combine(host.Studio.Folder, ".xmcp-" + name + ending), "dở");
+        File.WriteAllText(other, "lượt khác");
+        studio.Cancel();
+        await building;
+        Assert.Equal([other], Directory.GetFiles(host.Studio.Folder));
+    });
+
+    [Fact]
+    public Task A_long_reading_names_its_worst_passage() => Run(async (host, studio) =>
+    {
+        studio.Script = "Xin chào.";
+        var reading = studio.ReadCommand.ExecuteAsync(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        host.Studio.Say("""{"file": "C:/ra.mp3", "duration": 166.1, "errors": 0.05, "worst": {"start": 83.2, "errors": 1.0}}""");
+        host.Studio.End();
+        await reading;
+        Assert.Equal("2:46 · máy nghe lại lệch 5% số từ, nhiều nhất ở đoạn từ 1:23 (100%), nên nghe thử", studio.ResultDetail);
+    });
+
+    [Fact]
+    public Task A_voice_finished_just_before_stop_is_still_listed() => Run(async (host, studio) =>
+    {
+        (studio.Sample, studio.VoiceOwner, studio.IsMine) = ("C:/mau.wav", "Nguyễn Minh", true);
+        var enrolling = studio.EnrollCommand.ExecuteAsync(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        host.Studio.MoreVoices.Add("""{"id": "nguyen-minh", "about": "Nhân bản · Nguyễn Minh", "cloned": true}""");
+        studio.Cancel();
+        await enrolling;
+        Assert.Contains(studio.Voices, voice => voice.Id == "nguyen-minh");
+        Assert.Equal("Ngọc Huyền", studio.Voice!.Id);
+    });
+
+    [Fact]
+    public Task A_new_video_never_takes_the_name_of_a_picture_already_there() => Run(async (host, studio) =>
+    {
+        File.WriteAllText(Path.Combine(host.Studio.Folder, "Explorer duyệt tệp bằng nhiều tab.jpg"), "ảnh của người dùng");
+        studio.Show(StudioSection.Video);
+        _ = studio.BuildCommand.ExecuteAsync(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        Assert.EndsWith("nhiều tab (2).mp4", After(host.Studio.Jobs[0].Arguments, "--out"), StringComparison.Ordinal);
+        host.Studio.End();
     });
 
     [Fact]
@@ -277,9 +383,9 @@ public class StudioTests
         var video = studio.Outputs.OfType<StudioOutput>().Single();
         Assert.True(video.IsVideo);
         await studio.RemoveAsync(video);
-        Assert.Equal(["bai.jpg", "bai.json", "bai.mp4", "bai.srt"], host.Files.Recycled.Order());
+        Assert.Equal(["bai.jpg", "bai.mp4", "bai.mp4.json", "bai.srt"], host.Files.Recycled.Order());
         Assert.True(studio.NoOutputs);
-    }, host => { foreach (string ending in new[] { ".mp4", ".srt", ".jpg", ".json" }) File.WriteAllText(Path.Combine(host.Studio.Folder, "bai" + ending), ""); });
+    }, host => { foreach (string ending in new[] { ".mp4", ".srt", ".jpg", ".mp4.json", ".json" }) File.WriteAllText(Path.Combine(host.Studio.Folder, "bai" + ending), ""); });
 
     [Fact]
     public Task A_result_can_be_shown_in_the_files_page() => Run(async (host, studio) =>

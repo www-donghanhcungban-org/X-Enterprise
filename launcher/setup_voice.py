@@ -15,6 +15,8 @@ REQUIREMENTS = Path(__file__).resolve().parents[1] / "requirements"
 LOCK = REQUIREMENTS / "voice.txt"
 MODELS = REQUIREMENTS / "voice-models.json"
 PYTHON = HOME / "venv/Scripts/python.exe"
+# Ghi lại môi trường được cài từ tệp khoá nào, để biết khi nào cần cài lại.
+INSTALLED = HOME / "venv/khoa.txt"
 GB = 1024**3
 # Đo trên máy phát triển: thư viện CUDA khoảng 6 GB, model 2,4 GB, FFmpeg 0,2 GB. Chừa thêm chỗ cho Windows.
 NEED = 11 * GB
@@ -25,6 +27,15 @@ FFMPEG = (
     "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
     "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
 )
+
+
+def lock_id() -> str:
+    # Git có thể đổi kiểu xuống dòng; read_text đưa về một kiểu.
+    return hashlib.sha256(LOCK.read_text(encoding="utf-8").encode()).hexdigest()
+
+
+def snapshot(repo: str, revision: str) -> Path:
+    return HOME / "models/hub" / f"models--{repo.replace('/', '--')}" / "snapshots" / revision
 
 
 def digest(path: Path) -> str:
@@ -46,9 +57,10 @@ def matches(path: Path, size: int, expected: str) -> bool:
 def models() -> None:
     """Fill a private Hugging Face cache with the pinned revisions, so the worker runs offline."""
     for repo, pinned in json.loads(MODELS.read_text(encoding="utf-8")).items():
-        cache = HOME / "models/hub" / f"models--{repo.replace('/', '--')}"
+        folder = snapshot(repo, pinned["revision"])
+        cache = folder.parents[1]
         for name, file in pinned["files"].items():
-            target = cache / "snapshots" / pinned["revision"] / name
+            target = folder / name
             if matches(target, file["size"], file["hash"]):
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -84,6 +96,7 @@ def runtime() -> None:
         check=True,
         timeout=INSTALL_TIMEOUT,
     )
+    INSTALLED.write_text(lock_id(), encoding="ascii")
 
 
 def ffmpeg() -> None:

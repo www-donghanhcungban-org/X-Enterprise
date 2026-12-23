@@ -165,6 +165,8 @@ class Scene:
         self.labels = LABELS[lesson["lang"]]
         self.seconds = self.data["slot"]
         self.shots = [self.open(self.data[key]) for key in ("image", "after") if self.data.get(key)]
+        if len(self.shots) == 2 and self.shots[1].size != self.shots[0].size:
+            self.shots[1] = self.shots[1].resize(self.shots[0].size, Image.Resampling.LANCZOS)
         self.view = self.place_shot()
         self.bare = self.backdrop()
         self.full = self.bare.copy()
@@ -348,7 +350,12 @@ class Scene:
         if focus and light > 0:
             pad = 5
             ring = [*place(focus[0] - pad, focus[1] - pad), *place(focus[2] + pad, focus[3] + pad)]
+            whole = (ring[2] - ring[0]) * (ring[3] - ring[1])
             ring = [max(2, ring[0]), max(2, ring[1]), min(size[0] - 3, ring[2]), min(size[1] - 3, ring[3])]
+            # Máy quay chưa lùi tới vùng nhấn thì chưa nhấn; vùng ló ra tới đâu thì sáng dần tới đó.
+            across, down = max(0.0, ring[2] - ring[0]), max(0.0, ring[3] - ring[1])
+            light *= smooth(across * down / whole) if min(across, down) >= 6 * self.scale else 0
+        if focus and light > 0:
             mask = Image.new("L", size, round(255 * (1 - 0.5 * light)))
             ImageDraw.Draw(mask).rounded_rectangle(ring, 12 * self.scale, fill=255)
             made = Image.composite(made, Image.new("RGB", size, "black"), mask)
@@ -366,11 +373,7 @@ class Scene:
         wide, high = made.size
         share = 1 - smooth((t - 0.3 * self.seconds) / 1.8)
         edge = round(wide * share)
-        after = self.shots[1]
-        ratio = after.width / self.shots[0].width
-        shown = after.resize(
-            made.size, Image.Resampling.BICUBIC, box=tuple(value * ratio for value in box), reducing_gap=2.0
-        )
+        shown = self.shots[1].resize(made.size, Image.Resampling.BICUBIC, box=box, reducing_gap=2.0)
         made.paste(shown.crop((edge, 0, wide, high)), (edge, 0))
         pen = ImageDraw.Draw(made)
         if 0 < edge < wide:
