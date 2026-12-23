@@ -17,12 +17,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import wave
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from launcher.setup_voice import HOME, MODELS, PYTHON
+from launcher.setup_voice import HOME, INSTALLED, MODELS, PYTHON, lock_id, matches, snapshot
 
 WORKER = Path(__file__).with_name("voice_worker.py")
 WORDS = Path(__file__).with_name("voice_words.json")
@@ -44,7 +46,16 @@ MOST_ERRORS = 0.125
 ATTEMPTS = 3
 SAMPLE_SECONDS = (3.0, 60.0)
 MOST_TEXT = 20_000
+# Văn bản dài được đọc và nghe lại theo từng đoạn chừng này ký tự, dưới một phút mỗi đoạn.
+PASSAGE = 700
+# Cùng khoảng nghỉ giữa hai câu trong voice_worker.py.
+PAUSE = 0.32
 MARK = "Giọng đọc do AI tạo (VieNeu-TTS v3 Turbo)"
+CODECS = {
+    ".wav": ["-c:a", "pcm_s16le"],
+    ".mp3": ["-c:a", "libmp3lame", "-b:a", "192k"],
+    ".m4a": ["-c:a", "aac", "-b:a", "192k"],
+}
 
 
 class VoiceError(RuntimeError):
@@ -89,14 +100,34 @@ def choose(device: str, need: int = NEED_VRAM) -> tuple[str, str]:
 
 
 def installed() -> bool:
+    """Everything is present and is the version this source tree pins."""
+
+    def says(path: Path, wanted: str) -> bool:
+        return path.is_file() and path.read_text(encoding="ascii").strip() == wanted
+
     pinned = json.loads(MODELS.read_text(encoding="utf-8"))
-    refs = (HOME / "models/hub" / f"models--{repo.replace('/', '--')}" / "refs/main" for repo in pinned)
-    return PYTHON.is_file() and FFMPEG.is_file() and all(ref.is_file() for ref in refs)
+    return (
+        PYTHON.is_file()
+        and FFMPEG.is_file()
+        and says(INSTALLED, lock_id())
+        and all(
+            says(snapshot(repo, model["revision"]).parents[1] / "refs/main", model["revision"])
+            for repo, model in pinned.items()
+        )
+    )
 
 
 def require() -> None:
     if not installed():
-        raise VoiceError("Chưa cài giọng đọc. Chạy: python launcher/setup_voice.py")
+        raise VoiceError("Chưa cài giọng đọc, hoặc bản cài đã cũ. Chạy: python launcher/setup_voice.py")
+    for repo, model in json.loads(MODELS.read_text(encoding="utf-8")).items():
+        for name, file in model["files"].items():
+            # Model kèm mã Python được chạy lúc nạp, nên kiểm lại ngay trước khi dùng chứ không chỉ lúc cài.
+            path = snapshot(repo, model["revision"]) / name
+            if path.suffix == ".py" and not matches(path, file["size"], file["hash"]):
+                raise VoiceError(
+                    f"Tệp mã {name} của model đã bị thay đổi. Chạy lại: python launcher/setup_voice.py"
+                )
 
 
 # ---- Giọng ----
@@ -198,8 +229,8 @@ def enroll(name: str, sample: Path, owner: str, consent: Path | None) -> dict[st
     )
     if not volume or float(volume[1]) < -50:
         raise VoiceError("Mẫu gần như im lặng. Thu lại gần micro hơn.")
-    VOICES.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=VOICES, prefix=".tao-") as made:
+    # Làm trong thư mục tạm của hệ thống: bị dừng giữa chừng thì mẫu giọng người thật không nằm lại trong kho giọng.
+    with tempfile.TemporaryDirectory(prefix="xmcp-giong-") as made:
         temp = Path(made) / name
         temp.mkdir()
         # Model chỉ dùng 8 giây đầu sau khi bỏ khoảng lặng, nên không giữ phần thừa của giọng người thật.
@@ -218,6 +249,11 @@ def enroll(name: str, sample: Path, owner: str, consent: Path | None) -> dict[st
             "48000",
             temp / "sample.wav",
         )
+        kept = seconds(temp / "sample.wav")
+        if kept < low:
+            raise VoiceError(
+                f"Bỏ khoảng lặng ở đầu thì mẫu chỉ còn {kept:.1f} giây tiếng nói, cần ít nhất {low:.0f}. Thu lại."
+            )
         proof: dict[str, str] = {"kind": "self"}
         if consent is not None:
             proof = {"kind": "file", "name": "consent" + consent.suffix.lower(), "sha256": digest(consent)}
@@ -232,14 +268,35 @@ def enroll(name: str, sample: Path, owner: str, consent: Path | None) -> dict[st
         (temp / "profile.json").write_text(
             json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-        temp.rename(folder)
+        store(temp, folder)
     return profile
+
+
+def store(made: Path, folder: Path) -> None:
+    """Move a finished profile into the collection in one step, also from another drive."""
+    sweep()
+    VOICES.mkdir(parents=True, exist_ok=True)
+    try:
+        made.rename(folder)
+    except OSError:
+        # Thư mục tạm nằm ở ổ đĩa khác thì phải chép, rồi mới đổi tên trong cùng ổ.
+        with tempfile.TemporaryDirectory(dir=VOICES, prefix=".tao-") as near:
+            shutil.copytree(made, Path(near) / folder.name)
+            (Path(near) / folder.name).rename(folder)
+
+
+def sweep() -> None:
+    """Remove half-made voices that a killed run left behind."""
+    for left in VOICES.glob(".tao-*"):
+        if time.time() - left.stat().st_mtime > 3600:
+            shutil.rmtree(left, ignore_errors=True)
 
 
 def forget(name: str) -> None:
     """Withdraw consent: remove the sample, the proof and the profile."""
     folder = profile_folder(name)
-    if not (folder / "profile.json").is_file():
+    sweep()
+    if not folder.is_dir():
         raise VoiceError(f"Không có giọng {name}.")
     shutil.rmtree(folder)
 
@@ -404,15 +461,70 @@ def writable(folder: Path) -> None:
         ) from problem
 
 
+def fresh(out: Path, *beside: Path) -> Path:
+    """The record that goes with `out`. Refuse to replace files that an earlier run did not make."""
+    record = out.with_name(out.name + ".json")
+    if not record.exists():
+        for path in (out, *beside):
+            if path.exists():
+                raise VoiceError(
+                    f"Đã có tệp {path.name} ở đó và không phải do lần trước tạo ra. Chọn tên khác."
+                )
+    return record
+
+
+def deliver(made: Path | str, target: Path) -> None:
+    """Copy beside the target, then rename, so nobody ever sees half a file."""
+    part = target.with_name(target.name + ".part")
+    if isinstance(made, str):
+        part.write_text(made, encoding="utf-8")
+    else:
+        shutil.copyfile(made, part)
+    part.replace(target)
+
+
+def passages(parts: list[str]) -> list[list[str]]:
+    """Group sentences so that each group is checked, and read again, on its own."""
+    groups: list[list[str]] = [[]]
+    for part in parts:
+        if groups[-1] and sum(map(len, groups[-1])) + len(part) > PASSAGE:
+            groups.append([])
+        groups[-1].append(part)
+    return groups
+
+
+def join(takes: list[dict[str, Any]], out: Path) -> dict[str, Any]:
+    """Put the passages together with the usual pause and move their marks along."""
+    marks, frames = [], 0
+    with wave.open(str(out), "wb") as whole:
+        for number, take in enumerate(takes):
+            with wave.open(str(take["out"])) as piece:
+                rate = piece.getframerate()
+                if number == 0:
+                    whole.setparams(piece.getparams())
+                else:
+                    gap = round(PAUSE * rate)
+                    whole.writeframes(bytes(gap * piece.getsampwidth() * piece.getnchannels()))
+                    frames += gap
+                marks += [
+                    {**mark, "start": round(mark["start"] + frames / rate, 3)} for mark in take["sentences"]
+                ]
+                whole.writeframes(piece.readframes(piece.getnframes()))
+                frames += piece.getnframes()
+    made: dict[str, Any] = {"sentences": marks, "duration": round(frames / rate, 3)}
+    if all("heard" in take for take in takes):
+        counts = [max(len(take["words"]), 1) for take in takes]
+        wrong = sum(take["errors"] * count for take, count in zip(takes, counts, strict=True))
+        made |= {
+            "errors": round(wrong / sum(counts), 3),
+            "heard": " ".join(take["heard"] for take in takes),
+        }
+    return made
+
+
 def publish(raw: Path, out: Path, voice: str, marks: list[dict[str, Any]]) -> None:
     """Level the loudness, mark the file as AI speech, and keep a machine-readable record beside it."""
-    codec = {
-        ".wav": ["-c:a", "pcm_s16le"],
-        ".mp3": ["-c:a", "libmp3lame", "-b:a", "192k"],
-        ".m4a": ["-c:a", "aac", "-b:a", "192k"],
-    }
-    if out.suffix.lower() not in codec:
-        raise VoiceError("Tệp ra phải là .wav, .mp3 hoặc .m4a.")
+    made = raw.with_name("xong" + out.suffix.lower())
     ffmpeg(
         "-i",
         raw,
@@ -420,10 +532,10 @@ def publish(raw: Path, out: Path, voice: str, marks: list[dict[str, Any]]) -> No
         "loudnorm=I=-16:TP=-1.5:LRA=11",
         "-ar",
         "48000",
-        *codec[out.suffix.lower()],
+        *CODECS[out.suffix.lower()],
         "-metadata",
         f"comment={MARK}",
-        out,
+        made,
     )
     pinned = json.loads(MODELS.read_text(encoding="utf-8"))
     record = {
@@ -432,12 +544,12 @@ def publish(raw: Path, out: Path, voice: str, marks: list[dict[str, Any]]) -> No
         "models": {repo: model["revision"] for repo, model in pinned.items()},
         "voice": voice,
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
-        "audio_sha256": digest(out),
+        "audio_sha256": digest(made),
         "sentences": marks,
     }
-    out.with_name(out.name + ".json").write_text(
-        json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    # Hồ sơ trước, âm thanh sau: thấy tệp âm thanh thì chắc chắn đã có hồ sơ ghi rõ giọng AI.
+    deliver(json.dumps(record, ensure_ascii=False, indent=2), out.with_name(out.name + ".json"))
+    deliver(made, out)
 
 
 def read(
@@ -449,25 +561,46 @@ def read(
     parts = sentences(text)
     if not parts:
         raise VoiceError("Chưa có nội dung để đọc.")
+    if out.suffix.lower() not in CODECS:
+        raise VoiceError("Tệp ra phải là .wav, .mp3 hoặc .m4a.")
+    fresh(out)
     writable(out.parent)
     with tempfile.TemporaryDirectory(prefix="xmcp-giong-") as folder:
-        raw = Path(folder) / "doc.wav"
-        jobs = [{"id": "doc", "voice": voice, "sentences": parts, "out": str(raw), "seed": seed}]
-        take: dict[str, Any] = {}
-        # Nghe lại là bước không đo được dọc đường, nên dành sẵn phần cuối thanh tiến độ cho nó.
-        share = 0.7 if check else 1.0
+        jobs = [
+            {
+                "id": str(number),
+                "voice": voice,
+                "sentences": group,
+                "out": str(Path(folder) / f"{number}.wav"),
+                "seed": seed,
+            }
+            for number, group in enumerate(passages(parts))
+        ]
+        takes: dict[str, dict[str, Any]] = {}
+        said = {job["id"]: 0 for job in jobs}
+        heard: set[str] = set()
+        share, reached = 0.7 if check else 1.0, 0.0
         for line in narrate(jobs, check, device) if check else speak(jobs, device):
             if "said" in line:
-                note = f"Đọc câu {line['said']}/{line['of']}"
-                yield {"progress": round(share * line["said"] / line["of"], 3), "note": note}
+                # Đọc lại một đoạn thì số câu đã đọc không lùi.
+                said[line["job"]] = max(said[line["job"]], line["said"])
+                done = sum(said.values())
+                reached = max(reached, round(share * done / len(parts), 3))
+                yield {"progress": reached, "note": f"Đọc câu {done}/{len(parts)}"}
             elif "checked" in line:
-                take = line["checked"]["doc"]
+                takes = line["checked"]
+            elif "id" in line and "heard" in line:
+                heard.add(line["id"])
+                reached = max(reached, round(share + (0.98 - share) * len(heard) / len(jobs), 3))
+                yield {"progress": reached, "note": f"Nghe lại đoạn {len(heard)}/{len(jobs)}"}
             elif "id" in line:
-                take = take or line
-                if check and "heard" not in line:
+                takes[line["id"]] = line
+                if check and len(takes) == len(jobs) and not heard:
                     yield {"progress": share, "note": "Nghe lại để kiểm"}
             else:
                 yield line
+        raw = Path(folder) / "doc.wav"
+        take = join([takes[job["id"]] for job in jobs], raw)
         publish(raw, out, voice, take["sentences"])
         measured = {key: take[key] for key in ("duration", "errors", "heard") if key in take}
         yield {"file": str(out), **measured}
@@ -478,7 +611,7 @@ def trial(name: str, device: str = "auto") -> Iterator[dict[str, Any]]:
     known = speaker(name)
     folder = Path(known["sample"]).parent if "sample" in known else HOME / "thu"
     made = folder / f"nghe-thu-{hashlib.sha256(name.encode()).hexdigest()[:12]}.mp3"
-    if made.is_file():
+    if made.is_file() and made.stat().st_size:
         yield {"file": str(made)}
     else:
         yield from read(TRIAL, name, made, device)

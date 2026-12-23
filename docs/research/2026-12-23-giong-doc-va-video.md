@@ -55,6 +55,7 @@ pip-audit không tra được torch bản CUDA. Quét riêng torch 2.8.0 ra 9 l�
 - Nhân bản mới thử bằng mẫu do chính giọng có sẵn tạo ra. Chưa thử với giọng người thật và micro thật.
 - Chưa có người nghe chấm điểm, mọi con số ở trên do máy đo.
 - Chưa chạy trên máy không có GPU NVIDIA hoặc máy khác.
+- Chưa đóng dấu chìm vào âm thanh, xem hệ quả ở ADR-0007.
 
 ## Pháp lý
 

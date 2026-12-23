@@ -14,10 +14,12 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from PIL import Image
 
 from launcher import voice
 from launcher.voice import VoiceError
@@ -37,7 +39,10 @@ KINDS = {
 TRANSITIONS = {"fade", "slide", "push", "zoom", "wipe", "none"}
 # X-Studio chừa 0,75 giây mỗi cảnh; thêm một phần tư giây để lời đọc không bị dồn nhanh lên.
 AIR = 1.0
-MOST_SCENE = 20 - AIR
+# X-Studio từ chối cảnh quá 20 giây. Video làm tròn lên giây chẵn, phần lẻ chia đều cho từ 3 cảnh trở lên.
+MOST_SCENE = 20 - AIR - 0.5
+# X-Studio cũng từ chối video mà lời đọc chiếm chưa tới 55% thời lượng.
+LEAST_SPOKEN = 0.55
 # Phần của thanh tiến độ dành cho lời đọc; còn lại là dựng hình.
 VOICED = 0.4
 
@@ -64,9 +69,12 @@ def load(path: Path) -> dict[str, Any]:
         if not ok:
             raise VoiceError(f"{path.name}: {message}")
 
-    need(isinstance(lesson, dict) and lesson.get("lang") in {"vi", "en"}, "“lang” phải là vi hoặc en.")
+    def one_of(value: object, options: Iterable[str]) -> bool:
+        return isinstance(value, str) and value in options
+
+    need(isinstance(lesson, dict) and one_of(lesson.get("lang"), ("vi", "en")), "“lang” phải là vi hoặc en.")
     need(isinstance(lesson.get("title"), str) and 0 < len(lesson["title"]) <= 140, "thiếu “title”.")
-    need(lesson.setdefault("kind", "huong-dan") in KINDS, "“kind” phải là " + ", ".join(KINDS) + ".")
+    need(one_of(lesson.setdefault("kind", "huong-dan"), KINDS), "“kind” phải là " + ", ".join(KINDS) + ".")
     size = lesson.get("size")
     need(
         isinstance(size, list) and len(size) == 2 and all(isinstance(n, int) and n > 0 for n in size),
@@ -88,9 +96,19 @@ def load(path: Path) -> dict[str, Any]:
                 f"{where}: “{key}” phải là tên ảnh nằm cạnh tệp bài.",
             )
             need((path.parent / image).is_file(), f"{where}: không thấy ảnh {image}.")
+            try:
+                with Image.open(path.parent / image) as picture:
+                    wide, high = picture.size
+            except (OSError, Image.DecompressionBombError):
+                raise VoiceError(f"{path.name}: {where}: không mở được ảnh {image}.") from None
+            # Vùng nhấn và máy quay tính theo “size”; ảnh khác tỷ lệ thì chỉ sai chỗ.
+            need(
+                abs(wide * size[1] / (high * size[0]) - 1) < 0.02,
+                f"{where}: ảnh {image} là {wide}×{high}, khác tỷ lệ với “size” {size[0]}×{size[1]}.",
+            )
         need("after" not in scene or "image" in scene, f"{where}: có “after” thì cần “image”.")
         need(
-            scene.get("transition") is None or scene["transition"] in TRANSITIONS,
+            scene.get("transition") is None or one_of(scene["transition"], TRANSITIONS),
             f"{where}: “transition” phải là " + ", ".join(sorted(TRANSITIONS)) + ".",
         )
         points = scene.get("points", [])
@@ -195,6 +213,7 @@ def build(
     voice.require()
     if music and not music.is_file():
         raise VoiceError(f"Không thấy tệp nhạc {music}.")
+    voice.fresh(out, out.with_suffix(".srt"), out.with_suffix(".jpg"))
     voice.writable(out.parent)
     speaker = speaker or (voice.ENGLISH if lesson["lang"] == "en" else voice.DEFAULT)
     scenes = lesson["scenes"]
@@ -230,16 +249,21 @@ def build(
             take = takes[str(number)]
             if take["duration"] > MOST_SCENE:
                 raise VoiceError(
-                    f"Cảnh {number + 1} đọc mất {take['duration']:.0f} giây, tối đa {MOST_SCENE:.0f}. Tách thành hai cảnh."
+                    f"Cảnh {number + 1} đọc mất {take['duration']:.0f} giây, tối đa {MOST_SCENE:.1f}. Tách thành hai cảnh."
                 )
             timing = {"audio": take["out"], "duration": take["duration"], "words": take["words"]}
             plan.append({**scene, **pictures(path, scene), **timing})
         spoken = sum(take["duration"] for take in takes.values())
+        target = math.ceil(spoken + AIR * len(scenes))
+        if spoken < LEAST_SPOKEN * target:
+            raise VoiceError(
+                f"Lời đọc chỉ dài {spoken:.1f} giây cho {len(scenes)} cảnh, video sẽ trống. Viết thêm lời hoặc bớt cảnh."
+            )
         for line in render(
             {
                 "root": str(root),
                 "quality": quality,
-                "seconds": math.ceil(spoken + AIR * len(scenes)),
+                "seconds": target,
                 "kind": kind or lesson["kind"],
                 "lang": lesson["lang"],
                 "size": lesson["size"],
@@ -278,16 +302,11 @@ def finish(
             for take in takes.values()
         ],
     }
-    # Chép qua tệp tạm cùng thư mục rồi đổi tên, nên không bao giờ thấy video dở dang.
-    for made, target in (
-        (root / "tutorial.srt", out.with_suffix(".srt")),
-        (root / "tutorial.jpg", out.with_suffix(".jpg")),
-        (marked, out),
-    ):
-        part = target.with_name(target.name + ".part")
-        part.write_bytes(made.read_bytes())
-        part.replace(target)
-    out.with_suffix(".json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Hồ sơ trước, video sau cùng: thấy video thì chắc chắn đã có đủ các tệp đi kèm.
+    voice.deliver(json.dumps(record, ensure_ascii=False, indent=2), out.with_name(out.name + ".json"))
+    voice.deliver(root / "tutorial.srt", out.with_suffix(".srt"))
+    voice.deliver(root / "tutorial.jpg", out.with_suffix(".jpg"))
+    voice.deliver(marked, out)
     return {
         "video": str(out),
         "duration": report["duration_s"],

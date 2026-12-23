@@ -1,11 +1,15 @@
 """Voice rules that must hold without a GPU, a model or FFmpeg: consent, device choice, retries, timing."""
 
+import hashlib
 import importlib
 import json
+import os
 import re
+import shutil
 import sys
 import tempfile
 import unittest
+import wave
 from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
@@ -121,13 +125,13 @@ class CloneTests(unittest.TestCase):
             ("VOICES", self.root / "voices"),
             ("require", lambda: None),
             ("ffmpeg", ffmpeg),
-            ("seconds", lambda _: self.length),
+            ("seconds", lambda path: self.length if path == self.sample else self.kept),
             ("presets", lambda: [{"id": "Ngọc Huyền", "about": ""}]),
         ):
             patcher = patch.object(voice, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.length = 10.0
+        self.length, self.kept = 10.0, 8.5
 
     def test_owner_consent_is_recorded_and_can_be_withdrawn(self):
         proof = self.root / "dong-y.M4A"
@@ -169,7 +173,50 @@ class CloneTests(unittest.TestCase):
             self.length, self.volume = length, f"mean_volume: {volume} dB"
             with self.subTest(message=message, name=name), self.assertRaisesRegex(VoiceError, message):
                 voice.enroll(name, self.sample, owner, consent)
+        self.length, self.volume, self.kept = 10, "mean_volume: -20 dB", 1.0
+        with self.assertRaisesRegex(VoiceError, "chỉ còn 1.0 giây"):
+            voice.enroll("toi", self.sample, "Tôi", None)
         self.assertFalse((self.root / "voices").exists())
+
+    def test_stopping_midway_never_leaves_the_sample_in_the_collection(self):
+        proof = self.root / "dong-y.txt"
+        proof.write_text("đồng ý", encoding="utf-8")
+        with (
+            patch.object(shutil, "copyfile", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            voice.enroll("chi-lan", self.sample, "Nguyễn Lan", proof)
+        self.assertFalse((self.root / "voices").exists())
+
+    def test_a_temporary_folder_on_another_drive_still_works(self):
+        real = Path.rename
+
+        def rename(path, target):
+            if path.parent.parent != self.root / "voices":
+                raise OSError(18, "khác ổ đĩa")
+            return real(path, target)
+
+        with patch.object(Path, "rename", rename):
+            voice.enroll("toi", self.sample, "Tôi", None)
+        self.assertEqual([path.name for path in (self.root / "voices").iterdir()], ["toi"])
+        self.assertIn("sample", voice.speaker("toi"))
+
+    def test_leftovers_of_a_killed_run_are_removed(self):
+        voice.enroll("toi", self.sample, "Tôi", None)
+        old, new = self.root / "voices/.tao-cu", self.root / "voices/.tao-moi"
+        for folder in (old, new):
+            folder.mkdir()
+            (folder / "sample.wav").write_bytes(b"giong")
+        os.utime(old, (0, 0))
+        voice.forget("toi")
+        # Lượt khác có thể đang tạo giọng, nên chỉ dọn phần đã cũ.
+        self.assertEqual([path.name for path in (self.root / "voices").iterdir()], [".tao-moi"])
+
+    def test_a_damaged_profile_can_still_be_forgotten(self):
+        voice.enroll("toi", self.sample, "Tôi", None)
+        (self.root / "voices/toi/profile.json").unlink()
+        voice.forget("toi")
+        self.assertEqual(list((self.root / "voices").iterdir()), [])
 
     def test_command_line_demands_a_statement_of_consent(self):
         command = ["voice", "enroll", "toi", "--sample", str(self.sample), "--owner", "A"]
@@ -248,29 +295,127 @@ class NarrationTests(unittest.TestCase):
 
 
 class ReadTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def sound(self, path, seconds, value=1000):
+        with wave.open(str(path), "wb") as made:
+            made.setparams((1, 2, 48_000, 0, "NONE", ""))
+            made.writeframes(value.to_bytes(2, "little", signed=True) * round(seconds * 48_000))
+
+    def speak(self, jobs, _device):
+        yield {"device": "cpu", "reason": "thử"}
+        for job in jobs:
+            count = len(job["sentences"])
+            for n in range(1, count + 1):
+                yield {"job": job["id"], "said": n, "of": count}
+            self.sound(job["out"], 1.5)
+            marks = [
+                {"text": text, "start": 0.5 * n, "duration": 0.4} for n, text in enumerate(job["sentences"])
+            ]
+            yield {"id": job["id"], "out": job["out"], "duration": 1.5, "sentences": marks}
+
     def test_reading_reports_progress_and_only_the_finished_file(self):
-        with tempfile.TemporaryDirectory() as folder:
-            out = Path(folder) / "doc.mp3"
+        out = self.root / "doc.mp3"
+        with patch.object(voice, "speak", self.speak), patch.object(voice, "publish") as publish:
+            lines = list(voice.read("Một. Hai.", "v", out))
+        self.assertEqual([line.get("progress") for line in lines], [None, 0.5, 1.0, None])
+        self.assertEqual(lines[-1], {"file": str(out), "duration": 1.5})
+        publish.assert_called_once()
 
-            def speak(jobs, _device):
-                yield {"device": "cpu", "reason": "thử"}
-                for n in (1, 2):
-                    yield {"job": "doc", "said": n, "of": 2}
-                yield {"id": "doc", "out": jobs[0]["out"], "duration": 3.0, "sentences": []}
+    def test_a_long_text_is_checked_passage_by_passage(self):
+        text = " ".join(f"Đây là câu số {n} trong một văn bản dài." for n in range(60))
+        read = []
 
-            with (
-                patch.object(voice, "speak", speak),
-                patch.object(voice, "publish") as publish,
-            ):
-                lines = list(voice.read("Một. Hai.", "v", out))
-            self.assertEqual([line.get("progress") for line in lines], [None, 0.5, 1.0, None])
-            self.assertEqual(lines[-1], {"file": str(out), "duration": 3.0})
-            publish.assert_called_once()
+        def speak(jobs, device):
+            read.append([job["id"] for job in jobs])
+            yield from self.speak(jobs, device)
+
+        def perform(_task, jobs, _device, _need):
+            for job in jobs:
+                # Đoạn thứ hai sai ở lần đọc đầu.
+                wrong = 0.5 if Path(job["wav"]).name == "1-0.wav" else 0.0
+                yield {"id": job["id"], "heard": "nghe", "errors": wrong, "words": [{}] * 10}
+
+        with (
+            patch.object(voice, "speak", speak),
+            patch.object(voice, "perform", perform),
+            patch.object(voice, "publish") as publish,
+        ):
+            lines = list(voice.read(text, "v", self.root / "dai.mp3", check="vi"))
+        groups = voice.passages(voice.sentences(text))
+        self.assertGreater(len(groups), 2)
+        self.assertTrue(all(sum(map(len, group)) <= voice.PASSAGE for group in groups))
+        self.assertEqual(read, [[str(n) for n in range(len(groups))], ["1"]])
+        shares = [line["progress"] for line in lines if "progress" in line]
+        self.assertEqual(shares, sorted(shares))
+        self.assertLess(shares[-1], 1)
+        length = round(1.5 * len(groups) + voice.PAUSE * (len(groups) - 1), 3)
+        self.assertEqual((lines[-1]["duration"], lines[-1]["errors"]), (length, 0.0))
+        marks = publish.call_args.args[3]
+        self.assertEqual([mark["text"] for mark in marks], voice.sentences(text))
+        self.assertAlmostEqual(marks[len(groups[0])]["start"], 1.5 + voice.PAUSE, places=3)
+
+    def test_passages_keep_every_sentence_in_order(self):
+        long = "a" * (voice.PASSAGE + 50)
+        self.assertEqual(voice.passages(["một", long, "hai"]), [["một"], [long], ["hai"]])
+        self.assertEqual(voice.passages(["một", "hai"]), [["một", "hai"]])
+
+    def test_errors_weigh_by_length(self):
+        for name in ("a", "b"):
+            self.sound(self.root / f"{name}.wav", 0.5)
+        takes = [
+            {"out": self.root / "a.wav", "sentences": [], "heard": "x", "errors": 0.1, "words": [{}] * 90},
+            {"out": self.root / "b.wav", "sentences": [], "heard": "y", "errors": 1.0, "words": [{}] * 10},
+        ]
+        self.assertEqual(voice.join(takes, self.root / "ca.wav")["errors"], 0.19)
+
+    def test_a_stopped_encoder_leaves_no_file(self):
+        out = self.root / "ra/doc.mp3"
+        out.parent.mkdir()
+
+        def ffmpeg(*args):
+            Path(args[-1]).write_bytes(b"do dang")
+            raise KeyboardInterrupt
+
+        with (
+            patch.object(voice, "speak", self.speak),
+            patch.object(voice, "ffmpeg", ffmpeg),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            list(voice.read("Một câu.", "v", out))
+        self.assertEqual(list(out.parent.iterdir()), [])
+
+    def test_a_finished_reading_has_its_record_and_may_be_made_again(self):
+        out = self.root / "doc.mp3"
+        with (
+            patch.object(voice, "speak", self.speak),
+            patch.object(voice, "ffmpeg", lambda *args: Path(args[-1]).write_bytes(b"am thanh")),
+        ):
+            list(voice.read("Một câu.", "v", out))
+            list(voice.read("Một câu.", "v", out))
+        record = json.loads((self.root / "doc.mp3.json").read_text(encoding="utf-8"))
+        self.assertTrue(record["ai_generated"])
+        self.assertEqual(record["audio_sha256"], voice.digest(out))
+        self.assertEqual({path.name for path in self.root.iterdir()}, {"doc.mp3", "doc.mp3.json"})
+
+    def test_a_recording_of_the_user_is_never_replaced(self):
+        out = self.root / "ghi-am.wav"
+        out.write_bytes(b"cua nguoi dung")
+        with self.assertRaisesRegex(VoiceError, "Đã có tệp ghi-am.wav"):
+            list(voice.read("Một câu.", "v", out))
+        self.assertEqual(out.read_bytes(), b"cua nguoi dung")
 
     def test_limits(self):
-        for text, message in (("  ", "Chưa có nội dung"), ("a" * (voice.MOST_TEXT + 1), "tối đa")):
+        for text, name, message in (
+            ("  ", "a.mp3", "Chưa có nội dung"),
+            ("a" * (voice.MOST_TEXT + 1), "a.mp3", "tối đa"),
+            ("Một câu.", "a.ogg", "phải là .wav"),
+        ):
             with self.assertRaisesRegex(VoiceError, message):
-                list(voice.read(text, "v", Path("a.mp3")))
+                list(voice.read(text, "v", self.root / name))
 
 
 class TimingTests(unittest.TestCase):
@@ -347,7 +492,47 @@ class PinTests(unittest.TestCase):
         for name in ("gradio", "pillow", "fastapi"):
             self.assertNotRegex(lock, rf"(?m)^{name}==")
 
-    def test_no_model_file_can_run_code_when_loaded(self):
+    def test_an_old_or_changed_installation_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            code = b"print(1)"
+            blob = hashlib.sha1(b"blob 8\0" + code, usedforsecurity=False).hexdigest()
+            models = home / "models.json"
+            models.write_text(
+                json.dumps(
+                    {"a/b": {"revision": "r1", "files": {"m.py": {"size": 8, "hash": f"git:{blob}"}}}}
+                ),
+                encoding="utf-8",
+            )
+            snapshot = home / "models/hub/models--a--b/snapshots/r1"
+            for path, content in (
+                (home / "python.exe", b""),
+                (home / "ffmpeg.exe", b""),
+                (home / "khoa.txt", setup_voice.lock_id().encode()),
+                (home / "models/hub/models--a--b/refs/main", b"r1"),
+                (snapshot / "m.py", code),
+            ):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            with (
+                patch.object(setup_voice, "HOME", home),
+                patch.object(voice, "MODELS", models),
+                patch.object(voice, "PYTHON", home / "python.exe"),
+                patch.object(voice, "FFMPEG", home / "ffmpeg.exe"),
+                patch.object(voice, "INSTALLED", home / "khoa.txt"),
+            ):
+                voice.require()
+                (snapshot / "m.py").write_bytes(b"print(2)")
+                with self.assertRaisesRegex(VoiceError, "m.py của model đã bị thay đổi"):
+                    voice.require()
+                for path in (home / "khoa.txt", home / "models/hub/models--a--b/refs/main"):
+                    kept = path.read_bytes()
+                    path.write_bytes(b"ban cu")
+                    with self.assertRaisesRegex(VoiceError, "đã cũ"):
+                        voice.require()
+                    path.write_bytes(kept)
+
+    def test_model_weights_are_never_pickles(self):
         for model in json.loads(setup_voice.MODELS.read_text(encoding="utf-8")).values():
             for name in model["files"]:
                 self.assertNotIn(Path(name).suffix, {".bin", ".pt", ".pth", ".pkl", ".ckpt"}, name)

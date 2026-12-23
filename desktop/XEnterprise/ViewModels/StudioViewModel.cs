@@ -71,8 +71,39 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public void Show(StudioSection section)
     {
         Section = section;
-        if (IsVideo && Picture is null) _ = PreviewAsync();
+        if (!IsVideo) return;
+        if (Picture is null) _ = PreviewAsync();
+        if (IsReady) _ = RefreshAsync(lessons: true);
     }
+
+    /// <summary>Đọc lại danh sách bài hoặc giọng. Bài người dùng vừa thêm hiện ra mà không cần mở lại ứng dụng.</summary>
+    async Task RefreshAsync(bool lessons)
+    {
+        try
+        {
+            if (lessons)
+            {
+                var found = (await AllAsync("tutorial", ["list"])).Select(ToLesson).ToArray();
+                if (found.SequenceEqual(Lessons)) return;
+                string? path = Lesson?.Path;
+                Fill(Lessons, found);
+                Lesson = Lessons.FirstOrDefault(l => l.Path == path) ?? Lessons.FirstOrDefault();
+            }
+            else
+            {
+                var found = (await AllAsync("voice", ["voices"])).Select(ToVoice).ToArray();
+                if (found.SequenceEqual(Voices)) return;
+                string? id = Voice?.Id;
+                Fill(Voices, found);
+                Voice = Voices.FirstOrDefault(v => v.Id == id) ?? Voices.FirstOrDefault(v => !v.Cloned);
+            }
+        }
+        // Danh sách cũ vẫn dùng được.
+        catch (StudioProblem) { }
+    }
+
+    static VoiceInfo ToVoice(JsonElement line) => new(Text(line, "id"), Text(line, "about"), line.GetProperty("cloned").GetBoolean());
+    static Lesson ToLesson(JsonElement line) => new(Text(line, "path"), Text(line, "title"), Text(line, "lang"), Text(line, "kind"));
 
     // ---- Trạng thái máy ----
 
@@ -106,13 +137,13 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             NeedsSetup = !status.GetProperty("installed").GetBoolean();
             if (NeedsSetup)
             {
-                Problem = "Máy chưa cài giọng đọc.";
+                Problem = "Máy chưa cài giọng đọc, hoặc bản cài đã cũ.";
                 loaded = false;
                 return;
             }
             var found = await Task.WhenAll(AllAsync("voice", ["voices"]), AllAsync("tutorial", ["list"]), AllAsync("tutorial", ["kinds"]));
-            Fill(Voices, found[0].Select(v => new VoiceInfo(Text(v, "id"), Text(v, "about"), v.GetProperty("cloned").GetBoolean())));
-            Fill(Lessons, found[1].Select(l => new Lesson(Text(l, "path"), Text(l, "title"), Text(l, "lang"), Text(l, "kind"))));
+            Fill(Voices, found[0].Select(ToVoice));
+            Fill(Lessons, found[1].Select(ToLesson));
             Fill(Kinds, found[2].Select(k => new VideoKind(Text(k, "id"), Text(k, "about"))));
             Voice = Voices.FirstOrDefault(v => v.Id == settings.StudioVoice) ?? Voices.FirstOrDefault(v => !v.Cloned);
             Lesson ??= Lessons.FirstOrDefault();
@@ -210,9 +241,14 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     string FreePath(string name, string ending)
     {
         string path = Path.Combine(folder, name + ending);
-        for (int number = 2; files.FileExists(path); number++) path = Path.Combine(folder, name + " (" + number + ")" + ending);
+        for (int number = 2; files.FileExists(path) || Beside(path).Any(files.FileExists); number++)
+            path = Path.Combine(folder, name + " (" + number + ")" + ending);
         return path;
     }
+
+    /// <summary>Hồ sơ giọng AI, và với video thì thêm phụ đề cùng ảnh bìa.</summary>
+    static string[] Beside(string path) => path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
+        ? [path + ".json", Path.ChangeExtension(path, ".srt"), Path.ChangeExtension(path, ".jpg")] : [path + ".json"];
 
     // ---- Dựng video ----
 
@@ -249,6 +285,8 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     [RelayCommand] public void ClearMusic() => Music = null;
 
     [ObservableProperty] public partial Bitmap? Picture { get; private set; }
+    const string Drawing = "Đang vẽ khung hình thử…";
+    [ObservableProperty] public partial string PictureNote { get; private set; } = Drawing;
 
     /// <summary>Khung hình thử của bài và thể loại đang chọn. Lần chọn sau cùng thắng.</summary>
     async Task PreviewAsync()
@@ -256,6 +294,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         preview?.Cancel();
         if (!IsVideo || Lesson is not { } lesson || Kind is not { } kind) return;
         var turn = preview = new CancellationTokenSource();
+        PictureNote = Drawing;
         string picture = Path.Combine(Path.GetTempPath(), "xe-khung-" + Guid.NewGuid().ToString("N") + ".png");
         try
         {
@@ -265,7 +304,12 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             Picture = new Bitmap(stream);
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is StudioProblem or IOException) { if (turn == preview) Picture = null; }
+        catch (Exception ex) when (ex is StudioProblem or IOException)
+        {
+            if (turn != preview) return;
+            Picture = null;
+            PictureNote = ex is StudioProblem ? ex.Message : "Chưa vẽ được khung hình thử: " + ex.Message;
+        }
         finally { try { File.Delete(picture); } catch (IOException) { } }
     }
 
@@ -317,7 +361,12 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         for (int number = 2; Voices.Any(v => v.Id == id); number++) id = wanted + "-" + number;
         List<string> arguments = ["enroll", id, "--sample", Sample!, "--owner", VoiceOwner.Trim()];
         arguments.AddRange(IsMine ? ["--self"] : ["--consent", Consent!]);
-        if (!await WorkAsync("Đang tạo giọng", "voice", arguments, null)) return;
+        if (!await WorkAsync("Đang tạo giọng", "voice", arguments, null))
+        {
+            // Bấm Dừng đúng lúc giọng vừa tạo xong: giọng đã có trong máy thì phải thấy để còn xoá được.
+            await RefreshAsync(lessons: false);
+            return;
+        }
         var made = new VoiceInfo(id, "Nhân bản · " + VoiceOwner.Trim(), true);
         Voices.Insert(0, made);
         Voice = made;
@@ -421,9 +470,12 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             detail.Append(TimeSpan.FromSeconds(Math.Round(seconds)).ToString(@"m\:ss"));
         // Máy nghe cũng có thể nhầm, nên chỉ nói số đo, không kết luận bản đọc sai.
         if (line.TryGetProperty("errors", out var errors) && errors.TryGetDouble(out double wrong))
-            detail.Append(wrong == 0 ? " · máy nghe lại khớp hoàn toàn" : " · máy nghe lại lệch " + Math.Ceiling(wrong * 100) + "% số từ, nên nghe thử");
+            detail.Append(wrong == 0 ? " · máy nghe lại khớp hoàn toàn" : " · máy nghe lại lệch " + Percent(wrong) + "% số từ, nên nghe thử");
         ResultDetail = detail.ToString();
     }
+
+    /// <summary>Làm tròn lên, để sai ít cũng không thành 0%. Bỏ phần đuôi của số thực trước, vì 0,07 × 100 ra 7,0000001.</summary>
+    internal static double Percent(double share) => Math.Ceiling(Math.Round(share * 100, 6));
 
     [RelayCommand] public void Cancel() => job?.Cancel();
     [RelayCommand] public void DismissFailure() => Failure = null;
@@ -473,12 +525,9 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public async Task RemoveAsync(StudioOutput output)
     {
         studio.StopPlaying();
-        string stem = Path.ChangeExtension(output.Path, null);
-        // Phụ đề, ảnh bìa và hồ sơ đi cùng tệp chính.
-        string[] beside = output.IsVideo ? [stem + ".srt", stem + ".jpg", stem + ".json"] : [output.Path + ".json"];
         try
         {
-            if (!await files.RecycleAsync([output.Path, .. beside.Where(files.FileExists)], Owner)) return;
+            if (!await files.RecycleAsync([output.Path, .. Beside(output.Path).Where(files.FileExists)], Owner)) return;
             if (Result?.Path == output.Path) Result = null;
             toast("Đã đưa “" + output.Name + "” vào Thùng rác.", null, null);
         }
