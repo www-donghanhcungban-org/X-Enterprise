@@ -179,8 +179,7 @@ public sealed partial class SystemLauncher : ILauncher
 
     static void Show(LaunchOptions options, string title, string program, IReadOnlyList<string> arguments, string? folder)
     {
-        // Windows Terminal coi dấu chấm phẩy là hết một lệnh, kể cả khi nằm trong nháy.
-        bool splits = arguments.Append(program).Append(folder ?? "").Any(text => text.Contains(';'));
+        bool splits = Splits(program, arguments, folder);
         string? terminal = options.Terminal == "console" || splits ? null : WindowsTerminal;
         if (options.Terminal == "windows-terminal" && terminal is null && !splits) throw new LaunchProblem("Máy chưa có Windows Terminal.");
         try
@@ -192,6 +191,9 @@ public sealed partial class SystemLauncher : ILauncher
         try { Start(program, arguments, folder); }
         catch (Win32Exception ex) { throw new LaunchProblem("Chưa mở được " + Path.GetFileName(program) + ". " + ex.Message); }
     }
+
+    /// <summary>Windows Terminal coi dấu chấm phẩy là hết một lệnh, kể cả khi nằm trong nháy. Có nó thì mở bằng console.</summary>
+    internal static bool Splits(string program, IEnumerable<string> arguments, string? folder) => arguments.Append(program).Append(folder ?? "").Any(text => text.Contains(';'));
 
     internal static string[] TabArguments(string title, string? folder) =>
         ["-w", "new", "new-tab", "--title", string.Concat(title.Where(c => !char.IsControl(c))).Replace(';', '·'), "--suppressApplicationTitle", .. folder is null ? Array.Empty<string>() : ["-d", folder]];

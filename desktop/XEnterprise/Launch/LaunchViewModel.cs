@@ -85,7 +85,7 @@ public sealed partial class LaunchViewModel : ObservableObject
             Problem = ex.Message;
         }
         // Dựng lại danh sách làm mất tiêu điểm bàn phím, nên chỉ làm khi có thay đổi.
-        if (projects.Count == 0 || projects.Count != before.Count || !projects.Zip(before).All(pair => pair.First.Same(pair.Second)) ||
+        if (projects.Count != before.Count || !projects.Zip(before).All(pair => pair.First.Same(pair.Second)) ||
             !tools.Select(tool => (tool.Id, tool.Detail)).SequenceEqual(toolsBefore.Select(tool => (tool.Id, tool.Detail)))) Show(Selected?.Id);
     }
 
@@ -243,13 +243,13 @@ public sealed partial class LaunchViewModel : ObservableObject
 
     public async Task OpenToolAsync(LocalTool tool)
     {
-        if (!IsIdle) return;
+        if (Working is { } busy) { toast(busy + " Đợi xong rồi mở.", null, null); return; }
         Working = "Đang mở " + tool.Name + "…";
         try
         {
             launcher.OpenTool(tool, options);
             // Trang giữa có thể đang hiện một dự án khác, nên báo rõ thứ vừa mở.
-            toast("Đã mở " + tool.Name + " trong terminal.", null, null);
+            toast("Đã mở terminal cho " + tool.Name + ".", null, null);
             await Task.Delay(Pause);
         }
         catch (LaunchProblem ex) { toast(ex.Message, null, null); }

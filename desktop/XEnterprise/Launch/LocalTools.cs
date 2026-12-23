@@ -46,13 +46,15 @@ public static partial class LocalTools
                 found.Add(new(id, Servers, name, folder, PowerShell, ["-NoProfile", "-NoExit", "-File", script, argument], Path.GetDirectoryName(script)!));
         if (exists(Ssh))
             foreach (string alias in sshLines.Select(line => HostLine.Match(line)).Where(match => match.Success).Select(match => match.Groups[1].Value)
-                .Except(["dhcb", "vps-cu", "instabox"], StringComparer.OrdinalIgnoreCase))
+                .Except(found.Select(tool => tool.Id), StringComparer.OrdinalIgnoreCase).ToArray())
                 found.Add(new("ssh:" + alias, Servers, alias, "SSH", Ssh, ["-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", alias], Home));
 
         string qwen = Path.Combine(Home, "LocalAI9B"), chat = Path.Combine(qwen, "AI.ps1");
-        string pwsh = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "pwsh.exe");
-        if (exists(pwsh) && exists(chat) && exists(Path.Combine(qwen, "chat.py")))
-            found.Add(new("qwen", Tools, "Qwen trong terminal", "Nạp model và trò chuyện", pwsh, ["-NoProfile", "-File", chat, "Max", "-Interactive"], qwen));
+        string data = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), pwsh = Path.Combine(data, "Microsoft", "WindowsApps", "pwsh.exe");
+        // AI.ps1 khởi động LM Studio và đổi tuỳ chọn GPU trước khi nạp model, nên phải đủ model và công tắc 9B đang bật mới cho mở.
+        if (exists(pwsh) && exists(chat) && exists(Path.Combine(qwen, "chat.py")) && exists(Path.Combine(data, "XMCP", "offline-ai", "lmstudio-9b.enabled")) &&
+            exists(Path.Combine(Home, ".lmstudio", "models", "unsloth", "Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q5_K_M.gguf")))
+            found.Add(new("qwen", Tools, "Qwen", "Nạp model và trò chuyện", pwsh, ["-NoProfile", "-File", chat, "Max", "-Interactive"], qwen));
         if (root is not null && Path.Combine(root, ".venv", "Scripts", "python.exe") is var python && exists(python) && exists(Path.Combine(root, "launcher", "knowledge.py")))
             found.Add(new("ho-so", Tools, "Trợ lý hồ sơ", "Hỏi hồ sơ dự án", python, ["-X", "utf8", "-m", "launcher.knowledge"], root));
         return found;
