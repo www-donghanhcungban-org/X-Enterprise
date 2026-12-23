@@ -184,7 +184,9 @@ internal sealed class TelexInput
         int when = stamp, turn = ++review;
         if (passage.Ids.Length == 0) return;
         List<Suspect> suspects;
-        try { suspects = await Task.Run(() => service.Engine.Suspects(passage.Text, out _)); }
+        // Phím vừa gõ chỉ vào ô sau khi hàm này nhường luồng. Soát xong quá nhanh mà không nhường thì chữ trong ô chưa khớp và lần sửa bị bỏ.
+        const ConfigureAwaitOptions later = ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding;
+        try { suspects = await Task.Run(() => service.Engine.Suspects(passage.Text, out _)).ConfigureAwait(later); }
         // Lỗi ở phần soát thêm không được làm hỏng việc gõ.
         catch (Exception ex) when (ex is not OutOfMemoryException) { return; }
         if (suspects.Count == 0 || Amend(passage, suspects, when, patient: false)) return;
