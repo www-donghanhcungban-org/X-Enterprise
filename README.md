@@ -51,7 +51,7 @@ Máy chủ MCP cục bộ cho một máy làm việc: nối AI với AutoCAD và
 
 ## Ứng dụng desktop (bản mẫu)
 
-Trò chuyện với model của LM Studio trong cửa sổ native, có sẵn bộ gõ X-Typing. Xem [cách chạy và dựng](desktop/README.md).
+Trình duyệt tệp, trò chuyện với model của LM Studio, Studio giọng đọc và video, cùng danh sách dự án X-Launch trong một cửa sổ native, có sẵn bộ gõ X-Typing. Xem [cách chạy và dựng](desktop/README.md).
 
 ## Cài một file (Windows + AutoCAD 2026)
 

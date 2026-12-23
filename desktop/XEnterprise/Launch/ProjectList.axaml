@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:XEnterprise.Controls"
+             xmlns:t="using:XEnterprise.Typing"
+             xmlns:vm="using:XEnterprise.ViewModels"
+             xmlns:l="using:XEnterprise.Launch"
+             x:Class="XEnterprise.Launch.ProjectList"
+             x:DataType="l:LaunchViewModel">
+  <Grid RowDefinitions="Auto,Auto,*">
+    <Button Classes="row" Margin="8,6,8,2" Command="{Binding AddCommand}" Click="OnAdd">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <c:Icon Data="{StaticResource IconNew}" TextElement.Foreground="{DynamicResource Mint}" Weight="2" />
+        <TextBlock Grid.Column="1" Text="Thêm dự án" Margin="10,0" Foreground="{DynamicResource Ink}" FontWeight="Medium" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Classes="key" Text="Ctrl+N" />
+      </Grid>
+    </Button>
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="8,0,8,6">
+      <c:Icon Data="{StaticResource IconSearch}" Margin="10,0,0,0" TextElement.Foreground="{DynamicResource InkFaint}" />
+      <TextBox Grid.Column="1" x:Name="ProjectSearch" Classes="quiet" Text="{Binding Search}" Padding="10,8"
+               PlaceholderText="Tìm dự án" t:TelexInput.Enabled="True" AutomationProperties.Name="Tìm dự án" />
+      <TextBlock Grid.Column="2" Classes="key" Text="Ctrl+K" Margin="0,0,10,0" IsVisible="{Binding !#ProjectSearch.IsFocused}" IsHitTestVisible="False" />
+    </Grid>
+    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+      <Panel>
+        <ItemsControl ItemsSource="{Binding Rows}" Margin="8,0,8,12">
+          <ItemsControl.DataTemplates>
+            <DataTemplate DataType="vm:GroupHeader">
+              <TextBlock Classes="faint" Text="{Binding Title}" Margin="10,14,0,6" FontWeight="Medium" />
+            </DataTemplate>
+            <DataTemplate DataType="l:ProjectRow">
+              <Grid>
+                <Button Classes="row" Classes.current="{Binding IsSelected}" Click="OnSelect" DoubleTapped="OnOpenTapped" ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Name}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="faint" Text="{Binding Path}" TextTrimming="PrefixCharacterEllipsis" />
+                  </StackPanel>
+                </Button>
+                <StackPanel Classes="reveal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Background="{DynamicResource Hover}">
+                  <Button Classes="square small" Click="OnOpen" ToolTip.Tip="{Binding OpenLabel}" AutomationProperties.Name="{Binding OpenLabel}">
+                    <c:Icon Data="{StaticResource IconPlay}" Size="16" TextElement.Foreground="{DynamicResource Mint}" />
+                  </Button>
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.DataTemplates>
+        </ItemsControl>
+        <TextBlock Classes="faint" Margin="18,12" TextWrapping="Wrap" IsVisible="{Binding NothingFound}" Text="Không có dự án nào khớp. Có thể gõ không dấu." />
+      </Panel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

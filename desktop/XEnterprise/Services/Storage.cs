@@ -49,7 +49,7 @@ public sealed class StoredDraft
 
 public enum TypingMode { Auto, BuiltIn, Off }
 public enum ThemeChoice { Dark, Light, System }
-public enum AppPage { Files, Chat, Studio }
+public enum AppPage { Files, Chat, Studio, Launch }
 
 public sealed class Settings
 {

@@ -72,7 +72,8 @@ public class RealWindowTests(ITestOutputHelper output)
     async Task Try(string root, string store)
     {
         var disk = new FakeFiles();
-        var model = ((App)Application.Current!).Compose(new FakeChat(), new Storage(store), new FakeSystem(), disk, new FakeStudio());
+        var model = ((App)Application.Current!).Compose(new FakeChat(), new Storage(store), new FakeSystem(), disk, new FakeStudio(),
+            new XEnterprise.Launch.ProjectBook(Path.Combine(store, "x-launch")), new FakeLauncher());
         model.ShowPage(AppPage.Files);
         var window = new MainWindow { DataContext = model, Width = 1180, Height = 780 };
         try

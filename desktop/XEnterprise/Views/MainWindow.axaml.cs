@@ -22,7 +22,12 @@ public sealed partial class MainWindow : Window
         // Windows vẽ ba nút cửa sổ đè lên góc phải của thanh trên.
         if (OperatingSystem.IsWindows()) TopBar.Margin = new Thickness(8, 0, 142, 0);
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
-        Activated += (_, _) => { Check(); pulse.Start(); };
+        Activated += (_, _) =>
+        {
+            Check();
+            if (model is { IsLaunch: true }) model.Launch.Reload();
+            pulse.Start();
+        };
         // Cửa sổ khuất không hỏi LM Studio và không đọc trạng thái X-Typing.
         Deactivated += (_, _) => pulse.Stop();
         Closed += (_, _) => pulse.Stop();
@@ -65,6 +70,11 @@ public sealed partial class MainWindow : Window
             _ = model.Studio.LoadAsync();
             StudioPage.FocusFirst();
         }
+        else if (model.IsLaunch)
+        {
+            model.Launch.Reload();
+            LaunchPage.FocusFirst();
+        }
         else Dispatcher.UIThread.Post(Chat.FocusComposer);
     }
 
@@ -98,9 +108,9 @@ public sealed partial class MainWindow : Window
     {
         if (model is null) return;
         bool control = e.KeyModifiers == KeyModifiers.Control, controlShift = e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift);
-        if (controlShift && e.Key is Key.E or Key.A or Key.G)
+        if (controlShift && e.Key is Key.E or Key.A or Key.G or Key.L)
         {
-            model.ShowPage(e.Key switch { Key.E => AppPage.Files, Key.A => AppPage.Chat, _ => AppPage.Studio });
+            model.ShowPage(e.Key switch { Key.E => AppPage.Files, Key.A => AppPage.Chat, Key.L => AppPage.Launch, _ => AppPage.Studio });
             e.Handled = true;
             return;
         }
@@ -108,6 +118,13 @@ public sealed partial class MainWindow : Window
         if (model.IsFiles && !covered)
         {
             if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && FilesPage.Escape() || FilesPage.Shortcut(e)) { e.Handled = true; return; }
+        }
+        if (model.IsLaunch && !covered)
+        {
+            if (control && e.Key == Key.K) { model.IsSidebarOpen = true; Projects.FocusSearch(); e.Handled = true; return; }
+            if (control && e.Key == Key.N) { model.Launch.Add(); e.Handled = true; return; }
+            if (e.Key == Key.Escape && LaunchPage.IsChoosing) return;
+            if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && model.Launch.IsEditing) { model.Launch.Cancel(); e.Handled = true; return; }
         }
         // Phím của trang Trò chuyện không được chạy ngầm khi đang ở trang khác.
         if (!model.IsChat && control && e.Key is Key.M or Key.K or Key.R) return;
@@ -241,6 +258,14 @@ public sealed partial class MainWindow : Window
 
     void OnPlaceTabClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.OpenTab(place.Path); }
     void OnUnpinClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.TogglePin(place.Path); }
+
+    // ---- Thanh bên của X-Launch ----
+
+    void OnProjectPicked(object? sender, EventArgs e)
+    {
+        if (model is { IsNarrow: true }) model.IsSidebarOpen = false;
+        LaunchPage.FocusFirst();
+    }
 
     // ---- Thanh bên của Studio ----
 
