@@ -25,9 +25,6 @@ public sealed partial class LaunchView : UserControl
         };
     }
 
-    /// <summary>Một danh sách thả xuống đang mở, phím Esc thuộc về nó.</summary>
-    public bool IsChoosing => this.GetVisualDescendants().OfType<ComboBox>().Any(box => box.IsDropDownOpen);
-
     /// <summary>Con trỏ vào ô đầu khi đang sửa, vào nút Quét khi dọn nhánh, còn lại vào cách mở mặc định để nhấn Enter là mở.</summary>
     public void FocusFirst() => Dispatcher.UIThread.Post(() =>
     {

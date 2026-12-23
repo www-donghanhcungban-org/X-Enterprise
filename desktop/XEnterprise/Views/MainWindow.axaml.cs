@@ -25,6 +25,8 @@ public sealed partial class MainWindow : Window
         Activated += (_, _) =>
         {
             Check();
+            // Có thể vừa tải hoặc nạp model bên LM Studio. Lúc đang mở thì không hỏi định kỳ.
+            if (model is { IsChat: true, IsOnline: true }) model.CheckModels();
             if (model is { IsLaunch: true }) model.Launch.Reload();
             pulse.Start();
         };
@@ -38,7 +40,7 @@ public sealed partial class MainWindow : Window
     {
         if (model is null) return;
         model.Typing.Refresh();
-        if (model.IsChat && model.Link != Link.Online && !model.Current.IsBusy) _ = model.RefreshModelsAsync();
+        if (model.IsChat && !model.IsOnline) model.CheckModels();
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -48,12 +50,15 @@ public sealed partial class MainWindow : Window
         model = next;
         model.CopyRequested += text => _ = CopyAsync(text);
         model.FocusComposer += FocusPage;
+        model.Models.CollectionChanged += (_, _) => { if (model.IsModelMenuOpen) MarkModels(); };
         model.PropertyChanged += (_, change) =>
         {
             if (change.PropertyName == nameof(MainViewModel.IsSettingsOpen) && model.IsSettingsOpen)
                 Dispatcher.UIThread.Post(SettingsLayer.FocusFirst);
             if (change.PropertyName == nameof(MainViewModel.IsHelpOpen) && model.IsHelpOpen)
                 Dispatcher.UIThread.Post(HelpLayer.FocusFirst);
+            // Thanh bên khuất rồi thì chữ gõ tiếp không được rơi vào ô tìm của nó.
+            if (change.PropertyName == nameof(MainViewModel.IsSidebarOpen) && !model.IsSidebarOpen && SidePane.IsKeyboardFocusWithin) FocusPage();
             if (change.PropertyName == nameof(MainViewModel.Page))
             {
                 FocusPage();
@@ -64,7 +69,9 @@ public sealed partial class MainWindow : Window
 
     void FocusPage()
     {
-        if (model!.IsFiles) FilesPage.FocusList();
+        // Hoàn tác khi đang mở Cài đặt không được kéo tiêu điểm xuống trang bên dưới.
+        if (model!.IsSettingsOpen || model.IsHelpOpen) return;
+        if (model.IsFiles) FilesPage.FocusList();
         else if (model.IsStudio)
         {
             _ = model.Studio.LoadAsync();
@@ -83,7 +90,7 @@ public sealed partial class MainWindow : Window
         try { if (Clipboard is { } clipboard) await clipboard.SetTextAsync(text); }
         // Ứng dụng khác đang giữ clipboard; người dùng bấm lại là được.
         catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or TimeoutException)
-        { if (model is not null) model.Toast = "Chưa sao chép được, clipboard đang bận. Thử lại."; }
+        { model?.ShowToast("Chưa sao chép được, clipboard đang bận. Thử lại."); }
     }
 
     /// <summary>Lời cảnh báo gần nhất khi đóng. Việc đang chạy khác đi thì phải cảnh báo lại.</summary>
@@ -98,7 +105,7 @@ public sealed partial class MainWindow : Window
             if (warned != warning)
             {
                 e.Cancel = true;
-                model.Toast = warned = warning;
+                model.HoldToast(warned = warning);
             }
         }
         base.OnClosing(e);
@@ -125,10 +132,19 @@ public sealed partial class MainWindow : Window
     void OnShortcut(object? sender, KeyEventArgs e)
     {
         if (model is null) return;
+        // Danh sách của một ô chọn đang mở thì Esc thuộc về nó, ở trang nào hay trong Cài đặt cũng vậy.
+        if (e.Key == Key.Escape && this.GetVisualDescendants().OfType<ComboBox>().Any(box => box.IsDropDownOpen)) return;
         bool control = e.KeyModifiers == KeyModifiers.Control, controlShift = e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift);
         if (controlShift && e.Key is Key.E or Key.A or Key.G or Key.L)
         {
             model.ShowPage(e.Key switch { Key.E => AppPage.Files, Key.A => AppPage.Chat, Key.L => AppPage.Launch, _ => AppPage.Studio });
+            e.Handled = true;
+            return;
+        }
+        // Ô đang gõ có chữ để hoàn tác thì Ctrl+Z là của ô đó.
+        if (control && e.Key == Key.Z && model.CanTakeBack && FocusManager?.GetFocusedElement() is not TextBox { CanUndo: true })
+        {
+            model.RunToast();
             e.Handled = true;
             return;
         }
@@ -141,15 +157,14 @@ public sealed partial class MainWindow : Window
         {
             if (control && e.Key == Key.K) { model.IsSidebarOpen = true; Projects.FocusSearch(); e.Handled = true; return; }
             if (control && e.Key == Key.N) { model.Launch.Add(); e.Handled = true; return; }
-            if (e.Key == Key.Escape && LaunchPage.IsChoosing) return;
             if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && model.Launch is { IsCleaning: true, Cleanup.IsAsking: true }) { model.Launch.Cleanup.Forget(); e.Handled = true; return; }
             if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && model.Launch.IsEditing) { model.Launch.Cancel(); e.Handled = true; return; }
         }
-        // Phím của trang Trò chuyện không được chạy ngầm khi đang ở trang khác.
-        if (!model.IsChat && control && e.Key is Key.M or Key.K or Key.R) return;
+        // Phím của trang Trò chuyện không được chạy ngầm khi đang ở trang khác hay bị Cài đặt, Phím tắt che.
+        if ((!model.IsChat || covered) && control && e.Key is Key.M or Key.K or Key.R) return;
         switch (e.Key)
         {
-            case Key.Escape when model.Current.IsRenaming || Renaming() is not null: return;
+            case Key.Escape when model.IsRenaming: return;
             case Key.Escape: e.Handled = model.Escape(); return;
             case Key.F1: model.ToggleHelp(); break;
             case Key.N when control: model.NewChat(); break;
@@ -159,7 +174,7 @@ public sealed partial class MainWindow : Window
             case Key.OemComma when control: model.ToggleSettings(); break;
             case Key.K when control:
                 model.IsSidebarOpen = true;
-                Dispatcher.UIThread.Post(() => { SearchBox.Focus(); SearchBox.SelectAll(); });
+                Chats.FocusSearch();
                 break;
             default: return;
         }
@@ -304,54 +319,38 @@ public sealed partial class MainWindow : Window
     void OnOutputReveal(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) model?.Studio.Reveal(output); }
     void OnOutputRemove(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) _ = model?.Studio.RemoveAsync(output); }
 
-    ChatViewModel? Renaming() => model?.Sidebar.OfType<ChatViewModel>().FirstOrDefault(chat => chat.IsRenaming);
+    // ---- Trò chuyện ----
 
-    static ChatViewModel? ChatOf(object? sender) => (sender as StyledElement)?.DataContext as ChatViewModel;
+    void OnChatPicked(object? sender, EventArgs e) => Chat.FocusComposer();
 
     void OnModelButtonClick(object? sender, RoutedEventArgs e)
     {
         if (model is not null) model.IsModelMenuOpen = !model.IsModelMenuOpen;
     }
 
-    void OnModelMenuOpened(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
+    // Dòng đang có tiêu điểm trong danh sách model.
+    ModelInfo? pointed;
+
+    void OnModelFocus(object? sender, RoutedEventArgs e) => pointed = (e.Source as StyledElement)?.DataContext as ModelInfo;
+
+    void OnModelMenuOpened(object? sender, EventArgs e)
+    {
+        pointed = model?.Model;
+        MarkModels();
+    }
+
+    /// <summary>Đánh dấu model đang chọn. Danh sách đổi trong lúc mở thì các dòng bị dựng lại, nên đưa tiêu điểm về đúng dòng cũ.</summary>
+    void MarkModels() => Dispatcher.UIThread.Post(() =>
     {
         var buttons = ModelList.GetVisualDescendants().OfType<Button>().ToArray();
         foreach (var button in buttons) button.Classes.Set("current", Equals(button.DataContext, model?.Model));
-        (buttons.FirstOrDefault(b => b.Classes.Contains("current")) ?? buttons.FirstOrDefault())?.Focus();
-    });
+        if (model is null || buttons.Any(button => button.IsFocused)) return;
+        var row = MainViewModel.Same(model.Models, pointed) ?? model.Model;
+        (buttons.FirstOrDefault(button => Equals(button.DataContext, row)) ?? buttons.FirstOrDefault())?.Focus();
+    }, DispatcherPriority.Loaded);
 
     void OnModelClick(object? sender, RoutedEventArgs e)
     {
         if ((sender as StyledElement)?.DataContext is ModelInfo chosen) model?.PickModel(chosen);
-    }
-
-    void OnRenameClick(object? sender, RoutedEventArgs e)
-    {
-        if (ChatOf(sender) is { } chat) model?.Rename(chat);
-    }
-
-    void OnDeleteClick(object? sender, RoutedEventArgs e)
-    {
-        if (ChatOf(sender) is { } chat) model?.Delete(chat);
-    }
-
-    void OnRenameBoxChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
-    {
-        if (e.Property != IsVisibleProperty || sender is not TextBox { IsVisible: true } box) return;
-        box.Text = ChatOf(box)?.Title;
-        Dispatcher.UIThread.Post(() => { box.Focus(); box.SelectAll(); });
-    }
-
-    void OnRenameKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key is not (Key.Enter or Key.Escape) || ChatOf(sender) is not { } chat) return;
-        model?.FinishRename(chat, e.Key == Key.Enter ? (sender as TextBox)?.Text : null);
-        Chat.FocusComposer();
-        e.Handled = true;
-    }
-
-    void OnRenameLostFocus(object? sender, RoutedEventArgs e)
-    {
-        if (ChatOf(sender) is { } chat) model?.FinishRename(chat, (sender as TextBox)?.Text);
     }
 }

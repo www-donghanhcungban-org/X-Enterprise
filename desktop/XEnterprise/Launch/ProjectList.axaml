@@ -22,7 +22,7 @@
     </Grid>
     <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
       <Panel>
-        <ItemsControl ItemsSource="{Binding Rows}" Margin="8,0,8,12">
+        <ItemsControl x:Name="Results" ItemsSource="{Binding Rows}" Margin="8,0,8,12">
           <ItemsControl.DataTemplates>
             <DataTemplate DataType="l:ProjectRow">
               <Grid>
