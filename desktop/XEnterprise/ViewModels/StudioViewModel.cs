@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using XEnterprise.Services;
@@ -26,6 +27,8 @@ public sealed record StudioOutput(string Path, DateTime Made)
     public string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
     public bool IsVideo => Path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase);
     public FileKind Kind => IsVideo ? FileKind.Media : FileKind.Other;
+    /// <summary>Tiếng phát ngay trong ứng dụng, video thì mở chương trình khác.</summary>
+    public string OpenLabel => IsVideo ? "Mở" : "Nghe";
 }
 
 public sealed partial class StudioViewModel : ObservableObject, IDisposable
@@ -52,6 +55,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         this.settings = settings;
         this.save = save;
         this.toast = toast;
+        ending.Tick += (_, _) => { if (!studio.IsPlaying) StopSound(); };
     }
 
     /// <summary>Mở một đường dẫn ở trang Tệp.</summary>
@@ -62,15 +66,20 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     // ---- Mục ----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsRead), nameof(IsVideo), nameof(IsVoices), nameof(IsWords), nameof(ShowBuild), nameof(ShowLesson), nameof(ShowEditor))]
+    [NotifyPropertyChangedFor(nameof(IsRead), nameof(IsVideo), nameof(IsVoices), nameof(IsWords), nameof(ShowBuild), nameof(ShowLesson), nameof(ShowEditor), nameof(ShowVoices), nameof(ShowWords), nameof(HasFooter))]
     public partial StudioSection Section { get; set; }
     public bool IsRead => Section == StudioSection.Read;
     public bool IsVideo => Section == StudioSection.Video;
     public bool IsVoices => Section == StudioSection.Voices;
     public bool IsWords => Section == StudioSection.Words;
     public bool ShowBuild => ShowLesson && !IsBusy;
-    public bool ShowLesson => IsVideo && Editor is null;
-    public bool ShowEditor => IsVideo && Editor is not null;
+    // Máy chưa sẵn sàng thì không bày biểu mẫu chưa dùng được. Ô soạn ở Đọc vẫn hiện, để chữ đã gõ không biến mất.
+    public bool ShowLesson => IsVideo && IsReady && Editor is null;
+    public bool ShowEditor => IsVideo && IsReady && Editor is not null;
+    public bool ShowVoices => IsVoices && IsReady;
+    public bool ShowWords => IsWords && IsReady;
+    /// <summary>Chân trang chỉ kẻ vạch khi có gì để hiện.</summary>
+    public bool HasFooter => ShowBuild || ShowEditor || IsBusy || HasFailure || HasResult || IsPlaying;
 
     [RelayCommand]
     public void Show(StudioSection section)
@@ -99,7 +108,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             }
             else
             {
-                var found = (await AllAsync("voice", ["voices"])).Select(ToVoice).ToArray();
+                var found = ToVoices(await AllAsync("voice", ["voices"]));
                 if (found.SequenceEqual(Voices)) return;
                 string? id = Voice?.Id;
                 Fill(Voices, found);
@@ -110,20 +119,47 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         catch (StudioProblem) { }
     }
 
-    static VoiceInfo ToVoice(JsonElement line) => new(Text(line, "id"), Text(line, "about"), line.GetProperty("cloned").GetBoolean());
+    const string ClonedPrefix = "Nhân bản · ";
+
+    /// <summary>Giọng nhân bản đứng trước như bộ máy trả. Giọng có sẵn giữ tên của nó, giọng nhân bản trùng tên thì thêm số.</summary>
+    static VoiceInfo[] ToVoices(IReadOnlyList<JsonElement> lines)
+    {
+        var cloned = lines.ToLookup(line => line.GetProperty("cloned").GetBoolean());
+        List<VoiceInfo> voices = [.. cloned[false].Select(line => new VoiceInfo(Text(line, "id"), Text(line, "id"), Text(line, "about"), false))];
+        int at = 0;
+        foreach (var line in cloned[true])
+        {
+            string about = Text(line, "about");
+            voices.Insert(at++, ClonedVoice(Text(line, "id"), about.StartsWith(ClonedPrefix, StringComparison.Ordinal) ? about[ClonedPrefix.Length..] : "", voices));
+        }
+        return [.. voices];
+    }
+
+    static VoiceInfo ClonedVoice(string id, string owner, IReadOnlyCollection<VoiceInfo> others)
+    {
+        string wanted = owner.Trim() is { Length: > 0 } given ? given : id, name = wanted;
+        for (int number = 2; others.Any(voice => voice.Name == name); number++) name = wanted + " " + number;
+        return new(id, name, "Nhân bản", true);
+    }
+
     static Lesson ToLesson(JsonElement line) => new(Text(line, "path"), Text(line, "title"), Text(line, "lang"), Text(line, "kind"));
 
     // ---- Trạng thái máy ----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsReady), nameof(HasProblem), nameof(CanWork))]
+    [NotifyPropertyChangedFor(nameof(IsReady), nameof(HasProblem), nameof(CanWork), nameof(ShowBuild), nameof(ShowLesson), nameof(ShowEditor), nameof(ShowVoices), nameof(ShowWords), nameof(HasFooter))]
     [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(BuildCommand), nameof(EnrollCommand), nameof(TryVoiceCommand), nameof(TeachCommand), nameof(HearCommand))]
-    public partial string? Problem { get; private set; } = "Đang kiểm tra giọng đọc…";
+    public partial string? Problem { get; private set; } = Checking;
+    const string Checking = "Đang kiểm tra giọng đọc…";
     public bool HasProblem => Problem is not null;
     public bool IsReady => Problem is null;
+    /// <summary>Đang hỏi bộ máy, chưa có gì để kiểm tra lại.</summary>
+    [ObservableProperty] public partial bool IsChecking { get; private set; } = true;
     [ObservableProperty] public partial bool NeedsSetup { get; private set; }
     [ObservableProperty] public partial string Device { get; private set; } = "";
-    public string SetupCommand => @"python launcher\setup_voice.py";
+    public string SetupCommand { get; } = SetupLine(LocalStudio.Root);
+    /// <summary>Kèm thư mục, để dán vào PowerShell đang ở đâu cũng chạy. Nháy đơn thì PowerShell không dịch ký tự nào trong đường dẫn.</summary>
+    internal static string SetupLine(string? root) => (root is null ? "" : "cd '" + root.Replace("'", "''") + "'; ") + @"python launcher\setup_voice.py";
 
     public ObservableCollection<VoiceInfo> Voices { get; } = [];
     public ObservableCollection<Lesson> Lessons { get; } = [];
@@ -135,7 +171,8 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public async Task LoadAsync()
     {
         if (loaded) { ReadOutputs(); return; }
-        loaded = true;
+        loaded = IsChecking = true;
+        Problem = Checking;
         try
         {
             var status = (await AllAsync("voice", ["status"]))[0];
@@ -150,7 +187,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
                 return;
             }
             var found = await Task.WhenAll(AllAsync("voice", ["voices"]), AllAsync("tutorial", ["list"]), AllAsync("tutorial", ["kinds"]));
-            Fill(Voices, found[0].Select(ToVoice));
+            Fill(Voices, ToVoices(found[0]));
             Fill(Lessons, found[1].Select(ToLesson));
             Fill(Kinds, found[2].Select(k => new VideoKind(Text(k, "id"), Text(k, "about"))));
             Voice = Voices.FirstOrDefault(v => v.Id == settings.StudioVoice) ?? Voices.FirstOrDefault(v => !v.Cloned);
@@ -162,8 +199,9 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         catch (StudioProblem ex)
         {
             Problem = ex.Message;
-            loaded = false;
+            loaded = NeedsSetup = false;
         }
+        finally { IsChecking = false; }
     }
 
     [RelayCommand]
@@ -173,7 +211,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public void CopySetup()
     {
         CopyRequested?.Invoke(SetupCommand);
-        toast("Đã sao chép lệnh. Dán vào PowerShell ở thư mục X-Enterprise.", null, null);
+        toast("Đã sao chép lệnh. Dán vào PowerShell để chạy.", null, null);
     }
 
     async Task<List<JsonElement>> AllAsync(string tool, string[] arguments)
@@ -266,18 +304,16 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(BuildCommand))]
     public partial Lesson? Lesson { get; set; }
-    partial void OnLessonChanged(Lesson? value)
-    {
-        foreach (var kind in Kinds) kind.IsPicked = kind.Id == value?.Kind;
-        _ = PreviewAsync();
-    }
+    partial void OnLessonChanged(Lesson? value) => PickKind(Kinds.FirstOrDefault(kind => kind.Id == value?.Kind));
 
     VideoKind? Kind => Kinds.FirstOrDefault(kind => kind.IsPicked);
+    public string KindAbout => Kind?.About ?? "";
 
     [RelayCommand]
-    public void PickKind(VideoKind picked)
+    public void PickKind(VideoKind? picked)
     {
         foreach (var kind in Kinds) kind.IsPicked = kind == picked;
+        OnPropertyChanged(nameof(KindAbout));
         _ = PreviewAsync();
     }
 
@@ -295,17 +331,26 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
 
     [RelayCommand] public void ClearMusic() => Music = null;
 
-    [ObservableProperty] public partial Bitmap? Picture { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPictureNote))]
+    public partial Bitmap? Picture { get; private set; }
     const string Drawing = "Đang vẽ khung hình thử…";
+    /// <summary>Đang vẽ lại. Hình cũ còn đó nhưng không còn đúng với lựa chọn.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPictureNote))]
+    public partial bool IsDrawing { get; private set; }
+    public bool ShowPictureNote => Picture is null || IsDrawing;
     [ObservableProperty] public partial string PictureNote { get; private set; } = Drawing;
 
     /// <summary>Khung hình thử của bài và thể loại đang chọn. Lần chọn sau cùng thắng.</summary>
     async Task PreviewAsync()
     {
         preview?.Cancel();
-        if (!IsVideo || Lesson is not { } lesson || Kind is not { } kind) return;
+        if (!IsVideo) return;
+        if (Lesson is not { } lesson || Kind is not { } kind) { PictureNote = "Chọn một bài để xem khung hình thử."; return; }
         var turn = preview = new CancellationTokenSource();
         PictureNote = Drawing;
+        IsDrawing = true;
         string picture = Path.Combine(Path.GetTempPath(), "xe-khung-" + Guid.NewGuid().ToString("N") + ".png");
         try
         {
@@ -321,7 +366,11 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             Picture = null;
             PictureNote = ex is StudioProblem ? ex.Message : "Chưa vẽ được khung hình thử: " + ex.Message;
         }
-        finally { try { File.Delete(picture); } catch (IOException) { } }
+        finally
+        {
+            if (turn == preview) IsDrawing = false;
+            try { File.Delete(picture); } catch (IOException) { }
+        }
     }
 
     bool CanBuild => CanWork && Voice is not null && Lesson is not null;
@@ -351,7 +400,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
 
     /// <summary>Bài đang soạn, hoặc null khi đang chọn bài để dựng.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowBuild), nameof(ShowLesson), nameof(ShowEditor))]
+    [NotifyPropertyChangedFor(nameof(ShowBuild), nameof(ShowLesson), nameof(ShowEditor), nameof(HasFooter))]
     public partial LessonEditorViewModel? Editor { get; private set; }
 
     [RelayCommand]
@@ -375,6 +424,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     {
         opened.Add(editor);
         editor.Failed += message => toast(message, null, null);
+        editor.Removed += (message, undo) => toast(message, "Hoàn tác", undo);
         editor.Changed += () => _ = KeepDraftAsync();
         editor.Saved += path => _ = SavedAsync(path);
         editor.Closed += () =>
@@ -450,13 +500,13 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             await RefreshAsync(lessons: false);
             return;
         }
-        var made = new VoiceInfo(id, "Nhân bản · " + VoiceOwner.Trim(), true);
+        var made = ClonedVoice(id, VoiceOwner, Voices);
         Voices.Insert(0, made);
         Voice = made;
         IsAdding = IsMine = false;
         VoiceOwner = "";
         Sample = Consent = null;
-        toast("Đã tạo giọng " + id + ".", "Nghe thử", () => TryVoiceCommand.Execute(made));
+        toast("Đã tạo giọng " + made.Name + ".", "Nghe thử", () => TryVoiceCommand.Execute(made));
     }
 
     internal static string VoiceId(string owner)
@@ -473,7 +523,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         if (!await WorkAsync("Đang xoá giọng", "voice", ["forget", voice.Id], null)) return;
         Voices.Remove(voice);
         if (Voice == voice || Voice is null) Voice = Voices.FirstOrDefault(v => !v.Cloned);
-        toast("Đã xoá mẫu và hồ sơ của giọng " + voice.Id + ".", null, null);
+        toast("Đã xoá mẫu và hồ sơ của giọng " + voice.Name + ".", null, null);
     }
 
     bool CanTry(VoiceInfo? voice) => CanWork && (voice ?? Voice) is not null;
@@ -481,8 +531,9 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanTry))]
     public async Task TryVoiceAsync(VoiceInfo? voice)
     {
-        await WorkAsync("Đang chuẩn bị giọng", "voice", ["try", (voice ?? Voice)!.Id], null, keep: false);
-        if (lastFile is { } made) PlayFile(made);
+        voice ??= Voice!;
+        await WorkAsync("Đang chuẩn bị giọng", "voice", ["try", voice.Id], null, keep: false);
+        if (lastFile is { } made) PlayFile(made, "giọng " + voice.Name);
     }
 
     // ---- Từ điển phát âm ----
@@ -538,25 +589,26 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanHear))]
     public async Task HearAsync(WordInfo? word)
     {
-        await WorkAsync("Đang chuẩn bị giọng", "voice", ["try", Voice!.Id, "--text=" + (word?.Say ?? NewSay).Trim()], null, keep: false);
-        if (lastFile is { } made) PlayFile(made);
+        string say = (word?.Say ?? NewSay).Trim();
+        await WorkAsync("Đang chuẩn bị giọng", "voice", ["try", Voice!.Id, "--text=" + say], null, keep: false);
+        if (lastFile is { } made) PlayFile(made, "“" + say + "”");
     }
 
     // ---- Việc đang chạy ----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanWork), nameof(ShowBuild))]
+    [NotifyPropertyChangedFor(nameof(CanWork), nameof(ShowBuild), nameof(HasFooter))]
     [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(BuildCommand), nameof(EnrollCommand), nameof(TryVoiceCommand), nameof(TeachCommand), nameof(HearCommand))]
     public partial bool IsBusy { get; private set; }
     [ObservableProperty] public partial string Note { get; private set; } = "";
     [ObservableProperty] public partial double Progress { get; private set; }
     [ObservableProperty] public partial bool IsWaiting { get; private set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFailure))]
+    [NotifyPropertyChangedFor(nameof(HasFailure), nameof(HasFooter))]
     public partial string? Failure { get; private set; }
     public bool HasFailure => Failure is not null;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasResult))]
+    [NotifyPropertyChangedFor(nameof(HasResult), nameof(HasFooter))]
     public partial StudioOutput? Result { get; private set; }
     public bool HasResult => Result is not null;
     [ObservableProperty] public partial string ResultDetail { get; private set; } = "";
@@ -644,7 +696,32 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
 
     [RelayCommand] public void Cancel() => job?.Cancel();
     [RelayCommand] public void DismissFailure() => Failure = null;
-    [RelayCommand] public void DismissResult() { studio.StopPlaying(); Result = null; }
+    [RelayCommand] public void DismissResult() { StopSound(); Result = null; }
+
+    // ---- Tiếng đang phát ----
+
+    /// <summary>Tên thứ đang phát, hoặc null. Luôn có dòng này khi có tiếng, để tắt được ở mọi mục.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPlaying), nameof(HasFooter))]
+    public partial string? Playing { get; private set; }
+    public bool IsPlaying => Playing is not null;
+    partial void OnPlayingChanged(string? value) => ending.IsEnabled = value is not null;
+    // Windows không báo khi hết bài nên phải hỏi, và phải hỏi từ luồng giao diện.
+    readonly DispatcherTimer ending = new() { Interval = TimeSpan.FromMilliseconds(500) };
+
+    void PlayFile(string path, string name)
+    {
+        if (studio.Play(path)) { Playing = name; return; }
+        StopSound();
+        OpenOutside(path);
+    }
+
+    [RelayCommand]
+    public void StopSound()
+    {
+        studio.StopPlaying();
+        Playing = null;
+    }
 
     // ---- Tệp đã tạo ----
 
@@ -672,10 +749,8 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public void Open(StudioOutput output)
     {
         if (output.IsVideo) OpenOutside(output.Path);
-        else PlayFile(output.Path);
+        else PlayFile(output.Path, output.Name);
     }
-
-    void PlayFile(string path) { if (!studio.Play(path)) OpenOutside(path); }
 
     void OpenOutside(string path)
     {
@@ -683,13 +758,12 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         catch (FileProblem ex) { toast(ex.Message, null, null); ReadOutputs(); }
     }
 
-    [RelayCommand] public void StopSound() => studio.StopPlaying();
     [RelayCommand] public void Reveal(StudioOutput output) => ShowInFiles?.Invoke(output.Path);
 
     [RelayCommand]
     public async Task RemoveAsync(StudioOutput output)
     {
-        studio.StopPlaying();
+        StopSound();
         try
         {
             if (!await files.RecycleAsync([output.Path, .. Beside(output.Path).Where(files.FileExists)], Owner)) return;
@@ -704,7 +778,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     {
         job?.Cancel();
         preview?.Cancel();
-        studio.StopPlaying();
+        StopSound();
         WriteDraft();
         // Bài đã lưu có bản chép riêng của ảnh dán. Chỉ bài còn dở mới cần giữ.
         foreach (var editor in opened)

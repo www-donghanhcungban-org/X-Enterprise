@@ -172,7 +172,7 @@
                       <Button Classes="row" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Studio.OpenCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Name}">
                         <Button.ContextMenu>
                           <ContextMenu>
-                            <MenuItem Header="Mở" Click="OnOutputOpen" />
+                            <MenuItem Header="{Binding OpenLabel}" Click="OnOutputOpen" />
                             <MenuItem Header="Xem trong trang Tệp" Click="OnOutputReveal" />
                             <MenuItem Header="Đưa vào Thùng rác" Click="OnOutputRemove" />
                           </ContextMenu>

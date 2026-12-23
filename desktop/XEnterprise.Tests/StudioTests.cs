@@ -1,10 +1,14 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using XEnterprise.Services;
 using XEnterprise.ViewModels;
+using Path = System.IO.Path;
 
 namespace XEnterprise.Tests;
 
@@ -17,6 +21,9 @@ sealed class FakeStudio : IStudio
     public List<string> MoreVoices { get; } = [];
     public List<string> MoreLessons { get; } = [];
     public string? PreviewProblem { get; set; }
+    /// <summary>Đặt vào thì khung hình thử chờ tới khi bài kiểm cho vẽ.</summary>
+    public TaskCompletionSource? PreviewGate { get; set; }
+    public string? StatusProblem { get; set; }
     public bool Installed { get; set; } = true;
     public string Folder { get; set; } = "";
     public List<string[]> Asked { get; } = [];
@@ -65,6 +72,8 @@ sealed class FakeStudio : IStudio
         if (Quick.Contains(all[0]))
         {
             Asked.Add(all);
+            if (all[0] == "status" && StatusProblem is { } broken) throw new StudioProblem(broken);
+            if (all[0] == "preview" && PreviewGate is { } gate) await gate.Task.WaitAsync(cancel);
             if (all[0] == "preview" && PreviewProblem is { } problem) throw new StudioProblem(problem);
             if (all[0] == "words" && WordsProblem is { } damaged) throw new StudioProblem(damaged);
             if (all[0] == "preview" && LocalStudio.FindRoot(AppContext.BaseDirectory) is { } root)
@@ -80,8 +89,9 @@ sealed class FakeStudio : IStudio
     public void Say(string line) => Lines.Writer.TryWrite(line);
     public void End() => Lines.Writer.Complete();
     public void Fail(string message) => Lines.Writer.Complete(new StudioProblem(message));
-    public bool Play(string path) { if (CanPlay) Played.Add(path); return CanPlay; }
-    public void StopPlaying() { }
+    public bool Play(string path) { if (CanPlay) Played.Add(path); return IsPlaying = CanPlay; }
+    public bool IsPlaying { get; set; }
+    public void StopPlaying() => IsPlaying = false;
 }
 
 [Collection("ui")]
@@ -89,9 +99,28 @@ public class StudioTests
 {
     static Task Run(Func<Host, StudioViewModel, Task> test, Action<Host>? prepare = null) => Host.Run(async host =>
     {
-        await Host.Until(() => host.Model.Studio.IsReady || host.Model.Studio.NeedsSetup);
+        await Host.Until(() => !host.Model.Studio.IsChecking);
         await test(host, host.Model.Studio);
     }, prepare: host => { host.Studio.Folder = Path.Combine(host.Folder, "Video"); Directory.CreateDirectory(host.Studio.Folder); prepare?.Invoke(host); }, page: AppPage.Studio);
+
+    static Button Button(Host host, string name) => host.Window.GetVisualDescendants().OfType<Button>()
+        .First(button => button.IsEffectivelyVisible && (button.Content as string ?? AutomationProperties.GetName(button)) == name);
+    static bool Shows(Host host, string name) => host.Window.GetVisualDescendants().OfType<Button>()
+        .Any(button => button.IsEffectivelyVisible && (button.Content as string ?? AutomationProperties.GetName(button)) == name);
+    static bool Sees(Host host, Control control) => control.IsEffectivelyVisible && control.TranslatePoint(new(0, control.Bounds.Height), host.Window)!.Value.Y
+        <= host.Find<Border>("Footer").TranslatePoint(default, host.Window)!.Value.Y;
+
+    /// <summary>Chụp thêm ở chủ đề sáng và cửa sổ hẹp, rồi trả lại như cũ.</summary>
+    internal static async Task Look(Host host, string name)
+    {
+        host.Shot("dark-" + name);
+        double before = host.Window.Width;
+        (host.Model.Options.ThemeIndex, host.Window.Width) = ((int)ThemeChoice.Light, 600);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        host.Shot("light-narrow-" + name);
+        (host.Model.Options.ThemeIndex, host.Window.Width) = ((int)ThemeChoice.Dark, before);
+        Host.Settle();
+    }
 
     static string After(string[] arguments, string name) => arguments[Array.IndexOf(arguments, name) + 1];
 
@@ -223,6 +252,216 @@ public class StudioTests
     }, host => host.Studio.Installed = false);
 
     [Fact]
+    public Task Any_failed_check_can_be_tried_again_and_says_it_is_checking() => Run(async (host, studio) =>
+    {
+        Assert.Equal("Dự án chưa có môi trường Python.", studio.Problem);
+        Assert.False(studio.NeedsSetup || studio.IsReady);
+        host.Studio.StatusProblem = null;
+        host.Studio.Installed = false;
+        List<string?> said = [];
+        studio.PropertyChanged += (_, change) => { if (change.PropertyName == nameof(studio.Problem)) said.Add(studio.Problem); };
+        host.Click(Button(host, "Kiểm tra lại"));
+        await Host.Until(() => studio.NeedsSetup);
+        // Kết quả vẫn thiếu, nhưng người dùng thấy ứng dụng vừa kiểm lại.
+        Assert.Equal(["Đang kiểm tra giọng đọc…", "Máy chưa cài giọng đọc, hoặc bản cài đã cũ."], said);
+        Assert.True(Shows(host, "Kiểm tra lại") && Shows(host, "Sao chép lệnh"));
+
+        // Biểu mẫu chưa dùng được thì không bày ra, trừ ô soạn có chữ người dùng đã gõ.
+        Assert.True(host.Find<TextBox>("ScriptBox").IsEffectivelyVisible);
+        foreach (var section in new[] { StudioSection.Video, StudioSection.Voices, StudioSection.Words })
+        {
+            studio.Show(section);
+            Host.Settle();
+            Assert.False(host.Find<ComboBox>("LessonPicker").IsEffectivelyVisible || host.Find<ItemsControl>("VoiceList").IsEffectivelyVisible || host.Find<ItemsControl>("WordList").IsEffectivelyVisible);
+            Assert.False(host.Find<Border>("Footer").IsEffectivelyVisible);
+        }
+        host.Studio.Installed = true;
+        host.Click(Button(host, "Kiểm tra lại"));
+        await Host.Until(() => studio.IsReady);
+        Assert.True(host.Find<ItemsControl>("WordList").IsEffectivelyVisible);
+    }, host => host.Studio.StatusProblem = "Dự án chưa có môi trường Python.");
+
+    [Theory]
+    [InlineData(null, @"python launcher\setup_voice.py")]
+    [InlineData(@"D:\Dự án của An's $x", @"cd 'D:\Dự án của An''s $x'; python launcher\setup_voice.py")]
+    public void The_setup_line_works_from_any_folder(string? root, string expected) => Assert.Equal(expected, StudioViewModel.SetupLine(root));
+
+    [Fact]
+    public Task Sound_can_be_stopped_from_every_section() => Run(async (host, studio) =>
+    {
+        var footer = host.Find<Border>("Footer");
+        Assert.False(footer.IsEffectivelyVisible);
+        foreach (var section in Enum.GetValues<StudioSection>())
+        {
+            studio.Show(section);
+            Host.Settle();
+            host.Click(Button(host, "loi doc"));
+            Assert.True(host.Studio.IsPlaying);
+            Assert.Equal("Đang phát: loi doc", host.Find<TextBlock>("PlayingText").Text);
+            Assert.True(footer.IsEffectivelyVisible);
+            if (section == StudioSection.Words) await Look(host, "studio-9-playing");
+            host.Click(host.Find<Button>("StopSoundButton"));
+            Assert.False(host.Studio.IsPlaying || studio.IsPlaying);
+        }
+        Assert.Equal(4, host.Studio.Played.Count);
+
+        // Hết bài thì dòng tự ẩn.
+        host.Click(Button(host, "loi doc"));
+        host.Studio.IsPlaying = false;
+        await Host.Until(() => !studio.IsPlaying);
+        Assert.False(host.Find<TextBlock>("PlayingText").IsEffectivelyVisible);
+    }, host => File.WriteAllText(Path.Combine(host.Studio.Folder, "loi doc.mp3"), ""));
+
+    [Fact]
+    public Task Escape_stops_the_sound_after_closing_what_is_on_top() => Run((host, studio) =>
+    {
+        studio.Open(studio.Outputs.OfType<StudioOutput>().Single());
+        var picker = host.Window.GetVisualDescendants().OfType<ComboBox>().First(box => box.IsEffectivelyVisible);
+        picker.Focus();
+        picker.IsDropDownOpen = true;
+        Host.Settle();
+        host.Press(Key.Escape);
+        Assert.False(picker.IsDropDownOpen);
+        Assert.True(studio.IsPlaying);
+        studio.Show(StudioSection.Voices);
+        Host.Settle();
+        var bin = Button(host, "Xoá giọng");
+        host.Click(bin);
+        host.Press(Key.Escape);
+        Assert.False(bin.Flyout!.IsOpen);
+        Assert.True(studio.IsPlaying);
+        host.Model.ToggleHelp();
+        host.Press(Key.Escape);
+        Assert.False(host.Model.IsHelpOpen);
+        Assert.True(studio.IsPlaying);
+        host.Press(Key.Escape);
+        Assert.False(studio.IsPlaying || host.Studio.IsPlaying);
+        return Task.CompletedTask;
+    }, host => File.WriteAllText(Path.Combine(host.Studio.Folder, "loi doc.mp3"), ""));
+
+    [Fact]
+    public Task The_lesson_comes_first_and_every_choice_is_seen_at_once() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Video);
+        await Host.Until(() => studio.Picture is not null);
+        Control[] rows = [host.Find<ComboBox>("LessonPicker"), host.Find<Image>("PictureView"), host.Find<ItemsControl>("KindList"),
+            .. host.Window.GetVisualDescendants().OfType<XEnterprise.Controls.Option>().Where(option => option.IsEffectivelyVisible)];
+        Assert.Equal(6, rows.Length);
+        Assert.All(rows, row => Assert.True(Sees(host, row), row.ToString()));
+        double[] tops = [.. rows.Select(row => row.TranslatePoint(default, host.Window)!.Value.Y)];
+        Assert.Equal(tops.Order(), tops);
+
+        host.Click(Button(host, "Mẹo nhanh"));
+        Assert.Equal("Khung dọc 9:16, phụ đề lớn", studio.KindAbout);
+        // Đổi bài thì thể loại về mặc định của bài.
+        studio.Lesson = studio.Lessons[1];
+        studio.Lesson = studio.Lessons[0];
+        Assert.Equal("Hướng dẫn từng bước", studio.Kinds.Single(kind => kind.IsPicked).Name);
+        Assert.StartsWith("Chữ bên trái", studio.KindAbout, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public Task The_old_picture_fades_while_a_new_one_is_drawn() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Video);
+        await Host.Until(() => studio.Picture is not null && !studio.IsDrawing);
+        var (picture, note) = (host.Find<Image>("PictureView"), host.Find<TextBlock>("PictureNote"));
+        Assert.Equal((1, false), (picture.Opacity, note.IsEffectivelyVisible));
+        host.Studio.PreviewGate = new TaskCompletionSource();
+        host.Click(Button(host, "Giới thiệu"));
+        Assert.True(picture.Opacity < 1);
+        Assert.True(note.IsEffectivelyVisible);
+        Assert.Equal("Đang vẽ khung hình thử…", note.Text);
+        // Chọn tiếp trong lúc vẽ: lượt bị huỷ không được tắt dấu hiệu của lượt sau.
+        host.Click(Button(host, "Mẹo nhanh"));
+        await Task.Delay(30, TestContext.Current.CancellationToken);
+        Host.Settle();
+        Assert.True(studio.IsDrawing);
+        await Look(host, "studio-7-drawing");
+        host.Studio.PreviewGate.SetResult();
+        await Host.Until(() => !studio.IsDrawing);
+        Assert.Equal((1, false), (picture.Opacity, note.IsEffectivelyVisible));
+    });
+
+    [Fact]
+    public Task Removing_a_voice_asks_first() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Voices);
+        Host.Settle();
+        var bin = Button(host, "Xoá giọng");
+        host.Click(bin);
+        Assert.True(bin.Flyout!.IsOpen);
+        Assert.Contains(host.Window.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible && text.Text == "Xoá hẳn giọng Nguyễn Lan?");
+        await Look(host, "studio-8-forget");
+        // Enter lần nữa rơi vào Thôi.
+        host.Press(Key.Enter);
+        Assert.False(bin.Flyout.IsOpen);
+        host.Click(bin);
+        host.Press(Key.Escape);
+        Assert.False(bin.Flyout.IsOpen);
+        Assert.Empty(host.Studio.Jobs);
+
+        host.Click(bin);
+        host.Click(Button(host, "Xoá hẳn"));
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        Assert.False(bin.Flyout.IsOpen);
+        Assert.Equal(["forget", "chi-lan"], host.Studio.Jobs[0].Arguments);
+        host.Studio.End();
+        await Host.Until(() => !studio.IsBusy);
+        Assert.Equal("Đã xoá mẫu và hồ sơ của giọng Nguyễn Lan.", host.Model.Toast);
+    });
+
+    [Fact]
+    public Task Cloned_voices_go_by_the_name_of_their_owner() => Run(async (host, studio) =>
+    {
+        // Trùng tên với giọng có sẵn hoặc với nhau thì thêm số. Giọng có sẵn giữ nguyên tên.
+        Assert.Equal([("chi-lan", "Nguyễn Lan"), ("ngoc-huyen", "Ngọc Huyền 2"), ("nguyen-lan", "Nguyễn Lan 2"), ("Ngọc Huyền", "Ngọc Huyền"), ("Thái Sơn", "Thái Sơn")],
+            studio.Voices.Select(voice => (voice.Id, voice.Name)));
+        Assert.Equal("Nguyễn Lan", studio.Voices[0].ToString());
+        Assert.Equal("Nhân bản", studio.Voices[0].About);
+        studio.Voice = studio.Voices[0];
+        host.Click(Button(host, "Nghe thử"));
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        Assert.Equal(["try", "chi-lan"], host.Studio.Jobs[0].Arguments);
+        host.Studio.Say("""{"file": "C:/thu/a.mp3"}""");
+        host.Studio.End();
+        await Host.Until(() => studio.IsPlaying);
+        Assert.Equal("giọng Nguyễn Lan", studio.Playing);
+    }, host => host.Studio.MoreVoices.AddRange(["""{"id": "ngoc-huyen", "about": "Nhân bản · Ngọc Huyền", "cloned": true}""", """{"id": "nguyen-lan", "about": "Nhân bản · Nguyễn Lan", "cloned": true}"""]));
+
+    /// <summary>Bộ phát thật của Windows, với một tệp im lặng.</summary>
+    [Fact]
+    public void Windows_tells_when_a_sound_has_ended()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Bộ phát của Windows");
+        string file = Path.Combine(Directory.CreateTempSubdirectory("xe-im-lang-").FullName, "im lặng.wav");
+        const int rate = 8000;
+        using (var wave = new BinaryWriter(File.Create(file)))
+        {
+            wave.Write("RIFF"u8); wave.Write(36 + rate); wave.Write("WAVEfmt "u8); wave.Write(16); wave.Write((short)1); wave.Write((short)1);
+            wave.Write(rate); wave.Write(rate); wave.Write((short)1); wave.Write((short)8); wave.Write("data"u8); wave.Write(rate);
+            wave.Write(Enumerable.Repeat((byte)128, rate).ToArray());
+        }
+        bool played = false, during = false, after = true, stopped = true;
+        var window = new Thread(() =>
+        {
+            var studio = new LocalStudio();
+            if (!(played = studio.Play(file))) return;
+            during = studio.IsPlaying;
+            for (int i = 0; i < 60 && (after = studio.IsPlaying); i++) Thread.Sleep(100);
+            studio.Play(file);
+            studio.StopPlaying();
+            stopped = !studio.IsPlaying;
+        });
+        if (OperatingSystem.IsWindows()) window.SetApartmentState(ApartmentState.STA);
+        window.Start();
+        window.Join();
+        Directory.Delete(Path.GetDirectoryName(file)!, true);
+        Assert.SkipUnless(played, "Máy này không có đầu ra âm thanh");
+        Assert.Equal((true, false, true), (during, after, stopped));
+    }
+
+    [Fact]
     public Task Reading_sends_the_text_and_follows_progress() => Run(async (host, studio) =>
     {
         host.Find<TextBox>("ScriptBox").Focus();
@@ -251,10 +490,12 @@ public class StudioTests
         Assert.Equal(made, studio.Result!.Path);
         Assert.Equal("1:23 · máy nghe lại lệch 5% số từ, nên nghe thử", studio.ResultDetail);
         Assert.Equal("Xin chào các bạn", studio.Outputs.OfType<StudioOutput>().Single().Name);
-        studio.Open(studio.Result);
+        host.Click(Button(host, "Nghe"));
         Assert.Equal([made], host.Studio.Played);
+        Assert.Equal("Xin chào các bạn", studio.Playing);
 
         // Đọc lại cùng nội dung không được ghi đè bản cũ.
+        host.Find<TextBox>("ScriptBox").Focus();
         host.Press(Key.Enter, RawInputModifiers.Control);
         await Host.Until(() => host.Studio.Jobs.Count == 2);
         Assert.EndsWith("Xin chào các bạn (2).mp3", After(host.Studio.Jobs[1].Arguments, "--out"));

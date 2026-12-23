@@ -20,9 +20,23 @@ public sealed partial class LessonEditor : UserControl
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
         DataContextChanged += (_, _) => { if (Model is { } model) Dispatcher.UIThread.Post(() => { if (model.Title.Length == 0) TitleBox.Focus(); }); };
+        // Đủ rộng thì ảnh và chữ đứng cạnh nhau, để vừa nhìn ảnh vừa viết.
+        SizeChanged += (_, e) => SceneGrid.Classes.Set("wide", e.NewSize.Width >= 860);
     }
 
     LessonEditorViewModel? Model => DataContext as LessonEditorViewModel;
+
+    /// <summary>Đưa con trỏ tới chỗ mà câu báo dưới trang đang nói.</summary>
+    public void FocusProblem()
+    {
+        Control? box = Model?.GoToProblem() switch
+        {
+            LessonField.Name => TitleBox, LessonField.Pictures => AddPictures, LessonField.Title => SceneTitle,
+            LessonField.Tip => TipBox, LessonField.Say => SayBox, LessonField.Points => PointsBox, _ => null,
+        };
+        // Các ô vừa đổi sang cảnh khác, chờ chúng xếp lại xong.
+        Dispatcher.UIThread.Post(() => box?.Focus());
+    }
 
     async Task<string[]> PickAsync(string title, bool many)
     {

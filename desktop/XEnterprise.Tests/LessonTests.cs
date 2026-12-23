@@ -1,9 +1,11 @@
 using System.Text.Json.Nodes;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.VisualTree;
 using SkiaSharp;
 using XEnterprise.Controls;
 using XEnterprise.Services;
@@ -190,7 +192,7 @@ public sealed class LessonTests : IDisposable
         editor.AddPictures([Picture("1.png", 1180, 780), Picture("2.png", 1180, 780)]);
         editor.AddText();
         Assert.Equal([1, 2, 3], editor.Scenes.Select(scene => scene.Number));
-        Assert.Equal("Cảnh 1 chưa có tiêu đề.", editor.Problem);
+        Assert.Equal("Cảnh 1 chưa có tiêu đề, còn 2 cảnh khác chưa xong.", editor.Problem);
         Fill(editor);
         Assert.Null(editor.Problem);
         editor.Scene = editor.Scenes[0];
@@ -357,6 +359,114 @@ public sealed class LessonTests : IDisposable
         Assert.Contains("Không mở được ảnh khong-co.png", host.Model.Toast, StringComparison.Ordinal);
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public Task A_removed_scene_can_be_put_back() => Run((host, studio) =>
+    {
+        studio.NewLesson();
+        var editor = studio.Editor!;
+        for (int i = 0; i < 3; i++) { editor.AddText(); editor.Scene!.Title = "Cảnh " + (char)('A' + i); }
+        editor.Scene = editor.Scenes[1];
+        var scene = editor.Scene;
+        Host.Settle();
+        host.Click(Named(host, "Bỏ cảnh này"));
+        Assert.Equal(["Cảnh A", "Cảnh C"], editor.Scenes.Select(one => one.Title));
+        Assert.Equal(("Đã bỏ cảnh 2.", "Hoàn tác"), (host.Model.Toast, host.Model.ToastAction));
+        host.Click(Named(host, "Hoàn tác"));
+        Assert.Equal([(1, "Cảnh A"), (2, "Cảnh B"), (3, "Cảnh C")], editor.Scenes.Select(one => (one.Number, one.Title)));
+        Assert.Same(scene, editor.Scene);
+        // Cảnh lấy lại không được theo dõi hai lần, nếu không mỗi chữ gõ ghi nháp gấp đôi.
+        int touched = 0;
+        editor.Changed += () => touched++;
+        scene.After = "a.png";
+        int again = touched;
+        editor.Scenes[0].After = "a.png";
+        Assert.Equal(again, touched - again);
+        return Task.CompletedTask;
+    });
+
+    static Button Named(Host host, string name) => host.Window.GetVisualDescendants().OfType<Button>()
+        .First(button => button.IsEffectivelyVisible && (button.Content as string ?? AutomationProperties.GetName(button)) == name);
+
+    [Fact]
+    public Task The_warning_leads_to_the_empty_box() => Run((host, studio) =>
+    {
+        studio.NewLesson();
+        Host.Settle();
+        var editor = studio.Editor!;
+        void Go() => host.Click(host.Find<TextBlock>("LessonProblem").FindAncestorOfType<Button>()!);
+        void Lands(string box) => Assert.Equal(box, (host.Window.FocusManager!.GetFocusedElement() as Control)?.Name);
+        host.Find<TextBlock>("LessonProblem").FindAncestorOfType<Button>()!.Focus();
+        Go();
+        Lands("TitleBox");
+        host.Type("Bai");
+        Go();
+        Lands("AddPictures");
+        for (int i = 0; i < 4; i++) editor.AddText();
+        Fill(editor);
+        Assert.False(host.Find<TextBlock>("LessonProblem").IsEffectivelyVisible);
+        (editor.Scenes[1].Say, editor.Scenes[2].Tip) = ("", "");
+        editor.Scene = editor.Scenes[3];
+        Host.Settle();
+        Assert.Equal([false, true, true, false], Dots(host));
+        Assert.Equal("Cảnh 2 chưa có lời đọc, còn 1 cảnh khác chưa xong.", host.Find<TextBlock>("LessonProblem").Text);
+        Go();
+        Assert.Same(editor.Scenes[1], editor.Scene);
+        Lands("SayBox");
+        host.Type("xong");
+        Assert.Equal([false, false, true, false], Dots(host));
+        Assert.Equal("Cảnh 3 chưa có dòng gợi ý.", editor.Problem);
+        Go();
+        Lands("TipBox");
+        return Task.CompletedTask;
+    });
+
+    static bool[] Dots(Host host) => [.. host.Find<ListBox>("SceneList").GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Select(dot => dot.IsEffectivelyVisible)];
+
+    /// <summary>Cỡ cửa sổ mặc định: thấy ảnh và cả ba ô chữ cùng lúc. Hẹp hơn thì ảnh ở trên, vẫn khoanh được.</summary>
+    [Theory]
+    [InlineData(1180, true)]
+    [InlineData(600, false)]
+    public Task Picture_and_words_are_seen_together(double width, bool beside) => Host.Run(async host =>
+    {
+        await Host.Until(() => host.Model.Studio.IsReady);
+        var studio = host.Model.Studio;
+        studio.Show(StudioSection.Video);
+        studio.NewLesson();
+        var editor = studio.Editor!;
+        editor.Title = "Làm quen với trang Tệp";
+        editor.AddPictures(new[] { "thu-muc", "chon", "loc" }.Select(picture => Path.Combine(Shipped, picture + ".webp")));
+        Fill(editor);
+        editor.Scenes[2].Say = "";
+        editor.Scene = editor.Scenes[1];
+        await Host.Until(() => editor.Scenes.All(scene => scene.Picture is not null));
+        host.Shot((beside ? "wide" : "narrow") + "-43-editor");
+
+        var box = host.Find<FocusBox>("FocusBox");
+        Rect On(Control control) => new(control.TranslatePoint(default, host.Window)!.Value, control.Bounds.Size);
+        var title = On(host.Find<TextBox>("SceneTitle"));
+        if (beside)
+        {
+            double floor = On(host.Find<Border>("Footer")).Top;
+            Assert.All(new Control[] { box, host.Find<TextBox>("SceneTitle"), host.Find<TextBox>("TipBox"), host.Find<TextBox>("SayBox") }, control => Assert.True(On(control).Bottom <= floor, control.Name));
+            Assert.True(title.Left > On(box).Right);
+        }
+        else Assert.True(title.Top > On(box).Bottom && box.Bounds.Height <= 260);
+
+        Point At(double x, double y) => On(box).TopLeft + new Point(box.Bounds.Width * x, box.Bounds.Height * y);
+        host.Window.MouseDown(At(0.25, 0.25), MouseButton.Left);
+        host.Window.MouseMove(At(0.6, 0.6));
+        host.Window.MouseUp(At(0.75, 0.5), MouseButton.Left);
+        Host.Settle();
+        Assert.Equal((0.25, 0.5), (Math.Round(editor.Scene.Focus!.Value.X, 2), Math.Round(editor.Scene.Focus.Value.Width, 2)));
+
+        // Trang khác của Studio không rộng ra theo.
+        double Column() => host.Find<Border>("Footer").Child!.Bounds.Width;
+        double wide = Column();
+        editor.Close();
+        Host.Settle();
+        Assert.True(Column() <= Math.Min(wide, 760));
+    }, width: width, prepare: host => { host.Studio.Folder = Path.Combine(host.Folder, "Video"); Directory.CreateDirectory(host.Studio.Folder); }, page: AppPage.Studio);
 
     [Theory]
     [InlineData(ThemeChoice.Dark)]

@@ -285,7 +285,16 @@ public sealed partial class MainWindow : Window
         LaunchPage.FocusFirst();
     }
 
-    // ---- Thanh bên của Studio ----
+    // ---- Thanh bên và âm thanh của Studio ----
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        // Đứng sau cùng: danh sách thả xuống, câu hỏi hoặc lớp phủ đang mở thì Esc đóng chúng trước.
+        if (e.Handled || e.Key != Key.Escape || model is not { IsStudio: true, Studio.IsPlaying: true }) return;
+        model.Studio.StopSound();
+        e.Handled = true;
+    }
 
     static StudioOutput? OutputOf(object? sender) => (sender as StyledElement)?.DataContext as StudioOutput;
     void OnOutputOpen(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) model?.Studio.Open(output); }

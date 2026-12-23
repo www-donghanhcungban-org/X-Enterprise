@@ -6,10 +6,12 @@ using System.Text.Json;
 
 namespace XEnterprise.Services;
 
-public sealed record VoiceInfo(string Id, string About, bool Cloned)
+/// <param name="Id">Mã gửi cho bộ máy. Giọng nhân bản có mã không dấu.</param>
+/// <param name="Name">Tên cho người đọc, không trùng nhau trong danh sách.</param>
+public sealed record VoiceInfo(string Id, string Name, string About, bool Cloned)
 {
     // Ô chọn giọng tìm theo chữ gõ dựa vào tên này.
-    public override string ToString() => Id;
+    public override string ToString() => Name;
 }
 
 public sealed record Lesson(string Path, string Title, string Lang, string Kind)
@@ -32,6 +34,8 @@ public interface IStudio
     /// <summary>Phát âm thanh ngay trong ứng dụng. False khi Windows không phát được. Chỉ gọi từ luồng giao diện:
     /// bộ phát của Windows cần luồng STA và chỉ nhận lệnh dừng từ đúng luồng đã mở tệp.</summary>
     bool Play(string path);
+    /// <summary>Tệp vừa mở còn đang phát, chưa hết bài.</summary>
+    bool IsPlaying { get; }
     void StopPlaying();
 }
 
@@ -144,6 +148,23 @@ public sealed partial class LocalStudio : IStudio
         return mciSendString("open \"" + path + "\" type mpegvideo alias xe", 0, 0, 0) == 0 && mciSendString("play xe", 0, 0, 0) == 0;
     }
 
+    // Hỏi bằng số, vì câu trả lời dạng chữ của Windows đổi theo ngôn ngữ máy.
+    const uint Status = 0x0814, StatusMode = 4;
+    const nint StatusItem = 0x100, ModePlay = 526;
+
+    public bool IsPlaying
+    {
+        get
+        {
+            if (!OperatingSystem.IsWindows() || mciGetDeviceID("xe") is not (> 0 and var device)) return false;
+            var mode = new StatusQuestion { Item = StatusMode };
+            return mciSendCommand(device, Status, StatusItem, ref mode) == 0 && mode.Answer == ModePlay;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct StatusQuestion { public nint Window, Answer; public uint Item, Track; }
+
     public void StopPlaying()
     {
         if (OperatingSystem.IsWindows()) _ = mciSendString("close xe", 0, 0, 0);
@@ -151,4 +172,10 @@ public sealed partial class LocalStudio : IStudio
 
     [LibraryImport("winmm.dll", EntryPoint = "mciSendStringW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int mciSendString(string command, nint answer, int length, nint window);
+
+    [LibraryImport("winmm.dll", EntryPoint = "mciGetDeviceIDW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint mciGetDeviceID(string name);
+
+    [LibraryImport("winmm.dll", EntryPoint = "mciSendCommandW")]
+    private static partial uint mciSendCommand(uint device, uint message, nint flags, ref StatusQuestion question);
 }

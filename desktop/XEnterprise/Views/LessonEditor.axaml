@@ -7,7 +7,7 @@
              x:DataType="vm:LessonEditorViewModel"
              DragDrop.AllowDrop="True">
   <UserControl.Styles>
-    <!-- Dải cảnh: mỗi cảnh một thẻ, thẻ đang soạn có viền bạc hà như thẻ thể loại. -->
+    <!-- Dải cảnh: mỗi cảnh một thẻ, thẻ đang soạn có viền bạc hà. -->
     <Style Selector="ListBox.scenes">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Padding" Value="0" />
@@ -30,6 +30,16 @@
       <Setter Property="BorderBrush" Value="{DynamicResource Mint}" />
       <Setter Property="Foreground" Value="{DynamicResource Ink}" />
     </Style>
+    <!-- Một cột: ảnh trên, chữ dưới. Đủ rộng và cảnh có ảnh thì hai cột. -->
+    <Style Selector="Grid.scene > StackPanel"><Setter Property="Grid.ColumnSpan" Value="2" /></Style>
+    <Style Selector="Grid.scene > StackPanel.words"><Setter Property="Grid.Row" Value="1" /></Style>
+    <Style Selector="Grid.scene c|FocusBox"><Setter Property="MaxHeight" Value="260" /></Style>
+    <Style Selector="Grid.scene.wide.pictured > StackPanel"><Setter Property="Grid.ColumnSpan" Value="1" /></Style>
+    <Style Selector="Grid.scene.wide.pictured > StackPanel.words">
+      <Setter Property="Grid.Row" Value="0" />
+      <Setter Property="Grid.Column" Value="1" />
+    </Style>
+    <Style Selector="Grid.scene.wide c|FocusBox"><Setter Property="MaxHeight" Value="400" /></Style>
     <Style Selector="TextBlock.label"><Setter Property="Margin" Value="0,4,0,-4" /></Style>
   </UserControl.Styles>
 
@@ -53,6 +63,8 @@
               <Panel>
                 <TextBlock Classes="faint" Text="Chỉ có chữ" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasImage}" />
                 <Image Source="{Binding Picture}" Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                <Ellipse Classes="todo" Width="12" Height="12" Margin="5" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="{DynamicResource Warn}" Stroke="{DynamicResource Raised}" StrokeThickness="2"
+                         ToolTip.Tip="Cảnh này chưa điền đủ" IsVisible="{Binding IsIncomplete}" />
               </Panel>
             </Border>
             <TextBlock TextTrimming="CharacterEllipsis" FontSize="13"><Run Text="{Binding Number, Mode=OneWay}" /><Run Text=". " /><Run Text="{Binding Name, Mode=OneWay}" /></TextBlock>
@@ -69,47 +81,53 @@
       </StackPanel>
     </Border>
 
-    <WrapPanel ItemSpacing="8" LineSpacing="8">
-      <Button Classes="pill" Content="Thêm ảnh…" Click="OnAddPictures" />
-      <Button Classes="pill" Content="Dán ảnh" Click="OnPaste" ToolTip.Tip="Ảnh vừa chụp bằng Win+Shift+S (Ctrl+V)" />
-      <Button Classes="pill" Content="Thêm cảnh chữ" Command="{Binding AddTextCommand}" ToolTip.Tip="Cảnh chỉ có chữ lớn, dùng để mở đầu hoặc kết thúc" />
-    </WrapPanel>
-
-    <StackPanel DataContext="{Binding Scene}" x:DataType="vm:SceneDraft" IsVisible="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).HasScene, FallbackValue=False}" Spacing="10">
-      <Border Background="{DynamicResource Side}" CornerRadius="12" BorderBrush="{DynamicResource Line}" BorderThickness="1" ClipToBounds="True" IsVisible="{Binding HasImage, FallbackValue=False}">
-        <c:FocusBox x:Name="FocusBox" Source="{Binding Picture}" Area="{Binding Focus}" Ring="{DynamicResource Mint}" RenderOptions.BitmapInterpolationMode="HighQuality" MaxHeight="400" HorizontalAlignment="Center" Cursor="Cross"
-                    AutomationProperties.Name="Ảnh của cảnh, kéo chuột để khoanh vùng nhấn" />
-      </Border>
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="4">
-        <Panel VerticalAlignment="Center">
-          <TextBlock Classes="faint" TextWrapping="Wrap" Text="Kéo chuột trên ảnh để khoanh chỗ video phóng tới." IsVisible="{Binding HasImage, FallbackValue=False}" />
-        </Panel>
-        <Button Grid.Column="1" Classes="flat" Content="Bỏ khoanh" IsVisible="{Binding HasFocus, FallbackValue=False}" Command="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).ClearFocusCommand}" />
-        <Button Grid.Column="2" Classes="flat" Content="Đổi ảnh…" Click="OnChangePicture" />
-        <Button Grid.Column="3" Classes="square" ToolTip.Tip="Đưa cảnh lên trước" AutomationProperties.Name="Đưa cảnh lên trước"
-                Command="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).EarlierCommand}"><c:Icon Data="{StaticResource IconBack}" /></Button>
-        <Button Grid.Column="4" Classes="square" ToolTip.Tip="Đưa cảnh ra sau" AutomationProperties.Name="Đưa cảnh ra sau"
-                Command="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).LaterCommand}"><c:Icon Data="{StaticResource IconForward}" /></Button>
-        <Button Grid.Column="5" Classes="square danger" ToolTip.Tip="Bỏ cảnh này" AutomationProperties.Name="Bỏ cảnh này"
-                Command="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).RemoveCommand}"><c:Icon Data="{StaticResource IconTrash}" /></Button>
-      </Grid>
-
-      <TextBlock Classes="label" Text="Tiêu đề trên hình" />
-      <TextBox x:Name="SceneTitle" Classes="field" Text="{Binding Title}" MaxLength="100" t:TelexInput.Enabled="True" PlaceholderText="Mở nhiều thư mục cùng lúc" AutomationProperties.Name="Tiêu đề trên hình" />
-      <TextBlock Classes="label" Text="Dòng gợi ý dưới tiêu đề" />
-      <TextBox Classes="field" Text="{Binding Tip}" MaxLength="180" t:TelexInput.Enabled="True" PlaceholderText="Ctrl+T mở tab mới" AutomationProperties.Name="Dòng gợi ý" />
-      <TextBlock Classes="label" Text="Lời đọc" />
-      <TextBox x:Name="SayBox" Classes="field" Text="{Binding Say}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" MaxHeight="200" MaxLength="1200" t:TelexInput.Enabled="True"
-               PlaceholderText="Nhấn Ctrl T để mở thêm một tab. Mỗi tab nhớ thư mục riêng." AutomationProperties.Name="Lời đọc" />
-      <TextBlock Classes="faint" Text="{Binding Length, FallbackValue=''}" Margin="0,-4,0,0" AutomationProperties.LiveSetting="Polite" />
-
-      <StackPanel Spacing="10" IsVisible="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).NeedsPoints, FallbackValue=False}">
-        <TextBlock Classes="label" Text="Các ý hiện dần, mỗi dòng một ý, tối đa năm" />
-        <TextBox Classes="field" Text="{Binding Points}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" t:TelexInput.Enabled="True" AutomationProperties.Name="Các ý hiện dần" />
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <Button x:Name="AddPictures" Classes="pill" Content="Thêm ảnh…" Click="OnAddPictures" />
+        <Button Classes="pill" Content="Dán ảnh" Click="OnPaste" ToolTip.Tip="Ảnh vừa chụp bằng Win+Shift+S (Ctrl+V)" />
+        <Button Classes="pill" Content="Thêm cảnh chữ" Command="{Binding AddTextCommand}" ToolTip.Tip="Cảnh chỉ có chữ lớn, dùng để mở đầu hoặc kết thúc" />
+      </WrapPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" IsVisible="{Binding HasScene}">
+        <Button Classes="flat" Content="Lên trước" Command="{Binding EarlierCommand}" ToolTip.Tip="Đưa cảnh đang chọn lên trước" />
+        <Button Classes="flat" Content="Ra sau" Command="{Binding LaterCommand}" ToolTip.Tip="Đưa cảnh đang chọn ra sau" />
+        <Button Classes="square danger" Command="{Binding RemoveCommand}" ToolTip.Tip="Bỏ cảnh đang chọn" AutomationProperties.Name="Bỏ cảnh này"><c:Icon Data="{StaticResource IconTrash}" /></Button>
       </StackPanel>
-      <c:Option Title="Ảnh sau khi đổi" Note="{Binding AfterName, FallbackValue=''}" IsVisible="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).NeedsAfter, FallbackValue=False}">
-        <Button Classes="pill" Content="Chọn ảnh…" Click="OnChangeAfter" IsEnabled="{Binding HasImage, FallbackValue=False}" />
-      </c:Option>
-    </StackPanel>
+    </Grid>
+
+    <Grid x:Name="SceneGrid" Classes="scene" Classes.pictured="{Binding HasImage, FallbackValue=False}" ColumnDefinitions="3*,2*" RowDefinitions="Auto,Auto" ColumnSpacing="20" RowSpacing="10"
+          DataContext="{Binding Scene}" x:DataType="vm:SceneDraft" IsVisible="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).HasScene, FallbackValue=False}">
+      <StackPanel Spacing="10">
+        <Border Background="{DynamicResource Side}" CornerRadius="12" BorderBrush="{DynamicResource Line}" BorderThickness="1" ClipToBounds="True" IsVisible="{Binding HasImage, FallbackValue=False}">
+          <c:FocusBox x:Name="FocusBox" Source="{Binding Picture}" Area="{Binding Focus}" Ring="{DynamicResource Mint}" RenderOptions.BitmapInterpolationMode="HighQuality" HorizontalAlignment="Center" Cursor="Cross"
+                      AutomationProperties.Name="Ảnh của cảnh, kéo chuột để khoanh vùng nhấn" />
+        </Border>
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+          <Panel VerticalAlignment="Center">
+            <TextBlock Classes="faint" TextWrapping="Wrap" Text="Kéo chuột trên ảnh để khoanh chỗ video phóng tới." IsVisible="{Binding HasImage, FallbackValue=False}" />
+          </Panel>
+          <Button Grid.Column="1" Classes="flat" Content="Bỏ khoanh" IsVisible="{Binding HasFocus, FallbackValue=False}" Command="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).ClearFocusCommand}" />
+          <Button Grid.Column="2" Classes="flat" Content="Đổi ảnh…" Click="OnChangePicture" />
+        </Grid>
+      </StackPanel>
+
+      <StackPanel Classes="words" Spacing="10">
+        <TextBlock Classes="label" Text="Tiêu đề trên hình" />
+        <TextBox x:Name="SceneTitle" Classes="field" Text="{Binding Title}" MaxLength="100" t:TelexInput.Enabled="True" PlaceholderText="Mở nhiều thư mục cùng lúc" AutomationProperties.Name="Tiêu đề trên hình" />
+        <TextBlock Classes="label" Text="Dòng gợi ý dưới tiêu đề (bắt buộc)" />
+        <TextBox x:Name="TipBox" Classes="field" Text="{Binding Tip}" MaxLength="180" t:TelexInput.Enabled="True" PlaceholderText="Ctrl+T mở tab mới" AutomationProperties.Name="Dòng gợi ý" />
+        <TextBlock Classes="label" Text="Lời đọc" />
+        <TextBox x:Name="SayBox" Classes="field" Text="{Binding Say}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" MaxHeight="200" MaxLength="1200" t:TelexInput.Enabled="True"
+                 PlaceholderText="Nhấn Ctrl T để mở thêm một tab. Mỗi tab nhớ thư mục riêng." AutomationProperties.Name="Lời đọc" />
+        <TextBlock Classes="faint" Text="{Binding Length, FallbackValue=''}" Margin="0,-4,0,0" AutomationProperties.LiveSetting="Polite" />
+
+        <StackPanel Spacing="10" IsVisible="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).NeedsPoints, FallbackValue=False}">
+          <TextBlock Classes="label" Text="Các ý hiện dần, mỗi dòng một ý, tối đa năm" />
+          <TextBox x:Name="PointsBox" Classes="field" Text="{Binding Points}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" t:TelexInput.Enabled="True" AutomationProperties.Name="Các ý hiện dần" />
+        </StackPanel>
+        <c:Option Title="Ảnh sau khi đổi" Note="{Binding AfterName, FallbackValue=''}" IsVisible="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).NeedsAfter, FallbackValue=False}">
+          <Button Classes="pill" Content="Chọn ảnh…" Click="OnChangeAfter" IsEnabled="{Binding HasImage, FallbackValue=False}" />
+        </c:Option>
+      </StackPanel>
+    </Grid>
   </StackPanel>
 </UserControl>
