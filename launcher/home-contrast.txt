@@ -1,6 +1,0 @@
-text on bg
-text on panel
-muted on panel
-mint on panel
-mint on bg
-on-accent on mint

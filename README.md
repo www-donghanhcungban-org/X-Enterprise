@@ -30,7 +30,7 @@ Tham chiếu các tool MCP (tên, tham số, kiểu, mặc định): [docs/mcp-r
 
 **Double Folder bắt buộc cho mọi dự án Git.** Clone chính ở `Repo/Repo/`, các worktree ở `Repo/Repo-nhanh/`. Lệnh sync kiểm thư mục Git của clone chính và nhận cả đường dẫn ngoài lẫn đường dẫn trong.
 
-X-Launch là một trang của [ứng dụng desktop](desktop/README.md#trang-x-launch). Chạy `xmcp launcher open` hoặc chọn **X-Launch** trong Start sau khi cài đặt. Khi chạy từ mã nguồn, dựng ứng dụng trước theo [hướng dẫn](desktop/README.md). Bản X-Launch riêng ở [launcher/](launcher/README.md) chỉ còn để các lối tắt cũ chạy tiếp.
+X-Launch là một trang của [ứng dụng desktop](desktop/README.md#trang-x-launch). Chạy `xmcp launcher open` hoặc chọn **X-Launch** trong Start sau khi cài đặt. Khi chạy từ mã nguồn, dựng ứng dụng trước theo [hướng dẫn](desktop/README.md). Lối tắt của bản X-Launch riêng trước đây vẫn chạy.
 
 Để đưa dự án vào sổ chung của hub, lấy HOME của từng distro bằng `wsl.exe -d Ubuntu -- printenv HOME`. Thay đường dẫn mẫu bằng kết quả thực.
 

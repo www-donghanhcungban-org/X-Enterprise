@@ -239,3 +239,10 @@
 - Chọn: Mang ứng dụng desktop, Start và xmcp launcher open mở trang X-Launch của nó, giữ tệp bản cũ cho lối tắt đã ghim, mỗi thư mục dữ liệu chỉ một cửa sổ
 - Lý do (tiêu chí chất lượng cuối): Lối tắt đã ghim không chết, và hai mục Start không mở ra hai cửa sổ ghi đè cài đặt của nhau. Đổi lại bộ cài lớn thêm khoảng 50 MB
 - Đường lùi: Bỏ dòng desktop trong installer/xmcp.iss và bước 5 của scripts/build-installer.py
+
+### D-036 · 2026-12-23T14:24:09+00:00 · Gỡ bản X-Launch riêng thế nào để lối tắt cũ đã ghim vẫn chạy
+
+- Phương án: (1) Gỡ mã backend và giao diện web, thay tệp chạy cũ bằng một tệp nhỏ chuyển lời gọi sang ứng dụng desktop · (2) Gỡ hẳn, để lối tắt cũ hỏng và nhắc người dùng tạo lại · (3) Giữ bản riêng thêm một thời gian
+- Chọn: Gỡ mã backend và giao diện web, thay tệp chạy cũ bằng một tệp nhỏ chuyển lời gọi sang ứng dụng desktop
+- Lý do (tiêu chí chất lượng cuối): Ứng dụng mới đã làm đủ việc và dùng cùng tham số, nên bỏ được khoảng 3.700 dòng mà không lối tắt nào hỏng. Giữ hai bản thì hai nơi cùng ghi một tệp cấu hình.
+- Đường lùi: Lấy lại launcher/backend, launcher/ui, launcher/smoke.py từ commit fd0af0c

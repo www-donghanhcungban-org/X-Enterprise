@@ -324,11 +324,11 @@ public sealed partial class ProjectBook(string folder)
         throw new LaunchProblem("Bản X-Launch riêng đang chạy nên chưa lưu được. Bấm nút Thoát ở góc dưới bên trái của nó rồi thử lại.");
     }
 
-    /// <summary>Đúng tên khoá mà launcher/backend/Program.cs giữ suốt lúc cửa sổ của nó mở.</summary>
+    /// <summary>Đúng tên khoá mà bản X-Launch riêng của bộ cài cũ giữ suốt lúc cửa sổ của nó mở.</summary>
     internal static string MutexName(string folder) =>
         @"Local\AILaunch-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(folder).ToLowerInvariant())))[..24];
 
-    // ---- Luật chung với launcher/backend/App.cs ----
+    // ---- Luật chung với bản X-Launch riêng của bộ cài cũ ----
 
     static bool OneLine(string text) => text.IndexOfAny(['\0', '\r', '\n']) < 0;
 

@@ -68,7 +68,7 @@ def main() -> None:
     parser.add_argument("--framework", choices=["doctor", "gate-fast", "verify"])
     parser.add_argument("--record", choices=["T-091", "T-092"], help="Run a Windows 0.5.0 PLAN gate")
     parser.add_argument("--extras-only", action="store_true", help="Only launcher and Office checks")
-    parser.add_argument("--desktop", action="store_true", help="Rebuild and smoke-test Windows X-Launch")
+    parser.add_argument("--desktop", action="store_true", help="Build and test the desktop app")
     args = parser.parse_args()
     if args.framework or args.record:
         if args.desktop or args.extras_only or (args.record and args.framework):
@@ -98,8 +98,7 @@ def main() -> None:
         run(PY, "-m", "coverage", "run", "-m", "unittest", "discover", "-s", "tests", "-t", ".")
         run(PY, "-m", "coverage", "report")
     if args.desktop:
-        run(sys.executable, "launcher/build.py")
-        run(sys.executable, "launcher/smoke.py")
+        run(PY, "scripts/test_desktop.py")
 
 
 if __name__ == "__main__":

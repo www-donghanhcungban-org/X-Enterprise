@@ -36,14 +36,17 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "{#Stage}\desktop\*"; DestDir: "{app}\desktop"; Flags: ignoreversion
-; Bản X-Launch riêng giữ lại vì lối tắt đã tạo và đã ghim trỏ tới tệp của nó.
-Source: "{#Stage}\launcher\*"; DestDir: "{app}\launcher"; Flags: recursesubdirs createallsubdirs ignoreversion
+; Tệp nhỏ mở trang X-Launch của ứng dụng, vì lối tắt đã tạo và đã ghim còn trỏ tới đây.
+Source: "{#Stage}\launcher\*"; DestDir: "{app}\launcher"; Flags: ignoreversion
 Source: "{#Stage}\python\*"; DestDir: "{app}\python"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Stage}\chay_hub.pyw"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\dang-ky-tac-vu.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\addin\XmcpBridge.bundle\*"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\XmcpBridge.bundle"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: TouchSystem
 
 [InstallDelete]
+; Giao diện của bản X-Launch riêng ở các bộ cài trước.
+Type: files; Name: "{app}\launcher\ui\*"
+Type: dirifempty; Name: "{app}\launcher\ui"
 Type: files; Name: "{userprograms}\X-MCP AI-Launch.lnk"; Check: TouchSystem
 
 [Icons]
@@ -83,6 +86,11 @@ begin
   else if TouchSystem and Running('X-Explorer.exe') then
   begin
     MsgBox('Hãy đóng cửa sổ X-Enterprise Explorer rồi chạy lại bộ cài.', mbError, MB_OK);
+    Result := False;
+  end
+  else if TouchSystem and (Running('X-Launch.exe') or Running('AI-Launch.exe')) then
+  begin
+    MsgBox('Hãy bấm Thoát ở góc dưới bên trái cửa sổ X-Launch rồi chạy lại bộ cài.', mbError, MB_OK);
     Result := False;
   end;
 end;

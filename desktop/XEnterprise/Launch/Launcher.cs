@@ -65,7 +65,7 @@ public static partial class ProjectPath
     public static string Show(string path) => Windows(path) ?? path;
 }
 
-/// <summary>Bốn cách mở của X-Launch, chạy đúng như bản riêng ở launcher/backend/Platform.cs.</summary>
+/// <summary>Bốn cách mở của X-Launch, chạy đúng như bản X-Launch riêng trước đây.</summary>
 public sealed partial class SystemLauncher : ILauncher
 {
     // ---- Lệnh bash. Giữ đúng hành vi của bản riêng để lệnh cũ của người dùng chạy như trước ----

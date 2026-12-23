@@ -1,10 +1,10 @@
-"""Exercise the local launcher bundle with independently written Vietnamese inputs."""
+"""Exercise the local assistant with independently written Vietnamese inputs."""
 
 import argparse
 import json
-import sys
 import time
-from pathlib import Path
+
+from launcher import delegate
 
 CASES = [
     (
@@ -52,12 +52,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", action="store_true")
     args = parser.parse_args()
-    bundle = Path(".build/launcher/assistant.pyz").resolve()
-    sys.path.insert(0, str(bundle))
-    from launcher import delegate
-
-    if not delegate.__file__.startswith(str(bundle)):
-        raise RuntimeError("wrong launcher bundle")
     for domain, question, rows, label in CASES:
         data = f"Câu hỏi: {question}\nDữ liệu trích dẫn:\n" + "".join(
             f"{k}. {row}\n" for k, row in zip("ABCD", rows, strict=False)

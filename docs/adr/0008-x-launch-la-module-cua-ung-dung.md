@@ -13,7 +13,7 @@ X-Launch là ứng dụng riêng, viết bằng .NET Framework với giao diện
 3. **Không ghi khi bản riêng đang mở.** Bản đó giữ cấu hình trong bộ nhớ và ghi đè cả tệp. Trang mới nhận ra nó qua đúng tên khoá (mutex) nó đang giữ. Lúc ấy vẫn mở được dự án, chỉ không lưu thay đổi.
 4. **Đường dẫn lưu theo kiểu Linux.** `C:\Du an` được lưu thành `/mnt/c/Du an`, vì bản riêng từ chối cả tệp cấu hình nếu gặp đường dẫn Windows. Trên màn hình vẫn hiện kiểu Windows.
 5. **Thư mục dự án mở trong trang Tệp**, không mở File Explorer.
-6. **Chuyển dần từng phần.** Đã chuyển: danh sách dự án, bốn cách mở, thêm, sửa, bỏ dự án, tải kho mã từ Git, kiểm tra lệnh, lối tắt, tuỳ chọn terminal, máy chủ, Qwen trong terminal, trợ lý hồ sơ, nhập và xuất danh sách, sao chép lệnh, thư mục mặc định cho kho mã mới. Bộ cài đã mang bản Avalonia. Bản riêng còn đi kèm để lối tắt cũ chạy, gỡ ở bước sau.
+6. **Chuyển dần từng phần.** Đã chuyển: danh sách dự án, bốn cách mở, thêm, sửa, bỏ dự án, tải kho mã từ Git, kiểm tra lệnh, lối tắt, tuỳ chọn terminal, máy chủ, Qwen trong terminal, trợ lý hồ sơ, nhập và xuất danh sách, sao chép lệnh, thư mục mặc định cho kho mã mới. Bộ cài đã mang bản Avalonia. Bản riêng đã gỡ khỏi kho và bộ cài (D-036), chỉ còn một tệp nhỏ `launcher/Forward.cs` chuyển lối tắt cũ sang ứng dụng.
 
 Khác bản riêng: nhập danh sách thì thêm và cập nhật chứ không thay cả danh sách, và hoàn tác được. Không chuyển: 12 giao diện màu, nút mở AI cùng lúc với SSH, trò chuyện bằng Qwen 4B, vì ứng dụng mới đã có chủ đề và trang Trò chuyện riêng.
 
@@ -28,5 +28,5 @@ Khác bản riêng: nhập danh sách thì thêm và cập nhật chứ không t
 
 ## Hệ quả
 
-- Luật kiểm cấu hình nằm ở hai nơi (`launcher/backend/App.cs` và `ProjectBook.cs`) cho tới khi gỡ bản riêng. Đổi một bên thì phải đổi bên kia. Bài kiểm ghi cứng các giới hạn và tên khoá của bản riêng.
-- Đường lùi là xoá thư mục `Launch/` và phần nối trong `MainWindow`, `MainViewModel`. Danh sách dự án không đổi định dạng nên không cần chuyển ngược. Trước khi lùi, chuyển sang trang khác rồi mới đóng ứng dụng: bản cũ gặp tên trang lạ thì đưa mọi cài đặt về mặc định.
+- Luật kiểm cấu hình nằm ở `ProjectBook.cs`. Bài kiểm vẫn ghi cứng các giới hạn và tên khoá của bản riêng, vì máy chưa cài bộ mới còn dùng chung tệp với nó.
+- Đường lùi là lấy lại `launcher/backend` và `launcher/ui` từ commit `fd0af0c`, rồi xoá thư mục `Launch/` cùng phần nối trong `MainWindow`, `MainViewModel`. Danh sách dự án không đổi định dạng nên không cần chuyển ngược. Trước khi lùi, chuyển sang trang khác rồi mới đóng ứng dụng: bản cũ gặp tên trang lạ thì đưa mọi cài đặt về mặc định.

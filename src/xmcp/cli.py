@@ -452,13 +452,10 @@ def _main(argv: Sequence[str] | None = None) -> int:
             package = Path(__file__).resolve().parent
             source = package.parent.name == "src"
             folder = package.parents[1] / ".build" if source else Path(sys.executable).parent.parent
-            # X-Launch là một trang của ứng dụng. Hai tệp sau là bản riêng của các bộ cài cũ.
-            names = ("desktop/X-Explorer.exe", "launcher/X-Launch.exe", "launcher/AI-Launch.exe")
-            app = next((folder / name for name in names if (folder / name).is_file()), None)
-            if app:
-                page = "--page launch" if app.name == "X-Explorer.exe" else ""
+            app = folder / "desktop" / "X-Explorer.exe"
+            if app.is_file():
                 try:
-                    os.startfile(str(app), "open", page, str(app.parent))  # noqa: S606 - fixed local CLI target
+                    os.startfile(str(app), "open", "--page launch", str(app.parent))  # noqa: S606 - fixed local CLI target
                 except OSError as exc:
                     print(f"Không mở được X-Launch: {exc}", file=sys.stderr)
                     return 2
