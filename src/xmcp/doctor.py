@@ -16,12 +16,12 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
+from .cad_bridge import APP_PORTS, XMCP_PORTS
 from .config import environ_subset
 
 MIN_PYTHON = (3, 13)
-BRIDGES = {"revit": 8765, "autocad": 8766}
 AI_CLIS = ("claude", "codex", "agy", "gemini", "hermes")
 WIN_SKIP_PROFILES = {"public", "default", "default user", "all users", "desktop.ini"}
 AUTODESK_NAME = re.compile(r"^(AutoCAD LT|AutoCAD|Revit) (\d{4})")
@@ -299,6 +299,10 @@ def _check_dhcb_install(env: Env, rep: Report, appdata: str) -> None:
         for y in SUPPORTED_YEARS
         if any("dhcb" in n.lower() for n in env.listdir(f"{appdata}/Autodesk/Revit/Addins/{y}"))
     )
+    own = env.exists(f"{appdata}/Autodesk/ApplicationPlugins/XmcpBridge.bundle")
+    rep.add(
+        "xmcp-addin", OK if own else INFO, "Add-in X-MCP cho AutoCAD: " + ("đã cài" if own else "chưa cài")
+    )
     parts = [
         "AutoCAD bundle: "
         + (", ".join(acad_years) if acad_years else "có" if env.exists(bundle) else "không"),
@@ -335,11 +339,13 @@ def _check_bridges(env: Env, rep: Report, host: str, timeout: float) -> dict[str
     """Thử `GET /health` (không cần token). Trả {app: host_ip đã tới được}."""
     reached: dict[str, str] = {}
     if host not in ("windows", "wsl"):
-        rep.add("bridge", INFO, "Bridge Dhcb-Tools", "bỏ qua: không ở Windows hoặc WSL")
+        rep.add("bridge", INFO, "Bridge CAD", "bỏ qua: không ở Windows hoặc WSL")
         return reached
-    for app, port in BRIDGES.items():
+    for app, port in sorted(APP_PORTS.items(), reverse=True):
         outcomes = []
-        for ip in _bridge_hosts(env, host, timeout):
+        # Add-in riêng của X-MCP trước, Dhcb-Tools sau, đúng thứ tự hub chọn.
+        ports = [p for p in (XMCP_PORTS.get(app), port) if p]
+        for ip, port in ((ip, p) for p in ports for ip in _bridge_hosts(env, host, timeout)):
             res = env.http_get(f"http://{ip}:{port}/health", timeout)
             if res.status == 200:
                 reached[app] = ip
@@ -396,6 +402,28 @@ def _check_ai_launch(env: Env, rep: Report, host: str) -> None:
     rep.add("ai-launch", OK, f"AI-Launch có {count} dự án", "T-012 nhập được file này")
 
 
+def _check_hub_task(env: Env, rep: Report, timeout: float) -> None:
+    """Tác vụ XMCP-Hub chạy từ bản nào. Khác bản đang gọi lệnh thì các sửa mới chưa tới AI đang dùng hub."""
+    task = env.run(["schtasks", "/Query", "/TN", "XMCP-Hub", "/XML"], timeout)
+    found = (
+        re.search(r'<Arguments>[^<]*?([^"<>&;]+chay_hub\.pyw)', task.stdout.replace("\0", ""))
+        if task
+        else None
+    )
+    if not found:
+        rep.add("hub-task", INFO, "Chưa đăng ký tác vụ XMCP-Hub", "hub chỉ chạy khi gọi `xmcp serve`")
+        return
+    script = PureWindowsPath(found[1])
+    base = script.parent.parent if script.parent.name.lower() == "scripts" else script.parent
+    same = PureWindowsPath(__file__).is_relative_to(base)
+    rep.add(
+        "hub-task",
+        OK if same else WARN,
+        "Tác vụ XMCP-Hub chạy " + ("cùng bản này" if same else "một bản khác"),
+        "" if same else f"{base}; các sửa ở bản này chưa có tác dụng với hub đang chạy",
+    )
+
+
 def suggest(host: str, reached: dict[str, str], wsl_mode: str, have_win_python: bool) -> dict[str, str]:
     if host == "windows":
         return {
@@ -437,6 +465,8 @@ def run_doctor(env: Env | None = None, timeout: float = 3.0) -> Report:
             rep.add("win-profile", WARN, "Không chọn được hồ sơ Windows", note)
     have = _check_autodesk(env, rep, host)
     reached = _check_bridges(env, rep, host, timeout)
+    if host == "windows":
+        _check_hub_task(env, rep, timeout)
     if host in ("windows", "wsl"):
         _check_ai_launch(env, rep, host)
         if not any(have.values()) and not reached:

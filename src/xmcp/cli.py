@@ -34,7 +34,7 @@ from .doctor import run_doctor
 from .logs import report_unexpected
 from .repo_reader import staged_paths
 from .setup_client import SETUP_CLIENTS, setup
-from .store import Store
+from .store import Store, StoreError
 
 
 def _ai_launch_config() -> Path:
@@ -499,10 +499,11 @@ def _main(argv: Sequence[str] | None = None) -> int:
             validate_environment()  # biến sai → thoát ≠ 0, chỉ nêu tên biến
         if args.command == "serve":
             validate_listen(args.host, args.port)  # từ chối trước khi mở kho
-        store = Store.open(args.db or db_path())
-    except (ConfigError, OSError, sqlite3.Error) as exc:
+        store = Store.open(args.db or db_path(), upgrade=args.command == "serve")
+    except (ConfigError, OSError, sqlite3.Error, StoreError) as exc:
         print(f"lỗi: {exc}", file=sys.stderr)
-        return 2
+        # Hook commit chỉ cảnh báo: kho chưa mở được thì không chặn người dùng commit.
+        return 0 if args.command == "precommit" and not args.strict else 2
     try:
         if args.command == "memory":
             return _memory_command(args, store)

@@ -15,7 +15,7 @@ from unittest import mock
 from xmcp import cli, config, handoff, messages
 from xmcp.auth import issue_agent
 from xmcp.repos import add_repo
-from xmcp.store import Store
+from xmcp.store import Store, StoreError
 
 _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
 
@@ -116,6 +116,17 @@ class CliStoreTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("chương trình", err)
         self.assertFalse(self.db.exists())
+
+    def test_only_serve_may_upgrade_the_store(self) -> None:
+        with mock.patch("xmcp.cli.Store.open", side_effect=StoreError("kho ở lược đồ cũ")) as opened:
+            code, _, err = self.run_cli("token", "list")
+            self.assertEqual((code, opened.call_args.kwargs), (2, {"upgrade": False}))
+            self.assertIn("lược đồ cũ", err)
+            self.assertEqual(self.run_cli("serve")[0], 2)
+            self.assertEqual(opened.call_args.kwargs, {"upgrade": True})
+            # Hook commit của mọi worktree dùng chung kho này: chỉ cảnh báo, trừ khi người dùng chọn chặn.
+            self.assertEqual(self.run_cli("precommit", "--repo", "own/r")[0], 0)
+            self.assertEqual(self.run_cli("precommit", "--repo", "own/r", "--strict")[0], 2)
 
     def test_serve_passes_validated_address(self) -> None:
         with mock.patch.object(cli, "_serve", return_value=0) as serve:

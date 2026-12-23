@@ -29,6 +29,8 @@
 
 ### Fixed
 
+- Kho dữ liệu của hub được sao lại trước khi nâng lược đồ, và chỉ `xmcp serve` mới nâng. Trước đây một lệnh lẻ từ bản mới cũng nâng kho, làm hub cũ đang chạy không khởi động lại được.
+- `xmcp doctor` kiểm add-in riêng ở cổng 8776 và báo khi tác vụ Windows chạy hub từ một bản khác.
 - Ứng dụng không còn bị đóng khi mở nhiều tab hơn bề ngang của thanh tab.
 - Page Up và Page Down trong trang Tệp chuyển mục đang chọn. Trước đây chỉ cuộn danh sách.
 - `prime` đọc được trạng thái git của repo nằm trong WSL khi hub chạy trên Windows. Khi không đọc được thì nêu lý do, không đếm được tệp thay đổi thì ghi không rõ, và cảnh báo khi nhánh đang đứng thiếu commit của main.

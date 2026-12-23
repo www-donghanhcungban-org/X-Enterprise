@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import sqlite3
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
+from xmcp import store as store_module
 from xmcp.store import SCHEMA_VERSION, Store, StoreError
 
 
@@ -47,6 +49,72 @@ class StoreTest(unittest.TestCase):
         self.store.close()
         with self.assertRaises(StoreError):
             Store.open(self.path)
+
+    def _older(self) -> Path:
+        """Kho thật ở lược đồ trước, có một AI trong đó."""
+        path = Path(self.tmp.name) / "old.db"
+        conn = sqlite3.connect(path, isolation_level=None)
+        conn.execute("PRAGMA journal_mode = WAL")  # như mọi kho do Store tạo
+        for number in range(SCHEMA_VERSION - 1):
+            for statement in store_module._split(store_module._MIGRATIONS[number]):
+                conn.execute(statement)
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION - 1}")
+        conn.execute("INSERT INTO agent(name, program, token_hash) VALUES ('cũ', 'codex', 'h')")
+        conn.close()
+        return path
+
+    def test_only_the_hub_upgrades_an_older_store(self) -> None:
+        path = self._older()
+        with self.assertRaisesRegex(StoreError, "xmcp serve"):
+            Store.open(path)
+        conn = sqlite3.connect(path)
+        self.addCleanup(conn.close)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION - 1)
+        self.assertEqual(list(path.parent.glob("*.bak")), [])
+
+    def test_upgrade_leaves_a_working_copy_of_the_old_store(self) -> None:
+        path = self._older()
+        store = Store.open(path, upgrade=True)
+        self.addCleanup(store.close)
+        self.assertEqual(store.version, SCHEMA_VERSION)
+        self.assertEqual(store.conn.execute("SELECT name FROM agent").fetchone()[0], "cũ")
+        (copy,) = path.parent.glob("old.db.*")  # cả tệp tạm dở dang cũng không được sót, trừ -wal/-shm
+        self.assertEqual(copy.name, f"old.db.v{SCHEMA_VERSION - 1}.bak")
+        conn = sqlite3.connect(copy)
+        self.addCleanup(conn.close)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION - 1)
+        self.assertEqual(conn.execute("SELECT name FROM agent").fetchone()[0], "cũ")
+        self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+
+    def test_no_copy_means_no_upgrade(self) -> None:
+        path = self._older()
+        Path(f"{path}.v{SCHEMA_VERSION - 1}.bak").mkdir()  # chỗ của bản sao bị chiếm
+        with self.assertRaises(OSError):
+            Store.open(path, upgrade=True)
+        conn = sqlite3.connect(path)
+        self.addCleanup(conn.close)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION - 1)
+
+    def test_two_hubs_upgrading_together(self) -> None:
+        path = self._older()
+        problems: list[BaseException] = []
+
+        def upgrade() -> None:
+            try:
+                Store.open(path, upgrade=True).close()
+            except BaseException as exc:
+                problems.append(exc)
+
+        threads = [threading.Thread(target=upgrade) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(problems, [])
+        conn = sqlite3.connect(f"{path}.v{SCHEMA_VERSION - 1}.bak")
+        self.addCleanup(conn.close)
+        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION - 1)
+        self.assertEqual(list(path.parent.glob("*.tmp")), [])
 
     def test_memory_store(self) -> None:
         mem = Store.open(":memory:")

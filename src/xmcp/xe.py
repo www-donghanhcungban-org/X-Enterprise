@@ -28,7 +28,7 @@ def main() -> None:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8931)
     args = parser.parse_args()
-    store = Store.open(data_dir() / "xe.db")
+    store = Store.open(data_dir() / "xe.db", upgrade=True)
     try:
         initialize(store)
         if args.action == "serve":

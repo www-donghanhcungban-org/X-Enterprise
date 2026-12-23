@@ -1,6 +1,6 @@
 """Giám sát hub X-MCP chạy ngầm hoàn toàn (không cửa sổ): tác vụ XMCP-Hub chạy file này bằng pythonw.exe.
 
-Hub chết thì dựng lại sau 5 giây. Log: %LOCALAPPDATA%\\xmcp\\hub.log (cắt khi > 5 MB). Không đọc, không in token.
+Hub chết thì dựng lại sau 5 giây; chết ngay lúc khởi động thì giãn dần tới 5 phút. Log: %LOCALAPPDATA%\\xmcp\\hub.log (cắt khi > 5 MB). Không đọc, không in token.
 """
 
 from __future__ import annotations
@@ -72,10 +72,12 @@ log_dir = Path(os.environ["LOCALAPPDATA"]) / "xmcp"
 log_dir.mkdir(parents=True, exist_ok=True)
 log = log_dir / "hub.log"
 
+wait = 5
 while True:
     if log.exists() and log.stat().st_size > MAX_LOG:
         log.replace(log.with_name("hub.log.old"))
     with log.open("ab") as out:
+        started = time.monotonic()
         child = subprocess.Popen(
             [str(python), "-m", "xmcp", "serve"],
             cwd=repo,
@@ -86,4 +88,5 @@ while True:
         )
         _assign(JOB, child)
         child.wait()
-    time.sleep(5)
+    wait = 5 if time.monotonic() - started > 60 else min(wait * 2, 300)
+    time.sleep(wait)

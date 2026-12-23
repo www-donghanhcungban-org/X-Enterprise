@@ -5,8 +5,10 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
+from unittest import mock
 
 from tests.fakes import HEALTH, make_env
+from xmcp import doctor
 from xmcp.doctor import (
     FAIL,
     OK,
@@ -241,6 +243,41 @@ class WindowsTest(unittest.TestCase):
         self.assertEqual(status(rep, "ai-launch"), WARN)
         self.assertIn("không phải JSON", detail(rep, "bridge-autocad"))
         self.assertIn("HTTP 500", detail(rep, "bridge-revit"))
+
+    def test_hub_task_tells_which_copy_is_running(self) -> None:
+        query = "schtasks /Query /TN XMCP-Hub /XML"
+
+        def task(script: str) -> RunResult:
+            xml = f'<Exec><Command>C:\\py\\pythonw.exe</Command><Arguments>"{script}"</Arguments></Exec>'
+            return RunResult(0, "\0".join(xml))  # schtasks trả UTF-16, đọc như ANSI thì có byte 0 xen giữa
+
+        def check(runs: dict[str, RunResult]) -> tuple[str, str]:
+            rep = run_doctor(make_env(system="Windows", which=GIT, runs={**GIT_RUN, **runs}))
+            return status(rep, "hub-task"), detail(rep, "hub-task")
+
+        with mock.patch.object(doctor, "__file__", r"C:\X\repo\src\xmcp\doctor.py"):
+            self.assertEqual(check({query: task(r"c:\x\repo\scripts\chay_hub.pyw")})[0], OK)
+            state, note = check({query: task(r"C:\Users\an\X-MCP\scripts\chay_hub.pyw")})
+            self.assertEqual((state, r"C:\Users\an\X-MCP" in note), (WARN, True))
+            self.assertEqual(check({query: RunResult(1, "ERROR")})[0], "info")
+            self.assertEqual(check({})[0], "info")
+        with mock.patch.object(doctor, "__file__", r"C:\App\python\Lib\site-packages\xmcp\doctor.py"):
+            self.assertEqual(check({query: task(r"C:\App\chay_hub.pyw")})[0], OK)  # bản cài một file
+
+    def test_own_autocad_addin_is_enough(self) -> None:
+        body = '{"status":"ok","app":"autocad","version":"0.5.0"}'
+        env = make_env(
+            system="Windows",
+            environ={"APPDATA": "A", "ProgramFiles": "P"},
+            which=GIT,
+            runs=GIT_RUN,
+            dirs={"A/Autodesk/ApplicationPlugins/XmcpBridge.bundle": [], r"P\Autodesk": ["AutoCAD 2026"]},
+            files={r"P\Autodesk" + "/AutoCAD 2026/acad.exe": ""},
+            http={"http://127.0.0.1:8776/health": HttpResult(200, body)},
+        )
+        rep = run_doctor(env)
+        self.assertEqual((status(rep, "bridge-autocad"), status(rep, "xmcp-addin")), (OK, OK))
+        self.assertIn("127.0.0.1:8776 → app=autocad", detail(rep, "bridge-autocad"))
 
     def test_windows_without_env_vars(self) -> None:
         rep = run_doctor(make_env(system="Windows", which=GIT, runs=GIT_RUN))
