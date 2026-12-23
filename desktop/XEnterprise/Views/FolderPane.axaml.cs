@@ -31,7 +31,7 @@ public sealed partial class FolderPane : UserControl
 
     FilesViewModel? model;
     FolderTab? watched;
-    /// <summary>Mục đang gõ tên mới. Null khi ô đổi tên đóng, hoặc khi tên đã được gửi đi ghi.</summary>
+    /// <summary>Mục đang gõ tên mới. Null khi ô đổi tên đóng.</summary>
     FileItem? renaming;
 
     static FolderPane() => TabProperty.Changed.AddClassHandler<FolderPane>((pane, _) => pane.Follow());
@@ -50,6 +50,7 @@ public sealed partial class FolderPane : UserControl
         DragDrop.AddDragLeaveHandler(Body, (_, _) => MarkDrop(null));
         DragDrop.AddDropHandler(Body, OnDrop);
         Body.SizeChanged += (_, change) => Fit(change.NewSize.Width);
+        List.LayoutUpdated += (_, _) => PlaceRename();
         // Bấm hoặc đi phím tới khung nào thì khung đó thành khung đang dùng, trước khi nút hay phím làm việc của nó.
         AddHandler(PointerPressedEvent, (_, _) => Take(), RoutingStrategies.Tunnel);
         AddHandler(GotFocusEvent, (_, _) => Take(), RoutingStrategies.Bubble, handledEventsToo: true);
@@ -127,9 +128,8 @@ public sealed partial class FolderPane : UserControl
 
     void OnTabChanged(object? sender, PropertyChangedEventArgs e)
     {
-        // Ô đổi tên nằm trên dòng của tệp. Danh sách lọc, xếp lại, sang thư mục khác hoặc mất tệp đó thì ô đang đè lên tệp khác.
-        if (e.PropertyName is nameof(FolderTab.Filter) or nameof(FolderTab.Sort) or nameof(FolderTab.Descending) ||
-            e.PropertyName == nameof(FolderTab.Items) && renaming is { } item && watched!.Items.All(other => other.Path != item.Path)) DropRename();
+        // Người dùng đã chuyển sang lọc hoặc xếp lại, kể cả khi tệp vẫn còn trong danh sách.
+        if (e.PropertyName is nameof(FolderTab.Filter) or nameof(FolderTab.Sort) or nameof(FolderTab.Descending)) DropRename();
         switch (e.PropertyName)
         {
             case nameof(FolderTab.Items): Restore(); break;
@@ -396,14 +396,32 @@ public sealed partial class FolderPane : UserControl
         renaming = item;
         // Bám vào danh sách chứ không bám vào dòng. Dòng bị thay khi ổ đĩa đổi, ô sẽ tự đóng và mất chữ đang gõ.
         RenamePopup.PlacementTarget = List;
-        RenamePopup.PlacementRect = List.ContainerFromItem(item) is { } row && row.TranslatePoint(default, List) is { } corner ? new Rect(corner, row.Bounds.Size) : null;
-        // Trong lưới, tên nằm dưới ảnh.
-        RenamePopup.VerticalOffset = List.Classes.Contains("tiles") ? TilePanel.NameTop : 0;
         RenamePopup.IsOpen = true;
+        PlaceRename();
         RenameBox.Text = item.Name;
         // Bôi đen phần tên, chừa đuôi tệp để không đổi nhầm loại.
         int end = item.IsFolder ? item.Name.Length : Path.GetFileNameWithoutExtension(item.Name).Length;
         Dispatcher.UIThread.Post(() => { RenameBox.Focus(); RenameBox.SelectionStart = 0; RenameBox.SelectionEnd = end > 0 ? end : item.Name.Length; });
+    }
+
+    /// <summary>
+    /// Đặt ô lên đúng tệp sau mỗi lần các dòng dịch chỗ: cuộn, đổi cỡ, danh sách thêm bớt tệp.
+    /// Tên không còn trong khung nhìn thì đóng ô, vì lúc đó ô đang đè lên tệp khác.
+    /// </summary>
+    void PlaceRename()
+    {
+        if (renaming is not { } item) return;
+        var row = List.GetRealizedContainers().FirstOrDefault(row => row.DataContext is FileItem other && other.Path == item.Path);
+        // Trong lưới, tên nằm dưới ảnh.
+        if (row?.TranslatePoint(new Point(0, List.Classes.Contains("tiles") ? TilePanel.NameTop : 0), List) is { } corner &&
+            corner.Y >= -RowHeight / 2 && corner.Y <= List.Bounds.Height - RowHeight / 2)
+        {
+            RenamePopup.PlacementRect = new Rect(corner, new Size(row.Bounds.Width, RowHeight));
+            return;
+        }
+        DropRename();
+        // Trả bàn phím cho danh sách chứ không cho dòng đang chọn, nếu không danh sách tự cuộn ngược về dòng đó.
+        List.Focus();
     }
 
     /// <summary>True nếu ô đổi tên đang mở và vừa được đóng.</summary>
@@ -418,22 +436,14 @@ public sealed partial class FolderPane : UserControl
     /// <summary>Đóng ô đổi tên mà không ghi tên.</summary>
     internal void DropRename() => RenamePopup.IsOpen = false;
 
-    async void OnRenameKey(object? sender, KeyEventArgs e)
+    void OnRenameKey(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape) { e.Handled = true; StopRename(); return; }
         if (e.Key != Key.Enter || model is null || Tab is null || renaming is not { } item) return;
         e.Handled = true;
         TelexInput.Settle(RenameBox);
-        // Đang ghi rồi, bấm ra ngoài lúc này không được ghi lần nữa.
-        renaming = null;
-        if (!await model.RenameAsync(Tab, item, RenameBox.Text))
-        {
-            // Tên chưa hợp lệ thì để ô mở cho người dùng sửa tiếp.
-            if (RenamePopup.IsOpen) renaming ??= item;
-            return;
-        }
-        // Trong lúc chờ đọc lại, người dùng có thể đã sang khung kia hoặc đổi tên mục khác.
-        if (model.Current == Tab && renaming is null) StopRename();
+        // Tên được ghi ngay trong lời gọi, phần còn chờ là đọc lại thư mục. Tên bị từ chối thì để ô mở cho người dùng sửa tiếp.
+        if (model.RenameAsync(Tab, item, RenameBox.Text) is not { IsCompletedSuccessfully: true, Result: false }) StopRename();
     }
 
     // Chỉ có hai cách ghi tên: Enter, và bấm chuột ra ngoài ô. Ô đóng vì bất cứ lý do nào khác đều bỏ chữ.

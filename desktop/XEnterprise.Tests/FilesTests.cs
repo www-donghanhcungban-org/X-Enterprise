@@ -806,6 +806,160 @@ public class FilesTests
         Assert.True(host.Find<ListBox>("List").IsKeyboardFocusWithin);
     });
 
+    static ListBoxItem? RowOf(Host host, string name) =>
+        host.Find<ListBox>("List").GetRealizedContainers().OfType<ListBoxItem>().FirstOrDefault(row => (row.DataContext as FileItem)?.Name == name);
+
+    /// <summary>
+    /// Ô đổi tên phải nằm ngang dòng của tệp, hoặc ngang chỗ ghi tên dưới ảnh. Gần mép phải cửa sổ thì ô mở sang trái.
+    /// Dòng bị mép trên danh sách che một phần thì ô dừng ở mép đó.
+    /// </summary>
+    static void AssertBoxOn(Host host, string name)
+    {
+        Assert.True(RenamePopup(host).IsOpen);
+        var row = RowOf(host, name)!;
+        var box = RenamePopup(host).Child!;
+        var file = row.TranslatePoint(new Point(0, host.Model.Files.Tiles ? XEnterprise.Controls.TilePanel.NameTop : 0), host.Window)!.Value;
+        var at = box.TranslatePoint(default, host.Window)!.Value;
+        bool fromLeft = Math.Abs(at.X - file.X) < 2, toRight = Math.Abs(at.X + box.Bounds.Width - file.X - row.Bounds.Width) < 2;
+        double top = Math.Max(file.Y, host.Find<ListBox>("List").TranslatePoint(default, host.Window)!.Value.Y);
+        Assert.True((fromLeft || toRight) && Math.Abs(top - at.Y) < 2, $"tệp ở {file}, ô ở {at}");
+    }
+
+    static async Task Many(Host host, string root, bool tiles)
+    {
+        for (int i = 0; i < 90; i++) File.WriteAllText(Path.Combine(root, $"tep {i:00}.txt"), "");
+        foreach (string name in new[] { "an 0.txt", "an 1.txt" })
+        {
+            File.WriteAllText(Path.Combine(root, name), "");
+            if (OperatingSystem.IsWindows()) File.SetAttributes(Path.Combine(root, name), FileAttributes.Hidden);
+        }
+        host.Model.Files.Tiles = tiles;
+        await host.Model.Files.RefreshAsync();
+        await Loaded(host);
+        Host.Settle();
+    }
+
+    static void Scroll(Host host, double by)
+    {
+        var scroll = host.Find<ListBox>("List").Scroll!;
+        scroll.Offset = scroll.Offset.WithY(scroll.Offset.Y + by);
+        Host.Settle();
+    }
+
+    /// <summary>Các dòng dịch chỗ mà tệp vẫn thấy được thì ô đi theo tệp, chữ đang gõ còn nguyên.</summary>
+    [Theory]
+    [InlineData("khung xem trước", true)] [InlineData("thu cửa sổ", true)] [InlineData("cuộn", true)] [InlineData("tệp mới", true)]
+    [InlineData("hiện tệp ẩn", false)] [InlineData("cuộn", false)] [InlineData("tệp mới", false)] [InlineData("tệp mới khi đã cuộn sâu", false)]
+    [InlineData("tệp mới khi đã cuộn sâu", true)] [InlineData("ẩn thanh bên", false)]
+    public Task The_name_box_follows_its_file(string how, bool tiles) => Run(async (host, root) =>
+    {
+        await Many(host, root, tiles);
+        string name = "tep 00.txt";
+        if (how.EndsWith("sâu", StringComparison.Ordinal)) { host.Press(Key.End); name = "tep 80.txt"; }
+        await BeginRename(host, name);
+        AssertBoxOn(host, name);
+        host.Type("nua");
+        var before = RowOf(host, name)!.TranslatePoint(default, host.Window);
+        switch (how)
+        {
+            case "khung xem trước": host.Press(Key.P, RawInputModifiers.Alt); break;
+            case "thu cửa sổ": host.Window.Width = 900; break;
+            case "cuộn": Scroll(host, 40); break;
+            case "hiện tệp ẩn":
+                if (!OperatingSystem.IsWindows()) return;
+                host.Press(Key.H, RawInputModifiers.Control);
+                await Host.Until(() => Names(host).Contains("an 0.txt"));
+                break;
+            case "ẩn thanh bên": host.Press(Key.B, RawInputModifiers.Control); break;
+            default:
+                File.WriteAllText(Path.Combine(root, "a.txt"), "");
+                await Host.Until(() => Names(host).Contains("a.txt"));
+                break;
+        }
+        await Loaded(host);
+        Host.Settle();
+        Assert.NotEqual(before, RowOf(host, name)!.TranslatePoint(default, host.Window));
+        AssertBoxOn(host, name);
+        if (how is "khung xem trước" or "hiện tệp ẩn") host.Shot("tep-doi-ten-" + (tiles ? "luoi" : "danh-sach"));
+        host.Press(Key.Enter);
+        await Host.Until(() => Names(host).Contains("nua.txt"));
+        Assert.False(File.Exists(Path.Combine(root, name)));
+    });
+
+    /// <summary>Tệp ra khỏi khung nhìn thì ô đóng, bỏ chữ, và không kéo danh sách quay lại.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task The_name_box_closes_when_its_file_scrolls_out_of_view(bool tiles) => Run(async (host, root) =>
+    {
+        await Many(host, root, tiles);
+        await BeginRename(host, "tep 07.txt");
+        host.Type("nua");
+        var list = host.Find<ListBox>("List");
+        // Lăn chuột khi ô đang mở thì danh sách đứng yên.
+        host.Window.MouseWheel(list.TranslatePoint(new Point(list.Bounds.Width * 0.9, 60), host.Window)!.Value, new Vector(0, -1));
+        Host.Settle();
+        AssertBoxOn(host, "tep 07.txt");
+        for (int i = 0; i < 60 && RenamePopup(host).IsOpen; i++)
+        {
+            AssertBoxOn(host, "tep 07.txt");
+            Scroll(host, 15);
+        }
+        Assert.False(RenamePopup(host).IsOpen);
+        double left = list.Scroll!.Offset.Y;
+        Assert.True(list.IsKeyboardFocusWithin);
+        Click(host, list, 0.9);
+        Assert.Equal(left, list.Scroll.Offset.Y);
+        Assert.True(File.Exists(Path.Combine(root, "tep 07.txt")));
+        Assert.Empty(Directory.GetFiles(root, "nua*"));
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task The_name_box_closes_when_a_shorter_window_hides_its_file(bool tiles) => Run(async (host, root) =>
+    {
+        await Many(host, root, tiles);
+        string name = tiles ? "tep 07.txt" : "tep 09.txt";
+        await BeginRename(host, name);
+        host.Type("nua");
+        host.Window.Height = host.Window.MinHeight;
+        Host.Settle();
+        Assert.False(RenamePopup(host).IsOpen);
+        // Phím mũi tên đi tiếp từ tệp đang chọn, chữ gõ dở không thành tên.
+        host.Press(Key.Down);
+        Assert.True(host.Find<ListBox>("List").IsKeyboardFocusWithin);
+        Assert.NotNull(RowOf(host, host.Model.Files.Current.Selected.Single().Name));
+        Assert.True(File.Exists(Path.Combine(root, name)));
+        Assert.Empty(Directory.GetFiles(root, "nua*"));
+    });
+
+    [Fact]
+    public Task The_name_box_opens_on_a_tile_in_the_smallest_window() => Run(async (host, root) =>
+    {
+        host.Window.Height = host.Window.MinHeight;
+        await Many(host, root, tiles: true);
+        await BeginRename(host, "tep 60.txt");
+        Assert.True(RenamePopup(host).IsOpen);
+    }, width: 560);
+
+    /// <summary>Tên đã ghi thì ô đóng ngay. Chờ thư mục đọc lại mới đóng thì ô nằm lại trong lúc danh sách dịch chỗ.</summary>
+    [Fact]
+    public Task Enter_closes_the_name_box_before_a_slow_folder_is_read_again() => Run(async (host, root) =>
+    {
+        await BeginRename(host, "ghi chú.txt");
+        host.Type("moi");
+        var gate = new TaskCompletionSource();
+        host.Files.BeforeList = _ => gate.Task;
+        host.Press(Key.Enter);
+        Assert.True(File.Exists(Path.Combine(root, "moi.txt")));
+        Assert.False(RenamePopup(host).IsOpen);
+        gate.SetResult();
+        await Host.Until(() => Names(host).Contains("moi.txt"));
+        Assert.Equal("moi.txt", host.Model.Files.Current.Selected.Single().Name);
+        Assert.True(host.Find<ListBox>("List").IsKeyboardFocusWithin);
+    });
+
     [Fact]
     public Task The_menu_of_the_name_box_does_not_save_or_drop_the_name() => Run(async (host, root) =>
     {

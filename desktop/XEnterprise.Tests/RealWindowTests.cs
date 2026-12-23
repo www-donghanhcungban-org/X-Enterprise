@@ -144,6 +144,10 @@ public class RealWindowTests(ITestOutputHelper output)
             File.WriteAllText(Path.Combine(root, "Phải", "A.txt"), "");
             for (int i = 0; i < 40 && files.Current.Items.All(item => item.Name != "A.txt"); i++) await Beat();
             Assert.True(rename.IsOpen);
+            // Danh sách vừa thêm một dòng ở trên: ô là cửa sổ riêng, phải đi theo tệp.
+            await Beat();
+            var renamed = List("RightPane").GetRealizedContainers().First(row => (row.DataContext as FileItem)?.Name == "Phải 3.txt");
+            Assert.InRange(rename.Child!.PointToScreen(default).Y - renamed.PointToScreen(default).Y, -2, 2);
             await Text("i");
             await Mouse(Row("LeftPane", 2));
             Assert.False(rename.IsOpen);
