@@ -56,6 +56,8 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     CancellationTokenSource? loading, searching;
     FileSystemWatcher? watcher;
     DispatcherTimer? settle;
+    // Sự kiện của ổ đĩa tới từ luồng khác, có khi sau lúc giao diện đã đóng. Hỏi Dispatcher.UIThread từ đó có thể nhận nhầm luồng ấy làm luồng giao diện.
+    readonly Dispatcher ui = Dispatcher.UIThread;
     TimeSpan took;
     bool showHidden;
     /// <summary>Đã đọc xong thư mục này ít nhất một lần. Trước đó chưa biết có bao nhiêu mục.</summary>
@@ -401,7 +403,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
 
     static readonly TimeSpan Calm = TimeSpan.FromMilliseconds(500), Patience = TimeSpan.FromMilliseconds(300);
 
-    void OnDiskChanged(object sender, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() =>
+    void OnDiskChanged(object sender, FileSystemEventArgs e) => ui.Post(() =>
     {
         if (sender != watcher) return;
         // Chép nhiều tệp phát ra hàng nghìn sự kiện; đọc lại nhiều nhất hai lần mỗi giây.

@@ -1,0 +1,108 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="using:XEnterprise.Typing"
+             xmlns:r="using:XEnterprise.Records"
+             x:Class="XEnterprise.Records.MemoryView"
+             x:DataType="r:MemoryViewModel">
+  <StackPanel Spacing="16">
+    <WrapPanel ItemSpacing="16" LineSpacing="12">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Phạm vi" />
+        <ComboBox x:Name="ScopePicker" ItemsSource="{Binding Scopes}" SelectedItem="{Binding Scope}" IsEnabled="{Binding CanPickScope}" AutomationProperties.Name="Phạm vi" />
+      </StackPanel>
+      <StackPanel Spacing="6">
+        <TextBlock Text="Lọc" />
+        <TextBox x:Name="FilterBox" Classes="field" Width="220" Text="{Binding Filter}" MaxLength="200" PlaceholderText="Chủ đề, nội dung, căn cứ" t:TelexInput.Enabled="True" AutomationProperties.Name="Lọc bộ nhớ" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+        <Button x:Name="DraftButton" Classes="pill" Content="Soạn nháp" Command="{Binding DraftCommand}" IsEnabled="{Binding !IsDrafting}" VerticalAlignment="Center" />
+        <Button Classes="flat" Content="Đọc lại" Command="{Binding ReloadCommand}" VerticalAlignment="Center" />
+      </StackPanel>
+    </WrapPanel>
+
+    <Border Classes="panel" IsVisible="{Binding IsDrafting}">
+      <StackPanel Spacing="12">
+        <TextBlock Classes="heading" Text="{Binding DraftTitle}" TextWrapping="Wrap" />
+        <StackPanel Spacing="6">
+          <TextBlock Text="Chủ đề" />
+          <TextBox x:Name="TopicBox" Classes="field" Text="{Binding Topic}" MaxLength="90" PlaceholderText="Bảo ôn ống D21" t:TelexInput.Enabled="True" AutomationProperties.Name="Chủ đề" />
+        </StackPanel>
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Nội dung" VerticalAlignment="Center" />
+            <Button x:Name="SuggestButton" Grid.Column="1" Classes="flat" Content="Gợi ý từ câu trả lời" Command="{Binding SuggestCommand}" IsVisible="{Binding !IsThinking}" ToolTip.Tip="Qwen tóm tắt câu trả lời đang hiện ở thẻ Hỏi của đúng dự án này" ToolTip.ShowOnDisabled="True" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsThinking}">
+              <TextBlock Classes="faint" Text="Qwen đang tóm tắt…" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+              <Button Classes="pill" Content="Dừng" Command="{Binding StopThinkingCommand}" ToolTip.Tip="Esc" />
+            </StackPanel>
+          </Grid>
+          <TextBox x:Name="BodyBox" Classes="field" Text="{Binding Body}" MaxLength="800" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" MaxHeight="200" t:TelexInput.Enabled="True" AutomationProperties.Name="Nội dung" />
+        </StackPanel>
+        <WrapPanel ItemSpacing="16" LineSpacing="12">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Căn cứ" />
+            <TextBox x:Name="SourceBox" Classes="field" Width="300" Text="{Binding Source}" MaxLength="240" PlaceholderText="file:DU-AN.md#11" t:TelexInput.Enabled="True" AutomationProperties.Name="Căn cứ" />
+          </StackPanel>
+          <StackPanel Spacing="6">
+            <TextBlock Text="Bản nền" />
+            <TextBox x:Name="BaseBox" Classes="field" Width="130" Text="{Binding Base}" MaxLength="19" PlaceholderText="Chủ đề mới" ToolTip.Tip="Mã của mục đang dùng mà nháp này sẽ thay" AutomationProperties.Name="Bản nền" />
+          </StackPanel>
+        </WrapPanel>
+        <Border Classes="notice" IsVisible="{Binding HasDraftProblem}">
+          <TextBlock x:Name="DraftProblem" Text="{Binding DraftProblem}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Classes="flat" Content="Huỷ" Command="{Binding CancelDraftCommand}" ToolTip.Tip="Esc" />
+          <Button x:Name="StoreButton" Classes="main" Content="Ghi nháp" Command="{Binding StoreCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="notice" IsVisible="{Binding HasProblem}">
+      <TextBlock x:Name="MemoryProblem" Text="{Binding Problem}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+    </Border>
+    <TextBlock Classes="faint" Text="Đang đọc bộ nhớ…" IsVisible="{Binding IsReading}" AutomationProperties.LiveSetting="Polite" />
+
+    <ItemsControl x:Name="ItemList" ItemsSource="{Binding Items}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate DataType="r:MemoryItem">
+          <Border Classes="item" Padding="0,12">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <SelectableTextBlock Text="{Binding Topic}" FontWeight="Medium" TextWrapping="Wrap" />
+                <Panel Grid.Column="1" Margin="12,1,0,0">
+                  <TextBlock Text="{Binding StateName}" FontSize="12.5" Foreground="{DynamicResource Mint}" IsVisible="{Binding IsActive}" />
+                  <TextBlock Text="{Binding StateName}" FontSize="12.5" Foreground="{DynamicResource Warn}" IsVisible="{Binding IsDraft}" />
+                  <TextBlock Classes="faint" Text="{Binding StateName}" IsVisible="{Binding IsClosed}" />
+                </Panel>
+              </Grid>
+              <SelectableTextBlock Text="{Binding Body}" TextWrapping="Wrap" />
+              <TextBlock Classes="faint" Text="{Binding Facts}" TextWrapping="Wrap" />
+              <Panel IsEnabled="{Binding !$parent[UserControl].((r:MemoryViewModel)DataContext).IsWriting}">
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" IsVisible="{Binding !IsAsking}">
+                  <Button Classes="flat" Content="Soạn bản mới" IsVisible="{Binding CanRevise}" AutomationProperties.Name="{Binding ReviseLabel}"
+                          Command="{Binding $parent[UserControl].((r:MemoryViewModel)DataContext).ReviseCommand}" CommandParameter="{Binding}" />
+                  <Button Classes="flat danger" Content="Bỏ" IsVisible="{Binding IsDraft}" AutomationProperties.Name="{Binding RejectLabel}"
+                          Command="{Binding $parent[UserControl].((r:MemoryViewModel)DataContext).RejectCommand}" CommandParameter="{Binding}" />
+                  <Button Classes="pill" Content="Duyệt" MinWidth="90" HorizontalContentAlignment="Center" IsVisible="{Binding IsDraft}" AutomationProperties.Name="{Binding ApproveLabel}"
+                          Command="{Binding $parent[UserControl].((r:MemoryViewModel)DataContext).AskCommand}" CommandParameter="{Binding}" />
+                  <Button Classes="pill" Content="Thu hồi" MinWidth="90" HorizontalContentAlignment="Center" IsVisible="{Binding IsActive}" AutomationProperties.Name="{Binding WithdrawLabel}"
+                          Command="{Binding $parent[UserControl].((r:MemoryViewModel)DataContext).AskCommand}" CommandParameter="{Binding}" />
+                </StackPanel>
+                <!-- Như trang Dọn nhánh: Thôi nằm đúng chỗ nút vừa bấm, để bấm đúp không thành đồng ý. -->
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding IsAsking}">
+                  <TextBlock Text="{Binding Question}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Assertive" />
+                  <Button Grid.Column="1" Classes="main" Classes.danger="{Binding IsActive}" Content="{Binding ConfirmLabel}" VerticalAlignment="Top"
+                          Command="{Binding $parent[UserControl].((r:MemoryViewModel)DataContext).ConfirmCommand}" CommandParameter="{Binding}" />
+                  <Button Grid.Column="2" Classes="pill keep" Content="Thôi" MinWidth="90" HorizontalContentAlignment="Center" VerticalAlignment="Top"
+                          Command="{Binding $parent[UserControl].((r:MemoryViewModel)DataContext).ForgetCommand}" />
+                </Grid>
+              </Panel>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock x:Name="MemoryNote" Classes="faint" Text="{Binding Note}" TextWrapping="Wrap" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+  </StackPanel>
+</UserControl>

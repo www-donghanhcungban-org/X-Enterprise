@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -17,6 +18,8 @@ namespace XEnterprise.Tests;
 sealed class FakeStudio : IStudio
 {
     static readonly string[] Quick = ["status", "voices", "list", "kinds", "preview", "words"];
+    /// <summary>Phần trả lời cho launcher.records.</summary>
+    public FakeRecords Records { get; } = new();
     public List<string> OwnWords { get; } = [];
     public string? WordsProblem { get; set; }
     public List<string> MoreVoices { get; } = [];
@@ -73,6 +76,11 @@ sealed class FakeStudio : IStudio
         [EnumeratorCancellation] CancellationToken cancel)
     {
         string[] all = [.. arguments];
+        if (tool == "records")
+        {
+            foreach (string line in await Records.AnswerAsync(all, input, cancel)) yield return JsonDocument.Parse(line).RootElement;
+            yield break;
+        }
         if (Quick.Contains(all[0]))
         {
             Asked.Add(all);
@@ -145,6 +153,96 @@ public class StudioTests
         Assert.Equal(AppPage.Studio, new Storage(host.Folder).LoadSettings().Page);
     });
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(700)]
+    public async Task Stopping_kills_the_programs_the_engine_opened(int late)
+    {
+        Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
+        string home = Directory.CreateTempSubdirectory("xe-cay-").FullName;
+        Directory.CreateDirectory(Path.Combine(home, "launcher"));
+        File.WriteAllText(Path.Combine(home, "launcher", "__init__.py"), "");
+        // Như delegate.py mở bridge.py: python của .venv lại mở thêm một python thật.
+        File.WriteAllText(Path.Combine(home, "launcher", "cay.py"), """
+            import json, os, subprocess, sys, time
+            leaf = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+            child = subprocess.Popen([sys.executable, "-I", "-c", leaf], stdout=subprocess.PIPE)
+            print(json.dumps({"pids": [os.getpid(), child.pid, int(child.stdout.readline())]}), flush=True)
+            time.sleep(60)
+            """);
+        Process[] family = [];
+        try
+        {
+            using var stop = new CancellationTokenSource();
+            await using var run = new LocalStudio { Home = home, BeforeGrouping = () => Thread.Sleep(late) }.RunAsync("cay", [], null, stop.Token).GetAsyncEnumerator(CancellationToken.None);
+            Assert.True(await run.MoveNextAsync());
+            family = [.. run.Current.GetProperty("pids").EnumerateArray().Select(id => Process.GetProcessById(id.GetInt32()))];
+            // Mở handle ngay, để số hiệu dùng lại cho chương trình khác không đánh lừa bài kiểm.
+            Assert.All(family, one => Assert.False(one.SafeHandle.IsInvalid || one.HasExited));
+            var next = run.MoveNextAsync().AsTask();
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<Exception>(() => next);
+            Assert.All(family, one => Assert.True(one.WaitForExit(5000), "Tiến trình thứ " + Array.IndexOf(family, one) + " còn sống"));
+        }
+        finally
+        {
+            foreach (var one in family) { if (!one.HasExited) one.Kill(); one.WaitForExit(); one.Dispose(); }
+            Directory.Delete(home, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task The_text_leaves_with_the_byte_that_starts_the_engine()
+    {
+        Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
+        // Đóng ứng dụng ngay sau khi bấm "Ghi nháp": phần nối tiếp trên luồng giao diện không còn chạy nữa.
+        string home = Directory.CreateTempSubdirectory("xe-gui-").FullName;
+        Directory.CreateDirectory(Path.Combine(home, "launcher"));
+        File.WriteAllText(Path.Combine(home, "launcher", "__init__.py"), "");
+        File.WriteAllText(Path.Combine(home, "launcher", "nhan.py"), """
+            import pathlib, sys
+            text = sys.stdin.readline()
+            pathlib.Path("tam").write_text(text, encoding="utf-8")
+            pathlib.Path("tam").rename("nhan.txt")
+            """);
+        using var stop = new CancellationTokenSource();
+        var run = new LocalStudio { Home = home }.RunAsync("nhan", [], "xin chào\n", stop.Token).GetAsyncEnumerator(CancellationToken.None);
+        Task<bool>? next = null;
+        var before = SynchronizationContext.Current;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(new Stuck());
+            next = run.MoveNextAsync().AsTask();
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(before); }
+        string got = Path.Combine(home, "nhan.txt");
+        for (int i = 0; i < 100 && !File.Exists(got); i++) await Task.Delay(50, TestContext.Current.CancellationToken);
+        stop.Cancel();
+        Assert.True(File.Exists(got), "Bộ máy chưa nhận được văn bản");
+        Assert.Equal("xin chào", File.ReadAllText(got).Trim());
+        Assert.NotNull(next);
+    }
+
+    /// <summary>Luồng giao diện đã thoát: việc gửi về nó không bao giờ chạy.</summary>
+    sealed class Stuck : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    [Fact]
+    public void Letting_go_of_a_job_does_not_stop_its_programs()
+    {
+        // Ứng dụng đóng thì Windows đóng job. Lượt ghi bộ nhớ đang chạy phải được ghi cho xong.
+        Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
+        using var process = Process.Start(new ProcessStartInfo(Path.Combine(LocalStudio.Root!, ".venv", "Scripts", "python.exe"), ["-I", "-c", "input()"])
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!;
+        using (var job = new ProcessJob()) job.Add(process);
+        Assert.False(process.WaitForExit(500));
+        process.StandardInput.WriteLine();
+        Assert.True(process.WaitForExit(5000));
+        Assert.Equal(0, process.ExitCode);
+    }
+
     [Fact]
     public async Task An_engine_that_quits_before_reading_the_text_is_a_message_not_a_crash()
     {
@@ -207,6 +305,67 @@ public class StudioTests
         studio.Cancel();
         await building;
         Assert.Equal([other], Directory.GetFiles(host.Studio.Folder));
+    });
+
+    /// <summary>Một tệp chưa xoá được: Windows thì còn chương trình giữ nó, hệ khác thì khoá quyền ghi thư mục.</summary>
+    static IDisposable Held(string path)
+    {
+        if (OperatingSystem.IsWindows()) return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        File.WriteAllText(path, "");
+        string folder = Path.GetDirectoryName(path)!;
+        var mode = File.GetUnixFileMode(folder);
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        return new Release(() => { if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(folder, mode); });
+    }
+
+    sealed class Release(Action let) : IDisposable
+    {
+        public void Dispose() => let();
+    }
+
+    [Fact]
+    public Task Stopping_waits_for_the_half_copied_file_to_be_let_go() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Video);
+        var building = studio.BuildCommand.ExecuteAsync(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        string output = After(host.Studio.Jobs[0].Arguments, "--out");
+        string half = Path.Combine(host.Studio.Folder, ".xmcp-" + Path.GetFileName(output));
+        // Tiến trình vừa bị dừng còn giữ tệp thêm một chốc.
+        using (Held(half))
+        {
+            studio.Cancel();
+            await Host.Until(() => studio.Note == "Đang xoá phần dở dang");
+            Assert.True(studio.IsBusy);
+        }
+        await building;
+        Assert.False(File.Exists(half));
+        Assert.Empty(studio.Outputs);
+        Assert.Equal("Đã dừng. Phần dở dang được xoá.", host.Model.Toast);
+    });
+
+    [Fact]
+    public Task A_half_copied_file_that_stays_locked_is_named() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Video);
+        var building = studio.BuildCommand.ExecuteAsync(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        string half = Path.Combine(host.Studio.Folder, ".xmcp-" + Path.GetFileName(After(host.Studio.Jobs[0].Arguments, "--out")));
+        using (Held(half))
+        {
+            studio.Cancel();
+            await building;
+        }
+        Assert.Contains(Path.GetFileName(half), host.Model.Toast);
+    });
+
+    [Fact]
+    public Task A_half_copied_file_left_by_a_closed_app_is_not_listed() => Run(async (host, studio) =>
+    {
+        File.WriteAllText(Path.Combine(host.Studio.Folder, ".xmcp-bai.mp3"), "dở");
+        File.WriteAllText(Path.Combine(host.Studio.Folder, "bai.mp4"), "xong");
+        await studio.LoadAsync();
+        Assert.Equal("bai.mp4", Path.GetFileName(Assert.Single(studio.Outputs.OfType<StudioOutput>()).Path));
     });
 
     [Fact]

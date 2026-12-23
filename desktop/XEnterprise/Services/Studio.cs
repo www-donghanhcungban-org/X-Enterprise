@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -30,10 +31,10 @@ public sealed record WordInfo(string Word, string Say, bool Own);
 /// <summary>Lỗi của bộ máy giọng và video, đã viết thành câu cho người dùng.</summary>
 public sealed class StudioProblem(string message) : Exception(message);
 
-/// <summary>Bộ máy giọng và video của dự án, chạy ở nền và trả từng dòng JSON.</summary>
+/// <summary>Bộ máy giọng, video và tra hồ sơ của dự án, chạy ở nền và trả từng dòng JSON.</summary>
 public interface IStudio
 {
-    /// <param name="tool">Tên mô-đun trong launcher: voice hoặc tutorial.</param>
+    /// <param name="tool">Tên mô-đun trong launcher: voice, tutorial hoặc records.</param>
     IAsyncEnumerable<JsonElement> RunAsync(string tool, IReadOnlyList<string> arguments, string? input, CancellationToken cancel);
     /// <summary>Phát âm thanh ngay trong ứng dụng. False khi Windows không phát được. Chỉ gọi từ luồng giao diện:
     /// bộ phát của Windows cần luồng STA và chỉ nhận lệnh dừng từ đúng luồng đã mở tệp.</summary>
@@ -51,6 +52,27 @@ public sealed partial class LocalStudio : IStudio
     internal static readonly string? Root = FindRoot(AppContext.BaseDirectory);
     internal static bool HasPython => Root is not null && File.Exists(Path.Combine(Root, ".venv", "Scripts", "python.exe"));
 
+    /// <summary>Nơi chạy các mô-đun launcher. Bài kiểm đổi chỗ này để chạy mô-đun giả bằng Python thật.</summary>
+    internal string? Home { get; init; } = Root;
+    /// <summary>Chạy giữa lúc mở tiến trình và lúc gán nó vào nhóm. Bài kiểm chờ ở đây để thử lúc máy chậm.</summary>
+    internal Action? BeforeGrouping { get; init; }
+
+    // python.exe của .venv chỉ mở tiếp Python thật, và mở trước khi ứng dụng kịp gán nhóm. Nên mở thẳng Python thật, nói cho nó biết
+    // .venv qua biến này như multiprocessing của Python vẫn làm, rồi giữ nó ở cổng tới khi đã vào nhóm. Ống đóng khi cổng chưa mở thì nó tự thoát.
+    const string Venv = "__PYVENV_LAUNCHER__";
+    const string Gate = "import os, runpy, sys; os.read(0, 1) or sys.exit(); runpy.run_module(sys.argv.pop(1), run_name='__main__', alter_sys=True)";
+
+    /// <summary>Python thật mà .venv dựa vào, null khi .venv thiếu hoặc hỏng.</summary>
+    static string? RealPython(string venv)
+    {
+        try
+        {
+            return File.ReadLines(Path.Combine(venv, "pyvenv.cfg")).Select(line => line.Split('=', 2, StringSplitOptions.TrimEntries))
+                .Where(pair => pair is ["home", { Length: > 0 }]).Select(pair => Path.Combine(pair[1], "python.exe")).FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     internal static string? FindRoot(string start)
     {
         for (var folder = new DirectoryInfo(start); folder is not null; folder = folder.Parent)
@@ -62,34 +84,51 @@ public sealed partial class LocalStudio : IStudio
         [EnumeratorCancellation] CancellationToken cancel)
     {
         if (Root is null) throw new StudioProblem("Không thấy bộ máy giọng và video. Mở Explorer từ thư mục X-Enterprise.");
-        string python = Path.Combine(Root, ".venv", "Scripts", "python.exe");
-        if (!File.Exists(python)) throw new StudioProblem("Dự án chưa có môi trường Python ở " + Path.GetDirectoryName(python) + ".");
+        string venv = Path.Combine(Root, ".venv");
+        if (!HasPython || RealPython(venv) is not { } python) throw new StudioProblem("Dự án chưa có môi trường Python ở " + venv + ".");
         // Thư mục tạm riêng cho mỗi lượt: dừng giữa chừng thì xoá được trọn vẹn phần dở dang.
         string scratch;
         try { scratch = Directory.CreateTempSubdirectory(Prefix).FullName; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new StudioProblem("Không tạo được thư mục tạm: " + ex.Message); }
+        Scratches[scratch] = 0;
         _ = Task.Run(Sweep, CancellationToken.None);
         var start = new ProcessStartInfo(python)
         {
-            WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true,
+            WorkingDirectory = Home, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (string argument in new[] { "-X", "utf8", "-m", "launcher." + tool, "--json" }.Concat(arguments)) start.ArgumentList.Add(argument);
+        foreach (string argument in new[] { "-X", "utf8", "-c", Gate, "launcher." + tool, "--json" }.Concat(arguments)) start.ArgumentList.Add(argument);
         start.Environment["TEMP"] = start.Environment["TMP"] = scratch;
+        start.Environment[Venv] = Path.Combine(venv, "Scripts", "python.exe");
         using var process = new Process { StartInfo = start };
+        using var job = new ProcessJob();
+        void Kill()
+        {
+            try
+            {
+                // Người dùng dừng thì cả những chương trình bộ máy đã mở cũng dừng, dù chính nó vừa thoát.
+                if (cancel.IsCancellationRequested && job.Terminate()) return;
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+            }
+            // Tiến trình chưa kịp chạy hoặc vừa tự thoát.
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { }
+        }
         // Dừng ngay trong lệnh hủy: lúc đóng ứng dụng, phần finally bên dưới không còn cơ hội chạy.
-        using var stop = cancel.Register(() => Kill(process));
+        using var stop = cancel.Register(Kill);
         try
         {
-            try { process.Start(); }
+            try { process.Start(); BeforeGrouping?.Invoke(); job.Add(process); }
             catch (System.ComponentModel.Win32Exception ex) { throw new StudioProblem("Chưa chạy được Python của dự án: " + ex.Message); }
             string lastError = "";
             process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) lastError = e.Data; };
             process.BeginErrorReadLine();
+            // Dừng trước lúc này thì bộ máy chưa chạy gì. Dừng sau lúc này thì mọi thứ nó mở đều đã nằm trong nhóm.
+            cancel.ThrowIfCancellationRequested();
             try
             {
-                if (input is not null) await process.StandardInput.WriteAsync(input.AsMemory(), cancel);
+                // Một lần ghi: đóng ứng dụng ngay sau đó thì bộ máy vẫn có đủ văn bản, không chỉ byte mở cổng.
+                await process.StandardInput.WriteAsync(("\n" + input).AsMemory(), cancel);
                 process.StandardInput.Close();
             }
             // Bộ máy thoát trước khi nhận hết văn bản. Lý do nằm ở những dòng nó đã kịp in, đọc ở dưới.
@@ -108,27 +147,32 @@ public sealed partial class LocalStudio : IStudio
         }
         finally
         {
-            Kill(process);
+            Kill();
             _ = Task.Run(() => Remove(scratch), CancellationToken.None);
         }
     }
 
-    static void Kill(Process process)
+    /// <summary>Xoá thư mục tạm. Tiến trình dùng GPU nhả tệp chậm vài giây sau khi bị dừng, nên phải thử lại.</summary>
+    static void Remove(string scratch, int attempts = 60)
     {
-        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-        // Tiến trình chưa kịp chạy hoặc vừa tự thoát.
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        for (int attempt = 0; attempt < attempts; attempt++)
+        {
+            try { Directory.Delete(scratch, recursive: true); }
+            catch (DirectoryNotFoundException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(250); continue; }
+            Scratches.TryRemove(scratch, out _);
+            return;
+        }
     }
 
-    /// <summary>Xoá thư mục tạm. Tiến trình dùng GPU nhả tệp chậm vài giây sau khi bị dừng, nên phải thử lại.</summary>
-    static void Remove(string scratch)
+    internal static readonly ConcurrentDictionary<string, byte> Scratches = new();
+
+    static LocalStudio() => AppDomain.CurrentDomain.ProcessExit += (_, _) => RemoveAll();
+
+    /// <summary>Ứng dụng đóng khi việc đang chạy thì không còn ai dọn. Bộ máy có thể đã ghi câu hỏi vào thư mục tạm, nên xoá trước khi thoát.</summary>
+    internal static void RemoveAll()
     {
-        for (int attempt = 0; attempt < 60; attempt++)
-        {
-            try { Directory.Delete(scratch, recursive: true); return; }
-            catch (DirectoryNotFoundException) { return; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(250); }
-        }
+        foreach (string scratch in Scratches.Keys) Remove(scratch, attempts: 8);
     }
 
     static int swept;

@@ -1,0 +1,158 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:XEnterprise.Controls"
+             xmlns:t="using:XEnterprise.Typing"
+             xmlns:r="using:XEnterprise.Records"
+             x:Class="XEnterprise.Records.RecordsView"
+             x:DataType="r:RecordsViewModel">
+  <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel MaxWidth="{StaticResource ColumnWidth}" Margin="28,24,28,28" Spacing="16">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="title" Text="Trợ lý hồ sơ" />
+          <TextBlock Classes="soft" Text="{Binding About}" TextWrapping="Wrap" />
+        </StackPanel>
+        <Border Grid.Column="1" Classes="pages" VerticalAlignment="Top" Margin="16,2,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button x:Name="AskTab" Classes="page" Classes.current="{Binding IsAsk}" Command="{Binding ShowAskCommand}" Click="OnTab" Content="Hỏi" />
+            <Button x:Name="MemoryTab" Classes="page" Classes.current="{Binding IsMemory}" Command="{Binding ShowMemoryCommand}" Click="OnTab" Content="Bộ nhớ" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <r:MemoryView x:Name="MemoryPage" DataContext="{Binding Memory}" IsVisible="{Binding $parent[r:RecordsView].((r:RecordsViewModel)DataContext).IsMemory}" />
+
+      <StackPanel Spacing="16" IsVisible="{Binding IsAsk}">
+        <Border Classes="notice" IsVisible="{Binding HasProblem}">
+          <StackPanel Spacing="10">
+            <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" />
+            <Button Classes="main" Content="Thử lại" Command="{Binding LoadCommand}" />
+          </StackPanel>
+        </Border>
+
+        <WrapPanel ItemSpacing="24" LineSpacing="12">
+          <StackPanel Spacing="6">
+            <TextBlock Text="Dự án" />
+            <ComboBox x:Name="ProjectPicker" ItemsSource="{Binding Projects}" SelectedItem="{Binding Project}" AutomationProperties.Name="Dự án" />
+          </StackPanel>
+          <StackPanel Spacing="6">
+            <TextBlock Text="Nơi tra" />
+            <ComboBox x:Name="PlacePicker" ItemsSource="{Binding Places}" SelectedIndex="{Binding PlaceIndex}" IsEnabled="{Binding !IsAttached}" AutomationProperties.Name="Nơi tra" />
+          </StackPanel>
+        </WrapPanel>
+        <TextBlock Classes="faint" Text="{Binding Loading}" IsVisible="{Binding IsLoading}" AutomationProperties.LiveSetting="Polite" />
+
+        <!-- Lý do có thể kèm một lệnh cần chạy, nên chọn và sao chép được. -->
+        <Border Classes="notice" IsVisible="{Binding IsBlocked}">
+          <StackPanel Spacing="10">
+            <SelectableTextBlock x:Name="ReasonText" Text="{Binding Project.Reason, FallbackValue=''}" TextWrapping="Wrap" />
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+              <Button Classes="main" Content="Đăng ký" Command="{Binding RegisterCommand}" ToolTip.Tip="Ghi dự án này vào bộ nhớ trên máy. Không cấp quyền đọc." />
+              <Button Classes="pill" Content="Kiểm tra lại" Command="{Binding LoadCommand}" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <StackPanel Spacing="8">
+          <Border Classes="box" Padding="6,6,6,8">
+            <Grid RowDefinitions="*,Auto">
+              <!-- Ô một dòng nhưng xuống dòng khi chữ dài: Enter là gửi. -->
+              <TextBox x:Name="QuestionBox" Classes="quiet" Text="{Binding Question}" TextWrapping="Wrap" MaxLength="2000" MaxHeight="160" Padding="12,10" FontSize="15"
+                       t:TelexInput.Enabled="True" PlaceholderText="Ví dụ: D21 dùng bảo ôn nào?" AutomationProperties.Name="Câu hỏi" />
+              <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="6,6,2,0">
+                <Button x:Name="PickButton" Classes="flat" Content="Chọn tệp…" Click="OnPick" IsVisible="{Binding !IsAttached}" IsEnabled="{Binding Project.IsReady, FallbackValue=False}" ToolTip.Tip="Đọc một tài liệu hoặc ảnh trong dự án" />
+                <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding IsAttached}" HorizontalAlignment="Left">
+                  <c:Icon Data="{StaticResource IconDocument}" Size="16" Margin="6,0,0,0" TextElement.Foreground="{DynamicResource Mint}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Attached}" ToolTip.Tip="{Binding Attached}" Margin="8,0,4,0" VerticalAlignment="Center" TextTrimming="PrefixCharacterEllipsis" />
+                  <Button x:Name="DetachButton" Grid.Column="2" Classes="square small" Command="{Binding DetachCommand}" Click="OnDetached" ToolTip.Tip="Bỏ tệp này" AutomationProperties.Name="Bỏ tệp này"><c:Icon Data="{StaticResource IconClose}" Size="13" /></Button>
+                </Grid>
+                <Button x:Name="StopButton" Grid.Column="1" Classes="pill" Content="Dừng" Command="{Binding StopCommand}" IsVisible="{Binding IsBusy}" ToolTip.Tip="Esc" Margin="8,0,0,0" />
+                <Button x:Name="AskButton" Grid.Column="2" Classes="main" Content="Hỏi" Command="{Binding AskCommand}" IsVisible="{Binding !IsBusy}" ToolTip.Tip="Enter" MinWidth="76" HorizontalContentAlignment="Center" Margin="8,0,0,0" />
+              </Grid>
+            </Grid>
+          </Border>
+          <Panel>
+            <TextBlock Classes="faint" Text="{Binding Hint}" TextWrapping="Wrap" IsVisible="{Binding !IsTooLong}" />
+            <TextBlock Text="{Binding Hint}" FontSize="12.5" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" IsVisible="{Binding IsTooLong}" AutomationProperties.LiveSetting="Polite" />
+          </Panel>
+          <WrapPanel ItemSpacing="24" IsVisible="{Binding ShowOptions}">
+            <CheckBox IsChecked="{Binding SourcesOnly}" Content="Chỉ trích nguồn" ToolTip.Tip="Không hỏi Qwen, trả về các trích đoạn khớp nhất" />
+            <CheckBox IsChecked="{Binding WithOffice}" Content="Cả hồ sơ chung" ToolTip.Tip="Tra thêm bộ nhớ tài liệu văn phòng" />
+          </WrapPanel>
+        </StackPanel>
+
+        <TextBlock Classes="soft" Text="{Binding Working}" IsVisible="{Binding IsBusy}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <Border Classes="notice" IsVisible="{Binding HasFailure}">
+          <TextBlock x:Name="FailureText" Text="{Binding Failure}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+        </Border>
+
+        <ContentControl Content="{Binding Answer}" IsVisible="{Binding HasAnswer}" HorizontalContentAlignment="Stretch">
+          <ContentControl.ContentTemplate>
+            <DataTemplate DataType="r:RecordAnswer">
+              <Border x:Name="AnswerPanel" Classes="panel">
+                <StackPanel Spacing="12">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                      <TextBlock Classes="faint" Text="{Binding Question}" TextWrapping="Wrap" IsVisible="{Binding HasQuestion}" />
+                      <SelectableTextBlock x:Name="AnswerTitle" Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding HasTitle}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="square" Margin="12,0,0,0" VerticalAlignment="Top" ToolTip.Tip="Sao chép câu trả lời" AutomationProperties.Name="Sao chép câu trả lời"
+                            Command="{Binding $parent[UserControl].((r:RecordsViewModel)DataContext).CopyCommand}">
+                      <c:Icon Data="{StaticResource IconCopy}" />
+                    </Button>
+                  </Grid>
+                  <Panel IsVisible="{Binding HasText}">
+                    <SelectableTextBlock x:Name="AnswerText" Text="{Binding Text}" TextWrapping="Wrap" LineHeight="22" IsVisible="{Binding !IsUnsure}" />
+                    <Border Classes="notice" IsVisible="{Binding IsUnsure}"><SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" /></Border>
+                  </Panel>
+
+                  <StackPanel IsVisible="{Binding HasSources}" Spacing="4">
+                    <TextBlock Classes="faint" Text="Nguồn" />
+                    <ItemsControl x:Name="SourceList" ItemsSource="{Binding Sources}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="r:RecordSource">
+                          <Border Classes="item">
+                            <StackPanel Spacing="4">
+                              <Button Classes="flat" Padding="6,3" Margin="-6,0,0,0" HorizontalAlignment="Left" IsVisible="{Binding HasFile}" ToolTip.Tip="{Binding OpenLabel}" AutomationProperties.Name="{Binding OpenLabel}"
+                                      Command="{Binding $parent[UserControl].((r:RecordsViewModel)DataContext).OpenFileCommand}" CommandParameter="{Binding File}">
+                                <TextBlock Text="{Binding Place}" Foreground="{DynamicResource Mint}" TextWrapping="Wrap" />
+                              </Button>
+                              <SelectableTextBlock Text="{Binding Place}" Foreground="{DynamicResource InkSoft}" TextWrapping="Wrap" IsVisible="{Binding !HasFile}" />
+                              <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" IsVisible="{Binding HasText}" />
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+
+                  <StackPanel IsVisible="{Binding HasFiles}" Spacing="4">
+                    <TextBlock Classes="faint" Text="Tệp" IsVisible="{Binding !IsFileList}" />
+                    <ItemsControl x:Name="FileList" ItemsSource="{Binding Files}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="r:RecordFile">
+                          <Border Classes="item" Padding="0,4">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <Button Classes="flat" Padding="6,5" Margin="-6,0,0,0" HorizontalAlignment="Left" ToolTip.Tip="{Binding OpenLabel}" AutomationProperties.Name="{Binding OpenLabel}"
+                                      Command="{Binding $parent[UserControl].((r:RecordsViewModel)DataContext).OpenFileCommand}" CommandParameter="{Binding Path}">
+                                <TextBlock Text="{Binding Path}" Foreground="{DynamicResource Mint}" TextWrapping="Wrap" />
+                              </Button>
+                              <Button Grid.Column="1" Classes="pill" Content="Hỏi về tệp" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding CanRead}" AutomationProperties.Name="{Binding ReadLabel}"
+                                      Command="{Binding $parent[UserControl].((r:RecordsViewModel)DataContext).ReadCommand}" CommandParameter="{Binding}" Click="OnRead" />
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                  <TextBlock Classes="faint" Text="Còn kết quả khác chưa hiện. Hỏi cụ thể hơn để thu hẹp." TextWrapping="Wrap" IsVisible="{Binding ShowsMore}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+        <TextBlock Classes="faint" Text="Đối chiếu với bản gốc trước khi dùng số liệu." TextWrapping="Wrap" IsVisible="{Binding HasAnswer}" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

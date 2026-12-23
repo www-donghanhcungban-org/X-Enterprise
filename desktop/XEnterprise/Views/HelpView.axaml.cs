@@ -59,9 +59,10 @@ public sealed partial class HelpView : UserControl
         ]),
         new("X-Launch", AppPage.Launch,
         [
-            new("Mở dự án đang chọn", "Enter"),
+            new("Mở dự án hoặc máy chủ đang chọn", "Enter"),
             new("Thêm dự án, tìm dự án", "Ctrl+N, Ctrl+K"),
             new("Đóng phần đang sửa, huỷ câu hỏi xoá", "Esc"),
+            new("Trợ lý hồ sơ: gửi câu hỏi, dừng tra", "Enter, Esc"),
         ]),
     ];
 

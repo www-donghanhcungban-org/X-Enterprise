@@ -15,7 +15,12 @@ X-Launch là ứng dụng riêng, viết bằng .NET Framework với giao diện
 5. **Thư mục dự án mở trong trang Tệp**, không mở File Explorer.
 6. **Chuyển dần từng phần.** Đã chuyển: danh sách dự án, bốn cách mở, thêm, sửa, bỏ dự án, tải kho mã từ Git, kiểm tra lệnh, lối tắt, tuỳ chọn terminal, máy chủ, Qwen trong terminal, trợ lý hồ sơ, nhập và xuất danh sách, sao chép lệnh, thư mục mặc định cho kho mã mới. Bộ cài đã mang bản Avalonia. Bản riêng đã gỡ khỏi kho và bộ cài (D-036), chỉ còn một tệp nhỏ `launcher/Forward.cs` chuyển lối tắt cũ sang ứng dụng.
 
-Khác bản riêng: nhập danh sách thì thêm và cập nhật chứ không thay cả danh sách, và hoàn tác được. Không chuyển: 12 giao diện màu, nút mở AI cùng lúc với SSH, trò chuyện bằng Qwen 4B, vì ứng dụng mới đã có chủ đề và trang Trò chuyện riêng.
+Khác bản riêng: nhập danh sách thì thêm và cập nhật chứ không thay cả danh sách, và hoàn tác được. Không chuyển: 12 giao diện màu, trò chuyện bằng Qwen 4B, vì ứng dụng mới đã có chủ đề và trang Trò chuyện riêng.
+
+Cập nhật 24/12/2026 (D-037): đã chuyển thêm hai phần.
+
+- **Máy chủ có trang riêng**, kèm nút mở SSH cùng Qwen, vốn nằm trong danh sách không chuyển. Chỉ dùng Qwen 9B. Ba máy chủ ở `C:\VPS` thiếu tệp thì vẫn hiện và nói rõ thiếu gì.
+- **Trợ lý hồ sơ là một trang**, không mở terminal nữa. Mã ở `desktop/XEnterprise/Records/`, gọi `launcher.records` qua JSON. Luật tra cứu và kiểm quyền vẫn ở Python, không viết lại bằng C#. Câu hỏi và câu trả lời không ghi ra đĩa.
 
 ## Phương án đã loại
 

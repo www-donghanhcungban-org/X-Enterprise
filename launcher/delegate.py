@@ -18,6 +18,9 @@ def use_nine() -> bool:
     return (ROOT / "lmstudio-9b.enabled").is_file()
 
 
+NO_QWEN = "Qwen chưa trả lời được. Kiểm tra model rồi thử lại."
+
+
 def local_nine(system, data, *, image=None, thinking=False, profile=False):
     """Fixed local helper. Never pass project data on the command line or fall back to 4B."""
     folder = Path.home() / "LocalAI9B"
@@ -32,7 +35,10 @@ def local_nine(system, data, *, image=None, thinking=False, profile=False):
     )
     if result.returncode:
         raise ValueError("Qwen3.5 9B chưa trả lời. Kiểm tra START AI, bộ nhớ và trạng thái LM Studio.")
-    reply = json.loads(result.stdout)
+    try:
+        reply = json.loads(result.stdout)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(NO_QWEN) from exc
     if not isinstance(reply, dict) or reply.get("model") != "xe-qwen35-9b" or reply.get("finish") != "stop":
         raise ValueError("Sai model hoặc câu trả lời chưa hoàn tất.")
     answer = reply.get("answer")
@@ -213,7 +219,10 @@ def run(task: str, data: str, *, labels: str = "", profile: bool = False, use_lo
             ):
                 if any(key in line for key in ("offloaded", "buffer size", "eval time", "using device")):
                     print(line, file=sys.stderr)
-    raw = result.stdout.decode().strip()
+    try:
+        raw = result.stdout.decode().strip()
+    except UnicodeDecodeError as exc:
+        raise ValueError("Không nhận được kết quả hợp lệ từ GPU.") from exc
     if task == "lookup" and not raw.endswith("[end of text]"):
         raise ValueError("Câu trả lời chưa hoàn tất.")
     answer = raw.removesuffix("[end of text]").strip()

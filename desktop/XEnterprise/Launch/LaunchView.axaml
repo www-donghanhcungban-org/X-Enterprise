@@ -4,6 +4,7 @@
              xmlns:t="using:XEnterprise.Typing"
              xmlns:l="using:XEnterprise.Launch"
              xmlns:k="using:XEnterprise.Cleanup"
+             xmlns:r="using:XEnterprise.Records"
              x:Class="XEnterprise.Launch.LaunchView"
              x:DataType="l:LaunchViewModel">
   <UserControl.Styles>
@@ -40,7 +41,9 @@
 
   <Panel>
   <k:CleanupView x:Name="CleanupPage" DataContext="{Binding Cleanup}" IsVisible="{Binding $parent[l:LaunchView].((l:LaunchViewModel)DataContext).IsCleaning}" />
-  <Grid RowDefinitions="*,Auto" IsVisible="{Binding !IsCleaning}">
+  <l:ServerView x:Name="ServerPage" DataContext="{Binding Server}" IsVisible="{Binding $parent[l:LaunchView].((l:LaunchViewModel)DataContext).IsServer}" />
+  <r:RecordsView x:Name="RecordsPage" DataContext="{Binding Records}" IsVisible="{Binding $parent[l:LaunchView].((l:LaunchViewModel)DataContext).IsRecords}" />
+  <Grid RowDefinitions="*,Auto" IsVisible="{Binding IsProject}">
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
     <Panel MaxWidth="{StaticResource ColumnWidth}" Margin="28,24,28,28">
 

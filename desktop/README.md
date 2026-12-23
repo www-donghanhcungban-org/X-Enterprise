@@ -100,7 +100,11 @@ Cần WSL với Ubuntu. Danh sách dự án của bản X-Launch riêng trước
 - **Cài đặt › Danh sách dự án** xuất cả danh sách ra một tệp để chuyển sang máy khác. Tệp có nguyên nội dung các lệnh, nên đừng gửi đi nếu trong lệnh có mật khẩu hay token. Khi nhập, dự án mới được thêm vào, dự án trùng mã được cập nhật, dự án khác và cài đặt giữ nguyên. Mỗi dự án có một mã riêng từ lúc thêm, nên cùng một kho mà thêm tay ở hai máy thì nhập xong thành hai mục. Bấm Hoàn tác để trả lại như cũ. Không lệnh nào tự chạy khi nhập.
 - **Cài đặt › Nơi đặt kho mã mới** là thư mục điền sẵn khi tải kho từ Git.
 - Chọn Windows Terminal hay console, và có giữ cửa sổ khi lệnh xong không, ở **Cài đặt**.
-- Thanh bên có thêm máy chủ và công cụ trên máy: ba máy chủ có tập lệnh kết nối ở `C:\VPS`, các máy chủ trong `~/.ssh/config` (mỗi dòng `Host` một tên, không đọc `Include`), Qwen, trợ lý hồ sơ. Bấm là mở. Thứ thiếu tệp thì không hiện.
+- Thanh bên có thêm máy chủ: ba máy chủ có tập lệnh kết nối ở `C:\VPS` và các máy chủ trong `~/.ssh/config` (mỗi dòng `Host` một tên, không đọc `Include`). Bấm một lần để xem trang của máy chủ, bấm đúp hoặc bấm ▶ để mở SSH ngay.
+  - **SSH kèm Qwen** mở một terminal Qwen rồi mở SSH ở cửa sổ khác. Hai cửa sổ không nối với nhau, nội dung terminal không được tự chia sẻ cho AI.
+  - **Sửa cấu hình** mở `~/.ssh/config`. Lưu xong, quay lại ứng dụng là danh sách tự đọc lại.
+  - Máy chủ ở `C:\VPS` thiếu tệp thì vẫn hiện, trang ghi rõ thiếu tệp nào. Ứng dụng chỉ xem tệp có tồn tại không, không đọc `.env` hay khoá.
+- Thanh bên còn có **Qwen**, bấm là mở trong terminal, và **Trợ lý hồ sơ**. Máy chưa cài thì hai dòng này không hiện.
 - Bỏ nhầm dự án thì bấm Hoàn tác. Thư mục trên máy không bị xoá.
 - **Dọn nhánh** trên thanh tiêu đề tìm mọi kho mã trong Windows và Ubuntu, rồi liệt kê nhánh đã merge cùng thư mục làm việc và dung lượng. Bấm Xoá rồi Xoá hẳn thì mới xoá. Chỉ xoá trên máy, không đụng GitHub. Nhánh gộp kiểu squash cần `gh` đã đăng nhập mới nhận ra được.
   - Luôn giữ: nhánh còn commit chưa merge, thư mục còn thay đổi chưa commit, thao tác Git dở dang, thư mục đang khoá hoặc đang có chương trình dùng, thư mục có kho Git khác bên trong, thư mục chính của kho, các nhánh sống lâu như `main`, `develop`, `release/…`.
@@ -115,6 +119,22 @@ Cần WSL với Ubuntu. Danh sách dự án của bản X-Launch riêng trước
 | Enter | Mở dự án đang chọn bằng cách mặc định |
 | Ctrl+N, Ctrl+K | Thêm dự án, tìm dự án |
 | Esc | Đóng phần đang sửa, huỷ câu hỏi xoá nhánh |
+
+### Trợ lý hồ sơ
+
+Hỏi từng câu độc lập về một dự án trong `workspaces/projects`. Ứng dụng gọi [`launcher.records`](../launcher/README.md#lệnh-cho-ứng-dụng-desktop) bằng `.venv` của dự án. Câu hỏi và câu trả lời chỉ ở trong bộ nhớ, đóng ứng dụng là mất.
+
+- **Hỏi**: chọn dự án, chọn nơi tra (hồ sơ, bộ nhớ, tên tệp, AutoCAD hoặc Revit đang mở), gõ câu hỏi rồi nhấn Enter. Câu hỏi dài tối đa 600 byte, một chữ có dấu chiếm 2 đến 3 byte. **Chỉ trích nguồn** trả về các trích đoạn mà không hỏi Qwen. **Cả hồ sơ chung** tra thêm bộ nhớ tài liệu văn phòng.
+- Bấm tên nguồn để tới tệp đó trong trang Tệp. Luôn đối chiếu với bản gốc trước khi dùng số liệu.
+- **Chọn tệp…** để hỏi về một tài liệu hoặc ảnh trong dự án. Để trống câu hỏi thì đọc phần đầu tài liệu.
+- Dự án chưa sẵn sàng thì trang ghi lý do. **Đăng ký** ghi dự án vào bộ nhớ trên máy, không cấp quyền đọc cho trợ lý. Quyền đọc cấp bằng lệnh ghi trong lý do đó.
+- Bấm **Dừng**, sang trang khác, đổi dự án hoặc đóng ứng dụng thì lượt đang tra bị dừng, kể cả Qwen. Nếu lượt đó đang mở LM Studio hoặc nạp model thì việc ấy vẫn có thể chạy cho xong. Lượt ghi bộ nhớ thì luôn chạy cho xong.
+- **Bộ nhớ**: xem và lọc các mục, soạn nháp, để Qwen gợi ý nội dung từ câu trả lời vừa rồi. Duyệt và Thu hồi có hỏi lại. Mục đã đổi so với lúc bạn xem thì không duyệt được, danh sách tự đọc lại. **Soạn bản mới** điền sẵn mã bản nền.
+
+| Phím | Việc |
+|---|---|
+| Enter | Gửi câu hỏi |
+| Esc | Dừng tra, huỷ câu hỏi duyệt, đóng bản nháp |
 
 ## Trang Studio
 

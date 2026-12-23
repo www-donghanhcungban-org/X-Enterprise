@@ -40,15 +40,22 @@
               </Grid>
             </DataTemplate>
             <DataTemplate DataType="l:ToolRow">
-              <Button Classes="row" Click="OnTool" ToolTip.Tip="{Binding OpenLabel}" AutomationProperties.Name="{Binding OpenLabel}">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="2">
-                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Classes="faint" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
-                  </StackPanel>
-                  <c:Icon Grid.Column="1" Data="{StaticResource IconTerminal}" Size="16" Margin="8,0,2,0" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource InkFaint}" />
-                </Grid>
-              </Button>
+              <Grid>
+                <Button Classes="row" Classes.current="{Binding IsSelected}" Click="OnTool" DoubleTapped="OnToolTapped" ToolTip.Tip="{Binding Label}" AutomationProperties.Name="{Binding Label}">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="faint" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <c:Icon Grid.Column="1" Data="{StaticResource IconTerminal}" Size="16" Margin="8,0,2,0" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource InkFaint}" IsVisible="{Binding !HasPage}" />
+                  </Grid>
+                </Button>
+                <StackPanel Classes="reveal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Background="{DynamicResource Hover}" IsVisible="{Binding CanOpen}">
+                  <Button Classes="square small" Click="OnOpenTool" ToolTip.Tip="{Binding OpenLabel}" AutomationProperties.Name="{Binding OpenLabel}">
+                    <c:Icon Data="{StaticResource IconPlay}" Size="16" TextElement.Foreground="{DynamicResource Mint}" />
+                  </Button>
+                </StackPanel>
+              </Grid>
             </DataTemplate>
           </ItemsControl.DataTemplates>
         </ItemsControl>
