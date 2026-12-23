@@ -98,6 +98,18 @@ public static class FileText
         return move && paths.All(path => string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase)) ? null : move;
     }
 
+    /// <summary>Khổ giấy theo milimét. Khổ A quen thuộc thì gọi tên, vì người đọc bản vẽ nghĩ theo A1, A3.</summary>
+    public static string Paper(double width, double height)
+    {
+        string size = Math.Round(width).ToString("0", Vietnamese.Culture) + " × " + Math.Round(height).ToString("0", Vietnamese.Culture) + " mm";
+        var (shorter, longer) = width <= height ? (width, height) : (height, width);
+        double[] sides = [1189, 841, 594, 420, 297, 210, 148];
+        for (int i = 0; i + 1 < sides.Length; i++)
+            if (Math.Abs(longer - sides[i]) <= 3 && Math.Abs(shorter - sides[i + 1]) <= 3)
+                return "A" + i + (width > height ? " ngang" : " dọc") + " (" + size + ")";
+        return size;
+    }
+
     /// <summary>
     /// Bỏ những mục nằm trong một thư mục cũng đang được chọn, vì chúng đi theo thư mục đó.
     /// Giữ lại thì Windows báo lỗi giữa chừng, và hoàn tác không trả được tệp về đúng chỗ.
@@ -130,6 +142,21 @@ public static class FileText
 
 public sealed partial class LocalFiles : IFiles
 {
+    /// <summary>
+    /// Chỉ bài kiểm đặt: phần đầu của những đường dẫn được phép ghi. Ứng dụng thật để null.
+    /// Một phép thử bấm ngẫu nhiên từng đi ra khỏi thư mục tạm và xoá tệp của Windows.
+    /// </summary>
+    internal static string? OnlyUnder { get; set; }
+
+    /// <summary>Gọi trước mọi việc có thể đổi máy: ghi, đổi tên, xoá, chép và mở tệp bằng ứng dụng khác.</summary>
+    internal static void Writable(params IEnumerable<string> paths)
+    {
+        if (OnlyUnder is not { } start) return;
+        foreach (string path in paths)
+            if (!Path.GetFullPath(path).StartsWith(start, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Bài kiểm định ghi ra ngoài thư mục tạm: " + path);
+    }
+
     static string Explain(Exception ex, string path) => ex switch
     {
         UnauthorizedAccessException => "Bạn chưa có quyền vào “" + path + "”.",
@@ -185,12 +212,14 @@ public sealed partial class LocalFiles : IFiles
 
     public void Open(string path)
     {
+        Writable(path);
         try { using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) ?? "" }); }
         catch (Exception ex) when (Expected(ex) || ex is InvalidOperationException) { throw new FileProblem("Chưa mở được “" + Path.GetFileName(path) + "”: " + ex.Message); }
     }
 
     public string CreateFolder(string parent)
     {
+        Writable(parent);
         try
         {
             string name = "Thư mục mới";
@@ -205,6 +234,7 @@ public sealed partial class LocalFiles : IFiles
         if (FileText.NameProblem(name) is { } problem) throw new FileProblem(problem);
         string target = Path.Combine(Path.GetDirectoryName(path)!, name);
         if (target == path) return path;
+        Writable(path, target);
         // Chỉ đổi hoa thường thì đích chính là tệp này trên Windows, không phải trùng tên.
         if (!string.Equals(target, path, StringComparison.OrdinalIgnoreCase) && Path.Exists(target))
             throw new FileProblem("Đã có “" + name + "” trong thư mục này.");
@@ -240,6 +270,7 @@ public sealed partial class LocalFiles : IFiles
 
     static Task<bool> Shell(uint action, IReadOnlyList<string> paths, string? folder, nint owner)
     {
+        Writable(folder is null ? paths : paths.Append(folder));
         if (!OperatingSystem.IsWindows()) throw new FileProblem("Thao tác này chỉ chạy trên Windows.");
         ushort flags = AllowUndo;
         if (action == Delete) flags |= WarnIfPermanent;
