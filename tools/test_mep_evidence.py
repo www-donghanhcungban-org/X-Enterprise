@@ -77,6 +77,14 @@ class Geometry(unittest.TestCase):
         self.assertEqual(geo.region(zones, [27000, 2000]), "")
         self.assertEqual(geo.region({"F": zones["F"], "H": zones["F"]}, [500, 500]), "")
 
+    def test_every_system_is_known_everywhere(self):
+        for name in geo.SYSTEMS.split("|"):
+            with self.subTest(name):
+                title = entity("T", "MText", position=[200, 6100, 0], annotation=f"MẶT BẰNG ỐNG GIÓ {name} TẦNG 2")
+                (zone,) = geo.frames([frame(), title]).values()
+                self.assertEqual((zone["role"], zone["system"]), ("Hệ", name))
+                self.assertEqual(geo.system(f"M-{name}"), name)
+
     def test_edges_and_conflict(self):
         r = duct()
         data = audit.collect([frame(), r], {})
@@ -171,6 +179,20 @@ class Orders(unittest.TestCase):
             _, _, rows = orders.load_order(file, {"columns": {"qty": "Amount"}, "scope": "A"})
             self.assertEqual([r["issue"] for r in rows], ["", "Ngoài phạm vi", "Kiểm SL hoặc công thức"])
             self.assertEqual(len(orders.match(rows, [], 5)[0]), 2)
+
+    def test_thousands_dot_is_never_guessed(self):
+        head = ["Width", "Height", "L", "System", "Qty"]
+        for row in (["800", "300", "1.110", "FAD", "2"], ["800", "300", "600", "FAD", "1.000"]):
+            _, rows = orders.table([head, row], {})
+            self.assertEqual([r["issue"] for r in rows], ["Kiểm dấu chấm trong số"])
+            self.assertEqual(orders.match(rows, [], 5)[0], [])
+        # Ô số thật của Excel và số lẻ viết rõ thì không nghi ngờ.
+        _, rows = orders.table([head, [800, 300, 1110.0, "FAD", 2], ["800", "300", "610.5", "FAD", "2"]], {})
+        self.assertEqual([(r["length"], r["issue"]) for r in rows], [(1110, ""), (610.5, "")])
+
+    def test_unreadable_size_is_flagged_not_dropped(self):
+        _, rows = orders.table([["W", "H", "L", "System", "Qty"], ["800", "300", "1,110", "FAD", "2"]], {})
+        self.assertEqual([(r["kind"], r["issue"]) for r in rows], [("Thân", "Thiếu kích thước")])
 
     def test_minimum_residual(self):
         rows = [dict(kind="Thân", issue="", qty=2, group="FAD", width=200, length=800, line=10)]

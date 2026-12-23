@@ -122,7 +122,8 @@ public static class Pure
             {
                 Flush();
                 var next = contents[i + 1];
-                if ("AaCcFfHhQqTtWwSs".Contains(next))
+                // `\p` thường là thụt lề và tab (`\pi-3,l3,t3;`); `\P` hoa là xuống dòng, không có dấu `;`.
+                if ("AaCcFfHhpQqTtWwSs".Contains(next))
                 {
                     var semi = contents.IndexOf(';', i + 2);
                     var stop = semi < 0 ? contents.Length : semi + 1;

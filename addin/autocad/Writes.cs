@@ -234,10 +234,12 @@ public static class Writes
             ["errors"] = new JsonArray(),
             ["_digest"] = digest,
         };
-        var notes = (messages ?? []).Take(MaxMessages).Select(m => (JsonNode)JsonValue.Create(m)!).ToArray();
+        var notes = (messages ?? []).ToArray();
         if (notes.Length > 0)
         {
-            result["messages"] = new JsonArray(notes);
+            result["messages"] = new JsonArray(notes.Take(MaxMessages).Select(m => (JsonNode)JsonValue.Create(m)!).ToArray());
+            // Người duyệt phải biết còn bao nhiêu dòng chưa thấy.
+            result["messageCount"] = notes.Length;
         }
 
         return result;
@@ -974,9 +976,9 @@ public static class Writes
                 continue; // không quy tắc nào, hoặc đã mang tên đích
             }
 
-            if (layer.IsLocked)
+            if (layer.IsLocked || layer.IsFrozen)
             {
-                problems.Add($"layer nguồn \"{layer.Name}\" đang khoá (mở khoá rồi chạy lại)");
+                problems.Add($"layer nguồn \"{layer.Name}\" đang {(layer.IsLocked ? "khoá" : "đóng băng")} (mở ra rồi chạy lại)");
                 continue;
             }
 
@@ -1189,9 +1191,10 @@ public static class Writes
                 continue;
             }
 
-            if (((LayerTableRecord)tr.GetObject(layers[entity.Layer], OpenMode.ForRead)).IsLocked)
+            var current = (LayerTableRecord)tr.GetObject(layers[entity.Layer], OpenMode.ForRead);
+            if (current.IsLocked || current.IsFrozen)
             {
-                problems.Add($"{row.HandleText}: layer hiện tại \"{entity.Layer}\" đang khoá");
+                problems.Add($"{row.HandleText}: layer hiện tại \"{entity.Layer}\" đang {(current.IsLocked ? "khoá" : "đóng băng")}");
                 continue;
             }
 

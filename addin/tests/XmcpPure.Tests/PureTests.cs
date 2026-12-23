@@ -143,6 +143,14 @@ public class MTextTests
     }
 
     [Fact]
+    public void ParagraphCodesAreUntouched()
+    {
+        var result = Pure.ReplaceInMText(@"\pi-3,l3,t3;Cao 3\PRộng 3", "3", "4", out var count);
+        Assert.Equal(@"\pi-3,l3,t3;Cao 4\PRộng 4", result);
+        Assert.Equal(2, count);
+    }
+
+    [Fact]
     public void FindNeverSpansAcrossACode()
     {
         var result = Pure.ReplaceInMText(@"AB\PCD", @"B\PC", "X", out var count);

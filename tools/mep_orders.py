@@ -53,13 +53,18 @@ def number(v):
     return n if math.isfinite(n) and 0 < n <= 1000000 else None
 
 
+def ambiguous(v):
+    """Chữ "1.110" là 1110 theo cách viết Việt Nam, hoặc 1,11 theo cách viết Anh. Số thật trong ô XLSX không bị nhầm."""
+    return isinstance(v, str) and bool(re.fullmatch(r"\d{1,3}(?:\.\d{3})+", v.strip()))
+
+
 def parse(row, cols, idx, profile):
     data = {k: row[i] if i < len(row) else None for k, i in cols.items()}
     text = str(data.get("text") or "").strip()
     code = str(data.get("code") or "")
     q = number(data["qty"])
     dims = [number(data.get(k)) for k in ("width", "height", "length")]
-    explicit = all(dims)
+    sized = any(data.get(k) not in (None, "") for k in ("width", "height", "length"))
     d = norm(text)
     label = kind(d)
     straight = d.startswith(("ONG THANG ", "ONG TIEU AM ", "STRAIGHT DUCT ", "DUCT STRAIGHT ")) or d in (
@@ -68,9 +73,9 @@ def parse(row, cols, idx, profile):
         "DUCT",
         "ONG GIO",
     )
-    if not text and not code and not any(dims):
+    if not text and not code and not sized:
         return None
-    if data["qty"] in (None, "") and not straight and not any(dims):
+    if data["qty"] in (None, "") and not straight and not sized:
         return None
     m = re.search(r"(?<![\d.,])(\d+)\s*[xX×*]\s*(\d+)\s*[/ -]?\s*[Ll]\s*=?\s*(\d+)(?![\d.,])", text)
     issue = ""
@@ -79,7 +84,8 @@ def parse(row, cols, idx, profile):
         if any(x is not None and x != y for x, y in zip(dims, parsed, strict=True)):
             issue = "Cột và mô tả khác nhau"
         dims = parsed
-    if straight or (explicit and not text):
+    # Dòng chỉ có kích thước là thân ống, kể cả khi có ô đọc không ra: phải hiện cờ thay vì lặng lẽ bỏ qua.
+    if straight or (sized and not text):
         label = "Thân"
     elif d.startswith("CHAC BA"):
         label = "Nhánh"
@@ -94,6 +100,8 @@ def parse(row, cols, idx, profile):
     sys = aliases[0] if len(aliases) == 1 else system(route) if not aliases else ""
     if "scope" in profile and norm(data.get("scope") or "") != norm(profile["scope"]):
         issue = "Ngoài phạm vi"
+    elif any(ambiguous(data.get(k)) for k in ("qty", "width", "height", "length")):
+        issue = "Kiểm dấu chấm trong số"
     elif not q or not q.is_integer():
         issue = "Kiểm SL hoặc công thức"
     elif label == "Thân":

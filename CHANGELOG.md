@@ -28,6 +28,12 @@
 
 ### Fixed
 
+- `text_replace` giữ nguyên mã thụt lề và tab trong MText. Trước đây số nằm trong mã cũng bị thay.
+- `block_quantity` và lệnh đọc DXF đếm đủ số block trong mảng MINSERT. Trước đây mỗi mảng chỉ tính là một.
+- Đơn vật tư ghi `1.110` dạng chữ được gắn cờ để kiểm, không còn đọc thành 1,11. Dòng chỉ có kích thước mà một ô đọc không ra cũng được gắn cờ thay vì bị bỏ qua.
+- Đối soát khối lượng nhận đủ các hệ gió, gồm khung EAD và chữ ghi PAF, FAF, EAF.
+- `layer_translate` và `entity_layer_assign` từ chối layer nguồn đang đóng băng, đúng như mô tả lệnh.
+- Bản xem trước lệnh ghi CAD nêu số dòng chưa hiện. Đơn sai cột được báo trước khi AutoCAD chạy.
 - Page Up và Page Down trong trang Tệp chuyển mục đang chọn. Trước đây chỉ cuộn danh sách.
 - `prime` đọc được trạng thái git của repo nằm trong WSL khi hub chạy trên Windows. Khi không đọc được thì nêu lý do, không đếm được tệp thay đổi thì ghi không rõ, và cảnh báo khi nhánh đang đứng thiếu commit của main.
 - Nhảy tới một tệp trong trang Tệp giữ đúng tệp được chọn khi danh sách đọc lại ngay sau đó, kể cả khi thư mục chứa tệp đang mở sẵn.

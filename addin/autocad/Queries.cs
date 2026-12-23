@@ -258,6 +258,7 @@ public static class Queries
         var skipAnonymous = args is not null && args["excludeAnonymous"] is JsonValue ea && ea.TryGetValue<bool>(out var flag) && flag;
         var counts = new Dictionary<(string Name, string Group), int>();
         var total = 0;
+        var arrays = 0;
         foreach (var id in ModelSpace(db, tr))
         {
             if (tr.GetObject(id, OpenMode.ForRead) is not BlockReference reference)
@@ -274,8 +275,16 @@ public static class Queries
 
             var group = groupBy is null ? "" : AttributeValue(reference, tr, groupBy) ?? "";
             var key = (name, group);
-            counts[key] = counts.GetValueOrDefault(key) + 1;
-            total++;
+            // Mảng MINSERT là một phần tử nhưng vẽ hàng × cột block; bóc khối lượng cần số block thật.
+            var copies = 1;
+            if (reference is MInsertBlock array)
+            {
+                copies = Math.Max(1, (int)array.Rows) * Math.Max(1, (int)array.Columns);
+                arrays++;
+            }
+
+            counts[key] = counts.GetValueOrDefault(key) + copies;
+            total += copies;
         }
 
         var rows = counts
@@ -285,6 +294,11 @@ public static class Queries
         var result = Page("groups", rows, limit, offset);
         result["totalBlocks"] = total;
         result["totalGroups"] = counts.Count;
+        if (arrays > 0)
+        {
+            result["minsertArrays"] = arrays; // block_attributes liệt kê mỗi mảng một dòng, nên hai số có thể lệch
+        }
+
         return result;
     }
 

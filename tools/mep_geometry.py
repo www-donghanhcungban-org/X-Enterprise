@@ -6,6 +6,9 @@ import unicodedata
 from collections import Counter
 from itertools import combinations
 
+# Một danh sách duy nhất cho khung, layer và chữ ghi trên ống. Thiếu một hệ ở một nơi thì khung hoặc ống của hệ đó bị loại.
+SYSTEMS = "SEAD|TEAD|FAD|PAD|SAD|RAD|EAD|PAF|FAF|EAF"
+
 
 def norm(text):
     text = unicodedata.normalize("NFKD", str(text).upper().replace("Đ", "D"))
@@ -80,7 +83,7 @@ def frames(items):
         t, ref = near[0] if len(near) == 1 else ("", "")
         title = norm(t)
         floor = re.search(r"\b(?:TANG|HAM|FLOOR|LEVEL)\s+([A-Z]?\d+[A-Z]?)\b", title)
-        sys = re.search(r"\b(SEAD|TEAD|EAF|FAF|FAD|PAD|PAF|SAD|RAD|FCU|HVAC)\b", title)
+        sys = re.search(rf"\b({SYSTEMS}|FCU|HVAC)\b", title)
         role = "Hệ" if sys else "Tổng" if floor else "Rà"
         if not titles and len(boxes) == 1:
             role = "Đơn"
@@ -106,7 +109,7 @@ def region(zones, p):
 
 
 def system(layer):
-    m = re.search(r"\b(SEAD|TEAD|FAD|PAD|SAD|RAD|PAF|FAF|EAF|EAD|FCU|HVAC|DUCT)\b", norm(layer))
+    m = re.search(rf"\b({SYSTEMS}|FCU|HVAC|DUCT)\b", norm(layer))
     return m[1] if m else ""
 
 
@@ -287,9 +290,7 @@ def arrows(items):
             lines.append((r["handle"], *s["points"]))
         if "annotation" not in s:
             continue
-        m = re.search(
-            r"\b(SEAD|FAD|PAD|SAD|RAD|TEAD|EAD)\s*[-:]?\s*(\d+)\s*[x×]\s*(\d+)", s["annotation"], re.I
-        )
+        m = re.search(rf"\b({SYSTEMS})\s*[-:]?\s*(\d+)\s*[x×]\s*(\d+)", s["annotation"], re.I)
         if m:
             texts.append((r["handle"], m[1].upper(), int(m[2]), int(m[3]), s))
     # An arrow point is shared by its two sides and the shaft.

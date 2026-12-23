@@ -144,6 +144,15 @@ class DxfBridgeTest(unittest.TestCase):
         (self.dir / "a.dxf").write_text(SAMPLE, encoding="utf-8")
         self.bridge = DxfBridge(self.dir)
 
+    def test_minsert_array_counts_every_copy(self) -> None:
+        data = SAMPLE.replace(
+            "0\nINSERT\n8\n0\n2\nFAN\n", "0\nINSERT\n8\n0\n2\nFAN\n70\n     3\n71\n     2\n", 1
+        )
+        (self.dir / "mang.dxf").write_text(data, encoding="utf-8")
+        summary = parse(self.dir / "mang.dxf")
+        self.assertEqual(summary.inserts["FAN"], 3 * 2 + 1)
+        self.assertEqual(summary.by_type["INSERT"], 2)
+
     def test_extra_metadata_and_repeated_block_definition(self) -> None:
         data = SAMPLE.replace("$EXTMIN\n", "$EXTMIN\n999\ncomment\n")
         data = data.replace("DASHED\n", "DASHED\n370\n25\n")
