@@ -5,6 +5,7 @@
 ### Added
 
 - X-Launch thành một trang trong ứng dụng desktop: danh sách dự án, mở terminal, chạy lệnh, mở VS Code, xem tệp, thêm và sửa dự án, tải kho mã từ Git, kiểm tra lệnh đã cài, tạo lối tắt ngoài Desktop, mở máy chủ SSH và trợ lý trên máy. Dùng chung danh sách với bản X-Launch riêng.
+- Trang X-Launch dọn được nhánh đã merge và thư mục làm việc của chúng, trên cả Windows và Ubuntu. Trang Tệp có thêm ổ Ubuntu.
 - Trang Tệp tìm được trong mọi thư mục con, có khung xem trước cho ảnh, bản vẽ, PDF, Excel, video và văn bản, kéo thả tệp giữa thư mục, tab và File Explorer, và hoàn tác khi chuyển nhầm.
 - Trang Tệp hiện được hai thư mục cạnh nhau (Ctrl+\), kéo tệp thẳng từ khung này sang khung kia.
 - Trang Tệp có kiểu xem lưới ảnh: thấy ngay hình của bản vẽ, PDF, ảnh, Word và video trong thư mục.
@@ -22,6 +23,7 @@
 
 ### Changed
 
+- Trang Tệp không còn đứng hơn 20 giây khi máy có ổ mạng đang mất kết nối.
 - Các tool của hub trả mỗi câu trả lời một lần, không kèm bản JSON trùng và lược đồ đầu ra. `cad_query` trả JSON gọn.
 - `msg_inbox` và `handoff_read` có trần 6.000 ký tự, tăng bằng `max_chars`. Chỉ tin hiện trọn mới được đánh dấu đã đọc. Tin chưa đọc đứng trước.
 - `search` tìm đủ các từ, không cần liền nhau.

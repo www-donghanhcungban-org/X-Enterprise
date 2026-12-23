@@ -225,3 +225,10 @@
 - Chọn: Module mã riêng trong desktop, hiện thành một trang, dùng chung config.json cũ
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu X-Launch là một module của X-Enterprise. Dùng chung cấu hình nên chuyển dần được, không mất dữ liệu. Chi tiết ở docs/adr/0008.
 - Đường lùi: Xoá thư mục Launch và phần nối, bản X-Launch riêng vẫn dùng nguyên cấu hình.
+
+### D-034 · 2026-12-23T09:25:56+00:00 · Nhận ra nhánh đã merge và xoá thế nào cho an toàn
+
+- Phương án: (1) Hỏi Git (ancestor) và PR đã merge trên GitHub, không chắc thì giữ, kiểm lại ngay trước khi xoá, hỏi hai bước · (2) Chỉ dùng git branch --merged · (3) Tự xoá sau khi merge
+- Chọn: Hỏi Git (ancestor) và PR đã merge trên GitHub, không chắc thì giữ, kiểm lại ngay trước khi xoá, hỏi hai bước
+- Lý do (tiêu chí chất lượng cuối): PR squash không có trong lịch sử main nên git branch --merged bỏ sót gần hết; tự xoá thì mất tệp ngoài Git như .env
+- Đường lùi: Gỡ thư mục desktop/XEnterprise/Cleanup và nút ở ProjectList

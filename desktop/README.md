@@ -36,6 +36,7 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 - Ctrl+Shift+2 đổi giữa danh sách và lưới ảnh: hình của bản vẽ DWG, trang đầu PDF, ảnh, Word và video, cỡ vừa đủ để nhận ra tệp. Tên dài bỏ phần giữa để còn thấy số tầng và đuôi tệp. Ảnh nào cuộn tới mới đọc.
 - Alt+P mở khung xem trước: ảnh, bản vẽ DWG, trang đầu PDF kèm khổ giấy, 60 dòng đầu của trang tính Excel đang mở sẵn, video, văn bản, và thông tin tệp. PDF và Excel không cần cài Acrobat hay Office. Các loại khác lấy hình từ bộ tạo ảnh thu nhỏ của Windows, máy chưa có thì chỉ hiện thông tin. Tệp còn nằm trên OneDrive không bị tải về để xem trước.
 - Kéo tệp bằng chuột vào thư mục, tab hoặc thanh bên, cả từ và sang File Explorer. Cùng ổ đĩa thì chuyển, khác ổ thì chép. Giữ Ctrl để chép, giữ Shift để chuyển. Dừng chuột trên một tab thì tab đó mở ra. Chuyển nhầm thì bấm Hoàn tác, trừ khi nơi đến đã có tệp trùng tên. Đang xem kết quả tìm sâu thì chỉ thả được lên một thư mục.
+- Ubuntu và các bản Linux khác của WSL nằm cạnh các ổ đĩa. Xoá tệp trong đó là xoá hẳn, vì Linux không có Thùng rác của Windows.
 - Bấm vào thanh đường dẫn để dán đường dẫn. Dán đường dẫn của một tệp thì mở thư mục chứa nó và chọn tệp đó.
 - Chép, chuyển và xoá do Windows thực hiện, nên có hộp tiến độ, hỏi khi trùng tên, và xoá luôn vào Thùng rác. Cắt và dán dùng chung clipboard với File Explorer.
 - Danh sách tự cập nhật khi thư mục thay đổi. Ổ mạng không báo thay đổi thì nhấn F5.
@@ -78,6 +79,12 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
 - Chọn Windows Terminal hay console, và có giữ cửa sổ khi lệnh xong không, ở **Cài đặt**.
 - Thanh bên có thêm máy chủ và công cụ trên máy: ba máy chủ có tập lệnh kết nối ở `C:\VPS`, các máy chủ trong `~/.ssh/config` (mỗi dòng `Host` một tên, không đọc `Include`), Qwen, trợ lý hồ sơ. Bấm là mở. Thứ thiếu tệp thì không hiện.
 - Bỏ nhầm dự án thì bấm Hoàn tác. Thư mục trên máy không bị xoá.
+- **Dọn nhánh đã merge** ở cuối thanh bên tìm mọi kho mã trong Windows và Ubuntu, rồi liệt kê nhánh đã merge cùng thư mục làm việc và dung lượng. Bấm Xoá rồi Xoá hẳn thì mới xoá. Chỉ xoá trên máy, không đụng GitHub. Nhánh gộp kiểu squash cần `gh` đã đăng nhập mới nhận ra được.
+  - Luôn giữ: nhánh còn commit chưa merge, thư mục còn thay đổi chưa commit, thao tác Git dở dang, thư mục đang khoá hoặc đang có chương trình dùng, thư mục có kho Git khác bên trong, thư mục chính của kho, các nhánh sống lâu như `main`, `develop`, `release/…`.
+  - Không chọn sẵn, phải tự đánh dấu: thư mục có tệp ngoài Git như `.env` hay bản vẽ để nhờ trong `build`, thư mục vừa dùng trong ngày.
+  - Ngay trước khi xoá, ứng dụng kiểm lại từng thư mục. Có tệp nào đổi so với lúc quét thì dừng.
+  - Nhánh vừa xoá nằm trên trang kèm mã commit, bấm **Lấy lại nhánh** để dựng lại, tới lần quét sau. Thư mục thì không lấy lại được.
+  - Chỗ xoá trong Ubuntu có thể chưa về lại Windows ngay, vì nó nằm trong ổ ảo của WSL. Trang có ghi ổ ảo đang chiếm bao nhiêu. Ứng dụng không tự thu gọn ổ ảo, vì việc đó có báo cáo làm hỏng đĩa ([WSL #42545](https://github.com/microsoft/WSL/issues/42545)). Sao lưu trước khi tự làm.
 - Khi bản X-Launch riêng đang mở, trang này vẫn mở được dự án nhưng không lưu thay đổi, để hai bên không ghi đè nhau.
 
 Nhập và xuất cấu hình, sao chép lệnh khởi chạy, đổi thư mục mặc định cho dự án mới vẫn ở bản riêng.

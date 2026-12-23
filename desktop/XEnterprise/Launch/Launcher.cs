@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
+using XEnterprise.Cleanup;
 using XEnterprise.Services;
 
 namespace XEnterprise.Launch;
@@ -20,6 +21,10 @@ public interface ILauncher
     void CreateShortcut(Project project, ProjectCommand command);
     IReadOnlyList<LocalTool> Tools();
     void OpenTool(LocalTool tool, LaunchOptions options);
+    /// <summary>Những nơi có kho mã: Windows và Ubuntu.</summary>
+    Task<IReadOnlyList<IGitHost>> HostsAsync();
+    /// <summary>Các PR đã merge của một kho GitHub, null khi không hỏi được.</summary>
+    Task<IReadOnlyList<MergedPull>?> PullsAsync(string repository);
     /// <summary>Mở tệp khai báo máy chủ SSH để người dùng tự sửa.</summary>
     void EditServers();
 }
@@ -136,16 +141,18 @@ public sealed partial class SystemLauncher : ILauncher
 
     // ---- Mở thật ----
 
-    static string Wsl => Path.Combine(Environment.SystemDirectory, "wsl.exe") is var path && File.Exists(path) ? path
+    internal static string Wsl => Path.Combine(Environment.SystemDirectory, "wsl.exe") is var path && File.Exists(path) ? path
         : throw new LaunchProblem("Máy chưa có WSL. Cài Ubuntu cho WSL rồi thử lại.");
 
     static string? WindowsTerminal => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(folder => folder.Trim('"'))
         .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps"))
         .Where(Path.IsPathFullyQualified).Select(folder => Path.Combine(folder, "wt.exe")).FirstOrDefault(File.Exists);
 
-    static async Task<string> DistroAsync(Project project)
+    static Task<string> DistroAsync(Project project) => project.Distro.Length > 0 ? Task.FromResult(project.Distro) : UbuntuAsync();
+
+    /// <summary>Tên bản Ubuntu trên máy, rỗng khi không tìm được.</summary>
+    internal static async Task<string> UbuntuAsync()
     {
-        if (project.Distro.Length > 0) return project.Distro;
         try
         {
             var (code, output, _) = await HiddenAsync(["--list", "--verbose"], 5);
@@ -254,40 +261,23 @@ public sealed partial class SystemLauncher : ILauncher
     static async Task<(int Code, string Output, string Error)> HiddenAsync(string[] arguments, int seconds)
     {
         LocalFiles.Writable(Wsl);
-        using var process = new Process
-        {
-            StartInfo = new ProcessStartInfo(Wsl, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true },
-        };
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
         try
         {
-            process.Start();
-            process.StandardInput.Close();
-            var output = ReadAsync(process.StandardOutput.BaseStream, limit.Token);
-            var error = ReadAsync(process.StandardError.BaseStream, limit.Token);
-            await process.WaitForExitAsync(limit.Token);
-            // Chương trình vừa mở (VS Code) có thể còn giữ ống dẫn sau khi bash đã xong.
-            await Task.WhenAny(Task.WhenAll(output, error), Task.Delay(2000, limit.Token));
-            string said = output.IsCompletedSuccessfully ? output.Result : "", problem = error.IsCompletedSuccessfully ? error.Result.Trim() : "";
+            var (code, output, error) = await HiddenProcess.RunAsync(new(Wsl, arguments), seconds);
+            string said = Text(output), problem = Text(error).Trim();
             // wsl.exe báo lỗi của chính nó qua đầu ra thường, ví dụ sai tên bản Linux.
             if (problem.Length == 0) problem = said.Trim();
-            return (process.ExitCode, said, problem.Length > 300 ? problem[..300] + "…" : problem);
+            return (code, said, problem.Length > 300 ? problem[..300] + "…" : problem);
         }
         catch (Win32Exception ex) { throw new LaunchProblem("Chưa chạy được WSL. " + ex.Message); }
-        catch (OperationCanceledException)
-        {
-            // Chỉ dừng tiến trình do chính hàm này mở.
-            try { process.Kill(entireProcessTree: true); }
-            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or AggregateException) { }
-            throw new LaunchProblem("WSL phản hồi quá lâu. Mở Ubuntu một lần rồi thử lại.");
-        }
+        catch (TimeoutException) { throw new LaunchProblem("WSL phản hồi quá lâu. Mở Ubuntu một lần rồi thử lại."); }
     }
 
     /// <summary>wsl.exe tự in bằng UTF-16, còn chương trình Linux chạy trong nó in UTF-8.</summary>
-    static async Task<string> ReadAsync(Stream stream, CancellationToken cancel)
-    {
-        using var bytes = new MemoryStream();
-        await stream.CopyToAsync(bytes, cancel);
-        return (bytes.ToArray() is var all && all.Contains((byte)0) ? Encoding.Unicode : Encoding.UTF8).GetString(all);
-    }
+    static string Text(byte[]? said) => said is null ? "" : (said.Contains((byte)0) ? Encoding.Unicode : Encoding.UTF8).GetString(said);
+
+    // ---- Dọn nhánh ----
+
+    public Task<IReadOnlyList<IGitHost>> HostsAsync() => GitHosts.FindAsync();
+    public Task<IReadOnlyList<MergedPull>?> PullsAsync(string repository) => MergedWork.AskGitHubAsync(repository);
 }

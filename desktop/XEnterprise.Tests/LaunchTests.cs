@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using XEnterprise.Cleanup;
 using XEnterprise.Launch;
 using XEnterprise.Services;
 using XEnterprise.ViewModels;
@@ -33,6 +34,10 @@ sealed class FakeLauncher : ILauncher
     public IReadOnlyList<LocalTool> Tools() => [.. Local];
     public void OpenTool(LocalTool tool, LaunchOptions options) { if (Problem is not null) throw new LaunchProblem(Problem); Opened.Add("công cụ " + tool.Id); }
     public void EditServers() => Opened.Add("sửa máy chủ");
+    public List<IGitHost> Hosts { get; } = [];
+    public List<MergedPull>? Pulls { get; set; } = [];
+    public Task<IReadOnlyList<IGitHost>> HostsAsync() => Task.FromResult<IReadOnlyList<IGitHost>>([.. Hosts]);
+    public Task<IReadOnlyList<MergedPull>?> PullsAsync(string repository) => Task.FromResult<IReadOnlyList<MergedPull>?>(Pulls);
     public async Task<IReadOnlyList<string>> MissingAsync(Project project) { await Note(project.Name + " kiểm"); return Missing; }
     public async Task<string> CloneAsync(Project project, string url) { await Note(url + " > " + project.Path); return "Ubuntu-24.04"; }
     public void CreateShortcut(Project project, ProjectCommand command) => Opened.Add("lối tắt " + Shortcut.FileName(project, command) + " " + Shortcut.Arguments(project, command));
