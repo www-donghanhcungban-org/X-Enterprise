@@ -1,3 +1,6 @@
+using Avalonia.Automation;
+using Avalonia.Headless;
+using Avalonia.Input;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -234,4 +237,56 @@ public class ContrastTests
             Check("LineStrong", "Raised", 3);
         }
     });
+
+    [Fact]
+    public Task Page_buttons_change_the_page() => Host.Run(host =>
+    {
+        // Lệnh từng nhận nhầm kiểu tham số: cả bốn nút bị khoá mà bản dựng vẫn xanh.
+        foreach (var (name, page) in new[] { ("Studio", AppPage.Studio), ("X-Launch", AppPage.Launch), ("Tệp", AppPage.Files), ("Trò chuyện", AppPage.Chat) })
+        {
+            var button = host.Window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("page") && AutomationProperties.GetName(b) == name);
+            var point = button.TranslatePoint(new(button.Bounds.Width / 2, button.Bounds.Height / 2), host.Window)!.Value;
+            host.Window.MouseDown(point, MouseButton.Left);
+            host.Window.MouseUp(point, MouseButton.Left);
+            Host.Settle();
+            Assert.Equal(page, host.Model.Page);
+        }
+    });
+
+    [Fact]
+    public async Task A_second_start_calls_the_first_window()
+    {
+        string name = "X-Explorer-bai-" + Guid.NewGuid().ToString("N")[..8];
+        Assert.False(SingleWindow.Hand(name, "launch"));
+        List<string> asked = [];
+        using var stop = new CancellationTokenSource();
+        var listening = SingleWindow.ListenAsync(name, asked.Add, stop.Token);
+        // Chạy ở luồng khác như một tiến trình khác. Gọi được nhiều lần, không chỉ lần đầu.
+        foreach (string page in new[] { "launch", "", "files" }) Assert.True(await Task.Run(() => SingleWindow.Hand(name, page), TestContext.Current.CancellationToken));
+        Assert.Equal(["launch", "", "files"], asked);
+        stop.Cancel();
+        await listening;
+        // Cửa sổ cũ treo, không trả lời: vẫn mở cửa sổ mới.
+        Assert.False(await Task.Run(() => SingleWindow.Hand(name, ""), TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("launch", AppPage.Launch)]
+    [InlineData("Files", AppPage.Files)]
+    [InlineData("3", AppPage.Chat)]
+    [InlineData("la", AppPage.Chat)]
+    [InlineData("", AppPage.Chat)]
+    public Task A_page_can_be_named_from_outside(string name, AppPage expected) => Host.Run(host =>
+    {
+        host.Model.ShowPage(name);
+        Assert.Equal(expected, host.Model.Page);
+    });
+
+    [Fact]
+    public void Only_a_leading_page_option_counts()
+    {
+        Assert.Equal("launch", Program.PageOf(["--page", "launch"]));
+        Assert.Equal("", Program.PageOf(["--page"]));
+        Assert.Equal("", Program.PageOf([]));
+    }
 }

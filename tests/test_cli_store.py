@@ -39,7 +39,7 @@ class CliStoreTest(unittest.TestCase):
             code, _, error = self.run_cli("launcher", "open")
             self.assertEqual(code, 2)
             self.assertIn("denied", error)
-            start.assert_called_once_with(str(app), cwd=str(app.parent))
+            start.assert_called_once_with(str(app), "open", "", str(app.parent))
         with mock.patch("sys.platform", "linux"):
             self.assertIn("Windows", self.run_cli("launcher", "open")[2])
 
@@ -85,7 +85,10 @@ class CliStoreTest(unittest.TestCase):
         ):
             self.assertEqual(cli.main(["launcher", "open"]), 0)
             start.assert_called_once()
-            self.assertEqual(Path(start.call_args.args[0]).parts[-3:], (".build", "launcher", "X-Launch.exe"))
+            self.assertEqual(
+                Path(start.call_args.args[0]).parts[-3:], (".build", "desktop", "X-Explorer.exe")
+            )
+            self.assertEqual(start.call_args.args[2], "--page launch")
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

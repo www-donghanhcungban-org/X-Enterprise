@@ -21,8 +21,12 @@ public sealed class App : Application
             var client = new LmStudioClient(Environment.GetEnvironmentVariable("LM_API_TOKEN"));
             var model = Compose(client, new Storage(Storage.DefaultFolder), new SystemTyping(), new LocalFiles(), new LocalStudio(),
                 new ProjectBook(ProjectBook.DefaultFolder), new SystemLauncher());
-            desktop.MainWindow = new MainWindow { DataContext = model };
-            desktop.Exit += (_, _) => { model.Shutdown(); client.Dispose(); };
+            model.ShowPage(Program.PageOf(desktop.Args ?? []));
+            var window = new MainWindow { DataContext = model };
+            desktop.MainWindow = window;
+            var closing = new CancellationTokenSource();
+            _ = SingleWindow.ListenAsync(SingleWindow.Name, page => { model.ShowPage(page); SingleWindow.Raise(window); }, closing.Token);
+            desktop.Exit += (_, _) => { closing.Cancel(); model.Shutdown(); client.Dispose(); };
         }
         base.OnFrameworkInitializationCompleted();
     }

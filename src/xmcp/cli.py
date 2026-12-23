@@ -450,21 +450,21 @@ def _main(argv: Sequence[str] | None = None) -> int:
     if args.command == "launcher" and args.action == "open":
         if sys.platform == "win32":
             package = Path(__file__).resolve().parent
-            if package.parent.name == "src":
-                folder = package.parents[1] / ".build/launcher"
-            else:
-                folder = Path(sys.executable).parent.parent / "launcher"
-            names = ("X-Launch.exe", "AI-Launch.exe")  # bản dựng trước khi đổi tên chỉ có tệp sau
+            source = package.parent.name == "src"
+            folder = package.parents[1] / ".build" if source else Path(sys.executable).parent.parent
+            # X-Launch là một trang của ứng dụng. Hai tệp sau là bản riêng của các bộ cài cũ.
+            names = ("desktop/X-Explorer.exe", "launcher/X-Launch.exe", "launcher/AI-Launch.exe")
             app = next((folder / name for name in names if (folder / name).is_file()), None)
             if app:
+                page = "--page launch" if app.name == "X-Explorer.exe" else ""
                 try:
-                    os.startfile(str(app), cwd=str(app.parent))  # noqa: S606 - fixed local CLI target
+                    os.startfile(str(app), "open", page, str(app.parent))  # noqa: S606 - fixed local CLI target
                 except OSError as exc:
                     print(f"Không mở được X-Launch: {exc}", file=sys.stderr)
                     return 2
                 return 0
         print(
-            "Cần bản X-MCP có X-Launch trên Windows. Từ mã nguồn chạy python launcher/build.py",
+            "Cần bản X-MCP có X-Launch trên Windows. Từ mã nguồn, dựng ứng dụng theo desktop/README.md",
             file=sys.stderr,
         )
         return 2

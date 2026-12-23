@@ -95,6 +95,12 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsStudio => Page == AppPage.Studio;
     public bool IsLaunch => Page == AppPage.Launch;
 
+    /// <summary>Tên trang tới từ dòng lệnh. Tên lạ thì ở nguyên trang cũ.</summary>
+    internal void ShowPage(string name)
+    {
+        if (!int.TryParse(name, out _) && Enum.TryParse<AppPage>(name, ignoreCase: true, out var page) && Enum.IsDefined(page)) ShowPage(page);
+    }
+
     [RelayCommand]
     public void ShowPage(AppPage page)
     {

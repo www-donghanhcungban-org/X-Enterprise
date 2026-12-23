@@ -30,7 +30,7 @@ Tham chiếu các tool MCP (tên, tham số, kiểu, mặc định): [docs/mcp-r
 
 **Double Folder bắt buộc cho mọi dự án Git.** Clone chính ở `Repo/Repo/`, các worktree ở `Repo/Repo-nhanh/`. Lệnh sync kiểm thư mục Git của clone chính và nhận cả đường dẫn ngoài lẫn đường dẫn trong.
 
-Chạy `xmcp launcher open` hoặc chọn **X-Launch** trong Start sau khi cài đặt. Khi chạy từ mã nguồn, dựng giao diện trước bằng `python launcher/build.py`. Chọn dự án và lệnh trong giao diện. Xem [nguồn và cách tích hợp](launcher/README.md).
+X-Launch là một trang của [ứng dụng desktop](desktop/README.md#trang-x-launch). Chạy `xmcp launcher open` hoặc chọn **X-Launch** trong Start sau khi cài đặt. Khi chạy từ mã nguồn, dựng ứng dụng trước theo [hướng dẫn](desktop/README.md). Bản X-Launch riêng ở [launcher/](launcher/README.md) chỉ còn để các lối tắt cũ chạy tiếp.
 
 Để đưa dự án vào sổ chung của hub, lấy HOME của từng distro bằng `wsl.exe -d Ubuntu -- printenv HOME`. Thay đường dẫn mẫu bằng kết quả thực.
 
@@ -56,7 +56,7 @@ Trình duyệt tệp, trò chuyện với model của LM Studio, Studio giọng 
 ## Cài một file (Windows + AutoCAD 2026)
 
 Tải `XMCP-Setup-<phiên bản>.exe` ở mục Releases, đóng AutoCAD rồi chạy. Không cần quyền quản trị, không cần cài Python hay .NET.
-Bộ cài chép add-in vào `ApplicationPlugins` (AutoCAD tự nạp, có tab **X-MCP**) và hub (Python nhúng) vào `%LOCALAPPDATA%\XMCP`,
+Bộ cài chép add-in vào `ApplicationPlugins` (AutoCAD tự nạp, có tab **X-MCP**), hub (Python nhúng) và ứng dụng desktop vào `%LOCALAPPDATA%\XMCP`,
 đăng ký tác vụ `XMCP-Hub` chạy ngầm không cửa sổ, tự bật khi đăng nhập và tự dựng lại khi chết. Gỡ bằng "Apps" của Windows.
 Bộ cài chưa ký số nên SmartScreen có thể cảnh báo lần đầu. Token cho từng AI vẫn tạo riêng:
 `%LOCALAPPDATA%\XMCP\python\python.exe -m xmcp token create-all --cad-write`. Dựng bộ cài: `scripts\build-installer.py`.

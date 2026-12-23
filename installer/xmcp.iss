@@ -1,4 +1,4 @@
-; X-MCP: một bản cài cho Windows — add-in AutoCAD 2026 + hub (Python nhúng) chạy nền, không cần quyền quản trị.
+; X-MCP: một bản cài cho Windows — add-in AutoCAD 2026 + hub (Python nhúng) chạy nền + ứng dụng desktop, không cần quyền quản trị.
 ; Dựng bằng scripts\build-installer.py (chuẩn bị thư mục Stage rồi gọi iscc). Tham số dòng lệnh khi cài:
 ;   /SKIPSYSTEM=1  chỉ chép file vào thư mục cài (không đụng ApplicationPlugins, không đăng ký tác vụ) — dùng để thử.
 #ifndef AppVersion
@@ -35,6 +35,8 @@ CloseApplications=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
+Source: "{#Stage}\desktop\*"; DestDir: "{app}\desktop"; Flags: ignoreversion
+; Bản X-Launch riêng giữ lại vì lối tắt đã tạo và đã ghim trỏ tới tệp của nó.
 Source: "{#Stage}\launcher\*"; DestDir: "{app}\launcher"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Stage}\python\*"; DestDir: "{app}\python"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Stage}\chay_hub.pyw"; DestDir: "{app}"; Flags: ignoreversion
@@ -45,7 +47,8 @@ Source: "{#Stage}\addin\XmcpBridge.bundle\*"; DestDir: "{userappdata}\Autodesk\A
 Type: files; Name: "{userprograms}\X-MCP AI-Launch.lnk"; Check: TouchSystem
 
 [Icons]
-Name: "{userprograms}\X-Launch"; Filename: "{app}\launcher\X-Launch.exe"; WorkingDir: "{app}\launcher"; Check: TouchSystem
+Name: "{userprograms}\X-Enterprise Explorer"; Filename: "{app}\desktop\X-Explorer.exe"; WorkingDir: "{app}\desktop"; Check: TouchSystem
+Name: "{userprograms}\X-Launch"; Filename: "{app}\desktop\X-Explorer.exe"; Parameters: "--page launch"; WorkingDir: "{app}\desktop"; Check: TouchSystem
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\dang-ky-tac-vu.ps1"" -App ""{app}"""; Flags: runhidden waituntilterminated; Check: TouchSystem; StatusMsg: "Đăng ký hub chạy nền..."
@@ -60,21 +63,26 @@ begin
   Result := ExpandConstant('{param:SKIPSYSTEM|0}') <> '1';
 end;
 
-function AcadRunning: Boolean;
+function Running(Name: String): Boolean;
 var
   Code: Integer;
 begin
   // tasklist trả 0 và in tên tiến trình nếu thấy; dùng find để ra mã thoát 0/1.
-  Result := Exec(ExpandConstant('{sys}\cmd.exe'), '/C tasklist /FI "IMAGENAME eq acad.exe" | find /I "acad.exe"',
+  Result := Exec(ExpandConstant('{sys}\cmd.exe'), '/C tasklist /FI "IMAGENAME eq ' + Name + '" | find /I "' + Name + '"',
     '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
 function InitializeSetup: Boolean;
 begin
   Result := True;
-  if TouchSystem and AcadRunning then
+  if TouchSystem and Running('acad.exe') then
   begin
     MsgBox('Hãy đóng AutoCAD trước khi cài add-in, rồi chạy lại bộ cài.', mbError, MB_OK);
+    Result := False;
+  end
+  else if TouchSystem and Running('X-Explorer.exe') then
+  begin
+    MsgBox('Hãy đóng cửa sổ X-Enterprise Explorer rồi chạy lại bộ cài.', mbError, MB_OK);
     Result := False;
   end;
 end;
