@@ -858,6 +858,28 @@ public class RecordsTests
     });
 
     [Fact]
+    public Task A_refusal_is_told_even_when_an_old_draft_takes_over_the_scope() => Run(async (host, records) =>
+    {
+        var memory = await Open(host, records);
+        var project = memory.Scope!;
+        memory.Scope = memory.Scopes[0];
+        memory.Draft();
+        memory.Topic = "chung";
+        memory.CancelDraft();
+        var resume = host.Model.RunToast;
+        memory.Scope = project;
+        await Host.Until(() => memory.Items.Count == 3 && !memory.IsReading);
+        host.Studio.Records.Held = "reject";
+        var rejecting = memory.RejectAsync(memory.Items[0]);
+        resume();
+        host.Studio.Records.Problem = "Mục này vừa thay đổi.";
+        host.Studio.Records.Gate.SetResult();
+        await rejecting;
+        Assert.Equal(memory.Scopes[0], memory.Scope);
+        Assert.Equal("Mục này vừa thay đổi.", host.Model.Toast);
+    });
+
+    [Fact]
     public Task Closing_the_app_does_not_cut_a_write() => Run(async (host, records) =>
     {
         var memory = await Open(host, records);

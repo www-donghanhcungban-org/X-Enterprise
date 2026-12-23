@@ -247,11 +247,11 @@ public sealed partial class MemoryViewModel : ObservableObject
         var reply = await writing.RunAsync(null, "memory", action, scope.Id, item.Id.ToString(CultureInfo.InvariantCulture), "--digest=" + item.Digest);
         IsWriting = false;
         if (reply is { Problem: null }) toast(done + item.Id + ".", null, null);
-        // Người dùng đã sang kho khác thì lỗi của kho này báo nổi, không ghi vào danh sách đang thấy.
-        else if (reply is { Problem: { } problem } && (!shown || Scope != scope)) toast(problem, null, null);
         FinishWrite(true);
         // Bị từ chối nghĩa là danh sách đang thấy đã cũ, nên cũng đọc lại.
         if (shown && Scope == scope) await LoadAsync(reply?.Problem);
+        // Đã sang kho khác, tự tay hoặc do "Sửa tiếp", thì lỗi báo nổi, không ghi vào danh sách đang thấy.
+        else if (reply is { Problem: { } problem }) toast(problem, null, null);
     }
 
     // ---- Soạn nháp ----

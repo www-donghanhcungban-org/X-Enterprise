@@ -775,7 +775,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             string? group = null;
             var now = DateTimeOffset.Now;
             var found = folder.Length > 0 && Directory.Exists(folder) ? new DirectoryInfo(folder).EnumerateFiles() : [];
-            foreach (var file in found.Where(f => Endings.Contains(f.Extension.ToLowerInvariant())).OrderByDescending(f => f.LastWriteTimeUtc).Take(200))
+            foreach (var file in found.Where(f => !f.Name.StartsWith(".xmcp-", StringComparison.Ordinal) && Endings.Contains(f.Extension.ToLowerInvariant())).OrderByDescending(f => f.LastWriteTimeUtc).Take(200))
             {
                 string day = Vietnamese.DayGroup(file.LastWriteTime, now);
                 if (day != group) rows.Add(new GroupHeader(group = day));

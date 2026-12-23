@@ -192,6 +192,44 @@ public class StudioTests
     }
 
     [Fact]
+    public async Task The_text_leaves_with_the_byte_that_starts_the_engine()
+    {
+        Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
+        // Đóng ứng dụng ngay sau khi bấm "Ghi nháp": phần nối tiếp trên luồng giao diện không còn chạy nữa.
+        string home = Directory.CreateTempSubdirectory("xe-gui-").FullName;
+        Directory.CreateDirectory(Path.Combine(home, "launcher"));
+        File.WriteAllText(Path.Combine(home, "launcher", "__init__.py"), "");
+        File.WriteAllText(Path.Combine(home, "launcher", "nhan.py"), """
+            import pathlib, sys
+            text = sys.stdin.readline()
+            pathlib.Path("tam").write_text(text, encoding="utf-8")
+            pathlib.Path("tam").rename("nhan.txt")
+            """);
+        using var stop = new CancellationTokenSource();
+        var run = new LocalStudio { Home = home }.RunAsync("nhan", [], "xin chào\n", stop.Token).GetAsyncEnumerator(CancellationToken.None);
+        Task<bool>? next = null;
+        var before = SynchronizationContext.Current;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(new Stuck());
+            next = run.MoveNextAsync().AsTask();
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(before); }
+        string got = Path.Combine(home, "nhan.txt");
+        for (int i = 0; i < 100 && !File.Exists(got); i++) await Task.Delay(50, TestContext.Current.CancellationToken);
+        stop.Cancel();
+        Assert.True(File.Exists(got), "Bộ máy chưa nhận được văn bản");
+        Assert.Equal("xin chào", File.ReadAllText(got).Trim());
+        Assert.NotNull(next);
+    }
+
+    /// <summary>Luồng giao diện đã thoát: việc gửi về nó không bao giờ chạy.</summary>
+    sealed class Stuck : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    [Fact]
     public void Letting_go_of_a_job_does_not_stop_its_programs()
     {
         // Ứng dụng đóng thì Windows đóng job. Lượt ghi bộ nhớ đang chạy phải được ghi cho xong.
@@ -303,6 +341,15 @@ public class StudioTests
             await building;
         }
         Assert.Contains(Path.GetFileName(half), host.Model.Toast);
+    });
+
+    [Fact]
+    public Task A_half_copied_file_left_by_a_closed_app_is_not_listed() => Run(async (host, studio) =>
+    {
+        File.WriteAllText(Path.Combine(host.Studio.Folder, ".xmcp-bai.mp3"), "dở");
+        File.WriteAllText(Path.Combine(host.Studio.Folder, "bai.mp4"), "xong");
+        await studio.LoadAsync();
+        Assert.Equal("bai.mp4", Path.GetFileName(Assert.Single(studio.Outputs.OfType<StudioOutput>()).Path));
     });
 
     [Fact]

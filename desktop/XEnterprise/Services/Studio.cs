@@ -127,8 +127,8 @@ public sealed partial class LocalStudio : IStudio
             cancel.ThrowIfCancellationRequested();
             try
             {
-                await process.StandardInput.WriteAsync("\n".AsMemory(), cancel);
-                if (input is not null) await process.StandardInput.WriteAsync(input.AsMemory(), cancel);
+                // Một lần ghi: đóng ứng dụng ngay sau đó thì bộ máy vẫn có đủ văn bản, không chỉ byte mở cổng.
+                await process.StandardInput.WriteAsync(("\n" + input).AsMemory(), cancel);
                 process.StandardInput.Close();
             }
             // Bộ máy thoát trước khi nhận hết văn bản. Lý do nằm ở những dòng nó đã kịp in, đọc ở dưới.
