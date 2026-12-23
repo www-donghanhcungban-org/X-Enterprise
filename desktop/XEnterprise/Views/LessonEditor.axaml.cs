@@ -60,17 +60,10 @@ public sealed partial class LessonEditor : UserControl
     {
         if (Model is not { } model || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
         using var picture = await clipboard.TryGetBitmapAsync();
-        if (picture is not null) { model.AddPictures([Keep(picture)]); return; }
+        if (picture is not null) { model.Paste(path => picture.Save(path, PngBitmapEncoderOptions.Default)); return; }
         string[] files = Images((await clipboard.TryGetFilesAsync())?.Select(file => file.TryGetLocalPath()));
         if (files.Length > 0) model.AddPictures(files);
         else if (say) model.Say("Chưa có ảnh để dán. Chụp bằng Win+Shift+S rồi thử lại.");
-    }
-
-    static string Keep(Bitmap picture)
-    {
-        string path = Path.Combine(Directory.CreateTempSubdirectory(StudioViewModel.Pasted).FullName, "anh.png");
-        picture.Save(path, PngBitmapEncoderOptions.Default);
-        return path;
     }
 
     static string[] Images(IEnumerable<string?>? paths) =>

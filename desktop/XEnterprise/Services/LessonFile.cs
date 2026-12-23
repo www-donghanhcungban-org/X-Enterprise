@@ -131,6 +131,7 @@ public static class LessonFile
     /// <exception cref="InvalidDataException">Tệp không phải ảnh đọc được.</exception>
     public static PixelSize SizeOf(string path)
     {
+        if (!File.Exists(path)) throw new InvalidDataException("Không tìm thấy ảnh " + Path.GetFileName(path) + ".");
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var codec = SKCodec.Create(stream);
         if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0) throw new InvalidDataException("Không mở được ảnh " + Path.GetFileName(path) + ".");

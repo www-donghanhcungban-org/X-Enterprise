@@ -67,15 +67,16 @@ public sealed partial class SceneDraft : ObservableObject
 /// <summary>Soạn một bài hướng dẫn: ảnh, vùng nhấn, tiêu đề và lời đọc của từng cảnh.</summary>
 public sealed partial class LessonEditorViewModel : ObservableObject
 {
-    readonly string folder;
+    readonly string folder, pasteFolder;
     readonly PixelSize? size;
     bool loading = true;
 
     /// <param name="folder">Thư mục chứa các bài của người dùng.</param>
     /// <param name="path">Bài của người dùng đang sửa. Null thì lưu thành bài mới.</param>
-    internal LessonEditorViewModel(string folder, IReadOnlyList<VideoKind> kinds, VideoKind? kind, LessonContent? lesson = null, string? path = null)
+    /// <param name="pasteFolder">Nơi giữ ảnh dán tới khi bài được lưu.</param>
+    internal LessonEditorViewModel(string folder, string pasteFolder, IReadOnlyList<VideoKind> kinds, VideoKind? kind, LessonContent? lesson = null, string? path = null)
     {
-        (this.folder, Path, Kinds, size) = (folder, path, kinds, lesson?.Size);
+        (this.folder, this.pasteFolder, Path, Kinds, size) = (folder, pasteFolder, path, kinds, lesson?.Size);
         Title = lesson?.Title ?? "";
         IsEnglish = lesson?.Lang == "en";
         Kind = kinds.FirstOrDefault(k => k.Id == lesson?.Kind) ?? kind ?? kinds.FirstOrDefault();
@@ -89,6 +90,29 @@ public sealed partial class LessonEditorViewModel : ObservableObject
         loading = false;
         Check();
     }
+
+    /// <summary>Mở lại bản nháp. Nó vẫn là bài chưa lưu.</summary>
+    internal static LessonEditorViewModel Restore(StoredDraft draft, string folder, string pasteFolder, IReadOnlyList<VideoKind> kinds)
+    {
+        var scenes = draft.Scenes.Select(scene => new LessonScene(scene.Title, scene.Tip, scene.Say, scene.Image, scene.After,
+            scene.Focus is [var x, var y, var width, var height] ? new Rect(x, y, width, height) : null)
+        { Points = scene.Points.Split('\n'), Source = scene.Source });
+        var editor = new LessonEditorViewModel(folder, pasteFolder, kinds, null, new LessonContent(draft.Title, draft.Lang, draft.Kind, [.. scenes])
+        { Size = draft.Size is [var wide, var high] ? new PixelSize(wide, high) : null }, draft.Path) { IsChanged = true };
+        editor.pasted.AddRange(draft.Scenes.SelectMany(scene => new[] { scene.Image, scene.After }).OfType<string>()
+            .Where(path => string.Equals(System.IO.Path.GetDirectoryName(path), pasteFolder, StringComparison.OrdinalIgnoreCase)));
+        return editor;
+    }
+
+    internal StoredDraft Draft() => new()
+    {
+        Path = Path, Title = Title, Lang = IsEnglish ? "en" : "vi", Kind = Kind?.Id ?? "", Size = size is { } known ? [known.Width, known.Height] : null,
+        Scenes = [.. Scenes.Select(scene => new StoredScene
+        {
+            Title = scene.Title, Tip = scene.Tip, Say = scene.Say, Points = scene.Points, Image = scene.Image, After = scene.After,
+            Focus = scene.Focus is { } focus ? [focus.X, focus.Y, focus.Width, focus.Height] : null, Source = scene.Source,
+        })],
+    };
 
     public string? Path { get; private set; }
     public IReadOnlyList<VideoKind> Kinds { get; }
@@ -108,6 +132,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
     /// <summary>Việc còn thiếu trước khi lưu được, hoặc null.</summary>
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SaveCommand))] public partial string? Problem { get; private set; }
 
+    internal event Action? Changed;
     public event Action<string>? Saved;
     public event Action? Closed;
     public event Action<string>? Failed;
@@ -122,6 +147,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
         if (loading) return;
         IsChanged = true;
         Check();
+        Changed?.Invoke();
     }
 
     void Check() => Problem =
@@ -162,6 +188,32 @@ public sealed partial class LessonEditorViewModel : ObservableObject
             Add(scene, Scene is null ? null : Scenes.IndexOf(Scene) + 1);
             Scene = scene;
             Touch();
+        }
+    }
+
+    readonly List<string> pasted = [];
+
+    /// <summary>Thêm cảnh từ ảnh dán. Ảnh chỉ có trong clipboard nên phải ghi ra tệp trước.</summary>
+    public void Paste(Action<string> write)
+    {
+        string path = System.IO.Path.Combine(pasteFolder, Guid.NewGuid().ToString("N") + ".png");
+        try
+        {
+            Directory.CreateDirectory(pasteFolder);
+            write(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Failed?.Invoke("Chưa dán được ảnh: " + ex.Message); return; }
+        pasted.Add(path);
+        AddPictures([path]);
+    }
+
+    /// <summary>Xoá ảnh dán của bài này, khi bài đã lưu hoặc đã bỏ.</summary>
+    internal void DropPasted()
+    {
+        foreach (string path in pasted)
+        {
+            try { File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 

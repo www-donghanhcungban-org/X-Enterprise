@@ -61,7 +61,7 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 Cần [cài giọng đọc](../launcher/README.md#giọng-đọc-và-video-hướng-dẫn) một lần. Ứng dụng phải nằm trong thư mục X-Enterprise, vì nó gọi bộ máy ở `launcher/` bằng `.venv` của dự án.
 
 - **Đọc**: gõ hoặc dán văn bản, chọn giọng, nhấn Ctrl+Enter. Kết quả là tệp MP3 nghe được ngay.
-- **Video**: chọn bài và một trong năm thể loại, xem khung hình thử rồi dựng. **Soạn bài mới** ghép ảnh chụp thành bài: mỗi ảnh một cảnh, kéo chuột để khoanh chỗ video phóng tới, gõ tiêu đề và lời đọc. Sửa bài mẫu thì mở ra bản sao. Video 52 giây mất khoảng một phút rưỡi trên máy phát triển.
+- **Video**: chọn bài và một trong năm thể loại, xem khung hình thử rồi dựng. **Soạn bài mới** ghép ảnh chụp thành bài: mỗi ảnh một cảnh, kéo chuột để khoanh chỗ video phóng tới, gõ tiêu đề và lời đọc. Sửa bài mẫu thì mở ra bản sao. Bài chưa lưu được giữ thành bản nháp và hiện lại ở lần mở sau. Video 52 giây mất khoảng một phút rưỡi trên máy phát triển.
 - **Giọng**: nghe thử, thêm giọng khi chủ giọng đã đồng ý, xoá giọng.
 
 Thanh bên liệt kê tệp đã tạo, mới nhất trước. Bấm **Dừng** thì phần dở dang được xoá. Mỗi lúc chạy một việc, để không tranh GPU với nhau.
@@ -88,7 +88,7 @@ Bản tích hợp đọc từ điển riêng `%LOCALAPPDATA%\X-Typing\words.txt`
 
 ## Dữ liệu và quyền riêng tư
 
-- Hội thoại, cài đặt, các tab đang mở và thư mục đã ghim là tệp JSON ở `%LOCALAPPDATA%\X-Enterprise\desktop`, không mã hóa. Có thể tắt lưu hội thoại trong Cài đặt. Đổi thư mục bằng biến `XE_DESKTOP_DATA`.
+- Hội thoại, cài đặt, các tab đang mở, thư mục đã ghim và bài hướng dẫn đang soạn dở là tệp JSON ở `%LOCALAPPDATA%\X-Enterprise\desktop`, không mã hóa. Có thể tắt lưu hội thoại trong Cài đặt. Đổi thư mục bằng biến `XE_DESKTOP_DATA`.
 - Trang Tệp không gửi gì ra ngoài. Tên và nội dung tệp không được đưa cho model.
 - Chỉ nối tới `http` trên chính máy này. Địa chỉ khác bị từ chối, chuyển hướng không được theo.
 - Ảnh từ xa trong câu trả lời bị chặn, vì một câu trả lời bị cài cắm có thể dùng địa chỉ ảnh để gửi dữ liệu ra ngoài. Liên kết chỉ mở khi bấm.

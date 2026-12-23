@@ -262,6 +262,79 @@ public sealed class LessonTests : IDisposable
     });
 
     [Fact]
+    public async Task An_unsaved_lesson_comes_back_after_a_restart()
+    {
+        string data = Path.Combine(root, "dữ liệu"), video = Path.Combine(root, "Video"), pasted = "";
+        void Prepare(Host host) => host.Studio.Folder = Directory.CreateDirectory(video).FullName;
+        await Host.Run(async host =>
+        {
+            await Host.Until(() => host.Model.Studio.IsReady);
+            host.Model.Studio.NewLesson();
+            var editor = host.Model.Studio.Editor!;
+            editor.Title = "Bài đang dở";
+            editor.Paste(path => File.Copy(Picture("chụp.png", 640, 360), path));
+            pasted = editor.Scene!.Image!;
+            (editor.Scene.Focus, editor.Scene.Points, editor.Scene.Say) = (new Rect(0.1, 0.2, 0.3, 0.4), "Một\nHai", "Lời đọc.");
+            host.Model.Studio.Dispose();
+        }, folder: data, prepare: Prepare, page: AppPage.Studio);
+
+        await Host.Run(async host =>
+        {
+            await Host.Until(() => host.Model.Studio.Editor is not null);
+            var studio = host.Model.Studio;
+            var editor = studio.Editor!;
+            Assert.Equal(("Bài đang dở", true), (editor.Title, editor.IsChanged));
+            Assert.Equal((pasted, new Rect(0.1, 0.2, 0.3, 0.4), "Một\nHai", "Lời đọc."), (editor.Scene!.Image, editor.Scene.Focus!.Value, editor.Scene.Points, editor.Scene.Say));
+            editor.AddText();
+            editor.AddText();
+            Fill(editor);
+            await editor.SaveCommand.ExecuteAsync(null);
+            await Host.Until(() => studio.Editor is null);
+            // Lưu xong thì bản nháp và ảnh dán không còn, bài đã có bản chép của ảnh.
+            studio.Dispose();
+            Assert.False(File.Exists(pasted));
+            Assert.False(File.Exists(Path.Combine(data, "bai-dang-soan.json")));
+            Assert.True(File.Exists(LessonFile.Load(Path.Combine(video, "bai-hoc", "Bài đang dở", "bai.json")).Scenes[0].Image));
+        }, folder: data, prepare: Prepare, page: AppPage.Studio);
+
+        await Host.Run(async host =>
+        {
+            await Host.Until(() => host.Model.Studio.IsReady);
+            Assert.Null(host.Model.Studio.Editor);
+        }, folder: data, prepare: Prepare, page: AppPage.Studio);
+    }
+
+    [Theory]
+    [InlineData("hỏng")]
+    [InlineData("null")]
+    [InlineData("""{"Title": null}""")]
+    [InlineData("""{"Title": "a", "Scenes": [null]}""")]
+    [InlineData("""{"Title": "a", "Scenes": [{"Focus": [1]}]}""")]
+    public void A_damaged_draft_is_ignored(string content)
+    {
+        File.WriteAllText(Path.Combine(root, "bai-dang-soan.json"), content);
+        Assert.Null(new Storage(root).LoadDraft());
+    }
+
+    [Fact]
+    public Task A_draft_is_written_while_editing() => Run(async (host, studio) =>
+    {
+        var before = StudioViewModel.DraftDelay;
+        StudioViewModel.DraftDelay = TimeSpan.FromMilliseconds(20);
+        try
+        {
+            string file = Path.Combine(host.Folder, "bai-dang-soan.json");
+            studio.NewLesson();
+            studio.Editor!.Title = "Đang gõ";
+            await Host.Until(() => File.Exists(file));
+            Assert.Equal("Đang gõ", new Storage(host.Folder).LoadDraft()!.Title);
+            studio.Editor.Close();
+            Assert.False(File.Exists(file));
+        }
+        finally { StudioViewModel.DraftDelay = before; }
+    });
+
+    [Fact]
     public Task Scenes_move_and_leave_with_their_numbers() => Run((host, studio) =>
     {
         studio.NewLesson();

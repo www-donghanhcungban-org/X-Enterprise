@@ -58,7 +58,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsSidebarOpen = settings.SidebarOpen;
         Page = settings.Page;
         Files = new FilesViewModel(files, settings, () => Save(storage.Save(settings)), ShowToast);
-        Studio = new StudioViewModel(studio, files, settings, () => Save(storage.Save(settings)), ShowToast);
+        Studio = new StudioViewModel(studio, files, storage, settings, () => Save(storage.Save(settings)), ShowToast);
         Studio.CopyRequested += text => CopyRequested?.Invoke(text);
         Studio.ShowInFiles += path =>
         {
