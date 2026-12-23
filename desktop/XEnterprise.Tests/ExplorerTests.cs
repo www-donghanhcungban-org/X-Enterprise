@@ -735,6 +735,11 @@ public class ExplorerTests
         Press(host, "c", RawInputModifiers.Shift);
         Lift(host, "c", RawInputModifiers.Shift);
         Assert.Equal("a b c", Chosen(host));
+        // Bàn phím đi tiếp từ dòng vừa bấm, không phải từ dòng đầu của nhóm.
+        Press(host, "b", RawInputModifiers.Shift);
+        Lift(host, "b", RawInputModifiers.Shift);
+        host.Press(Key.Down, RawInputModifiers.Shift);
+        Assert.Equal("a b c", Chosen(host));
         return Task.CompletedTask;
     });
 
@@ -792,6 +797,50 @@ public class ExplorerTests
         await Host.Until(() => File.Exists(Path.Combine(papers, "ghi chú.txt")));
     });
 
+    [Theory]
+    [InlineData("a b c", "b", "a b c")]
+    [InlineData("a", "a", "a")]
+    [InlineData("a b", "d", "a b")]
+    public Task Files_stay_chosen_when_another_app_writes_to_them(string chosen, string changed, string left) => RunLetters(async (host, folder) =>
+    {
+        await Pick(host, chosen.Split(' '));
+        File.AppendAllText(Path.Combine(folder, changed), "thêm nhiều chữ hơn");
+        await host.Model.Files.RefreshAsync();
+        Host.Settle();
+        Assert.Equal(left, Chosen(host));
+        Assert.Equal(left, string.Join(" ", host.Find<ListBox>("List").SelectedItems!.OfType<FileItem>().Select(item => item.Name).Order(StringComparer.Ordinal)));
+        Assert.Equal(left.Split(' ').Length, host.Model.Files.Movable().Length);
+
+        // Tệp bị xoá thật thì thôi chọn, và tệp mới trùng tên không tự được chọn.
+        string gone = Path.Combine(folder, chosen[..1]);
+        File.Delete(gone);
+        await host.Model.Files.RefreshAsync();
+        Host.Settle();
+        Assert.DoesNotContain(chosen[..1], Chosen(host), StringComparison.Ordinal);
+        File.WriteAllText(gone, "");
+        await host.Model.Files.RefreshAsync();
+        Host.Settle();
+        Assert.DoesNotContain(chosen[..1], Chosen(host), StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public Task A_folder_and_a_file_inside_it_travel_together_both_ways() => Run(async (host, root) =>
+    {
+        host.Files.ReallyMoves = true;
+        string floor = Path.Combine(root, "Bản vẽ", "Tầng 6"), drawing = Path.Combine(floor, "Tầng 6.dwg"), papers = Path.Combine(root, "Hồ sơ");
+        foreach (string[] picked in new[] { new[] { drawing, floor }, [floor, drawing] })
+        {
+            Assert.True(await host.Model.Files.TransferAsync(picked, papers, move: true));
+            Assert.Equal([floor], host.Files.Transfers[^1].Paths);
+            Assert.True(File.Exists(Path.Combine(papers, "Tầng 6", "Tầng 6.dwg")));
+            Assert.Equal("Hoàn tác", host.Model.ToastAction);
+            host.Model.RunToast();
+            await Host.Until(() => File.Exists(drawing) && host.Model.Toast == "Đã trả về chỗ cũ.");
+            Assert.Empty(Directory.GetFileSystemEntries(papers));
+        }
+        Assert.Equal([floor, papers], FileText.Outermost([drawing, floor, papers, floor + " cũ", floor.ToUpperInvariant()]).Except([floor + " cũ"]));
+    });
+
     [Fact]
     public Task Undo_returns_each_file_to_its_own_folder() => Run(async (host, root) =>
     {
@@ -841,6 +890,26 @@ public class ExplorerTests
         Assert.Equal(2, tab.Items.Count);
         // Mỗi lượt gần một giây và nghỉ bằng chừng đó, nên bốn giây không quá bốn lượt.
         Assert.InRange(host.Files.Finds, 2, 4);
+    });
+
+    [Fact]
+    public Task Another_folder_does_not_wait_for_the_last_search() => Run(async (host, root) =>
+    {
+        host.Files.BeforeFind = () => Task.Delay(1500);
+        var tab = host.Model.Files.Current;
+        tab.Deep = true;
+        tab.Filter = "bảo ôn";
+        await Host.Until(() => Done(host) && tab.Items.Count == 2);
+        // Đổi ở đây bắt đầu quãng nghỉ dài bằng lượt tìm vừa rồi.
+        File.WriteAllText(Path.Combine(root, "mới.txt"), "");
+        await Task.Delay(150);
+        Host.Settle();
+        string papers = Path.Combine(root, "Hồ sơ");
+        await host.Model.Files.GoAsync(papers);
+        File.WriteAllText(Path.Combine(papers, "biên bản.txt"), "");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await Host.Until(() => tab.Items.Count == 1);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 1100);
     });
 
     // ---- Thư mục thật ----
