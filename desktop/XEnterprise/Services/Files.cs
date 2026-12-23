@@ -126,6 +126,20 @@ public static class FileText
 
 public sealed partial class LocalFiles : IFiles
 {
+    /// <summary>
+    /// Chỉ bài kiểm đặt: phần đầu của những đường dẫn được phép ghi. Ứng dụng thật để null.
+    /// Một phép thử bấm ngẫu nhiên từng đi ra khỏi thư mục tạm và xoá tệp của Windows.
+    /// </summary>
+    internal static string? OnlyUnder { get; set; }
+
+    internal static void Writable(params IEnumerable<string> paths)
+    {
+        if (OnlyUnder is not { } start) return;
+        foreach (string path in paths)
+            if (!Path.GetFullPath(path).StartsWith(start, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Bài kiểm định ghi ra ngoài thư mục tạm: " + path);
+    }
+
     static string Explain(Exception ex, string path) => ex switch
     {
         UnauthorizedAccessException => "Bạn chưa có quyền vào “" + path + "”.",
@@ -187,6 +201,7 @@ public sealed partial class LocalFiles : IFiles
 
     public string CreateFolder(string parent)
     {
+        Writable(parent);
         try
         {
             string name = "Thư mục mới";
@@ -201,6 +216,7 @@ public sealed partial class LocalFiles : IFiles
         if (FileText.NameProblem(name) is { } problem) throw new FileProblem(problem);
         string target = Path.Combine(Path.GetDirectoryName(path)!, name);
         if (target == path) return path;
+        Writable(path, target);
         // Chỉ đổi hoa thường thì đích chính là tệp này trên Windows, không phải trùng tên.
         if (!string.Equals(target, path, StringComparison.OrdinalIgnoreCase) && Path.Exists(target))
             throw new FileProblem("Đã có “" + name + "” trong thư mục này.");
@@ -236,6 +252,7 @@ public sealed partial class LocalFiles : IFiles
 
     static Task<bool> Shell(uint action, IReadOnlyList<string> paths, string? folder, nint owner)
     {
+        Writable(folder is null ? paths : paths.Append(folder));
         if (!OperatingSystem.IsWindows()) throw new FileProblem("Thao tác này chỉ chạy trên Windows.");
         ushort flags = AllowUndo;
         if (action == Delete) flags |= WarnIfPermanent;

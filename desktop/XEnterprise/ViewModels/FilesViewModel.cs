@@ -462,6 +462,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
                 { Facts = selected.All(i => i.Size is not null) ? [new("Tổng kích thước", FileText.Bytes(size))] : [], IsReady = true };
             return;
         }
+        var next = new PreviewCard(item, item.Name, item.Kind);
         try
         {
             // Giữ phím mũi tên lướt qua hàng trăm tệp thì chỉ đọc tệp dừng lại.
@@ -470,7 +471,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             if (item.Size is not null) facts.Add(new("Kích thước", item.SizeText));
             if (item.Modified is not null) facts.Add(new("Sửa lúc", item.ModifiedText));
             if (item.Place.Length > 0) facts.Add(new("Nằm trong", item.Place));
-            var next = new PreviewCard(item, item.Name, item.Kind) { Facts = [.. facts] };
+            next = next with { Facts = [.. facts] };
             if (item.Kind == FileKind.Drive) { Card = next with { IsReady = true }; return; }
             if (item.IsFolder)
             {
@@ -485,7 +486,10 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
                 };
                 return;
             }
-            var made = await files.PreviewAsync(item, mine.Token);
+            var reading = files.PreviewAsync(item, mine.Token);
+            // Đọc lâu thì hiện thẻ của tệp này trước, không để tên và hình của tệp cũ.
+            if (await Task.WhenAny(reading, Task.Delay(300, mine.Token)) != reading && mine == previewing) Card = next with { Note = "Đang đọc tệp…" };
+            var made = await reading;
             if (mine != previewing) { made.Picture?.Dispose(); return; }
             facts.AddRange(made.Facts);
             Card = next with { Picture = made.Picture, Text = made.Text, Note = made.Note, Facts = [.. facts], IsReady = true };
@@ -493,7 +497,12 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException) { }
         catch (FileProblem problem)
         {
-            if (mine == previewing) Card = new PreviewCard(item, item.Name, item.Kind) { Note = problem.Message };
+            if (mine == previewing) Card = next with { Note = problem.Message };
+        }
+        // Tệp lạ có thể làm bộ đọc lỗi theo cách không lường trước. Khung không được giữ nội dung của tệp trước.
+        catch (Exception)
+        {
+            if (mine == previewing) Card = next with { Note = "Chưa xem trước được tệp này." };
         }
     }
 

@@ -19,7 +19,8 @@ static unsafe partial class PdfPreview
     public const int WrongPassword = unchecked((int)0x8007052B);
     /// <summary>Windows nhân kích thước xin với độ phóng của màn hình. 0 là chưa đo.</summary>
     static double zoom;
-    static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+    /// <summary>Bị hủy mà Windows vẫn chưa dừng sau chừng này thì thôi chờ, để một tệp treo không giữ chỗ mãi.</summary>
+    static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
 
     /// <summary>Một con trỏ COM, nhả ngay khi ra khỏi khối để tệp không bị giữ.</summary>
     readonly ref struct Com(nint at)
@@ -33,13 +34,34 @@ static unsafe partial class PdfPreview
     [StructLayout(LayoutKind.Sequential)]
     struct Extent { public float Width, Height; }
 
-    /// <summary>Vẽ trang đầu, cạnh dài bằng longest điểm ảnh. Kích thước trang tính bằng milimét.</summary>
+    /// <summary>
+    /// Vẽ trang đầu, cạnh dài bằng longest điểm ảnh. Kích thước trang tính bằng milimét.
+    /// Khi bị hủy, chỉ trả về sau khi Windows đã thật sự ngừng vẽ và nhả tệp, nên gọi ở luồng riêng.
+    /// </summary>
     /// <exception cref="COMException">Tệp hỏng hoặc có mật khẩu (<see cref="WrongPassword"/>).</exception>
     public static (Bitmap Picture, int Pages, double Width, double Height) Draw(string path, int longest, CancellationToken cancel)
     {
         const int ReadOnlyShareAll = 0x40, Normal = 0x80;
         Check(SHCreateStreamOnFileEx(path, ReadOnlyShareAll, Normal, 0, 0, out nint file));
         using var source = new Com(file);
+        try { return Draw(source, longest, cancel); }
+        finally { if (cancel.IsCancellationRequested) Settle(source); }
+    }
+
+    /// <summary>Windows báo đã hủy ngay nhưng vẫn vẽ nốt ở luồng của nó. Khi chỉ còn mình ta giữ luồng đọc tệp là nó đã xong.</summary>
+    static void Settle(Com source)
+    {
+        long started = Environment.TickCount64;
+        while (Environment.TickCount64 - started < Patience.TotalMilliseconds)
+        {
+            Marshal.AddRef(source.At);
+            if (Marshal.Release(source.At) <= 1) return;
+            Thread.Sleep(50);
+        }
+    }
+
+    static (Bitmap Picture, int Pages, double Width, double Height) Draw(Com source, int longest, CancellationToken cancel)
+    {
         Check(CreateRandomAccessStreamOverStream(source.At, 0, RandomAccessStream, out nint opened));
         using var stream = new Com(opened);
 
@@ -118,7 +140,6 @@ static unsafe partial class PdfPreview
     {
         Check(Marshal.QueryInterface(work.At, AsyncInfo, out nint made));
         using var info = new Com(made);
-        long started = Environment.TickCount64;
         while (true)
         {
             int status = 0, problem = 0;
@@ -130,12 +151,10 @@ static unsafe partial class PdfPreview
                 Check(problem);
                 throw new OperationCanceledException(cancel);
             }
-            bool late = Environment.TickCount64 - started > Patience.TotalMilliseconds;
-            if (late || cancel.IsCancellationRequested)
+            if (cancel.IsCancellationRequested)
             {
                 _ = ((delegate* unmanaged<nint, int>)info[9])(info.At); // Cancel
                 cancel.ThrowIfCancellationRequested();
-                throw new TimeoutException("Windows vẽ trang PDF quá lâu.");
             }
             Thread.Sleep(4);
         }

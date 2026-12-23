@@ -66,6 +66,9 @@ public sealed partial class LocalFiles
 
     // Bộ tạo ảnh của ứng dụng khác có thể chậm; hai việc một lúc là đủ để một tệp chậm không chặn tệp kế.
     static readonly SemaphoreSlim Pictures = new(2);
+    // PDF có hàng riêng, để vài bản vẽ nặng không chặn ảnh thu nhỏ của tệp khác.
+    internal static readonly SemaphoreSlim Papers = new(2);
+    static readonly TimeSpan PdfPatience = TimeSpan.FromSeconds(20);
 
     public async Task<Preview> PreviewAsync(FileItem item, CancellationToken cancel)
     {
@@ -75,7 +78,7 @@ public sealed partial class LocalFiles
                 return new Preview(Note: "Tệp đang ở trên mây. Mở tệp để tải về máy.");
             if (item.Type == "PDF" && OperatingSystem.IsWindows() && await PdfAsync(item, cancel) is { } page) return page;
             if (item.Type == "Excel" && Path.GetExtension(item.Path).ToLowerInvariant() is ".xlsx" or ".xlsm")
-                return await Task.Run(() => SheetOf(item.Path), cancel);
+                return await Task.Run(() => SheetOf(item.Path, cancel), cancel);
             if (item.Kind == FileKind.Image && await PictureAsync(item, cancel) is { } image) return image;
             bool words = item.Kind is FileKind.Code or FileKind.Image || item.Type is "Văn bản" or "Bảng CSV" or "Phụ đề"
                 || item.Kind == FileKind.Other && item.Type.StartsWith("Tệp", StringComparison.Ordinal);
@@ -96,25 +99,31 @@ public sealed partial class LocalFiles
         return PreviewText.Read(head.AsSpan(0, length), cut: length == head.Length);
     }
 
-    static Preview SheetOf(string path)
+    static Preview SheetOf(string path, CancellationToken cancel)
     {
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var (text, shown, sheets) = SheetPreview.Read(stream);
+            var (text, shown, sheets) = SheetPreview.Read(stream, cancel);
             var fact = new PreviewFact("Trang tính", sheets.Length == 1 ? shown : "“" + shown + "”, trong " + sheets.Length.ToString("N0", Vietnamese.Culture) + " trang");
             return text.Length > 0 ? new Preview(Text: text) { Facts = [fact] } : new Preview(Note: "Trang tính này trống.") { Facts = [fact] };
         }
-        catch (InvalidDataException) { return new Preview(Note: "Tệp Excel này có mật khẩu hoặc bị hỏng."); }
+        catch (InvalidDataException) { return new Preview(Note: "Không đọc được tệp Excel này. Có thể tệp có mật khẩu, bị hỏng hoặc quá lớn."); }
     }
 
     /// <summary>Trang đầu của PDF. Null khi Windows không vẽ được, để thử tiếp bộ tạo ảnh thu nhỏ.</summary>
     static async Task<Preview?> PdfAsync(FileItem item, CancellationToken cancel)
     {
-        await Pictures.WaitAsync(cancel);
+        await Papers.WaitAsync(cancel);
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        stop.CancelAfter(PdfPatience);
+        var halt = stop.Token;
+        var drawing = OnThread(() => PdfPreview.Draw(item.Path, PdfSize, halt), ApartmentState.MTA);
+        // Bị hủy rồi Windows vẫn vẽ nốt. Giữ chỗ tới lúc nó dừng hẳn, để lướt qua nhiều bản vẽ nặng không dồn thành chục lượt vẽ cùng lúc.
+        _ = drawing.ContinueWith(done => { _ = done.Exception; Papers.Release(); stop.Dispose(); }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         try
         {
-            var (picture, pages, width, height) = await OnThread(() => PdfPreview.Draw(item.Path, PdfSize, cancel), ApartmentState.MTA);
+            var (picture, pages, width, height) = await drawing.WaitAsync(halt);
             if (cancel.IsCancellationRequested) { picture.Dispose(); cancel.ThrowIfCancellationRequested(); }
             return new Preview(Picture: picture)
             {
@@ -122,8 +131,15 @@ public sealed partial class LocalFiles
             };
         }
         catch (COMException ex) when (ex.HResult == PdfPreview.WrongPassword) { return new Preview(Note: "Tệp PDF này có mật khẩu."); }
-        catch (Exception ex) when (ex is COMException or TimeoutException or DllNotFoundException or EntryPointNotFoundException) { return null; }
-        finally { Pictures.Release(); }
+        catch (OperationCanceledException)
+        {
+            // Hình vẽ xong đúng lúc bị hủy thì không còn ai nhận.
+            _ = drawing.ContinueWith(done => done.Result.Picture.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+            if (cancel.IsCancellationRequested) throw;
+            return null;
+        }
+        // Trang quá dẹt hoặc hỏng: thử tiếp bộ tạo ảnh thu nhỏ của máy.
+        catch (Exception ex) when (ex is COMException or ArgumentException or DllNotFoundException or EntryPointNotFoundException) { return null; }
     }
 
     static async Task<Preview?> PictureAsync(FileItem item, CancellationToken cancel)
