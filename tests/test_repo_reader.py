@@ -7,7 +7,9 @@ import os
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from xmcp import repo_reader
@@ -159,6 +161,101 @@ class GitTest(unittest.TestCase):
             self.assertEqual(read_git(self.root), repo_reader.GitState(is_repo=False))
         with mock.patch("subprocess.run", side_effect=subprocess.TimeoutExpired("git", 5)):
             self.assertEqual(read_git(self.root), repo_reader.GitState(is_repo=False))
+
+    def _in_distro(self, calls: list[tuple[list[str], dict[str, Any]]]) -> Callable[..., Any]:
+        """Thay `subprocess.run`: ghi lại lệnh rồi chạy phần `git …` trên repo tạm, như thể đang ở trong distro."""
+        real = subprocess.run
+
+        def run(cmd: list[str], **kwargs: Any) -> Any:
+            calls.append((cmd, kwargs))
+            inner = cmd[cmd.index("git") :]
+            inner[inner.index("-C") + 1] = str(self.root)
+            return real(inner, **kwargs)  # noqa: S603 - lệnh git do bộ đọc dựng, chỉ đổi thư mục
+
+        return run
+
+    def test_wsl_repo_is_read_by_git_inside_the_distro(self) -> None:
+        # Git của Windows đọc qua `\\wsl.localhost` từ chối vì khác chủ sở hữu, và nếu ép thì đếm nhầm file bẩn.
+        _init(self.root)
+        (self.root / "mới.txt").write_text("m", encoding="utf-8")
+        calls: list[tuple[list[str], dict[str, Any]]] = []
+        for unc in (
+            r"\\wsl.localhost\Ubuntu\home\u\du an",
+            r"\\wsl$\Ubuntu\home\u\du an",
+        ):
+            with self.subTest(unc=unc):
+                calls.clear()
+                with mock.patch("subprocess.run", side_effect=self._in_distro(calls)):
+                    state = read_git(Path(unc))
+                self.assertEqual(state.head_sha, _git(self.root, "rev-parse", "HEAD"))
+                self.assertEqual(state.dirty, ("mới.txt",))
+                self.assertGreater(len(calls), 2)
+                for cmd, _ in calls:
+                    self.assertTrue(cmd[0].lower().endswith("wsl.exe"), cmd)
+                    self.assertEqual(cmd[1:4], ["-d", "Ubuntu", "--exec"])
+                    self.assertEqual(cmd[cmd.index("-C") + 1], "/home/u/du an")
+                    self.assertIn("core.fsmonitor=false", cmd)  # biến môi trường không tự đi vào distro
+                    self.assertIn("GIT_OPTIONAL_LOCKS=0", cmd)
+
+    def test_git_never_inherits_stdin(self) -> None:
+        # `xmcp stdio` nhận thông điệp MCP qua stdin; tiến trình con (nhất là wsl.exe) mà đọc chung là mất tin.
+        _init(self.root)
+        calls: list[tuple[list[str], dict[str, Any]]] = []
+        with mock.patch("subprocess.run", side_effect=self._in_distro(calls)):
+            read_git(self.root)
+            read_git(Path(r"\\wsl.localhost\Ubuntu\home\u\x"))
+        self.assertTrue(calls)
+        for _, kwargs in calls:
+            self.assertIs(kwargs.get("stdin"), subprocess.DEVNULL)
+
+    def test_failure_reason_is_specific(self) -> None:
+        def failed(stderr: str, stdout: str = "", code: int = 128) -> subprocess.CompletedProcess[bytes]:
+            return subprocess.CompletedProcess([], code, stdout.encode(), stderr.encode())
+
+        cases: tuple[tuple[Any, str], ...] = (
+            ([FileNotFoundError()] * 2, "không chạy được"),
+            ([subprocess.TimeoutExpired("git", 5)] * 2, "không trả lời"),
+            ([failed("fatal: detected dubious ownership in repository at '/bi-mat'")] * 2, "tài khoản khác"),
+            ([failed("fatal: not a git repository (or any parent)")] * 2, "không phải git repo"),
+            ([failed("fatal: cannot change to '/bi-mat': No such file")] * 2, "không có thư mục"),
+            ([failed("", "Error code: Wsl/Service/WSL_E_DISTRO_NOT_FOUND", 127)] * 2, "không có distro"),
+            ([failed("fatal: lạ /bi-mat", code=3)] * 2, "mã 3"),
+        )
+        for outcome, expected in cases:
+            with self.subTest(expected=expected), mock.patch("subprocess.run", side_effect=outcome):
+                state = read_git(Path(r"\\wsl.localhost\Ubuntu\home\u\x"))
+                self.assertFalse(state.is_repo)
+                self.assertIn(expected, state.error or "")
+                self.assertNotIn("bi-mat", state.error or "")  # không chép nguyên văn lỗi của git ra ngoài
+
+    def test_failed_status_is_not_reported_as_clean(self) -> None:
+        _init(self.root)
+        real = subprocess.run
+
+        def run(cmd: list[str], **kwargs: Any) -> Any:
+            if "status" in cmd:
+                raise subprocess.TimeoutExpired("git", 5)
+            return real(cmd, **kwargs)  # noqa: S603 - lệnh git do bộ đọc dựng
+
+        with mock.patch("subprocess.run", side_effect=run):
+            state = read_git(self.root)
+        self.assertTrue(state.is_repo)
+        self.assertEqual(state.branch, "main")
+        self.assertIn("không trả lời", state.error or "")
+
+    def test_counts_commits_missing_from_main(self) -> None:
+        _init(self.root)
+        self.assertEqual(read_git(self.root).behind_main, 0)
+        _git(self.root, "checkout", "-q", "-b", "feat/cu")
+        _git(self.root, "checkout", "-q", "main")
+        for name in ("b.txt", "c.txt"):
+            (self.root / name).write_text(name, encoding="utf-8")
+            _git(self.root, "add", name)
+            _git(self.root, "commit", "-q", "-m", name)
+        _git(self.root, "checkout", "-q", "feat/cu")
+        self.assertEqual(read_git(self.root).behind_main, 2)
+        _git(self.root, "branch", "-m", "main", "khac")  # không còn main để so
+        self.assertIsNone(read_git(self.root).behind_main)
 
     def test_read_does_not_modify_repo(self) -> None:
         _init(self.root)

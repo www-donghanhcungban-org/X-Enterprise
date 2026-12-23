@@ -7,9 +7,11 @@ import tempfile
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest import mock
 
 from xmcp import handoff, messages
 from xmcp.auth import issue_agent
+from xmcp.repo_reader import GitState
 from xmcp.repos import add_repo
 from xmcp.store import Store
 from xmcp.tools import (
@@ -114,9 +116,28 @@ class ToolsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as plain:
             text = prime(self.store, self.b, "own/x", root=Path(plain), now=T0)
         self.assertIn("không đọc được repo", text)
+        self.assertIn("thư mục không phải git repo", text)  # nêu lý do, không chỉ báo chung
         self.assertIn("## PROGRESS.md\n(không có)", text)
         with self.assertRaises(ToolError):
             prime(self.store, self.b, "không/có", root=self.root)
+
+    def test_prime_says_when_dirty_files_are_unknown(self) -> None:
+        state = GitState(True, "main", "a" * 40, "a" * 40, error="git không trả lời sau 5 giây")
+        with mock.patch("xmcp.repo_reader.read_git", return_value=state):
+            text = prime(self.store, self.b, "own/x", root=self.root, now=T0)
+        self.assertIn("file bẩn: không rõ (git không trả lời sau 5 giây)", text)
+        self.assertNotIn("file bẩn: 0", text)
+
+    def test_prime_warns_when_checkout_is_behind_main(self) -> None:
+        self.assertNotIn("PROGRESS.md dưới đây", prime(self.store, self.b, "own/x", root=self.root, now=T0))
+        _git(self.root, "branch", "feat/cu")
+        (self.root / "f.txt").write_text("f", encoding="utf-8")
+        _git(self.root, "add", "f.txt")
+        _git(self.root, "commit", "-q", "-m", "main đi tiếp")
+        _git(self.root, "checkout", "-q", "feat/cu")
+        text = prime(self.store, self.b, "own/x", root=self.root, now=T0)
+        self.assertIn("thiếu 1 commit của main", text)
+        self.assertIn("PROGRESS.md dưới đây có thể đã cũ", text)
 
     def test_prime_respects_cap_and_keeps_footer(self) -> None:
         messages.send(self.store, self.a, to=["b"], body="đ" * 3000, repo="own/x", now=T0)

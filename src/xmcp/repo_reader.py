@@ -5,6 +5,8 @@ Quyết định thiết kế (hub không chạy mã của repo khác):
   điền khi có nguồn tin cậy, ở đây luôn là `None`.
 - Lệnh git dùng danh sách tham số cố định, tắt `core.fsmonitor` và khoá tuỳ chọn để cấu hình của repo lạ
   không chạy được lệnh và `git status` không ghi vào `.git`.
+- Repo nằm trong WSL được đọc bằng git của chính distro đó qua `wsl.exe --exec` (không qua shell). Git của Windows
+  từ chối đường `\\\\wsl.localhost` vì khác chủ sở hữu; thêm `safe.directory` thì hết báo lỗi nhưng đếm nhầm file bẩn.
 """
 
 from __future__ import annotations
@@ -17,8 +19,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import child_environ
-from .repos import Repo
+from .config import child_environ, env
+from .repos import Repo, RepoError, windows_to_wsl
 
 SECTIONS = ("Đang làm", "Tiếp theo", "Quyết định", "Bàn giao phiên")
 MAX_SECTION_CHARS = 4000
@@ -26,6 +28,15 @@ MAX_DIRTY = 200
 _MAIN_CANDIDATES = ("origin/main", "main", "origin/master", "master")
 _HEADING = re.compile(r"^##\s+(.*?)\s*$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
+# LC_ALL=C giữ lỗi của git ở tiếng Anh để `_REASONS` nhận ra.
+_GIT_ENV = {"GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+# Dấu hiệu trong lỗi của git/wsl.exe → lý do hiển thị. Không chép nguyên văn vì lỗi chứa đường dẫn trên máy.
+_REASONS = (
+    ("dubious ownership", "git từ chối vì thư mục thuộc tài khoản khác"),
+    ("WSL_E_DISTRO_NOT_FOUND", "không có distro WSL này"),
+    ("not a git repository", "thư mục không phải git repo"),
+    ("cannot change to", "không có thư mục này"),
+)
 
 
 @dataclass(frozen=True)
@@ -43,6 +54,9 @@ class GitState:
     main_sha: str | None = None
     dirty: tuple[str, ...] = ()
     dirty_truncated: bool = False
+    behind_main: int | None = None  # số commit của main mà HEAD chưa có; None = không tính được
+    # Lý do đọc hỏng. `is_repo=True` mà có `error` nghĩa là không đọc được file bẩn: `dirty` rỗng KHÔNG phải là sạch.
+    error: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -90,25 +104,54 @@ def read_progress(root: Path) -> ProgressInfo:
     return ProgressInfo(exists=True, sha256=hashlib.sha256(raw).hexdigest(), sections=sections)
 
 
-def _git(root: Path, *args: str, timeout: float = 5.0) -> str | None:
-    env = child_environ(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
-    cmd = ["git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-C", str(root), *args]
+def _command(root: Path, args: tuple[str, ...]) -> list[str]:
+    """Lệnh git chỉ đọc cho `root`. Đường `\\\\wsl.localhost\\<distro>\\…` thì chạy git bên trong distro."""
+    prefix, folder = ["git"], str(root)
+    try:
+        inside, distro = windows_to_wsl(folder)
+    except RepoError:  # đường dẫn POSIX: hub không chạy trên Windows
+        distro = None
+    if distro:
+        wsl = str(Path(env("SystemRoot"), "System32", "wsl.exe")) if env("SystemRoot") else "wsl.exe"
+        # Biến môi trường của Windows không tự đi vào distro nên phải đặt bằng `env`.
+        settings = [f"{name}={value}" for name, value in _GIT_ENV.items()]
+        prefix, folder = [wsl, "-d", distro, "--exec", "/usr/bin/env", *settings, "git"], inside
+    return [*prefix, "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-C", folder, *args]
+
+
+def _run(root: Path, *args: str, timeout: float = 5.0) -> tuple[str | None, str | None]:
+    """Chạy một lệnh git chỉ đọc. Trả `(đầu ra, None)` khi được, `(None, lý do)` khi hỏng."""
     try:
         done = subprocess.run(  # noqa: S603 - tham số cố định, không qua shell
-            cmd, capture_output=True, timeout=timeout, env=env, check=False
+            _command(root, args),
+            stdin=subprocess.DEVNULL,  # wsl.exe đọc stdin: ở `xmcp stdio` đó là luồng thông điệp MCP
+            capture_output=True,
+            timeout=timeout,
+            env=child_environ(**_GIT_ENV, WSL_UTF8="1"),
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
+    except subprocess.TimeoutExpired:
+        return None, f"git không trả lời sau {timeout:g} giây"
+    except OSError:
+        return None, "không chạy được git hoặc wsl.exe trên máy này"
     if done.returncode != 0:
-        return None
-    return done.stdout.decode("utf-8", errors="replace")
+        noise = (done.stderr + done.stdout).decode("utf-8", errors="replace")
+        return None, next((why for sign, why in _REASONS if sign in noise), f"git thoát mã {done.returncode}")
+    return done.stdout.decode("utf-8", errors="replace"), None
+
+
+def _git(root: Path, *args: str) -> str | None:
+    return _run(root, *args)[0]
 
 
 def read_git(root: Path) -> GitState:
     head = _git(root, "rev-parse", "HEAD")
     if head is None or not _SHA.match(head.strip()):
         # Repo mới chưa có commit vẫn là repo: phân biệt bằng rev-parse --git-dir.
-        return GitState(is_repo=_git(root, "rev-parse", "--git-dir") is not None)
+        found, why = _run(root, "rev-parse", "--git-dir")
+        return GitState(is_repo=found is not None, error=why)
+    head = head.strip()
     branch = (_git(root, "rev-parse", "--abbrev-ref", "HEAD") or "").strip() or None
     main_sha = None
     for ref in _MAIN_CANDIDATES:
@@ -116,14 +159,24 @@ def read_git(root: Path) -> GitState:
         if out and _SHA.match(out.strip()):
             main_sha = out.strip()
             break
-    status = _git(root, "status", "--porcelain=v1", "-z", "--untracked-files=normal") or ""
+    missing = (_git(root, "rev-list", "--count", f"{head}..{main_sha}") or "").strip() if main_sha else ""
+    status, why = _run(root, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
     paths: list[str] = []
-    parts = iter(e for e in status.split("\0") if e)
+    parts = iter(e for e in (status or "").split("\0") if e)
     for entry in parts:
         paths.append(entry[3:])
         if entry[:1] in "RC" or entry[1:2] in "RC":
             next(parts, None)  # đường dẫn gốc của rename/copy nằm ở mục kế tiếp
-    return GitState(True, branch, head.strip(), main_sha, tuple(paths[:MAX_DIRTY]), len(paths) > MAX_DIRTY)
+    return GitState(
+        True,
+        branch,
+        head,
+        main_sha,
+        tuple(paths[:MAX_DIRTY]),
+        len(paths) > MAX_DIRTY,
+        behind_main=int(missing) if missing.isdigit() else None,
+        error=why,
+    )
 
 
 def staged_paths(root: Path) -> list[str] | None:
