@@ -764,7 +764,7 @@ public class LaunchTests
     [Fact]
     public void A_clone_keeps_every_guard()
     {
-        string script = RepoClone.Script("HTTPS://Host/Ten/kho", "~/kho/kho");
+        string script = RepoClone.Script("HTTPS://Host/Ten/kho", "~/kho/kho").ReplaceLineEndings("\n");
         Assert.Contains("url='https://Host/Ten/kho'", script);
         foreach (string guard in new[]
         {
@@ -772,7 +772,7 @@ public class LaunchTests
             "http.followRedirects=false", "--no-checkout", "--no-recurse-submodules", "--template= -- ", "GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1", "submodule.recurse=false",
             "trap 'rmdir -- \"$dest\"", "trap 'exit 124' TERM",
         }) Assert.Contains(guard, script);
-        Assert.Contains("GIT_ALLOW_PROTOCOL=ssh\n", RepoClone.Script("git@host:ten/kho", "~/kho/kho"));
+        Assert.Contains("GIT_ALLOW_PROTOCOL=ssh\n", RepoClone.Script("git@host:ten/kho", "~/kho/kho").ReplaceLineEndings("\n"));
     }
 
     [Fact]
