@@ -193,22 +193,26 @@ public sealed partial class LocalFiles : IFiles
 
     public IReadOnlyList<FileItem> Drives()
     {
-        var drives = new List<FileItem>();
-        foreach (var drive in DriveInfo.GetDrives())
-        {
-            try
-            {
-                if (!drive.IsReady) continue;
-                string label = drive.VolumeLabel is { Length: > 0 } name ? name : "Ổ đĩa";
-                drives.Add(new FileItem(label + " (" + drive.Name.TrimEnd('\\') + ")", drive.RootDirectory.FullName, FileKind.Drive,
-                    "Trống " + FileText.Bytes(drive.AvailableFreeSpace) + " / " + FileText.Bytes(drive.TotalSize), null, null));
-            }
-            // Ổ mạng rớt hoặc thẻ nhớ rút giữa chừng: bỏ qua ổ đó.
-            catch (Exception ex) when (Expected(ex)) { }
-        }
+        // Ổ mạng mất kết nối bắt chờ hơn 20 giây mới trả lời. Hỏi mọi ổ cùng lúc và không đợi ổ mạng quá một giây.
+        var asked = DriveInfo.GetDrives().Select(drive => (Network: drive.DriveType == DriveType.Network, Answer: Task.Run(() => Describe(drive)))).ToArray();
+        var limit = Task.Delay(1000);
+        List<FileItem> drives = [.. asked.Where(one => !one.Network || Task.WaitAny(one.Answer, limit) == 0).Select(one => one.Answer.Result).OfType<FileItem>()];
         // Không hỏi dung lượng ở đây, vì chạm vào là WSL khởi động.
         foreach (var (name, _) in WslDisks.Find()) drives.Add(new FileItem(name, @"\\wsl.localhost\" + name, FileKind.Drive, "Linux trong WSL", null, null));
         return drives;
+
+        static FileItem? Describe(DriveInfo drive)
+        {
+            try
+            {
+                if (!drive.IsReady) return null;
+                string label = drive.VolumeLabel is { Length: > 0 } name ? name : "Ổ đĩa";
+                return new FileItem(label + " (" + drive.Name.TrimEnd('\\') + ")", drive.RootDirectory.FullName, FileKind.Drive,
+                    "Trống " + FileText.Bytes(drive.AvailableFreeSpace) + " / " + FileText.Bytes(drive.TotalSize), null, null);
+            }
+            // Ổ mạng rớt hoặc thẻ nhớ rút giữa chừng: bỏ qua ổ đó.
+            catch (Exception ex) when (Expected(ex)) { return null; }
+        }
     }
 
     public bool FolderExists(string path) => Directory.Exists(path);

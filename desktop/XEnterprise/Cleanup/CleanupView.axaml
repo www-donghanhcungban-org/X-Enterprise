@@ -39,9 +39,22 @@
           </StackPanel>
           <Button x:Name="ScanButton" Grid.Column="1" Classes="pill" Content="Quét" Command="{Binding ScanCommand}" VerticalAlignment="Top" Margin="16,2,0,0" />
         </Grid>
-        <TextBlock Classes="faint" Text="{Binding Working}" IsVisible="{Binding IsBusy}" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsBusy}">
+          <TextBlock Classes="faint" Text="{Binding Working}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+          <Button Grid.Column="1" Classes="pill" Content="Dừng" Command="{Binding StopCommand}" IsVisible="{Binding IsDeleting}" ToolTip.Tip="Dừng sau mục đang xoá" />
+        </Grid>
         <TextBlock Classes="soft" Text="{Binding Summary}" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
         <TextBlock Classes="faint" Text="{Binding Disks}" IsVisible="{Binding Disks, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
+        <Border Classes="sheet" Padding="16,12" BoxShadow="none" IsVisible="{Binding HasLost}">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding LostTitle}" FontWeight="Medium" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="pill" Content="Lấy lại nhánh" Command="{Binding RestoreCommand}" />
+            </Grid>
+            <TextBlock Classes="faint" Text="Lấy lại được tới lần quét sau. Thư mục làm việc thì không." TextWrapping="Wrap" />
+            <ScrollViewer MaxHeight="120"><SelectableTextBlock Classes="faint" Text="{Binding LostText}" FontFamily="{StaticResource MonoFont}" FontSize="12" /></ScrollViewer>
+          </StackPanel>
+        </Border>
         <ItemsControl ItemsSource="{Binding Groups}" ItemTemplate="{StaticResource GroupTemplate}" Margin="0,8,0,0" />
         <Expander Header="{Binding KeptTitle}" IsVisible="{Binding HasKept}" HorizontalAlignment="Stretch">
           <ItemsControl ItemsSource="{Binding Kept}" ItemTemplate="{StaticResource GroupTemplate}" Margin="0,8,0,0" />
@@ -60,7 +73,7 @@
         <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding IsAsking}">
           <StackPanel Spacing="3" VerticalAlignment="Center">
             <TextBlock Text="{Binding Question}" FontWeight="Medium" TextWrapping="Wrap" />
-            <TextBlock Classes="faint" Text="Nhánh lấy lại được ngay sau đó. Thư mục thì xoá hẳn, không qua Thùng rác." TextWrapping="Wrap" />
+            <TextBlock Classes="faint" Text="Nhánh lấy lại được tới lần quét sau. Thư mục và mọi tệp trong đó thì xoá hẳn, không qua Thùng rác." TextWrapping="Wrap" />
           </StackPanel>
           <Button Grid.Column="1" Classes="flat" Content="Thôi" Command="{Binding ForgetCommand}" />
           <Button Grid.Column="2" Classes="main" Content="Xoá hẳn" Command="{Binding DeleteCommand}" Margin="8,0,0,0" />

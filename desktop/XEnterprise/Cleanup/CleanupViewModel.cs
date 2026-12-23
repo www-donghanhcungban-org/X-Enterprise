@@ -12,7 +12,8 @@ public sealed partial class CleanRow(Leftover item, Action changed) : Observable
     public string Detail => Item.Why + (Item.Folder is { } folder ? "  ·  " + Item.Host.Show(folder) : "");
     public bool CanChoose => Item.Fate != Fate.Keep;
     public bool HasNote => Note.Length > 0;
-    public string SizeText => Size is { } size ? FileText.Bytes(size) : "";
+    public long Size => Item.Files?.Size ?? 0;
+    public string SizeText => Item.Files is null ? "" : FileText.Bytes(Size);
 
     /// <summary>Điều cần biết trước khi xoá, hoặc lý do chưa xoá được.</summary>
     [ObservableProperty]
@@ -22,11 +23,6 @@ public sealed partial class CleanRow(Leftover item, Action changed) : Observable
     [ObservableProperty]
     public partial bool IsChosen { get; set; } = item.Fate == Fate.Ready;
     partial void OnIsChosenChanged(bool value) => changed();
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SizeText))]
-    public partial long? Size { get; set; }
-    partial void OnSizeChanged(long? value) => changed();
 }
 
 public sealed record CleanGroup(string Name, string Place, IReadOnlyList<CleanRow> Rows);
@@ -66,7 +62,7 @@ public sealed partial class CleanupViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBusy))]
-    [NotifyCanExecuteChangedFor(nameof(ScanCommand), nameof(AskCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ScanCommand), nameof(AskCommand), nameof(ChooseCommand), nameof(RestoreCommand))]
     public partial string? Working { get; private set; }
     public bool IsBusy => Working is not null;
     bool IsIdle => Working is null;
@@ -83,8 +79,7 @@ public sealed partial class CleanupViewModel : ObservableObject
         rows.Count(row => row.Item.Folder is not null) is > 0 and var folders ? folders + " thư mục" : "",
     }.Where(part => part.Length > 0));
 
-    static string Total(IReadOnlyList<CleanRow> rows) => rows.Sum(row => row.Size ?? 0) is > 0 and var size
-        ? ", " + (rows.Any(row => row.Item.Folder is not null && row.Size is null) ? "ít nhất " : "") + FileText.Bytes(size) : "";
+    static string Total(IReadOnlyList<CleanRow> rows) => rows.Sum(row => row.Size) is > 0 and var size ? ", " + FileText.Bytes(size) : "";
 
     void Changed()
     {
@@ -100,7 +95,8 @@ public sealed partial class CleanupViewModel : ObservableObject
     {
         if (!IsIdle) return;
         Working = "Đang tìm kho mã…";
-        (Groups, Kept, Summary, IsAsking) = ([], [], "", false);
+        work.Refresh();
+        (Groups, Kept, Summary, IsAsking, Lost) = ([], [], "", false, []);
         try
         {
             var places = await hosts();
@@ -120,7 +116,7 @@ public sealed partial class CleanupViewModel : ObservableObject
                         Working = "Đã xem " + ++done + "/" + all + " kho mã…";
                     });
                 }
-                catch (LaunchProblem ex) { problems.Add(ex.Message); }
+                catch (Exception ex) { problems.Add(host.Name + ": " + ex.Message); }
             }));
             Groups = Group(reports, fate => fate != Fate.Keep);
             Kept = Group(reports, fate => fate == Fate.Keep);
@@ -131,10 +127,10 @@ public sealed partial class CleanupViewModel : ObservableObject
                 "Đã xem " + done + " kho mã." + (HasGroups ? "" : " Không có nhánh nào đã merge mà xoá được.") + (unmerged > 0 ? " Không động tới " + unmerged + " nhánh chưa merge." : ""),
             }.Concat(problems.Take(5)).Append(problems.Count > 5 ? "Và " + (problems.Count - 5) + " kho khác chưa xem được." : "").Where(line => line.Length > 0));
             Changed();
-            Working = "Đang đo dung lượng…";
             Disks = string.Join("\n", (await Task.WhenAll(places.Select(host => host.DiskAsync()))).Where(line => line is not null));
-            await EachAsync([.. Rows.Where(row => row.Item.Folder is not null)], async row => row.Size = await row.Item.Host.SizeAsync(row.Item.Folder!));
         }
+        // Người dùng phải biết là quét hỏng, không phải là “không có gì để dọn”.
+        catch (Exception ex) { Summary = "Chưa quét được. " + ex.Message; }
         finally { Working = null; }
     }
 
@@ -151,7 +147,7 @@ public sealed partial class CleanupViewModel : ObservableObject
     }
 
     /// <summary>Đánh dấu mọi mục xoá được mà không cần xem lại, hoặc bỏ hết dấu.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsIdle))]
     public void Choose(bool ready)
     {
         foreach (var row in Rows) row.IsChosen = ready && row.Item.Fate == Fate.Ready;
@@ -169,37 +165,72 @@ public sealed partial class CleanupViewModel : ObservableObject
     [RelayCommand]
     public void Forget() => IsAsking = false;
 
+    /// <summary>Đang xoá. Khác với đang quét ở chỗ đóng ứng dụng lúc này thì phải hỏi lại.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StopCommand))]
+    public partial bool IsDeleting { get; private set; }
+
+    bool stopping;
+
+    /// <summary>Dừng sau mục đang xoá, không cắt ngang nó.</summary>
+    [RelayCommand(CanExecute = nameof(IsDeleting))]
+    public void Stop() => stopping = true;
+
     [RelayCommand]
     public async Task DeleteAsync()
     {
         if (!IsAsking || !IsIdle || Chosen is not { Length: > 0 } rows) return;
-        IsAsking = false;
-        var gone = new List<CleanRow>();
+        (IsAsking, stopping, IsDeleting) = (false, false, true);
+        var results = new Dictionary<CleanRow, Removal>();
         try
         {
             // Lần lượt, vì Git khoá cả kho khi xoá.
             foreach (var row in rows)
             {
-                Working = "Đang xoá " + (gone.Count + 1) + "/" + rows.Length + ": " + row.Name;
-                try { await work.DeleteAsync(row.Item); gone.Add(row); }
-                catch (LaunchProblem ex) { row.Note = ex.Message; row.IsChosen = false; }
+                if (stopping) break;
+                Working = "Đang xoá " + (results.Count + 1) + "/" + rows.Length + ": " + row.Name;
+                Removal result;
+                try { result = await work.DeleteAsync(row.Item); }
+                catch (Exception ex) { result = new(false, false, ex.Message); }
+                results[row] = result;
+                if (result.BranchGone) Lost = [.. Lost, row.Item];
+                if (result.Problem is null) continue;
+                row.Note = result.Problem;
+                row.IsChosen = false;
             }
         }
-        finally { Working = null; }
-        Groups = [.. Groups.Select(group => group with { Rows = [.. group.Rows.Except(gone)] }).Where(group => group.Rows.Count > 0)];
+        finally { (Working, IsDeleting) = (null, false); }
+        CleanRow[] done = [.. results.Where(pair => pair.Value.Problem is null).Select(pair => pair.Key)];
+        Groups = [.. Groups.Select(group => group with { Rows = [.. group.Rows.Except(done)] }).Where(group => group.Rows.Count > 0)];
         Changed();
-        if (gone.Count == 0) { toast("Chưa xoá mục nào. Xem lý do ở từng dòng.", null, null); return; }
-        string said = "Đã xoá " + Count(gone) + Total(gone) + "." + (gone.Count < rows.Length ? " Giữ lại " + (rows.Length - gone.Count) + " mục, xem lý do ở từng dòng." : "");
-        toast(said, gone.Any(row => row.Item.Branch is not null) ? "Lấy lại nhánh" : null, () => _ = RestoreAsync(gone));
+        int failed = results.Count - done.Length, left = rows.Length - results.Count;
+        toast((done.Length > 0 ? "Đã xoá " + Count(done) + Total(done) + "." : "Chưa xoá trọn mục nào.") + (failed > 0 ? " " + failed + " mục chưa xoá được, xem lý do ở từng dòng." : "") + (left > 0 ? " Đã dừng, còn " + left + " mục." : ""), null, null);
     }
 
-    async Task RestoreAsync(IReadOnlyList<CleanRow> gone)
+    // ---- Lấy lại ----
+
+    /// <summary>Nhánh vừa xoá. Giữ trên trang tới lần quét sau, vì nhánh gộp squash không còn tên nào khác giữ commit của nó.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLost), nameof(LostTitle), nameof(LostText))]
+    public partial IReadOnlyList<Leftover> Lost { get; private set; } = [];
+    public bool HasLost => Lost.Count > 0;
+    public string LostTitle => "Vừa xoá " + Lost.Count + " nhánh";
+    public string LostText => string.Join("\n", Lost.Select(item => item.Commit[..10] + "  " + item.Branch + "  ·  " + item.Host.Show(item.Repo)));
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    public async Task RestoreAsync()
     {
+        if (!IsIdle) return;
+        Working = "Đang lấy lại nhánh…";
         int back = 0;
         string? problem = null;
-        foreach (var row in gone.Where(row => row.Item.Branch is not null))
-            try { await MergedWork.RestoreAsync(row.Item); back++; }
-            catch (LaunchProblem ex) { problem = ex.Message; }
-        toast("Đã lấy lại " + back + " nhánh." + (problem is null ? "" : " " + problem), null, null);
+        try
+        {
+            foreach (var item in Lost.ToArray())
+                try { await MergedWork.RestoreAsync(item); Lost = [.. Lost.Where(one => one != item)]; back++; }
+                catch (LaunchProblem ex) { problem = ex.Message; }
+        }
+        finally { Working = null; }
+        toast("Đã lấy lại " + back + " nhánh." + (problem is null ? " Bấm Quét để xem lại danh sách." : " " + problem), null, null);
     }
 }

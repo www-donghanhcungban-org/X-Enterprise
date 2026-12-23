@@ -91,10 +91,10 @@ public sealed partial class MainWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         // Git chạy trong Linux vẫn tải tiếp sau khi ứng dụng đóng, nhưng kho sẽ không tự vào danh sách.
-        if (!warned && e.CloseReason != WindowCloseReason.OSShutdown && model is { Launch.IsDownloading: true })
+        if (!warned && e.CloseReason != WindowCloseReason.OSShutdown && model is { Launch: { } launch } && (launch.IsDownloading || launch.Cleanup.IsDeleting))
         {
             warned = e.Cancel = true;
-            model.Toast = "Đang tải kho mã. Đóng lần nữa nếu vẫn muốn thoát.";
+            model.Toast = (launch.Cleanup.IsDeleting ? "Đang xoá nhánh, thoát lúc này thì có thể xoá dở dang." : "Đang tải kho mã.") + " Đóng lần nữa nếu vẫn muốn thoát.";
         }
         base.OnClosing(e);
     }

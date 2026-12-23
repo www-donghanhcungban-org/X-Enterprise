@@ -80,8 +80,10 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
 - Thanh bên có thêm máy chủ và công cụ trên máy: ba máy chủ có tập lệnh kết nối ở `C:\VPS`, các máy chủ trong `~/.ssh/config` (mỗi dòng `Host` một tên, không đọc `Include`), Qwen, trợ lý hồ sơ. Bấm là mở. Thứ thiếu tệp thì không hiện.
 - Bỏ nhầm dự án thì bấm Hoàn tác. Thư mục trên máy không bị xoá.
 - **Dọn nhánh đã merge** ở cuối thanh bên tìm mọi kho mã trong Windows và Ubuntu, rồi liệt kê nhánh đã merge cùng thư mục làm việc và dung lượng. Bấm Xoá rồi Xoá hẳn thì mới xoá. Chỉ xoá trên máy, không đụng GitHub. Nhánh gộp kiểu squash cần `gh` đã đăng nhập mới nhận ra được.
-  - Luôn giữ: nhánh còn commit chưa merge, thư mục còn thay đổi chưa commit, thư mục đang khoá hoặc đang có chương trình dùng, thư mục chính của kho, các nhánh `main`, `develop`, `release/…`.
-  - Không chọn sẵn, phải tự đánh dấu: thư mục có tệp ngoài Git như `.env`, thư mục vừa dùng trong ngày.
+  - Luôn giữ: nhánh còn commit chưa merge, thư mục còn thay đổi chưa commit, thao tác Git dở dang, thư mục đang khoá hoặc đang có chương trình dùng, thư mục có kho Git khác bên trong, thư mục chính của kho, các nhánh sống lâu như `main`, `develop`, `release/…`.
+  - Không chọn sẵn, phải tự đánh dấu: thư mục có tệp ngoài Git như `.env` hay bản vẽ để nhờ trong `build`, thư mục vừa dùng trong ngày.
+  - Ngay trước khi xoá, ứng dụng kiểm lại từng thư mục. Có tệp nào đổi so với lúc quét thì dừng.
+  - Nhánh vừa xoá nằm trên trang kèm mã commit, bấm **Lấy lại nhánh** để dựng lại, tới lần quét sau. Thư mục thì không lấy lại được.
   - Chỗ xoá trong Ubuntu chỉ về lại Windows sau khi thu gọn ổ ảo của WSL. Trang có ghi ổ ảo đang chiếm bao nhiêu.
 - Khi bản X-Launch riêng đang mở, trang này vẫn mở được dự án nhưng không lưu thay đổi, để hai bên không ghi đè nhau.
 

@@ -19,27 +19,48 @@ public enum Fate
 }
 
 /// <summary>Một nhánh đã merge, cùng thư mục làm việc của nó nếu có.</summary>
-public sealed record Leftover(IGitHost Host, string Repo, string Commit, string? Branch, string? Folder, string Why, Fate Fate, string Note);
+public sealed record Leftover(IGitHost Host, string Repo, string Commit, string? Branch, string? Folder, string Why, Fate Fate, string Note, Walk? Files = null);
+
+/// <summary>Những gì đã thật sự bị xoá, kể cả khi việc xoá dừng giữa chừng.</summary>
+public sealed record Removal(bool BranchGone, bool FolderGone, string? Problem);
 
 public sealed record RepoReport(IGitHost Host, string Repo, IReadOnlyList<Leftover> Items, int Unmerged, string? Problem = null);
 
 /// <summary>Tìm nhánh đã merge và xoá chúng. Mọi điều không chắc đều dẫn tới giữ lại.</summary>
 sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> pulls, Func<DateTimeOffset> now)
 {
+    // Nhiều bản sao của cùng một kho chỉ hỏi GitHub một lần cho mỗi lượt quét.
+    readonly Dictionary<string, Task<IReadOnlyList<MergedPull>?>> asked = new(StringComparer.OrdinalIgnoreCase);
+    public void Refresh() => asked.Clear();
+    Task<IReadOnlyList<MergedPull>?> PullsAsync(string repository) => asked.TryGetValue(repository, out var known) ? known : asked[repository] = pulls(repository);
+
     const string Heads = "refs/heads/", Origin = "refs/remotes/origin/";
 
-    sealed record Tree(string Folder, string Commit, string? Branch, bool Locked, bool Missing);
+    sealed record Tree(string Folder, string Commit, string? Branch, bool Bare, bool Locked, bool Missing);
 
-    [GeneratedRegex(@"\A(?:main|master|trunk|dev|develop|development|staging|production|gh-pages|release(?:[/-].*)?)\z")]
+    [GeneratedRegex(@"\A(?:main|master|trunk|dev|develop|development|staging|stable|next|qa|prod|production|gh-pages|hotfix|v\d[\w.-]*|releases?(?:[/-].*)?)\z", RegexOptions.IgnoreCase)]
     private static partial Regex LongLived { get; }
 
     [GeneratedRegex(@"(?:\A|[/@])github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?\z", RegexOptions.IgnoreCase)]
     private static partial Regex GitHub { get; }
 
-    // Những thứ công cụ tự tạo lại được. Tệp bị Git bỏ qua mà không có ở đây thì coi là của người dùng, ví dụ .env.
-    // Thư mục có tên chung chung như build chỉ tính khi cả thư mục bị bỏ qua, vì người dùng có thể để tệp riêng trong đó.
-    [GeneratedRegex(@"(?:\A|/)(?:(?:\.venv|venv|node_modules|\.next|\.nuxt|\.turbo|\.gradle|\.husky/_|__pycache__|\.(?:mypy|ruff|pytest)_cache)/|(?:bin|obj|\.build|build|dist|target|htmlcov|[^/]+\.egg-info)/\z|(?:\.coverage|next-env\.d\.ts|\.DS_Store|Thumbs\.db|[^/]+\.(?:pyc|pyo|tsbuildinfo))\z)")]
+    // Những thứ công cụ tự tạo lại được. Mọi thứ khác bị Git bỏ qua đều coi là của người dùng, ví dụ .env.
+    [GeneratedRegex(@"(?:\A|/)(?:(?:\.venv|venv|node_modules|\.next|\.nuxt|\.turbo|\.gradle|\.husky/_|__pycache__|\.(?:mypy|ruff|pytest)_cache)/|(?:htmlcov|[^/]+\.egg-info)/\z|(?:\.coverage|next-env\.d\.ts|\.DS_Store|Thumbs\.db|[^/]+\.(?:pyc|pyo|tsbuildinfo))\z)")]
     private static partial Regex Rebuildable { get; }
+
+    // Thư mục có tên chung chung chỉ tính là kết quả dựng khi cả thư mục bị bỏ qua và ngay cạnh nó có tệp dự án.
+    [GeneratedRegex(@"\A(.*/)?(?:bin|obj|\.build|build|dist|target)/\z")]
+    private static partial Regex Output { get; }
+
+    [GeneratedRegex(@"\A(.*/)?(?:[^/]+\.(?:csproj|fsproj|vbproj|vcxproj|slnx?)|Cargo\.toml|package\.json|pyproject\.toml|setup\.py|pom\.xml|build\.gradle(?:\.kts)?|CMakeLists\.txt|Makefile|go\.mod)\z")]
+    private static partial Regex ProjectFile { get; }
+
+    // Loại tệp người dùng hay cất nhờ trong thư mục kết quả dựng.
+    [GeneratedRegex(@"(?:(?:\A|/)\.env[^/]*|\.(?:dwg|dxf|rvt|rfa|ifc|xlsx?|xlsm|docx?|pptx?|pdf|db|sqlite3?|mp4|mov|psd|key|pem|pfx|rar|7z))\z", RegexOptions.IgnoreCase)]
+    private static partial Regex Personal { get; }
+
+    // Dấu hiệu một thao tác Git đang dừng giữa chừng. Phần tự cất (autostash) nằm trong đó và mất theo thư mục.
+    static readonly string[] Unfinished = ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG"];
 
     [GeneratedRegex(@"\{(\d+)\}")]
     private static partial Regex Stamp { get; }
@@ -51,6 +72,8 @@ sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> p
         if (!said.Ok) return new(host, repo, [], 0, said.Error);
         var refs = said.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('\0')).ToDictionary(part => part[0], part => (Commit: part[1], Target: part[2]));
         if (await TreesAsync(host, repo) is not { } trees) return new(host, repo, [], 0, "Không đọc được danh sách thư mục làm việc.");
+        // Thư mục .git rỗng hoặc hỏng khiến Git leo lên kho bên ngoài.
+        if (!Same(trees[0].Folder, repo) && !Same(trees[0].Folder, repo.TrimEnd('/', '\\') + "/.git")) return null;
         string[] heads = [.. refs.Keys.Where(name => name.StartsWith(Heads, StringComparison.Ordinal))];
         if (trees.Count < 2 && heads.All(name => LongLived.IsMatch(name[Heads.Length..]))) return null;
 
@@ -72,7 +95,7 @@ sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> p
         {
             string url = (await host.GitAsync(repo, "config", "--get", "remote.origin.url")).Output.Trim();
             if (GitHub.Match(url) is { Success: true } match)
-                if (await pulls(match.Groups[1].Value) is { } list) known = [.. list.Where(pull => pull.Base == trunkName)];
+                if (await PullsAsync(match.Groups[1].Value) is { } list) known = [.. list.Where(pull => pull.Base == trunkName)];
                 else problem = "Chưa hỏi được GitHub, nên có thể thiếu nhánh gộp kiểu squash.";
         }
 
@@ -84,15 +107,15 @@ sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> p
             string? why = merged.Contains(name) ? "Đã nằm trong " + trunkName : await PullAsync(commit, branch);
             if (why is null) { unmerged++; continue; }
             var tree = trees.FirstOrDefault(tree => tree.Branch == name);
-            var (fate, note) = tree is null ? (Fate.Ready, "") : await CheckAsync(host, tree, tree == trees[0]);
-            items.Add(new(host, repo, commit, branch, tree?.Folder, why, fate, note));
+            var (fate, note, files) = tree is null ? new(Fate.Ready, "", null) : await CheckAsync(host, tree, trees);
+            items.Add(new(host, repo, commit, branch, tree?.Folder, why, fate, note, files));
         }
         foreach (var tree in loose)
         {
             string? why = (await host.GitAsync(repo, "merge-base", "--is-ancestor", tree.Commit, trunk)).Ok ? "Đã nằm trong " + trunkName : await PullAsync(tree.Commit, null);
             if (why is null) { unmerged++; continue; }
-            var (fate, note) = await CheckAsync(host, tree, main: false);
-            items.Add(new(host, repo, tree.Commit, null, tree.Folder, why, fate, note));
+            var (fate, note, files) = await CheckAsync(host, tree, trees);
+            items.Add(new(host, repo, tree.Commit, null, tree.Folder, why, fate, note, files));
         }
         return new(host, repo, items, unmerged, problem);
 
@@ -116,48 +139,99 @@ sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> p
             string[] lines = block.Split('\0', StringSplitOptions.RemoveEmptyEntries);
             string? Value(string key) => lines.FirstOrDefault(line => line.StartsWith(key + " ", StringComparison.Ordinal))?[(key.Length + 1)..];
             bool Has(string key) => lines.Any(line => line == key || line.StartsWith(key + " ", StringComparison.Ordinal));
-            trees.Add(new(Value("worktree") ?? "", Value("HEAD") ?? "", Value("branch"), Has("locked"), Has("prunable")));
+            trees.Add(new(Value("worktree") ?? "", Value("HEAD") ?? "", Value("branch"), Has("bare"), Has("locked"), Has("prunable")));
         }
         return trees.Count > 0 ? trees : null;
     }
 
-    async Task<(Fate Fate, string Note)> CheckAsync(IGitHost host, Tree tree, bool main)
+    static string Tidy(string path) => path.Replace('\\', '/').TrimEnd('/') + "/";
+    static bool Same(string a, string b) => Tidy(a).Equals(Tidy(b), StringComparison.OrdinalIgnoreCase);
+
+    sealed record Verdict(Fate Fate, string Note, Walk? Files);
+
+    async Task<Verdict> CheckAsync(IGitHost host, Tree tree, IReadOnlyList<Tree> trees)
     {
-        if (main) return (Fate.Keep, "Đang mở ở thư mục chính của kho.");
+        static Verdict Keep(string note) => new(Fate.Keep, note, null);
+        if (tree == trees[0]) return Keep("Đang mở ở thư mục chính của kho.");
         // Git trên Windows không thấy thư mục tạo từ WSL và ngược lại, nên “không thấy” chưa chắc là đã mất.
-        if (tree.Missing) return (Fate.Keep, "Không thấy thư mục làm việc.");
-        if (tree.Locked) return (Fate.Keep, "Thư mục đang được khoá.");
-        var status = await host.GitAsync(tree.Folder, "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignored=matching");
-        if (!status.Ok) return (Fate.Keep, "Không đọc được trạng thái. " + status.Error);
+        if (tree.Missing || tree.Bare) return Keep("Không thấy thư mục làm việc.");
+        if (tree.Locked) return Keep("Thư mục đang được khoá.");
+        if (tree.Branch is not null && trees.Count(other => other.Branch == tree.Branch) > 1) return Keep("Nhánh đang mở ở nhiều thư mục.");
+        if (trees.Any(other => other != tree && Tidy(other.Folder).StartsWith(Tidy(tree.Folder), StringComparison.OrdinalIgnoreCase))) return Keep("Có thư mục làm việc khác nằm bên trong.");
+
+        var place = await host.GitAsync(tree.Folder, "rev-parse", "--absolute-git-dir");
+        if (!place.Ok) return Keep("Git không nhận ra thư mục này. " + place.Error);
+        if (await host.HasAnyAsync(place.Output.Trim(), Unfinished)) return Keep("Đang có thao tác Git dở dang.");
+        // Mỗi mục: một chữ trạng thái, kiểu tệp, mã, số thứ tự, tab, đường dẫn.
+        var index = await host.GitAsync(tree.Folder, "ls-files", "-v", "-s", "-z");
+        if (!index.Ok) return Keep("Không đọc được danh sách tệp. " + index.Error);
+        string[] tracked = index.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        if (tracked.Any(line => line[0] == 'S' || char.IsLower(line[0]))) return Keep("Có tệp được đánh dấu để Git không báo thay đổi.");
+        if (tracked.Any(line => line.AsSpan(2).StartsWith("160000 "))) return Keep("Có kho con (submodule), Git không cho xoá kiểu này.");
+        var status = await host.GitAsync(tree.Folder, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=normal", "--ignored=matching");
+        if (!status.Ok) return Keep("Không đọc được trạng thái. " + status.Error);
+        // Git gặp thư mục không mở được thì chỉ cảnh báo, vẫn trả mã 0 và bỏ qua thư mục đó.
+        if (status.Error.Split('\n').FirstOrDefault(line => (line.StartsWith("warning:", StringComparison.Ordinal) || line.StartsWith("error:", StringComparison.Ordinal)) && !line.Contains("will be replaced by")) is { } warning)
+            return Keep("Git không đọc hết được thư mục. " + warning);
         string[] entries = status.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        if (entries.Count(entry => !entry.StartsWith("!! ", StringComparison.Ordinal)) is > 0 and var changed) return (Fate.Keep, "Còn " + changed + " thay đổi chưa commit.");
-        string[] own = [.. entries.Select(entry => entry[3..]).Where(path => !Rebuildable.IsMatch(path))];
-        if (own.Length > 0) return (Fate.Look, "Có tệp ngoài Git: " + string.Join(", ", own.Take(4)) + (own.Length > 4 ? " và " + (own.Length - 4) + " mục khác" : "") + ".");
-        if (tree.Branch is null) return (Fate.Look, "Không nằm trên nhánh nào.");
+        if (entries.Count(entry => !entry.StartsWith("!! ", StringComparison.Ordinal)) is > 0 and var changed) return Keep("Còn " + changed + " thay đổi chưa commit.");
+        if (await host.WalkAsync(tree.Folder) is not { } files) return Keep("Có chỗ trong thư mục không đọc được.");
+        if (files.Nested is { } nested) return Keep("Có kho Git khác nằm bên trong: " + nested + ".");
+
+        var projects = tracked.Select(line => ProjectFile.Match(line[(line.IndexOf('\t') + 1)..])).Where(match => match.Success).Select(match => match.Groups[1].Value).ToHashSet();
+        string[] ignored = [.. entries.Select(entry => entry[3..])];
+        string[] outputs = [.. ignored.Where(path => Output.Match(path) is { Success: true } match && projects.Contains(match.Groups[1].Value))];
+        List<string> own = [.. ignored.Except(outputs).Where(path => !Rebuildable.IsMatch(path))];
+        if (outputs.Length > 0)
+        {
+            var inside = await host.GitAsync(tree.Folder, ["--literal-pathspecs", "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", .. outputs]);
+            if (!inside.Ok) return Keep("Không đọc được danh sách tệp. " + inside.Error);
+            own.AddRange(inside.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(path => Personal.IsMatch(path)));
+        }
+        if (own.Count > 0) return new(Fate.Look, "Có tệp ngoài Git, xoá là mất: " + string.Join(", ", own.Take(4)) + (own.Count > 4 ? " và " + (own.Count - 4) + " mục khác" : "") + ".", files);
+        if (tree.Branch is null) return new(Fate.Look, "Không nằm trên nhánh nào.", files);
         // Thư mục vừa tạo cho việc mới trông y hệt nhánh đã merge: sạch và chưa có commit riêng.
         var log = await host.GitAsync(tree.Folder, "log", "-g", "-1", "--format=%gd", "--date=unix", "HEAD");
-        if (Stamp.Match(log.Output) is not { Success: true } stamp) return (Fate.Look, "Không rõ lần dùng cuối.");
+        if (Stamp.Match(log.Output) is not { Success: true } stamp) return new(Fate.Look, "Không rõ lần dùng cuối.", files);
         var used = DateTimeOffset.FromUnixTimeSeconds(long.Parse(stamp.Groups[1].Value));
-        return now() - used < TimeSpan.FromDays(1) ? (Fate.Look, "Vừa dùng lúc " + used.ToLocalTime().ToString("HH:mm, dd/MM", Vietnamese.Culture) + ".") : (Fate.Ready, "");
+        return now() - used < TimeSpan.FromDays(1) ? new(Fate.Look, "Vừa dùng lúc " + used.ToLocalTime().ToString("HH:mm, dd/MM", Vietnamese.Culture) + ".", files) : new(Fate.Ready, "", files);
     }
 
-    /// <summary>Kiểm lại rồi mới xoá. Có gì khác lúc người dùng đánh dấu thì dừng.</summary>
-    public async Task DeleteAsync(Leftover item)
+    [GeneratedRegex(@"\(was ([0-9a-f]{4,64})\)")]
+    private static partial Regex Was { get; }
+
+    /// <summary>Kiểm lại rồi mới xoá. Có gì khác lúc người dùng đánh dấu thì dừng, và luôn nói đúng phần nào đã mất.</summary>
+    public async Task<Removal> DeleteAsync(Leftover item)
     {
-        if (item.Fate == Fate.Keep) throw new LaunchProblem(item.Note);
-        if (item.Branch is { } name && await CommitAsync(item, name) != item.Commit) throw new LaunchProblem("Nhánh vừa thay đổi. Quét lại trước khi xoá.");
+        const string Again = " Quét lại trước khi xoá.";
+        static Removal Kept(string why) => new(false, false, why);
+        if (item.Fate == Fate.Keep) return Kept(item.Note);
+        if (item.Branch is { } name && await CommitAsync(item, name) != item.Commit) return Kept("Nhánh vừa thay đổi." + Again);
         if (item.Folder is { } folder)
         {
-            var trees = await TreesAsync(item.Host, item.Repo);
-            var tree = trees?.FirstOrDefault(tree => tree.Folder == folder);
-            if (tree is null || tree.Commit != item.Commit || tree.Branch != (item.Branch is null ? null : Heads + item.Branch)) throw new LaunchProblem("Thư mục vừa thay đổi. Quét lại trước khi xoá.");
-            var (fate, note) = await CheckAsync(item.Host, tree, tree == trees![0]);
-            if (fate == Fate.Keep || fate != item.Fate || note != item.Note) throw new LaunchProblem(note.Length > 0 ? note : "Thư mục vừa thay đổi. Quét lại trước khi xoá.");
-            if (await item.Host.InUseAsync(folder)) throw new LaunchProblem("Có chương trình đang dùng thư mục này. Đóng nó rồi thử lại.");
-            if (await item.Host.GitAsync(item.Repo, "worktree", "remove", "--", folder) is { Ok: false } refused) throw new LaunchProblem("Git không xoá thư mục. " + refused.Error);
+            if (await TreesAsync(item.Host, item.Repo) is not { } trees) return Kept("Không đọc được danh sách thư mục làm việc.");
+            var tree = trees.FirstOrDefault(tree => tree.Folder == folder);
+            if (tree is null || tree.Commit != item.Commit || tree.Branch != (item.Branch is null ? null : Heads + item.Branch)) return Kept("Thư mục vừa thay đổi." + Again);
+            var (fate, note, files) = await CheckAsync(item.Host, tree, trees);
+            if (fate == Fate.Keep) return Kept(note);
+            if (item.Files is null || files != item.Files || fate != item.Fate || note != item.Note) return Kept("Tệp trong thư mục vừa thay đổi." + Again);
+            if (await item.Host.InUseAsync(folder)) return Kept("Có chương trình đang dùng thư mục này. Đóng nó rồi thử lại.");
+            // Dừng giữa chừng thì hỏng dở, nên cho hẳn nửa giờ.
+            var removed = await item.Host.GitAsync(item.Repo, ["worktree", "remove", "--", folder], 1800);
+            bool known = !removed.Ok && (await TreesAsync(item.Host, item.Repo))?.Any(tree => tree.Folder == folder) != false;
+            if (known && await item.Host.WalkAsync(folder) == item.Files) return Kept("Git không xoá thư mục. " + removed.Error);
+            if (known || !await item.Host.GoneAsync(folder)) return Kept("Mới xoá được một phần, còn sót tệp ở " + item.Host.Show(folder) + ". " + removed.Error);
         }
-        if (item.Branch is { } branch && await item.Host.GitAsync(item.Repo, "branch", "-D", "--", branch) is { Ok: false } kept) throw new LaunchProblem("Git không xoá nhánh. " + kept.Error);
-        if (item.Folder is { } left && !await item.Host.GoneAsync(left)) throw new LaunchProblem("Git đã gỡ thư mục khỏi kho, nhưng trên đĩa còn sót tệp ở " + item.Host.Show(left) + ".");
+        bool gone = item.Folder is not null;
+        if (item.Branch is not { } branch) return new(false, gone, null);
+        if (await CommitAsync(item, branch) != item.Commit) return new(false, gone, "Nhánh vừa có commit mới nên được giữ lại.");
+        var said = await item.Host.GitAsync(item.Repo, "branch", "-D", "--", branch);
+        if (!said.Ok) return new(false, gone, "Git không xoá nhánh. " + said.Error);
+        // Git cho biết nhánh ở commit nào lúc bị xoá. Khác với commit đã kiểm thì dựng lại ngay.
+        if (Was.Match(said.Output) is { Success: true } was && !item.Commit.StartsWith(was.Groups[1].Value, StringComparison.Ordinal))
+            return (await item.Host.GitAsync(item.Repo, "branch", "--", branch, was.Groups[1].Value)).Ok ? new(false, gone, "Nhánh vừa có commit mới nên được giữ lại.")
+                : new(true, gone, "Nhánh vừa có commit mới " + was.Groups[1].Value + " nhưng đã bị xoá. Dựng lại bằng: git branch " + branch + " " + was.Groups[1].Value);
+        return new(true, gone, null);
     }
 
     /// <summary>Dựng lại nhánh ở đúng commit cũ. Thư mục làm việc thì không dựng lại.</summary>

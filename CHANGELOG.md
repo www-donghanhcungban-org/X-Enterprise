@@ -23,6 +23,7 @@
 
 ### Changed
 
+- Trang Tệp không còn đứng hơn 20 giây khi máy có ổ mạng đang mất kết nối.
 - Các tool của hub trả mỗi câu trả lời một lần, không kèm bản JSON trùng và lược đồ đầu ra. `cad_query` trả JSON gọn.
 - `msg_inbox` và `handoff_read` có trần 6.000 ký tự, tăng bằng `max_chars`. Chỉ tin hiện trọn mới được đánh dấu đã đọc. Tin chưa đọc đứng trước.
 - `search` tìm đủ các từ, không cần liền nhau.
