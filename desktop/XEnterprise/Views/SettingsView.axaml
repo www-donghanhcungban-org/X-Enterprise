@@ -107,6 +107,25 @@
             <TextBox Classes="field" Text="{Binding Server}" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Địa chỉ LM Studio" />
             <TextBlock Text="{Binding ServerProblem}" IsVisible="{Binding HasServerProblem}" Foreground="{DynamicResource Danger}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" />
 
+            <StackPanel DataContext="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Launch}" IsEnabled="{Binding !HasProblem}">
+              <TextBlock Classes="section" Text="X-Launch" />
+              <Grid Classes="option" ColumnDefinitions="*,Auto">
+                <TextBlock Text="Mở lệnh trong" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" x:Name="TerminalChoice" SelectedIndex="{Binding TerminalIndex}" VerticalAlignment="Center" AutomationProperties.Name="Mở lệnh trong">
+                  <ComboBoxItem Content="Tự chọn" />
+                  <ComboBoxItem Content="Windows Terminal" />
+                  <ComboBoxItem Content="Console" />
+                </ComboBox>
+              </Grid>
+              <Grid Classes="option" ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center" Spacing="3">
+                  <TextBlock Text="Giữ cửa sổ khi lệnh xong" />
+                  <TextBlock Classes="faint" Text="Khi tắt, cửa sổ tự đóng nếu lệnh chạy không lỗi." TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding KeepOpen}" AutomationProperties.Name="Giữ cửa sổ khi lệnh xong" />
+              </Grid>
+            </StackPanel>
+
             <TextBlock Classes="section" Text="Riêng tư" />
             <Grid Classes="option" ColumnDefinitions="*,Auto">
               <StackPanel VerticalAlignment="Center" Spacing="3">

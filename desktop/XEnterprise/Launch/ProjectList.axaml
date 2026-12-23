@@ -6,7 +6,7 @@
              xmlns:l="using:XEnterprise.Launch"
              x:Class="XEnterprise.Launch.ProjectList"
              x:DataType="l:LaunchViewModel">
-  <Grid RowDefinitions="Auto,Auto,*">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
     <Button Classes="row" Margin="8,6,8,2" Command="{Binding AddCommand}" Click="OnAdd">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <c:Icon Data="{StaticResource IconNew}" TextElement.Foreground="{DynamicResource Mint}" Weight="2" />
@@ -47,5 +47,6 @@
         <TextBlock Classes="faint" Margin="18,12" TextWrapping="Wrap" IsVisible="{Binding NothingFound}" Text="Không có dự án nào khớp. Có thể gõ không dấu." />
       </Panel>
     </ScrollViewer>
+    <TextBlock Grid.Row="3" Classes="faint" Margin="18,8,18,12" TextWrapping="Wrap" Text="{Binding Downloading}" IsVisible="{Binding IsDownloading}" AutomationProperties.LiveSetting="Polite" />
   </Grid>
 </UserControl>
