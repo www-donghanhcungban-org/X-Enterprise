@@ -22,6 +22,8 @@ public sealed partial class MainWindow : Window
         // Windows vẽ ba nút cửa sổ đè lên góc phải của thanh trên.
         if (OperatingSystem.IsWindows()) TopBar.Margin = new Thickness(8, 0, 142, 0);
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+        // Lần bấm sau của cú bấm đúp không được chạy nút của thông báo mới vừa hiện đúng chỗ đó.
+        ToastButton.AddHandler(PointerPressedEvent, (_, e) => e.Handled = e.ClickCount > 1, RoutingStrategies.Tunnel);
         Activated += (_, _) =>
         {
             Check();
@@ -157,6 +159,7 @@ public sealed partial class MainWindow : Window
         {
             if (control && e.Key == Key.K) { model.IsSidebarOpen = true; Projects.FocusSearch(); e.Handled = true; return; }
             if (control && e.Key == Key.N) { model.Launch.Add(); e.Handled = true; return; }
+            if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && model.Launch is { IsCleaning: true, Cleanup.IsAsking: true }) { model.Launch.Cleanup.Forget(); e.Handled = true; return; }
             if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && model.Launch.IsEditing) { model.Launch.Cancel(); e.Handled = true; return; }
         }
         // Phím của trang Trò chuyện không được chạy ngầm khi đang ở trang khác hay bị Cài đặt, Phím tắt che.
@@ -292,7 +295,7 @@ public sealed partial class MainWindow : Window
     void OnPlaceTabClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.OpenTab(place.Path); }
     void OnUnpinClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.TogglePin(place.Path); }
 
-    // ---- Thanh bên của X-Launch ----
+    // ---- Thanh bên và dải mục của X-Launch ----
 
     void OnProjectPicked(object? sender, EventArgs e)
     {
@@ -300,7 +303,18 @@ public sealed partial class MainWindow : Window
         LaunchPage.FocusFirst();
     }
 
-    // ---- Thanh bên của Studio ----
+    void OnLaunchPartClick(object? sender, RoutedEventArgs e) => OnProjectPicked(sender, e);
+
+    // ---- Thanh bên và âm thanh của Studio ----
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        // Đứng sau cùng: danh sách thả xuống, câu hỏi hoặc lớp phủ đang mở thì Esc đóng chúng trước.
+        if (e.Handled || e.Key != Key.Escape || model is not { IsStudio: true, Studio.IsPlaying: true }) return;
+        model.Studio.StopSound();
+        e.Handled = true;
+    }
 
     static StudioOutput? OutputOf(object? sender) => (sender as StyledElement)?.DataContext as StudioOutput;
     void OnOutputOpen(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) model?.Studio.Open(output); }

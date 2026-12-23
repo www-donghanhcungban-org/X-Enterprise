@@ -51,7 +51,7 @@
               <TextBlock Text="{Binding LostTitle}" FontWeight="Medium" VerticalAlignment="Center" />
               <Button Grid.Column="1" Classes="pill" Content="Lấy lại nhánh" Command="{Binding RestoreCommand}" />
             </Grid>
-            <TextBlock Classes="faint" Text="Lấy lại được tới lần quét sau. Thư mục làm việc thì không." TextWrapping="Wrap" />
+            <TextBlock Classes="faint" Text="Lấy lại được tới khi đóng ứng dụng. Thư mục làm việc thì không." TextWrapping="Wrap" />
             <ScrollViewer MaxHeight="120"><SelectableTextBlock Classes="faint" Text="{Binding LostText}" FontFamily="{StaticResource MonoFont}" FontSize="12" /></ScrollViewer>
           </StackPanel>
         </Border>
@@ -71,13 +71,15 @@
           <Button Grid.Column="3" Classes="main" x:Name="AskButton" Content="Xoá…" Command="{Binding AskCommand}" Margin="8,0,0,0" />
         </Grid>
         <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding IsAsking}">
-          <StackPanel Spacing="3" VerticalAlignment="Center">
+          <StackPanel Spacing="3" VerticalAlignment="Center" AutomationProperties.LiveSetting="Assertive">
             <TextBlock Text="{Binding Question}" FontWeight="Medium" TextWrapping="Wrap" />
-            <TextBlock Classes="faint" Text="Nhánh lấy lại được tới lần quét sau. Thư mục và mọi tệp trong đó thì xoá hẳn, không qua Thùng rác." TextWrapping="Wrap" />
+            <TextBlock x:Name="AskWarning" Text="{Binding Warning}" FontSize="12.5" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" IsVisible="{Binding Warning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Classes="faint" Text="{Binding Aftermath}" TextWrapping="Wrap" />
           </StackPanel>
-          <!-- Ngược với các chân trang khác: nút Thôi nằm đúng chỗ nút Xoá… vừa bấm, để bấm đúp không xoá mất gì. -->
-          <Button Grid.Column="1" Classes="main danger" Content="Xoá hẳn" Command="{Binding DeleteCommand}" Margin="16,0,8,0" />
-          <Button Grid.Column="2" Classes="pill" Content="Thôi" Command="{Binding ForgetCommand}" MinWidth="90" HorizontalContentAlignment="Center" />
+          <!-- Ngược với các chân trang khác: nút Thôi nằm đúng chỗ nút Xoá… vừa bấm, để bấm đúp không xoá mất gì.
+               Neo xuống đáy, vì lời nhắc dài làm chân trang cao lên. Không gắn ToolTip cho Thôi, vì nó hiện đè lên nút và nuốt cú bấm. -->
+          <Button Grid.Column="1" Classes="main danger" Content="Xoá hẳn" Command="{Binding DeleteCommand}" Margin="16,0,8,0" VerticalAlignment="Bottom" />
+          <Button x:Name="KeepButton" Grid.Column="2" Classes="pill" Content="Thôi" VerticalAlignment="Bottom" Command="{Binding ForgetCommand}" MinWidth="90" HorizontalContentAlignment="Center" />
         </Grid>
       </Panel>
     </Border>

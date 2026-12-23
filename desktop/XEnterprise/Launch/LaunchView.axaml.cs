@@ -25,10 +25,11 @@ public sealed partial class LaunchView : UserControl
         };
     }
 
-    /// <summary>Con trỏ vào ô đầu khi đang sửa, còn lại vào cách mở mặc định để nhấn Enter là mở.</summary>
+    /// <summary>Con trỏ vào ô đầu khi đang sửa, vào nút Quét khi dọn nhánh, còn lại vào cách mở mặc định để nhấn Enter là mở.</summary>
     public void FocusFirst() => Dispatcher.UIThread.Post(() =>
     {
         if (model is null || !IsEffectivelyVisible) return;
+        if (model.IsCleaning) { CleanupPage.FocusFirst(); return; }
         Control? first = model.IsEditing ? this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(box => box.Name == "EditPath")
             : model.IsCommand ? WayCommand : model.IsEditor ? WayEditor : model.IsFolder ? WayFolder : WayTerminal;
         first?.Focus();

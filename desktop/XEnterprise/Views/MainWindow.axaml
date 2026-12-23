@@ -95,6 +95,15 @@
           </StackPanel>
         </Border>
 
+        <!-- Các mục của X-Launch -->
+        <Border Grid.Column="2" x:Name="LaunchParts" Classes="pages" HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{Binding IsLaunch}">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="page" Classes.current="{Binding !Launch.IsCleaning}" Command="{Binding Launch.ShowProjectsCommand}" Click="OnLaunchPartClick" Content="Dự án" />
+            <Button Classes="page" Classes.current="{Binding Launch.IsCleaning}" Command="{Binding Launch.CleanCommand}" Click="OnLaunchPartClick" Content="Dọn nhánh"
+                    ToolTip.Tip="Xoá nhánh và thư mục làm việc đã merge trên Windows và Ubuntu" />
+          </StackPanel>
+        </Border>
+
         <!-- Chọn model cho trò chuyện -->
         <Button Grid.Column="2" x:Name="ModelButton" Classes="pill" HorizontalAlignment="Left" IsVisible="{Binding IsChat}" VerticalAlignment="Center"
                 MaxWidth="360" Click="OnModelButtonClick" ToolTip.Tip="Chọn model (Ctrl+M)" AutomationProperties.Name="{Binding ModelLabel}">
@@ -176,7 +185,7 @@
                       <Button Classes="row" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Studio.OpenCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Name}">
                         <Button.ContextMenu>
                           <ContextMenu>
-                            <MenuItem Header="Mở" Click="OnOutputOpen" />
+                            <MenuItem Header="{Binding OpenLabel}" Click="OnOutputOpen" />
                             <MenuItem Header="Xem trong trang Tệp" Click="OnOutputReveal" />
                             <MenuItem Header="Đưa vào Thùng rác" Click="OnOutputRemove" />
                           </ContextMenu>
@@ -254,7 +263,7 @@
       </Border.Styles>
       <Grid ColumnDefinitions="*,Auto" MinHeight="34">
         <TextBlock Text="{Binding Toast}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460" Margin="0,0,8,0" />
-        <Button Grid.Column="1" Classes="flat" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RunToastCommand}" Foreground="{DynamicResource Mint}" FontWeight="SemiBold"
+        <Button x:Name="ToastButton" Grid.Column="1" Classes="flat" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RunToastCommand}" Foreground="{DynamicResource Mint}" FontWeight="SemiBold"
                 IsVisible="{Binding ToastAction, Converter={x:Static ObjectConverters.IsNotNull}}" Content="{Binding ToastAction}" />
       </Grid>
     </Border>

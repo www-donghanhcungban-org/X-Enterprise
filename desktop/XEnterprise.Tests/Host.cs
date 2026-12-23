@@ -156,6 +156,16 @@ sealed class Host : IDisposable
         Settle();
     }
 
+    /// <summary>Bấm chuột thật vào giữa một thứ đang hiện.</summary>
+    public void Click(Control control)
+    {
+        var root = TopLevel.GetTopLevel(control)!;
+        var point = control.TranslatePoint(new(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
+        root.MouseDown(point, MouseButton.Left);
+        root.MouseUp(point, MouseButton.Left);
+        Settle();
+    }
+
     public void Shot(string name)
     {
         if (Environment.GetEnvironmentVariable("XE_SHOTS") is not { Length: > 0 } folder) return;

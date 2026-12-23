@@ -60,14 +60,17 @@ public static class LessonFile
 
     static string Words(JsonNode? node) => (string?)node ?? throw new FormatException("Thiếu chữ.");
 
+    /// <summary>Ảnh đã chép vào thư mục bài, để lần lưu sau dùng lại. Tệp gốc hay cỡ khung bài đổi thì phải chép lại.</summary>
+    public sealed class Copies : Dictionary<(string Source, DateTime Written, PixelSize Canvas), (string Name, Rect Place)>;
+
     /// <summary>Ghi bài và chép ảnh vào cùng thư mục. Tệp bài ghi sau cùng, nên bài cũ còn nguyên nếu chép ảnh bị lỗi.</summary>
-    public static void Save(LessonContent lesson, string path)
+    public static void Save(LessonContent lesson, string path, Copies? copies = null)
     {
         string folder = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(folder);
         var canvas = lesson.Size ?? lesson.Scenes.Select(scene => scene.Image).OfType<string>().Select(SizeOf).FirstOrDefault(NoPicture);
         // Cùng một ảnh dùng ở nhiều cảnh thì chỉ chép một lần.
-        var stored = new Dictionary<string, (string Name, Rect Place)>(StringComparer.OrdinalIgnoreCase);
+        copies ??= [];
         var scenes = new JsonArray();
         foreach (var scene in lesson.Scenes)
         {
@@ -98,7 +101,8 @@ public static class LessonFile
 
         (string Name, Rect Place) Store(string source)
         {
-            if (stored.TryGetValue(source, out var known)) return known;
+            var key = (source, File.GetLastWriteTimeUtc(source), canvas);
+            if (copies.TryGetValue(key, out var known) && File.Exists(Path.Combine(folder, known.Name))) return known;
             var size = SizeOf(source);
             double scale = Math.Min((double)canvas.Width / size.Width, (double)canvas.Height / size.Height);
             var place = new Rect((canvas.Width - size.Width * scale) / 2, (canvas.Height - size.Height * scale) / 2, size.Width * scale, size.Height * scale);
@@ -110,7 +114,7 @@ public static class LessonFile
             else if (fits && Pictures.Contains(Path.GetExtension(source).ToLowerInvariant()))
                 File.Copy(source, Path.Combine(folder, name = Free(folder, Path.GetExtension(source).ToLowerInvariant())));
             else Compose(source, canvas, place, Path.Combine(folder, name = Free(folder, ".png")));
-            return stored[source] = (name, place);
+            return copies[key] = (name, place);
         }
     }
 

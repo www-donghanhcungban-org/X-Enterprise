@@ -8,6 +8,9 @@ using XEnterprise.Services;
 
 namespace XEnterprise.ViewModels;
 
+/// <summary>Chỗ còn phải điền trước khi lưu được.</summary>
+public enum LessonField { Name, Pictures, Title, Tip, Say, Points }
+
 /// <summary>Một cảnh đang soạn.</summary>
 public sealed partial class SceneDraft : ObservableObject
 {
@@ -15,11 +18,14 @@ public sealed partial class SceneDraft : ObservableObject
     const double WordsPerSecond = 3.5, MostSeconds = 18.5;
 
     [ObservableProperty] public partial int Number { get; set; }
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Name))] public partial string Title { get; set; } = "";
-    [ObservableProperty] public partial string Tip { get; set; } = "";
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Length), nameof(IsLong))] public partial string Say { get; set; } = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Name), nameof(IsIncomplete))] public partial string Title { get; set; } = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsIncomplete))] public partial string Tip { get; set; } = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(Length), nameof(IsLong), nameof(IsIncomplete))] public partial string Say { get; set; } = "";
     /// <summary>Mỗi dòng một ý.</summary>
-    [ObservableProperty] public partial string Points { get; set; } = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsIncomplete))] public partial string Points { get; set; } = "";
+    partial void OnPointsChanged(string value) => HadPoints |= value.Length > 0;
+    /// <summary>Đã từng có ý. Xoá trống thì ô vẫn ở lại, để trang không nhảy dưới con trỏ chuột.</summary>
+    [ObservableProperty] public partial bool HadPoints { get; private set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasImage))] public partial string? Image { get; set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(AfterName))] public partial string? After { get; set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasFocus))] public partial Rect? Focus { get; set; }
@@ -39,11 +45,12 @@ public sealed partial class SceneDraft : ObservableObject
     string[] Lines => [.. Points.Split('\n').Select(point => point.Trim()).Where(point => point.Length > 0)];
 
     /// <summary>Điều còn thiếu, viết cho người soạn, hoặc null.</summary>
-    internal string? Problem =>
-        Title.Trim().Length == 0 ? "chưa có tiêu đề" : Tip.Trim().Length == 0 ? "chưa có dòng gợi ý"
-        : !Say.Any(char.IsLetterOrDigit) ? "chưa có lời đọc" : IsLong ? "lời đọc quá dài, hãy tách thành hai cảnh"
-        : Lines.Length > LessonFile.MostPoints ? "có quá " + LessonFile.MostPoints + " ý"
-        : Lines.Any(line => line.Length > LessonFile.MostPoint) ? "có ý dài quá " + LessonFile.MostPoint + " ký tự" : null;
+    internal (LessonField Field, string Text)? Problem =>
+        Title.Trim().Length == 0 ? (LessonField.Title, "chưa có tiêu đề") : Tip.Trim().Length == 0 ? (LessonField.Tip, "chưa có dòng gợi ý")
+        : !Say.Any(char.IsLetterOrDigit) ? (LessonField.Say, "chưa có lời đọc") : IsLong ? (LessonField.Say, "lời đọc quá dài, hãy tách thành hai cảnh")
+        : Lines.Length > LessonFile.MostPoints ? (LessonField.Points, "có quá " + LessonFile.MostPoints + " ý")
+        : Lines.Any(line => line.Length > LessonFile.MostPoint) ? (LessonField.Points, "có ý dài quá " + LessonFile.MostPoint + " ký tự") : null;
+    public bool IsIncomplete => Problem is not null;
 
     internal LessonScene Finish() => new(Title, Tip, Say, Image, After, Focus) { Points = Lines, Source = Source };
 
@@ -88,6 +95,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
             });
         Scene = Scenes.FirstOrDefault();
         loading = false;
+        SaveCommand.PropertyChanged += (_, _) => CloseCommand.NotifyCanExecuteChanged();
         Check();
     }
 
@@ -98,7 +106,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
             scene.Focus is [var x, var y, var width, var height] ? new Rect(x, y, width, height) : null)
         { Points = scene.Points.Split('\n'), Source = scene.Source });
         var editor = new LessonEditorViewModel(folder, pasteFolder, kinds, null, new LessonContent(draft.Title, draft.Lang, draft.Kind, [.. scenes])
-        { Size = draft.Size is [var wide, var high] ? new PixelSize(wide, high) : null }, draft.Path) { IsChanged = true };
+        { Size = draft.Size is [var wide, var high] ? new PixelSize(wide, high) : null }, draft.Path) { edits = 1 };
         editor.pasted.AddRange(draft.Scenes.SelectMany(scene => new[] { scene.Image, scene.After }).OfType<string>()
             .Where(path => string.Equals(System.IO.Path.GetDirectoryName(path), pasteFolder, StringComparison.OrdinalIgnoreCase)));
         return editor;
@@ -117,8 +125,10 @@ public sealed partial class LessonEditorViewModel : ObservableObject
     public string? Path { get; private set; }
     public IReadOnlyList<VideoKind> Kinds { get; }
     public ObservableCollection<SceneDraft> Scenes { get; } = [];
-    /// <summary>Có thay đổi chưa lưu.</summary>
-    public bool IsChanged { get; private set; }
+    // Số lần đã sửa, và số lần đã sửa của bản vừa lưu.
+    int edits, saved;
+    /// <summary>Có thay đổi chưa lưu, kể cả thay đổi trong lúc đang ghi.</summary>
+    public bool IsChanged => edits != saved;
 
     [ObservableProperty] public partial string Title { get; set; }
     [ObservableProperty] public partial bool IsEnglish { get; set; }
@@ -131,11 +141,14 @@ public sealed partial class LessonEditorViewModel : ObservableObject
 
     /// <summary>Việc còn thiếu trước khi lưu được, hoặc null.</summary>
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(SaveCommand))] public partial string? Problem { get; private set; }
+    LessonField? missing;
 
     internal event Action? Changed;
     public event Action<string>? Saved;
     public event Action? Closed;
     public event Action<string>? Failed;
+    /// <summary>Đã bỏ một thứ, kèm cách lấy lại.</summary>
+    internal event Action<string, Action>? Removed;
     public void Say(string message) => Failed?.Invoke(message);
 
     partial void OnTitleChanged(string value) => Touch();
@@ -145,16 +158,28 @@ public sealed partial class LessonEditorViewModel : ObservableObject
     void Touch()
     {
         if (loading) return;
-        IsChanged = true;
+        edits++;
         Check();
         Changed?.Invoke();
     }
 
-    void Check() => Problem =
-        Title.Trim().Length == 0 ? "Đặt tên cho bài."
-        : Title.Trim().Length > 140 ? "Tên bài dài tối đa 140 ký tự."
-        : Scenes.Count < LessonFile.FewestScenes ? "Cần ít nhất ba cảnh, hiện có " + Scenes.Count + "."
-        : Scenes.FirstOrDefault(scene => scene.Problem is not null) is { } bad ? "Cảnh " + bad.Number + " " + bad.Problem + "." : null;
+    void Check()
+    {
+        int others = Scenes.Count(scene => scene.IsIncomplete) - 1;
+        (missing, Problem) = Title.Trim().Length == 0 ? (LessonField.Name, "Đặt tên cho bài.")
+            : Title.Trim().Length > 140 ? (LessonField.Name, "Tên bài dài tối đa 140 ký tự.")
+            : Scenes.Count < LessonFile.FewestScenes ? (LessonField.Pictures, "Cần ít nhất ba cảnh, hiện có " + Scenes.Count + ".")
+            : Scenes.FirstOrDefault(scene => scene.IsIncomplete) is { Problem: { } fault } bad
+                ? (fault.Field, "Cảnh " + bad.Number + " " + fault.Text + (others > 0 ? ", còn " + others + " cảnh khác chưa xong." : "."))
+            : ((LessonField?)null, (string?)null);
+    }
+
+    /// <summary>Tới chỗ câu báo đang nói: chọn đúng cảnh, trả về ô cần điền.</summary>
+    public LessonField? GoToProblem()
+    {
+        if (missing is not (null or LessonField.Name or LessonField.Pictures)) Scene = Scenes.First(scene => scene.IsIncomplete);
+        return missing;
+    }
 
     // ---- Cảnh ----
 
@@ -163,7 +188,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
         scene.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SceneDraft.Image)) _ = scene.ShowAsync();
-            if (e.PropertyName is not (nameof(SceneDraft.Number) or nameof(SceneDraft.Picture))) Touch();
+            if (e.PropertyName is not (nameof(SceneDraft.Number) or nameof(SceneDraft.Picture) or nameof(SceneDraft.HadPoints))) Touch();
         };
         Scenes.Insert(at ?? Scenes.Count, scene);
         Renumber();
@@ -177,12 +202,19 @@ public sealed partial class LessonEditorViewModel : ObservableObject
         LaterCommand.NotifyCanExecuteChanged();
     }
 
+    bool IsFull()
+    {
+        if (Scenes.Count < LessonFile.MostScenes) return false;
+        Failed?.Invoke("Mỗi bài có tối đa " + LessonFile.MostScenes + " cảnh.");
+        return true;
+    }
+
     /// <summary>Mỗi ảnh thành một cảnh, đặt ngay sau cảnh đang chọn.</summary>
     public void AddPictures(IEnumerable<string> paths)
     {
         foreach (string path in paths)
         {
-            if (Scenes.Count >= LessonFile.MostScenes) { Failed?.Invoke("Mỗi bài có tối đa " + LessonFile.MostScenes + " cảnh."); return; }
+            if (IsFull()) return;
             if (!Opens(path)) continue;
             var scene = new SceneDraft { Image = path };
             Add(scene, Scene is null ? null : Scenes.IndexOf(Scene) + 1);
@@ -227,7 +259,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
     [RelayCommand]
     public void AddText()
     {
-        if (Scenes.Count >= LessonFile.MostScenes) { Failed?.Invoke("Mỗi bài có tối đa " + LessonFile.MostScenes + " cảnh."); return; }
+        if (IsFull()) return;
         var scene = new SceneDraft();
         Add(scene, Scene is null ? null : Scenes.IndexOf(Scene) + 1);
         Scene = scene;
@@ -253,7 +285,21 @@ public sealed partial class LessonEditorViewModel : ObservableObject
         Renumber();
         Scene = Scenes.Count == 0 ? null : Scenes[Math.Min(at, Scenes.Count - 1)];
         Touch();
+        removed = ("Đã bỏ cảnh " + (at + 1) + ".", () =>
+        {
+            if (IsFull()) return;
+            removed = null;
+            // Không qua Add: cảnh này đã được theo dõi từ lần thêm đầu.
+            Scenes.Insert(Math.Min(at, Scenes.Count), scene);
+            Renumber();
+            Scene = scene;
+            Touch();
+        });
+        Removed?.Invoke(removed.Value.Text, removed.Value.Undo);
     }
+
+    /// <summary>Cảnh vừa bỏ, kể từ lần bấm Lưu bài gần nhất.</summary>
+    (string Text, Action Undo)? removed;
 
     bool CanMoveEarlier => Scene is { } scene && Scenes.IndexOf(scene) > 0;
     bool CanMoveLater => Scene is { } scene && Scenes.IndexOf(scene) < Scenes.Count - 1;
@@ -274,32 +320,44 @@ public sealed partial class LessonEditorViewModel : ObservableObject
     // ---- Lưu ----
 
     bool CanSave => Problem is null;
+    readonly LessonFile.Copies copies = [];
 
-    [RelayCommand(CanExecute = nameof(CanSave))]
-    public async Task SaveAsync()
+    /// <summary>Đang ghi thì bấm nữa không ghi chồng. Nút không bị khoá, nếu không nó mất tiêu điểm bàn phím.</summary>
+    [RelayCommand(CanExecute = nameof(CanSave), AllowConcurrentExecutions = true)]
+    public Task SaveAsync() => SaveCommand is { IsRunning: true, ExecutionTask: { } running } ? running : WriteAsync();
+
+    async Task WriteAsync()
     {
+        removed = null;
         var lesson = new LessonContent(Title, IsEnglish ? "en" : "vi", Kind?.Id ?? "huong-dan", [.. Scenes.Select(scene => scene.Finish())]) { Size = size };
+        int written = edits;
         try
         {
-            string path = await Task.Run(() =>
-            {
-                string target = Path ?? System.IO.Path.Combine(FreeFolder(), "bai.json");
-                LessonFile.Save(lesson, target);
-                return target;
-            });
-            Path = path;
-            IsChanged = false;
+            // Giữ chỗ trước khi ghi: ghi hỏng hay thoát giữa chừng thì lần sau vẫn vào đúng thư mục này.
+            string path = Path ??= System.IO.Path.Combine(NewFolder(), "bai.json");
+            await Task.Run(() => LessonFile.Save(lesson, path, copies));
+            saved = written;
+            if (IsChanged) Report("Đã lưu bài, trừ phần vừa sửa trong lúc ghi. Bấm Lưu bài lần nữa.");
             Saved?.Invoke(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) { Failed?.Invoke("Chưa lưu được bài: " + ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) { Report("Chưa lưu được bài: " + ex.Message); }
     }
 
-    string FreeFolder()
+    /// <summary>Báo việc ghi mà không lấy mất nút Hoàn tác của cảnh vừa bỏ trong lúc ghi.</summary>
+    void Report(string text)
+    {
+        if (removed is var (first, undo)) Removed?.Invoke(first + " " + text, undo);
+        else Failed?.Invoke(text);
+    }
+
+    string NewFolder()
     {
         string name = System.IO.Path.Combine(folder, StudioViewModel.Slug(Title)), path = name;
         for (int number = 2; Directory.Exists(path) || File.Exists(path); number++) path = name + " (" + number + ")";
-        return path;
+        return Directory.CreateDirectory(path).FullName;
     }
 
-    [RelayCommand] public void Close() => Closed?.Invoke();
+    // Đang ghi thì chưa đóng: ghi hỏng thì bài còn đó, và không ai mở bài này lần thứ hai giữa chừng.
+    bool CanClose => !SaveCommand.IsRunning;
+    [RelayCommand(CanExecute = nameof(CanClose))] public void Close() => Closed?.Invoke();
 }
