@@ -166,7 +166,7 @@ public sealed partial class MainViewModel : ObservableObject
             blank = null;
             chats.Add(chat);
         }
-        if (settings.SaveHistory && !chat.IsEmpty) Save(storage.Save(chat.Store()));
+        if (settings.SaveHistory) Save(storage.Save(chat.Store()));
         Rebuild();
     }
 
@@ -233,11 +233,14 @@ public sealed partial class MainViewModel : ObservableObject
         // Gỡ trước khi dừng, để phần model đang trả lời không ghi tệp trở lại.
         chat.Changed -= OnChatChanged;
         chat.Stop();
+        var stored = storage.LoadChat(chat.Id);
         Save(storage.Delete(chat.Id));
         if (chat == Current) Current = Blank();
         Rebuild();
         ShowToast("Đã xoá “" + chat.DisplayTitle + "”.", "Hoàn tác", () =>
         {
+            // Trả lại đúng tệp đã xoá, kể cả khi đang tắt lưu hội thoại.
+            if (stored is not null) Save(storage.Save(stored));
             // Vừa bị gỡ rỗng thì trên đĩa vẫn còn đủ, nên trả lại cả phần đó.
             if (chat.IsEmpty) chat.PutBack();
             Track(chat);
@@ -325,7 +328,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var found = await client.ListModelsAsync(settings.Server, CancellationToken.None);
             if (number != refreshing) return;
-            var chosen = Same(found, Model?.Name ?? settings.Model, Model?.Detail ?? settings.ModelDetail)
+            var chosen = Same(found, Model ?? new(settings.ModelId ?? "", settings.Model ?? "", settings.ModelDetail ?? "", null))
                 ?? found.FirstOrDefault(m => m.IsLoaded) ?? found.FirstOrDefault();
             if (!found.SequenceEqual(Models))
             {
@@ -349,9 +352,11 @@ public sealed partial class MainViewModel : ObservableObject
         NotifySend();
     }
 
-    /// <summary>Tìm lại một model. Hai bản nén có thể cùng tên, còn mã thì đổi khi model được nạp.</summary>
-    internal static ModelInfo? Same(IReadOnlyCollection<ModelInfo> models, string? name, string? detail) =>
-        models.FirstOrDefault(m => m.Name == name && m.Detail == detail) ?? models.FirstOrDefault(m => m.Name == name);
+    /// <summary>Tìm lại một model. Hai bản có thể trùng tên, trùng cả mô tả, còn mã thì có thể đổi khi model được nạp.</summary>
+    internal static ModelInfo? Same(IReadOnlyCollection<ModelInfo> models, ModelInfo? wanted) =>
+        models.FirstOrDefault(m => m.Id == wanted?.Id && m.Name == wanted.Name && m.Detail == wanted.Detail)
+        ?? models.FirstOrDefault(m => m.Name == wanted?.Name && m.Detail == wanted.Detail)
+        ?? models.FirstOrDefault(m => m.Name == wanted?.Name);
 
     [RelayCommand]
     public void PickModel(ModelInfo model)
@@ -359,6 +364,7 @@ public sealed partial class MainViewModel : ObservableObject
         Model = model;
         settings.Model = model.Name;
         settings.ModelDetail = model.Detail;
+        settings.ModelId = model.Id;
         Save(storage.Save(settings));
         IsModelMenuOpen = false;
         NotifySend();

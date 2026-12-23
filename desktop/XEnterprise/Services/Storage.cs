@@ -57,6 +57,8 @@ public sealed class Settings
     public string? Model { get; set; }
     /// <summary>Phân biệt các bản nén cùng tên.</summary>
     public string? ModelDetail { get; set; }
+    /// <summary>Phân biệt hai bản trùng cả tên lẫn mô tả.</summary>
+    public string? ModelId { get; set; }
     public ThemeChoice Theme { get; set; } = ThemeChoice.Dark;
     public double TextSize { get; set; } = 15;
     public string Instructions { get; set; } = "";
@@ -161,6 +163,8 @@ public sealed class Storage(string folder)
                 chat.Messages.TrueForAll(m => m is { Text: not null, Role: "user" or "assistant" }))
             .OrderByDescending(chat => chat.Updated)];
     }
+
+    public StoredChat? LoadChat(Guid id) => Read<StoredChat>(ChatFile(id));
 
     public bool Save(StoredChat chat) => Write(ChatFile(chat.Id), chat);
 

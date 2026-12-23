@@ -336,6 +336,33 @@ public class FrameTests
         Assert.True(host.Composer.IsFocused);
     });
 
+    [Theory]
+    [InlineData(Key.OemComma, RawInputModifiers.Control)]
+    [InlineData(Key.F1, RawInputModifiers.None)]
+    public Task Chat_keys_do_nothing_behind_a_layer(Key open, RawInputModifiers with) => Host.Run(async host =>
+    {
+        host.Type("mootj");
+        host.Press(Key.Enter);
+        await Host.Until(() => host.Chat.Requests.Count == 1);
+        host.Chat.Say("A");
+        host.Chat.End();
+        await Host.Until(() => !host.Model.Current.IsBusy);
+        host.Press(open, with);
+        foreach (var key in new[] { Key.K, Key.R, Key.M })
+        {
+            host.Press(key, RawInputModifiers.Control);
+            host.Type("abc");
+        }
+        Assert.True(host.Model.IsSettingsOpen || host.Model.IsHelpOpen);
+        Assert.Equal("", host.Model.Search);
+        Assert.False(host.Model.IsModelMenuOpen);
+        Assert.Single(host.Chat.Requests);
+        host.Press(Key.Escape);
+        Assert.True(host.Composer.IsFocused);
+        host.Press(Key.K, RawInputModifiers.Control);
+        Assert.True(host.Find<TextBox>("SearchBox").IsFocused);
+    });
+
     // ---- Cài đặt và phím tắt ----
 
     static string Section(Host host) => host.Find<SettingsView>("SettingsLayer").GetVisualDescendants().OfType<Button>()

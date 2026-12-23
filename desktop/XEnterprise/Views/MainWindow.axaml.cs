@@ -159,8 +159,8 @@ public sealed partial class MainWindow : Window
             if (control && e.Key == Key.N) { model.Launch.Add(); e.Handled = true; return; }
             if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && model.Launch.IsEditing) { model.Launch.Cancel(); e.Handled = true; return; }
         }
-        // Phím của trang Trò chuyện không được chạy ngầm khi đang ở trang khác.
-        if (!model.IsChat && control && e.Key is Key.M or Key.K or Key.R) return;
+        // Phím của trang Trò chuyện không được chạy ngầm khi đang ở trang khác hay bị Cài đặt, Phím tắt che.
+        if ((!model.IsChat || covered) && control && e.Key is Key.M or Key.K or Key.R) return;
         switch (e.Key)
         {
             case Key.Escape when model.IsRenaming: return;
@@ -333,7 +333,7 @@ public sealed partial class MainWindow : Window
         var buttons = ModelList.GetVisualDescendants().OfType<Button>().ToArray();
         foreach (var button in buttons) button.Classes.Set("current", Equals(button.DataContext, model?.Model));
         if (model is null || buttons.Any(button => button.IsFocused)) return;
-        var row = MainViewModel.Same(model.Models, pointed?.Name, pointed?.Detail) ?? model.Model;
+        var row = MainViewModel.Same(model.Models, pointed) ?? model.Model;
         (buttons.FirstOrDefault(button => Equals(button.DataContext, row)) ?? buttons.FirstOrDefault())?.Focus();
     }, DispatcherPriority.Loaded);
 

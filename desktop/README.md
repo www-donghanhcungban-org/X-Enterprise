@@ -57,7 +57,9 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 ## Trang Trò chuyện
 
 - Chữ đang soạn ở hội thoại mới vẫn còn khi mở hội thoại khác rồi quay lại.
-- Sửa câu hỏi cuối thì câu trả lời của nó bị gỡ, bấm Hoàn tác hoặc Ctrl+Z để lấy lại. Tạo lại mà không ra chữ nào thì câu trả lời cũ được giữ. Ra được một phần rồi lỗi hoặc bị dừng thì bấm Hoàn tác để lấy lại câu cũ.
+- Sửa câu hỏi cuối thì câu trả lời của nó bị gỡ, bấm Hoàn tác hoặc Ctrl+Z để lấy lại. Tạo lại mà không ra chữ nào thì câu trả lời cũ được giữ. Ra được một phần rồi lỗi hoặc bị dừng thì bấm Hoàn tác để lấy lại câu trọn vẹn gần nhất, dù đã tạo lại dở dang mấy lần.
+- Xoá nhầm hội thoại thì bấm Hoàn tác, tệp đã lưu cũng trở lại kể cả khi đang tắt lưu hội thoại.
+- Khi Cài đặt hoặc Phím tắt đang mở, Ctrl+K, Ctrl+M và Ctrl+R không có tác dụng.
 - Bấm một thẻ gợi ý khi đã có chữ trong ô thì mẫu bao quanh chữ đó, con trỏ đứng ở chỗ cần dán.
 - Chưa gửi được thì lý do hiện cạnh nút Gửi. Chọn model chưa nạp thì câu trả lời đầu ghi rõ đang nạp.
 

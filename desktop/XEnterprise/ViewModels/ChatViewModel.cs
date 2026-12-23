@@ -185,8 +185,8 @@ public sealed partial class ChatViewModel : ObservableObject
         int at = LastQuestion();
         if (IsBusy || at < 0) return null;
         var old = CutFrom(at + 1);
-        // Tạo lại lần nữa thì chỉ câu đang hiện là câu cũ.
-        if (IsAnswerRemoved) removed.Pop();
+        // Câu đang hiện là mẩu dở dang của lần tạo lại trước, nên câu cần giữ vẫn là câu đã gỡ khi đó.
+        if (IsAnswerRemoved) old = removed.Pop().Messages;
         bool keep = old.Any(m => m.Answer.Length > 0);
         if (keep) removed.Push(new(old, ""));
         await AnswerAsync(server, model, instructions);
@@ -289,12 +289,18 @@ public sealed partial class ChatViewModel : ObservableObject
         Changed?.Invoke(this);
     }
 
-    public StoredChat Store() => new()
+    public StoredChat Store()
     {
-        Id = Id, Title = Title, Updated = Updated,
-        // Câu trả lời đang chạy được ghi khi xong. Đang tạo lại mà chưa có chữ mới thì ghi câu cũ.
-        Messages = [.. Messages.Where(m => !m.IsStreaming).Concat(Messages is [.., { IsStreaming: true, Answer.Length: 0 }] && IsAnswerRemoved ? removed.Peek().Messages : []).Select(m => m.Store())],
-    };
+        // Đã gỡ hết để sửa, hoặc đang tạo lại mà chưa có chữ mới, thì ghi cả phần vừa gỡ.
+        bool whole = IsEmpty || IsAnswerRemoved && Messages[^1] is { IsStreaming: true, Answer.Length: 0 };
+        var kept = whole && removed.TryPeek(out var last) ? last.Messages : [];
+        return new()
+        {
+            Id = Id, Title = Title, Updated = Updated,
+            // Câu trả lời đang chạy được ghi khi xong.
+            Messages = [.. Messages.Where(m => !m.IsStreaming).Concat(kept).Select(m => m.Store())],
+        };
+    }
 
     public string ToMarkdown() => string.Join("\n\n", Messages.Where(m => m.Answer.Length > 0)
         .Select(m => (m.IsUser ? "**Bạn**\n\n" : "**" + (m.Model ?? "Trợ lý") + "**\n\n") + m.Answer));

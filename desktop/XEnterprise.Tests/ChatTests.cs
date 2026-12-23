@@ -287,32 +287,90 @@ public class ChatTests
         Assert.False(host.Model.HasToast);
     });
 
-    [Fact]
-    public Task Only_the_answer_on_screen_comes_back_after_a_second_retry() => Host.Run(async host =>
+    static async Task Retry(Host host, string answer, bool stop)
     {
-        async Task Retry(string answer, bool stop)
-        {
-            int before = host.Chat.Requests.Count;
-            host.Press(Key.R, RawInputModifiers.Control);
-            await Host.Until(() => host.Chat.Requests.Count == before + 1);
-            host.Chat.Say(answer);
-            await Host.Until(() => host.Model.Current.Messages[^1].HasText);
-            if (stop) host.Press(Key.Escape);
-            else host.Chat.End();
-            await Host.Until(() => !host.Model.Current.IsBusy);
-        }
+        int before = host.Chat.Requests.Count;
+        host.Press(Key.R, RawInputModifiers.Control);
+        await Host.Until(() => host.Chat.Requests.Count == before + 1);
+        host.Chat.Say(answer);
+        if (answer.Length > 0) await Host.Until(() => host.Model.Current.Messages[^1].HasText);
+        if (stop) host.Press(Key.Escape);
+        else host.Chat.End();
+        await Host.Until(() => !host.Model.Current.IsBusy);
+    }
+
+    [Fact]
+    public Task The_last_full_answer_comes_back_after_many_cut_retries() => Host.Run(async host =>
+    {
         await Ask(host, "mootj", "Câu cũ");
-        await Retry("Dở một", stop: true);
-        await Retry("Dở hai", stop: true);
+        await Retry(host, "Dở một", stop: true);
+        await Retry(host, "Dở hai", stop: true);
+        await Retry(host, "Dở ba", stop: true);
+        Assert.Equal(["Một", "Dở ba"], Saved(host));
         Undo(host);
-        Assert.Equal(["Một", "Dở một"], Saved(host));
+        Assert.Equal(["Một", "Câu cũ"], host.Model.Current.Messages.Select(m => m.Answer));
+        Assert.Equal(["Một", "Câu cũ"], Saved(host));
         Assert.False(host.Model.HasToast);
         // Lượt mới đã trọn vẹn thì nút của lần dở dang trước không được gỡ nó.
-        await Retry("Dở ba", stop: true);
-        await Retry("Trọn vẹn", stop: false);
+        await Retry(host, "Dở bốn", stop: true);
+        await Retry(host, "Trọn vẹn", stop: false);
         Undo(host);
         Assert.StartsWith("Hội thoại đã có câu hỏi mới hoặc câu trả lời mới", host.Model.Toast);
         Assert.Equal(["Một", "Trọn vẹn"], Saved(host));
+        // Từ đây câu trọn vẹn gần nhất là câu mới.
+        await Retry(host, "Dở năm", stop: true);
+        await Retry(host, "Dở sáu", stop: true);
+        Undo(host);
+        Assert.Equal(["Một", "Trọn vẹn"], Saved(host));
+    });
+
+    [Fact]
+    public Task A_retry_without_words_after_a_cut_one_keeps_the_full_answer() => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "Câu cũ");
+        await Retry(host, "Dở", stop: true);
+        await Retry(host, "", stop: true);
+        Assert.StartsWith("Vẫn giữ câu trả lời cũ.", host.Model.Toast);
+        Assert.Equal(["Một", "Câu cũ"], host.Model.Current.Messages.Select(m => m.Answer));
+        Assert.Equal(["Một", "Câu cũ"], Saved(host));
+    });
+
+    [Fact]
+    public Task Renaming_a_chat_emptied_by_editing_keeps_its_messages_on_disk() => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "Câu trả lời dài");
+        host.Press(Key.Up);
+        Assert.Equal(["Một", "Câu trả lời dài"], Saved(host));
+        FrameTests.Click(host, FrameTests.Named(host, "Đổi tên"));
+        host.Type("teen");
+        host.Press(Key.Enter);
+        Assert.Equal("tên", new Storage(host.Folder).LoadChats().Single().Title);
+        Assert.Equal(["Một", "Câu trả lời dài"], Saved(host));
+    });
+
+    [Fact]
+    public Task Undo_of_a_delete_restores_the_file_even_in_private_mode() => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "A");
+        host.Press(Key.OemComma, RawInputModifiers.Control);
+        FrameTests.Click(host, host.Window.GetVisualDescendants().OfType<ToggleSwitch>()
+            .Single(toggle => Avalonia.Automation.AutomationProperties.GetName(toggle) == "Lưu hội thoại trên máy này"));
+        host.Press(Key.Escape);
+        Assert.False(host.Model.Options.SaveHistory);
+        await Ask(host, "hai", "B");
+        FrameTests.Click(host, FrameTests.Named(host, "Xoá"));
+        Assert.Empty(new Storage(host.Folder).LoadChats());
+        Undo(host);
+        Assert.Equal(["Một", "A", "Hai", "B"], host.Model.Current.Messages.Select(m => m.Answer));
+        // Đúng bản đã lưu trước đó. Lượt hỏi sau khi tắt lưu không được ghi ra.
+        Assert.Equal(["Một", "A"], Saved(host));
+        // Hội thoại chưa từng lưu thì hoàn tác cũng không ghi.
+        host.Press(Key.N, RawInputModifiers.Control);
+        await Ask(host, "ba", "C");
+        FrameTests.Click(host, FrameTests.Named(host, "Xoá"));
+        Undo(host);
+        Assert.Equal(["Ba", "C"], host.Model.Current.Messages.Select(m => m.Answer));
+        Assert.Equal(["Một", "A"], Saved(host));
     });
 
     [Fact]
@@ -548,6 +606,44 @@ public class ChatTests
                 Assert.Equal("qwen@q8:2", host.Model.Model!.Id);
             }, folder: folder, prepare: Twins);
             await Host.Run(host => Assert.Equal("qwen@q8", host.Model.Model!.Id), folder: folder, prepare: Twins);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public async Task Two_models_alike_in_every_word_are_told_apart_by_id()
+    {
+        string folder = Directory.CreateTempSubdirectory("xe-test-").FullName;
+        void Twins(Host host)
+        {
+            host.Chat.Models.Clear();
+            host.Chat.Models.Add(new("lmstudio-community/qwen3.5-9b", "Qwen3.5 9B", "9B · Q4_K_M · 5,6 GB", false));
+            host.Chat.Models.Add(new("unsloth/qwen3.5-9b", "Qwen3.5 9B", "9B · Q4_K_M · 5,6 GB", false));
+        }
+        const string chosen = "unsloth/qwen3.5-9b";
+        try
+        {
+            await Host.Run(async host =>
+            {
+                host.Press(Key.M, RawInputModifiers.Control);
+                host.Press(Key.Tab);
+                // Danh sách làm mới lúc đang mở thì tiêu điểm vẫn ở dòng đó.
+                host.Chat.Models[1] = host.Chat.Models[1] with { Loaded = true };
+                await host.Model.RefreshModelsAsync();
+                Host.Settle();
+                Assert.True(ModelRow(host, chosen).IsFocused);
+                host.Press(Key.Enter);
+                await Ask(host, "mootj", "A");
+                await host.Model.RefreshModelsAsync();
+                await Ask(host, "hai", "B");
+                host.Chat.Problem = "Chưa kết nối được LM Studio.";
+                await host.Model.RefreshModelsAsync();
+                host.Chat.Problem = null;
+                await host.Model.RefreshModelsAsync();
+                await Ask(host, "ba", "C");
+                Assert.Equal([chosen, chosen, chosen], host.Chat.RequestedModels);
+            }, folder: folder, prepare: Twins);
+            await Host.Run(host => Assert.Equal(chosen, host.Model.Model!.Id), folder: folder, prepare: Twins);
         }
         finally { Directory.Delete(folder, true); }
     }
