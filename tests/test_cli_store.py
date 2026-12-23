@@ -25,7 +25,7 @@ _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.
 class CliStoreTest(unittest.TestCase):
     def test_packaged_launcher_failure_and_missing_app(self) -> None:
         root = self.db.parent
-        app = root / "launcher/AI-Launch.exe"
+        app = root / "launcher/AI-Launch.exe"  # bản cài trước khi đổi tên vẫn mở được
         with (
             mock.patch("sys.platform", "win32"),
             mock.patch("sys.executable", str(root / "runtime/python.exe")),
@@ -85,9 +85,7 @@ class CliStoreTest(unittest.TestCase):
         ):
             self.assertEqual(cli.main(["launcher", "open"]), 0)
             start.assert_called_once()
-            self.assertEqual(
-                Path(start.call_args.args[0]).parts[-3:], (".build", "launcher", "AI-Launch.exe")
-            )
+            self.assertEqual(Path(start.call_args.args[0]).parts[-3:], (".build", "launcher", "X-Launch.exe"))
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()

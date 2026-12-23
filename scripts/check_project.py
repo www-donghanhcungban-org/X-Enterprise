@@ -68,7 +68,7 @@ def main() -> None:
     parser.add_argument("--framework", choices=["doctor", "gate-fast", "verify"])
     parser.add_argument("--record", choices=["T-091", "T-092"], help="Run a Windows 0.5.0 PLAN gate")
     parser.add_argument("--extras-only", action="store_true", help="Only launcher and Office checks")
-    parser.add_argument("--desktop", action="store_true", help="Rebuild and smoke-test Windows AI-Launch")
+    parser.add_argument("--desktop", action="store_true", help="Rebuild and smoke-test Windows X-Launch")
     args = parser.parse_args()
     if args.framework or args.record:
         if args.desktop or args.extras_only or (args.record and args.framework):

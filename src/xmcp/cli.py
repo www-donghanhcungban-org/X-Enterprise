@@ -40,7 +40,7 @@ from .store import Store, StoreError
 
 def _ai_launch_config() -> Path:
     base = env("APPDATA") or str(Path.home() / ".config")
-    return Path(base) / "AI-Launch" / "config.json"
+    return Path(base) / "AI-Launch" / "config.json"  # tên cũ của X-Launch, thư mục cấu hình giữ nguyên
 
 
 def _seconds(value: str) -> float:
@@ -191,11 +191,11 @@ def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
                 _destructive_flags(command)
         elif action != "history":
             command.add_argument("number", type=int)
-    launcher = sub.add_parser("launcher", help="AI-Launch trên Windows").add_subparsers(
+    launcher = sub.add_parser("launcher", help="X-Launch trên Windows").add_subparsers(
         dest="action", required=True
     )
-    launcher.add_parser("open", help="mở giao diện AI-Launch trên máy")
-    sync = launcher.add_parser("sync", help="nhập dự án mới từ AI-Launch")
+    launcher.add_parser("open", help="mở giao diện X-Launch trên máy")
+    sync = launcher.add_parser("sync", help="nhập dự án mới từ X-Launch")
     sync.add_argument("--config", type=Path)
     sync.add_argument("--home", nargs=2, metavar=("DISTRO", "HOME"), action="append", default=[])
 
@@ -288,7 +288,7 @@ def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
     )
     add.add_argument("--distro")
     repo.add_parser("list")
-    imp = repo.add_parser("import", help="nhập dự án từ config.json của AI-Launch")
+    imp = repo.add_parser("import", help="nhập dự án từ config.json của X-Launch")
     imp.add_argument("--config", type=Path, default=None)
 
     inbox = sub.add_parser("inbox", help="xem tin chưa xác nhận của một AI (không đánh dấu đã đọc)")
@@ -451,18 +451,20 @@ def _main(argv: Sequence[str] | None = None) -> int:
         if sys.platform == "win32":
             package = Path(__file__).resolve().parent
             if package.parent.name == "src":
-                app = package.parents[1] / ".build/launcher/AI-Launch.exe"
+                folder = package.parents[1] / ".build/launcher"
             else:
-                app = Path(sys.executable).parent.parent / "launcher/AI-Launch.exe"
-            if app.is_file():
+                folder = Path(sys.executable).parent.parent / "launcher"
+            names = ("X-Launch.exe", "AI-Launch.exe")  # bản dựng trước khi đổi tên chỉ có tệp sau
+            app = next((folder / name for name in names if (folder / name).is_file()), None)
+            if app:
                 try:
                     os.startfile(str(app), cwd=str(app.parent))  # noqa: S606 - fixed local CLI target
                 except OSError as exc:
-                    print(f"Không mở được AI-Launch: {exc}", file=sys.stderr)
+                    print(f"Không mở được X-Launch: {exc}", file=sys.stderr)
                     return 2
                 return 0
         print(
-            "Cần bản X-MCP có AI-Launch trên Windows. Từ mã nguồn chạy python launcher/build.py",
+            "Cần bản X-MCP có X-Launch trên Windows. Từ mã nguồn chạy python launcher/build.py",
             file=sys.stderr,
         )
         return 2

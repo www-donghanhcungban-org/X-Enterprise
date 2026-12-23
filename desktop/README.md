@@ -6,7 +6,7 @@
 - **Trò chuyện**: hỏi đáp với model chạy trên máy qua LM Studio, bộ gõ X-Typing nằm sẵn trong ô nhập.
 - **Studio**: đọc văn bản thành tiếng, nhân bản giọng và dựng video hướng dẫn.
 
-Đây là bản mẫu để thử. AI-Launch trong [launcher/](../launcher/README.md) vẫn là ứng dụng chính và không bị thay đổi. Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md) và [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md).
+Đây là bản mẫu để thử. X-Launch trong [launcher/](../launcher/README.md) vẫn là ứng dụng chính và không bị thay đổi. Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md) và [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md).
 
 ## Chạy
 

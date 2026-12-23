@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#101312">
-  <title>X-Enterprise</title>
+  <title>X-Launch</title>
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
@@ -50,7 +50,7 @@
 
   <div id="workspace" class="app-shell">
     <aside class="sidebar">
-      <a class="brand" href="#" aria-label="X-Enterprise, trang chủ"><span class="brand-symbol"><span></span><span></span></span><span>X-Enterprise</span></a>
+      <a class="brand" href="#" aria-label="X-Launch, trang chủ"><span class="brand-symbol"><span></span><span></span></span><span>X-Launch</span></a>
 
       <nav class="main-nav" aria-label="Điều hướng chính">
         <button class="nav-item" data-view="home"><svg class="icon"><use href="#i-grid"/></svg><span>Trang chủ</span></button>
@@ -68,7 +68,7 @@
       <div class="sidebar-bottom">
         <button class="nav-item" id="settings-button"><svg class="icon"><use href="#i-settings"/></svg><span>Cài đặt</span></button>
         <button class="nav-item" id="help-button"><svg class="icon"><use href="#i-info"/></svg><span>Hướng dẫn nhanh</span><span class="small-arrow">↗</span></button>
-        <div class="sidebar-footer"><span id="app-version">X-Enterprise · 1.4.1</span><button id="quit-button" class="icon-button" title="Thoát X-Enterprise" aria-label="Thoát X-Enterprise"><svg class="icon"><use href="#i-power"/></svg></button></div>
+        <div class="sidebar-footer"><span id="app-version">X-Launch · 1.4.1</span><button id="quit-button" class="icon-button" title="Thoát X-Launch" aria-label="Thoát X-Launch"><svg class="icon"><use href="#i-power"/></svg></button></div>
       </div>
     </aside>
 
@@ -164,12 +164,12 @@
         <label class="field">
           <span>Bản Linux / WSL</span>
           <input id="clone-distro" list="distro-list" maxlength="100" placeholder="Tự động ưu tiên Ubuntu / WSL 2" autocomplete="off" spellcheck="false">
-          <small>Để trống để dùng bản WSL ưu tiên của X-Enterprise.</small>
+          <small>Để trống để dùng bản WSL ưu tiên của X-Launch.</small>
         </label>
         <label class="field">
           <span>Thư mục đích <em>*</em></span>
           <div class="input-with-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><input id="clone-path" required maxlength="2048" placeholder="~/projects/du-an/du-an" autocomplete="off" spellcheck="false"></div>
-          <small>Nhập đường dẫn đầy đủ tới thư mục mới trong WSL. X-Enterprise tự điền theo thư mục mặc định và tên repo.</small>
+          <small>Nhập đường dẫn đầy đủ tới thư mục mới trong WSL. X-Launch tự điền theo thư mục mặc định và tên repo.</small>
         </label>
         <p id="clone-error" class="form-error" role="alert" hidden></p>
         <p id="clone-progress" class="clone-progress" role="status" hidden><span class="spinner" aria-hidden="true"></span>Đang tải repo…</p>
@@ -201,7 +201,7 @@
         <div id="theme-grid" class="theme-grid" role="radiogroup" aria-labelledby="theme-heading"></div>
       </section><div class="form-divider"></div><label class="field"><span>Thư mục mặc định cho dự án mới</span><input id="setting-project-path" maxlength="2048" required autocomplete="off" spellcheck="false" placeholder="~"><small>Ví dụ <code>~</code>, <code>~/projects</code> hoặc <code>/home/liend</code>. Thay đổi này không sửa dự án đã lưu.</small></label><div class="form-divider"></div><label class="field"><span>Ứng dụng terminal</span><div class="select-wrap"><select id="setting-terminal"><option value="auto">Tự động · Ưu tiên Windows Terminal</option><option value="windows-terminal">Windows Terminal</option><option value="console">Cửa sổ console Windows</option></select><svg class="icon"><use href="#i-down"/></svg></div><small>Chế độ tự động dùng console nếu Windows Terminal chưa có.</small></label><label class="switch-row"><span><strong>Giữ terminal sau khi lệnh kết thúc</strong><small>Bạn có thể đọc kết quả hoặc tiếp tục nhập lệnh.</small></span><input type="checkbox" id="setting-keepopen" class="switch"></label><div class="form-divider"></div><h3 class="settings-section-title">Môi trường trên máy</h3><div id="system-details" class="system-details"></div><button type="button" class="button secondary small" id="refresh-system"><svg class="icon"><use href="#i-refresh"/></svg>Kiểm tra lại</button><div class="form-divider"></div><div class="config-location"><svg class="icon"><use href="#i-folder"/></svg><div><strong>Nơi lưu cấu hình</strong><code id="config-path"></code></div></div><div class="settings-backup"><button type="button" id="settings-export" class="button secondary small"><svg class="icon"><use href="#i-download"/></svg>Xuất cấu hình</button><button type="button" id="settings-import" class="button secondary small"><svg class="icon"><use href="#i-upload"/></svg>Nhập cấu hình</button></div><p id="settings-form-error" class="form-error" role="alert" hidden></p></div><footer class="modal-footer"><span class="footer-muted">Lựa chọn được lưu trên máy này.</span><div class="modal-footer-right"><button type="button" class="button secondary close-dialog">Hủy</button><button type="submit" class="button primary" id="save-settings">Lưu cài đặt</button></div></footer></form></dialog>
 
-  <dialog id="help-dialog" class="modal help-modal" aria-labelledby="help-title"><header class="modal-header"><div><span class="modal-eyebrow">BẮT ĐẦU TRONG MỘT PHÚT</span><h2 id="help-title">Từ Windows, thẳng vào dự án.</h2></div><button class="icon-button close-dialog" aria-label="Đóng"><svg class="icon"><use href="#i-close"/></svg></button></header><div class="modal-body"><div class="help-step"><span>01</span><div><h3>Chọn đúng thư mục</h3><p>Trong Ubuntu, mở dự án rồi gõ <code>pwd</code>. Sao chép đường dẫn đó vào mục <strong>Thư mục dự án</strong> khi chỉnh sửa.</p></div></div><div class="help-step"><span>02</span><div><h3>Đặt lệnh bạn muốn chạy</h3><p>Ví dụ <code>codex</code>, <code>claude</code>, <code>npm run dev</code> hoặc lệnh Bash bất kỳ. Mỗi dự án có thể lưu nhiều lệnh.</p></div></div><div class="help-step"><span>03</span><div><h3>Bấm khởi chạy. Bắt đầu làm việc.</h3><p>X-Enterprise mở terminal, vào đúng thư mục rồi thực thi lệnh. Dùng <strong>Tạo shortcut</strong> để khởi chạy từ Desktop.</p></div></div><div class="help-requirements"><svg class="icon"><use href="#i-info"/></svg><p>Máy cần có WSL và một bản Linux đã thiết lập. Các CLI như Codex, Claude và Node.js cần được cài sẵn trong bản Linux bạn chọn. X-Enterprise dùng chúng trực tiếp.</p></div><div class="help-mini-terminal"><span>ubuntu</span><code>~/projects/your-next-idea <b>❯</b> codex</code></div></div><footer class="modal-footer"><span class="footer-muted">Mọi đường dẫn và lệnh đều do bạn chọn.</span><button class="button primary close-dialog">Bắt đầu thôi<svg class="icon"><use href="#i-arrow"/></svg></button></footer></dialog>
+  <dialog id="help-dialog" class="modal help-modal" aria-labelledby="help-title"><header class="modal-header"><div><span class="modal-eyebrow">BẮT ĐẦU TRONG MỘT PHÚT</span><h2 id="help-title">Từ Windows, thẳng vào dự án.</h2></div><button class="icon-button close-dialog" aria-label="Đóng"><svg class="icon"><use href="#i-close"/></svg></button></header><div class="modal-body"><div class="help-step"><span>01</span><div><h3>Chọn đúng thư mục</h3><p>Trong Ubuntu, mở dự án rồi gõ <code>pwd</code>. Sao chép đường dẫn đó vào mục <strong>Thư mục dự án</strong> khi chỉnh sửa.</p></div></div><div class="help-step"><span>02</span><div><h3>Đặt lệnh bạn muốn chạy</h3><p>Ví dụ <code>codex</code>, <code>claude</code>, <code>npm run dev</code> hoặc lệnh Bash bất kỳ. Mỗi dự án có thể lưu nhiều lệnh.</p></div></div><div class="help-step"><span>03</span><div><h3>Bấm khởi chạy. Bắt đầu làm việc.</h3><p>X-Launch mở terminal, vào đúng thư mục rồi thực thi lệnh. Dùng <strong>Tạo shortcut</strong> để khởi chạy từ Desktop.</p></div></div><div class="help-requirements"><svg class="icon"><use href="#i-info"/></svg><p>Máy cần có WSL và một bản Linux đã thiết lập. Các CLI như Codex, Claude và Node.js cần được cài sẵn trong bản Linux bạn chọn. X-Launch dùng chúng trực tiếp.</p></div><div class="help-mini-terminal"><span>ubuntu</span><code>~/projects/your-next-idea <b>❯</b> codex</code></div></div><footer class="modal-footer"><span class="footer-muted">Mọi đường dẫn và lệnh đều do bạn chọn.</span><button class="button primary close-dialog">Bắt đầu thôi<svg class="icon"><use href="#i-arrow"/></svg></button></footer></dialog>
 
   <dialog id="confirm-dialog" class="modal confirm-modal" aria-labelledby="confirm-title"><header class="modal-header"><div><span class="modal-eyebrow" id="confirm-eyebrow">XÁC NHẬN THAY ĐỔI</span><h2 id="confirm-title">Bạn muốn tiếp tục?</h2></div><button class="icon-button close-dialog" aria-label="Đóng"><svg class="icon"><use href="#i-close"/></svg></button></header><div class="modal-body"><p id="confirm-description"></p><div id="confirm-extra"></div></div><footer class="modal-footer"><button class="button secondary close-dialog">Hủy</button><button class="button primary" id="confirm-action">Tiếp tục</button></footer></dialog>
 
@@ -210,6 +210,6 @@
   <datalist id="distro-list"></datalist>
   <input type="file" id="import-file" accept=".json,application/json" hidden>
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
-  <div id="connection-overlay" class="connection-overlay" hidden><div class="connection-card"><span class="brand-symbol"><span></span><span></span></span><h2 id="connection-title">Đang kết nối X-Enterprise</h2><p id="connection-message">Vui lòng đợi một chút.</p><button class="button primary" id="retry-connection">Thử lại<svg class="icon"><use href="#i-refresh"/></svg></button></div></div>
+  <div id="connection-overlay" class="connection-overlay" hidden><div class="connection-card"><span class="brand-symbol"><span></span><span></span></span><h2 id="connection-title">Đang kết nối X-Launch</h2><p id="connection-message">Vui lòng đợi một chút.</p><button class="button primary" id="retry-connection">Thử lại<svg class="icon"><use href="#i-refresh"/></svg></button></div></div>
 </body>
 </html>

@@ -138,7 +138,7 @@ namespace AILaunch
 
         public static void Validate(Config c)
         {
-            if (c == null || c.version != 1) throw new ArgumentException("Định dạng cấu hình chưa được hỗ trợ. Hãy nhập tệp xuất từ AI-Launch phiên bản 1.");
+            if (c == null || c.version != 1) throw new ArgumentException("Định dạng cấu hình chưa được hỗ trợ. Hãy nhập tệp xuất từ X-Launch phiên bản 1.");
             if (c.projects == null) c.projects = new List<Project>();
             if (c.projects.Count > 200) throw new ArgumentException("Một cấu hình hỗ trợ tối đa 200 dự án.");
             if (c.settings == null) c.settings = new Settings();

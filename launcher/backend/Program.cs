@@ -10,9 +10,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
-[assembly: AssemblyTitle("X-Enterprise")]
+[assembly: AssemblyTitle("X-Launch")]
 [assembly: AssemblyDescription("Your projects. One launch away.")]
-[assembly: AssemblyProduct("X-Enterprise")]
+[assembly: AssemblyProduct("X-Launch")]
 [assembly: AssemblyVersion("1.4.1.0")]
 [assembly: AssemblyFileVersion("1.4.1.0")]
 
@@ -38,7 +38,7 @@ namespace AILaunch
         [STAThread]
         public static int Main(string[] args)
         {
-            string directory = Argument(args, "--config-dir", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AI-Launch"));
+            string directory = Argument(args, "--config-dir", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AI-Launch")); // tên cũ: giữ để không mất cấu hình đã lưu
             string launcher = Argument(args, "--launcher", Assembly.GetExecutingAssembly().Location);
             string launchID = Argument(args, "--launch", "");
             string commandID = Argument(args, "--command", "");
@@ -46,7 +46,7 @@ namespace AILaunch
             string mutexName;
             using (var sha = SHA256.Create()) mutexName = "Local\\AILaunch-" + BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(directory).ToLowerInvariant()))).Replace("-", "").Substring(0, 24);
             try { Directory.CreateDirectory(directory); }
-            catch (Exception e) { Platform.ShowFatal("Không tạo được thư mục cấu hình X-Enterprise.\n\n" + e.Message); return 1; }
+            catch (Exception e) { Platform.ShowFatal("Không tạo được thư mục cấu hình X-Launch.\n\n" + e.Message); return 1; }
             logPath = Path.Combine(directory, "ailaunch.log");
             try { if (File.Exists(logPath) && new FileInfo(logPath).Length > 1048576) File.Move(logPath, logPath + "." + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture) + ".old"); } catch { }
             try
@@ -70,7 +70,7 @@ namespace AILaunch
                     if (!created)
                     {
                         if (FocusExisting(directory)) return 0;
-                        Platform.ShowFatal("X-Enterprise đang mở hoặc đang khởi động. Hãy quay lại cửa sổ X-Enterprise đang có và thử lại sau vài giây.");
+                        Platform.ShowFatal("X-Launch đang mở hoặc đang khởi động. Hãy quay lại cửa sổ X-Launch đang có và thử lại sau vài giây.");
                         return 0;
                     }
                     try
@@ -92,7 +92,7 @@ namespace AILaunch
                 }
                 return 0;
             }
-            catch (Exception e) { Log(e.ToString()); Platform.ShowFatal("X-Enterprise chưa thể mở.\n\n" + e.Message + "\n\nNhật ký: " + logPath); return 1; }
+            catch (Exception e) { Log(e.ToString()); Platform.ShowFatal("X-Launch chưa thể mở.\n\n" + e.Message + "\n\nNhật ký: " + logPath); return 1; }
         }
 
         private static bool FocusExisting(string directory)
@@ -158,7 +158,7 @@ namespace AILaunch
                     }
                     throw new InvalidOperationException("Chưa mở được dự án. " + detail, e);
                 }
-                throw new InvalidOperationException("Chưa xác nhận được yêu cầu mở. Hãy xem terminal hoặc cửa sổ X-Enterprise trước khi thử lại.", e);
+                throw new InvalidOperationException("Chưa xác nhận được yêu cầu mở. Hãy xem terminal hoặc cửa sổ X-Launch trước khi thử lại.", e);
             }
         }
     }
@@ -304,7 +304,7 @@ namespace AILaunch
                     if (origin != "" && origin != BaseURL) { SendJson(stream, 403, new { error="Nguồn yêu cầu không hợp lệ." }); return; }
                     if (r.Path.StartsWith("/api/", StringComparison.Ordinal))
                     {
-                        if (!EqualToken(r.Header("X-AILaunch-Token"), Token)) { SendJson(stream, 401, new { error="Phiên đã hết hạn. Hãy mở lại X-Enterprise." }); return; }
+                        if (!EqualToken(r.Header("X-AILaunch-Token"), Token)) { SendJson(stream, 401, new { error="Phiên đã hết hạn. Hãy mở lại X-Launch." }); return; }
                         lock (activityGate) lastHeartbeat = DateTime.UtcNow;
                         HandleAPI(stream, r); return;
                     }
@@ -359,7 +359,7 @@ namespace AILaunch
             }
             if (r.Method == "GET" && r.Path == "/api/export")
             {
-                Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Encode(store.Snapshot())), "attachment; filename=\"ai-launch-config.json\"", false); return;
+                Send(stream, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(Json.Encode(store.Snapshot())), "attachment; filename=\"x-launch-config.json\"", false); return;
             }
             if (r.Method != "POST") { SendJson(stream, 405, new { error="Method not allowed." }); return; }
             if (!r.Header("Content-Type").StartsWith("application/json", StringComparison.OrdinalIgnoreCase) && r.Body.Length > 0) { SendJson(stream, 415, new { error="Cần nội dung JSON." }); return; }

@@ -396,20 +396,20 @@ def _check_windows_python(env: Env, rep: Report, timeout: float) -> bool:
 def _check_ai_launch(env: Env, rep: Report, host: str) -> None:
     appdata, _, _ = _win_paths(env, host)
     if not appdata:
-        rep.add("ai-launch", INFO, "AI-Launch", "không dò được AppData của Windows")
+        rep.add("ai-launch", INFO, "X-Launch", "không dò được AppData của Windows")
         return
-    path = f"{appdata}/AI-Launch/config.json"
+    path = f"{appdata}/AI-Launch/config.json"  # tên cũ của X-Launch
     text = env.read_text(path)
     if text is None:
-        rep.add("ai-launch", INFO, "AI-Launch chưa có config.json", "sổ repo sẽ phải thêm tay (T-012)")
+        rep.add("ai-launch", INFO, "X-Launch chưa có config.json", "sổ repo sẽ phải thêm tay (T-012)")
         return
     try:
         data = json.loads(text)
         count = len(data.get("projects", [])) if isinstance(data, dict) else 0
     except ValueError:
-        rep.add("ai-launch", WARN, "AI-Launch config.json không đọc được")
+        rep.add("ai-launch", WARN, "X-Launch config.json không đọc được")
         return
-    rep.add("ai-launch", OK, f"AI-Launch có {count} dự án", "T-012 nhập được file này")
+    rep.add("ai-launch", OK, f"X-Launch có {count} dự án", "T-012 nhập được file này")
 
 
 def _check_hub_task(env: Env, rep: Report, timeout: float) -> None:

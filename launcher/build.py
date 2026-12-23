@@ -48,13 +48,15 @@ def build(target: Path) -> None:
             *local,
             "/win32icon:assets/app.ico",
             "/win32manifest:assets/app.manifest",
-            f"/out:{target.resolve() / 'AI-Launch.exe'}",
+            f"/out:{target.resolve() / 'X-Launch.exe'}",
             *sorted((ROOT / "backend").glob("*.cs")),
         ],
         cwd=ROOT,
         check=True,
         timeout=600,
     )
+    # Lối tắt đã tạo và đã ghim trước khi đổi tên vẫn trỏ tới tệp này.
+    shutil.copy2(target / "X-Launch.exe", target / "AI-Launch.exe")
     shutil.copytree(ROOT / "ui", target / "ui", dirs_exist_ok=True)
     shutil.copy2(ROOT / "LICENSE.txt", target)
 

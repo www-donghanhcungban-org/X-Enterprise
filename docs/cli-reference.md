@@ -130,7 +130,7 @@ Quản lý bộ nhớ trên máy
 
 ## `xmcp launcher`
 
-AI-Launch trên Windows
+X-Launch trên Windows
 
 | Tham số | Mô tả |
 |---|---|
@@ -138,7 +138,7 @@ AI-Launch trên Windows
 
 ## `xmcp launcher open`
 
-mở giao diện AI-Launch trên máy
+mở giao diện X-Launch trên máy
 
 | Tham số | Mô tả |
 |---|---|
@@ -146,7 +146,7 @@ mở giao diện AI-Launch trên máy
 
 ## `xmcp launcher sync`
 
-nhập dự án mới từ AI-Launch
+nhập dự án mới từ X-Launch
 
 | Tham số | Mô tả |
 |---|---|
@@ -359,7 +359,7 @@ sổ repo
 
 ## `xmcp repo import`
 
-nhập dự án từ config.json của AI-Launch
+nhập dự án từ config.json của X-Launch
 
 | Tham số | Mô tả |
 |---|---|
