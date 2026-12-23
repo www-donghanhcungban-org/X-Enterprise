@@ -266,8 +266,9 @@ public sealed partial class SystemLauncher : ILauncher
         string folder = path == "~" ? path : path.StartsWith("~/", StringComparison.Ordinal) ? "~/" + Single(path[2..]) : Single(path);
         string script = "cd -- " + folder + " && eval -- " + Single(command);
         string[] arguments = Arguments(distro, script);
-        // Để người dùng đọc được lệnh. PowerShell 5 làm mất nháy kép và lệnh nhiều dòng dán vào dễ hỏng, nên hai trường hợp đó giữ base64.
-        if (script.AsSpan().IndexOfAny('"', '\n') < 0) arguments[^1] = script;
+        // Để người dùng đọc được lệnh. PowerShell 5 làm mất nháy kép, còn tab và ký tự xuống dòng bị ô nhập lệnh nuốt
+        // hoặc tách thành hai lệnh khi dán, nên các trường hợp đó giữ base64.
+        if (!script.Any(c => c == '"' || char.IsControl(c))) arguments[^1] = script;
         return "wsl.exe " + string.Join(' ', arguments.Select(argument => Plain.IsMatch(argument) ? argument : "'" + PowerShellQuote.Replace(argument, "$0$0") + "'"));
     }
 

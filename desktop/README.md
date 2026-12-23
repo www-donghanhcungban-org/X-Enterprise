@@ -77,7 +77,7 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
 - **Kiểm tra** cho biết thư mục còn đó và lệnh nào chưa cài trong Linux, không chạy lệnh nào.
 - Nút lối tắt ở mỗi lệnh tạo biểu tượng ngoài Desktop, bấm vào là chạy thẳng lệnh đó. Giữ `X-Explorer.exe` nguyên chỗ để lối tắt còn dùng được.
 - Nút sao chép ở mỗi lệnh cho một dòng dán vào PowerShell là chạy, ở đúng thư mục dự án.
-- **Cài đặt › Danh sách dự án** xuất cả danh sách ra một tệp để chuyển sang máy khác. Tệp có nguyên nội dung các lệnh, nên đừng gửi đi nếu trong lệnh có mật khẩu hay token. Khi nhập, dự án mới được thêm vào, dự án trùng được cập nhật, dự án khác và cài đặt giữ nguyên. Bấm Hoàn tác để trả lại như cũ. Không lệnh nào tự chạy khi nhập.
+- **Cài đặt › Danh sách dự án** xuất cả danh sách ra một tệp để chuyển sang máy khác. Tệp có nguyên nội dung các lệnh, nên đừng gửi đi nếu trong lệnh có mật khẩu hay token. Khi nhập, dự án mới được thêm vào, dự án trùng mã được cập nhật, dự án khác và cài đặt giữ nguyên. Mỗi dự án có một mã riêng từ lúc thêm, nên cùng một kho mà thêm tay ở hai máy thì nhập xong thành hai mục. Bấm Hoàn tác để trả lại như cũ. Không lệnh nào tự chạy khi nhập.
 - **Cài đặt › Nơi đặt kho mã mới** là thư mục điền sẵn khi tải kho từ Git.
 - Chọn Windows Terminal hay console, và có giữ cửa sổ khi lệnh xong không, ở **Cài đặt**.
 - Thanh bên có thêm máy chủ và công cụ trên máy: ba máy chủ có tập lệnh kết nối ở `C:\VPS`, các máy chủ trong `~/.ssh/config` (mỗi dòng `Host` một tên, không đọc `Include`), Qwen, trợ lý hồ sơ. Bấm là mở. Thứ thiếu tệp thì không hiện.
