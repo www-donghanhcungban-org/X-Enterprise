@@ -72,7 +72,7 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
 - Bấm đúp vào dự án, hoặc bấm ▶ ở cuối dòng, để mở bằng cách mặc định của nó. Bấm một lần để xem mọi lệnh.
 - Thêm dự án bằng cách dán đường dẫn Windows (`C:\X-Enterprise`) hoặc Linux (`~/du-an`). Để trống tên thì lấy tên thư mục.
 - **Xem tệp** mở thư mục dự án ở một tab mới trong trang Tệp, kể cả thư mục nằm trong Linux.
-- Dán địa chỉ kho mã vào ô **Tải từ Git** thì ứng dụng tải về rồi mới thêm. Đường dẫn được điền sẵn theo kiểu hai thư mục cùng tên (`~/projects/kho/kho`). Chỉ nhận HTTPS và SSH, không chạy hook của kho vừa tải. Kho riêng tư cần đăng nhập Git trong Ubuntu trước.
+- Dán địa chỉ kho mã vào ô **Tải từ Git** thì ứng dụng tải về rồi mới thêm. Đường dẫn được điền sẵn theo kiểu hai thư mục cùng tên (`~/projects/kho/kho`). Chỉ nhận HTTPS và SSH, không chạy hook của kho vừa tải. Kho riêng tư cần đăng nhập Git trong Ubuntu trước. Tải chạy nền, vẫn dùng được các dự án khác trong lúc chờ.
 - **Kiểm tra** cho biết thư mục còn đó và lệnh nào chưa cài trong Linux, không chạy lệnh nào.
 - Nút lối tắt ở mỗi lệnh tạo biểu tượng ngoài Desktop, bấm vào là chạy thẳng lệnh đó. Giữ `X-Explorer.exe` nguyên chỗ để lối tắt còn dùng được.
 - Chọn Windows Terminal hay console, và có giữ cửa sổ khi lệnh xong không, ở **Cài đặt**.
