@@ -269,6 +269,25 @@ class DrawingTests(unittest.TestCase):
                         ImageChops.difference(made, Image.new("RGB", made.size, draw.BACK)).getbbox()
                     )
 
+    def test_a_scene_that_has_settled_looks_exactly_as_if_drawn_again(self):
+        # Ảnh có hoa văn, để máy quay dịch một chút cũng thấy khác.
+        across, around = Image.linear_gradient("L"), Image.radial_gradient("L")
+        for name, bands in (("a", (across, around, across.rotate(90))), ("b", (around, across, around))):
+            Image.merge("RGB", bands).resize((1180, 780)).save(self.root / f"{name}.png")
+        after = {"after": str(self.root / "b.png")}
+        for kind in draw.KINDS:
+            for extra in ({}, after):
+                for slot in (1.0, 14.0):
+                    lesson = self.lesson(kind, focus=[60, 60, 400, 260], click=[90, 80], **extra)
+                    lesson["scenes"][1]["slot"] = slot
+                    view = draw.Scene(lesson, 1)
+                    # Người gọi vẽ phụ đề lên khung nhận được; khung giữ lại không được dính.
+                    view.frame(view.calm).paste((255, 0, 0), (0, 0, 400, 400))
+                    late = max(view.calm, slot) + draw.CHANGE
+                    with self.subTest(kind=kind, extra=sorted(extra), slot=slot):
+                        self.assertEqual(view.frame(late).tobytes(), view.draw(late).tobytes())
+                        self.assertNotEqual(view.draw(0.9).tobytes(), view.draw(late).tobytes())
+
     def test_the_camera_never_leaves_the_screenshot(self):
         for kind in draw.KINDS:
             for focus in ([0, 0, 40, 40], [1140, 740, 1180, 780], [0, 0, 1180, 780]):

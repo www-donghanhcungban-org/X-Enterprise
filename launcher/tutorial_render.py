@@ -179,6 +179,20 @@ class Scene:
             ImageDraw.Draw(self.rounded).rounded_rectangle(
                 (0, 0, wide - 1, high - 1), 16 * self.scale, fill=255
             )
+        self.calm = self.settles()
+        self.last: Image.Image | None = None
+
+    def settles(self) -> float:
+        """When every movement in the scene is over. Frames after this moment are all the same."""
+        ends = [delay + 0.5 for _, delay in self.blocks]
+        if self.shots:
+            # Máy quay phóng tới vùng nhấn, hoặc lùi chậm; rồi vùng nhấn sáng lên.
+            ends += [1.8, min(3.5, max(self.seconds, 1)) if self.look.camera == "drift" else 0.0]
+            if len(self.shots) == 2:
+                ends.append(0.3 * self.seconds + 1.8)
+            if self.data.get("click"):
+                ends.append(2.7)
+        return max(ends, default=0.0) + 0.05
 
     def place_shot(self) -> tuple[int, int, int, int]:
         """A wide frame shows the whole screenshot, so its place takes the screenshot's own shape."""
@@ -412,6 +426,14 @@ class Scene:
         made.paste(arrow, (round(x), round(y)), arrow)
 
     def frame(self, t: float) -> Image.Image:
+        """A picture the caller may draw on. Most of a scene stands still, so its last frame is drawn once."""
+        if t < self.calm:
+            return self.draw(t)
+        if self.last is None:
+            self.last = self.draw(t)
+        return self.last.copy()
+
+    def draw(self, t: float) -> Image.Image:
         settled = all(t >= delay + 0.5 for _, delay in self.blocks)
         made = (self.full if settled else self.bare).copy()
         if not settled:
