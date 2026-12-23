@@ -5,6 +5,7 @@
 ### Added
 
 - Trang Tệp tìm được trong mọi thư mục con, có khung xem trước cho ảnh, bản vẽ, PDF, Excel, video và văn bản, kéo thả tệp giữa thư mục, tab và File Explorer, và hoàn tác khi chuyển nhầm.
+- Trang Tệp có kiểu xem lưới ảnh: thấy ngay hình của bản vẽ, PDF, ảnh, Word và video trong thư mục.
 - Explorer có trang Studio: đọc văn bản tiếng Việt và tiếng Anh, nhân bản giọng khi chủ giọng đồng ý, dựng video hướng dẫn với năm thể loại. Chạy trên máy bằng GPU, tự chuyển sang CPU khi GPU bận.
 - Trang Studio soạn được bài hướng dẫn ngay trong ứng dụng: thêm nhiều ảnh một lúc hoặc dán ảnh vừa chụp, khoanh chỗ cần nhấn bằng chuột, gõ lời đọc, sắp xếp cảnh.
 - Trang Studio có từ điển phát âm: dạy máy đọc từ viết tắt và tên riêng, nghe thử trước khi lưu.
@@ -27,6 +28,7 @@
 
 ### Fixed
 
+- Page Up và Page Down trong trang Tệp chuyển mục đang chọn. Trước đây chỉ cuộn danh sách.
 - Nhảy tới một tệp trong trang Tệp giữ đúng tệp được chọn khi danh sách đọc lại ngay sau đó, kể cả khi thư mục chứa tệp đang mở sẵn.
 - Shift+Enter trong ô câu hỏi trên Windows chèn đúng một ký tự xuống dòng. Tên ứng dụng không còn đè lên nút ở góc trái.
 - Giữ dữ liệu khi gỡ bản mới. Trước khi nâng cấp, dừng hub và sao lưu toàn bộ thư mục dữ liệu. Tránh chạy trình gỡ 0.4.0 trên thư mục chứa dữ liệu.

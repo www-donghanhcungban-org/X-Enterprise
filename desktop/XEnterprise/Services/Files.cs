@@ -29,6 +29,8 @@ public interface IFiles
     Task<IReadOnlyList<FileItem>> ListAsync(string folder, CancellationToken cancel);
     IAsyncEnumerable<IReadOnlyList<FileItem>> FindAsync(string folder, string name, bool hidden, CancellationToken cancel);
     Task<Preview> PreviewAsync(FileItem item, CancellationToken cancel);
+    /// <summary>Ảnh nhỏ cho lưới. Null khi loại tệp này không có ảnh.</summary>
+    Task<Avalonia.Media.Imaging.Bitmap?> ThumbAsync(FileItem item, CancellationToken cancel);
     Task<FolderSize> MeasureAsync(string folder, CancellationToken cancel);
     IReadOnlyList<FileItem> Drives();
     bool FolderExists(string path);
