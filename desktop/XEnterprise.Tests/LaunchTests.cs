@@ -677,7 +677,7 @@ public class LaunchTests
         Assert.False(launch.IsEditing);
         Assert.Equal(text, File.ReadAllText(ConfigFile(host)));
         File.WriteAllText(ConfigFile(host), Saved);
-        Click(host, Button(host, "Đọc lại"));
+        Click(host, Button(host, "Thử lại"));
         Assert.Equal("X-Hub", launch.Selected!.Name);
     }, host => Seed(host, text));
 

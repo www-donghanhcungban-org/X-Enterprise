@@ -46,6 +46,9 @@
 
   <FontFamily x:Key="MonoFont">Cascadia Code, Cascadia Mono, Consolas, SF Mono, DejaVu Sans Mono, monospace</FontFamily>
 
+  <!-- Bề rộng cột nội dung của mọi trang đọc theo một cột, để mép trái đứng yên khi đổi trang. -->
+  <x:Double x:Key="ColumnWidth">760</x:Double>
+
   <!-- Nét vẽ trên lưới 20×20. -->
   <StreamGeometry x:Key="IconPrompt">M7,4.5 L13,10 L7,15.5</StreamGeometry>
   <StreamGeometry x:Key="IconCursor">M4,14.5 L16,14.5</StreamGeometry>

@@ -7,27 +7,10 @@
              x:DataType="vm:MainViewModel"
              KeyboardNavigation.TabNavigation="Cycle">
   <UserControl.Styles>
-    <Style Selector="Grid.option">
-      <Setter Property="ColumnSpacing" Value="20" />
-      <Setter Property="MinHeight" Value="40" />
-      <Setter Property="Margin" Value="0,6" />
-    </Style>
     <Style Selector="TextBlock.section">
       <Setter Property="Foreground" Value="{DynamicResource Mint}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Margin" Value="0,26,0,8" />
-    </Style>
-    <Style Selector="ComboBox">
-      <Setter Property="MinWidth" Value="190" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
-    </Style>
-    <Style Selector="ToggleSwitch">
-      <Setter Property="OnContent" Value="" />
-      <Setter Property="OffContent" Value="" />
-      <Setter Property="MinWidth" Value="0" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Margin" Value="0,0,-12,0" />
     </Style>
   </UserControl.Styles>
   <Panel>
@@ -35,7 +18,7 @@
     <Border Classes="sheet" MaxWidth="640" Margin="20,56,20,24" VerticalAlignment="Center" Background="{DynamicResource Page}">
       <Grid RowDefinitions="Auto,*">
         <Grid ColumnDefinitions="*,Auto" Margin="28,18,14,6">
-          <TextBlock Text="Cài đặt" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Classes="subtitle" Text="Cài đặt" />
           <Button Grid.Column="1" x:Name="Close" Classes="square" Command="{Binding ToggleSettingsCommand}" ToolTip.Tip="Đóng (Esc)" AutomationProperties.Name="Đóng">
             <c:Icon Data="{StaticResource IconClose}" />
           </Button>
@@ -44,59 +27,37 @@
           <StackPanel Margin="28,0,28,28" DataContext="{Binding Options}">
 
             <TextBlock Classes="section" Text="Gõ tiếng Việt" Margin="0,8,0,8" />
-            <Grid Classes="option" ColumnDefinitions="*,Auto">
-              <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="Bộ gõ X-Typing" />
-                <TextBlock Classes="faint" Text="{Binding TypingStatus}" TextWrapping="Wrap" />
-              </StackPanel>
-              <ComboBox Grid.Column="1" SelectedIndex="{Binding TypingIndex}" VerticalAlignment="Center" AutomationProperties.Name="Bộ gõ X-Typing">
+            <c:Option Title="Bộ gõ X-Typing" Note="{Binding TypingStatus}">
+              <ComboBox SelectedIndex="{Binding TypingIndex}" AutomationProperties.Name="Bộ gõ X-Typing">
                 <ComboBoxItem Content="Tự động" />
                 <ComboBoxItem Content="Luôn dùng tích hợp" />
                 <ComboBoxItem Content="Tắt" />
               </ComboBox>
-            </Grid>
-            <Grid Classes="option" ColumnDefinitions="*,Auto">
-              <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="Tự sửa từ sai" />
-                <TextBlock Classes="faint" Text="Sửa lỗi gõ và giữ nguyên từ tiếng Anh khi bấm dấu cách. Backspace để lấy lại." TextWrapping="Wrap" />
-              </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCorrect}" AutomationProperties.Name="Tự sửa từ sai" />
-            </Grid>
-            <Grid Classes="option" ColumnDefinitions="*,Auto" IsEnabled="{Binding AutoCorrect}">
-              <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="Soát cả câu" />
-                <TextBlock Classes="faint" Text="Sửa từ gần như chắc chắn sai dựa vào từ bên cạnh, ví dụ xây dưng. Chạy trong máy, không dùng AI." TextWrapping="Wrap" />
-              </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding Sentences}" AutomationProperties.Name="Soát cả câu" />
-            </Grid>
-            <Grid Classes="option" ColumnDefinitions="*,Auto">
-              <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="Viết hoa đầu câu" />
-                <TextBlock Classes="faint" Text="Trong ô câu hỏi. Xoá chữ hoa rồi gõ lại để giữ chữ thường." TextWrapping="Wrap" />
-              </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding Capitals}" AutomationProperties.Name="Viết hoa đầu câu" />
-            </Grid>
-            <Grid Classes="option" ColumnDefinitions="*,Auto">
-              <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="Đặt dấu kiểu mới" />
-                <TextBlock Classes="faint" Text="hoà, thuý thay cho hòa, thúy" />
-              </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding ModernTone}" AutomationProperties.Name="Đặt dấu kiểu mới" />
-            </Grid>
+            </c:Option>
+            <c:Option Title="Tự sửa từ sai" Note="Sửa lỗi gõ và giữ nguyên từ tiếng Anh khi bấm dấu cách. Backspace để lấy lại.">
+              <ToggleSwitch IsChecked="{Binding AutoCorrect}" AutomationProperties.Name="Tự sửa từ sai" />
+            </c:Option>
+            <c:Option Title="Soát cả câu" Note="Sửa từ gần như chắc chắn sai dựa vào từ bên cạnh, ví dụ xây dưng. Chạy trong máy, không dùng AI." IsEnabled="{Binding AutoCorrect}">
+              <ToggleSwitch IsChecked="{Binding Sentences}" AutomationProperties.Name="Soát cả câu" />
+            </c:Option>
+            <c:Option Title="Viết hoa đầu câu" Note="Trong ô câu hỏi. Xoá chữ hoa rồi gõ lại để giữ chữ thường.">
+              <ToggleSwitch IsChecked="{Binding Capitals}" AutomationProperties.Name="Viết hoa đầu câu" />
+            </c:Option>
+            <c:Option Title="Đặt dấu kiểu mới" Note="hoà, thuý thay cho hòa, thúy">
+              <ToggleSwitch IsChecked="{Binding ModernTone}" AutomationProperties.Name="Đặt dấu kiểu mới" />
+            </c:Option>
 
             <TextBlock Classes="section" Text="Giao diện" />
-            <Grid Classes="option" ColumnDefinitions="*,Auto">
-              <TextBlock Text="Chủ đề" VerticalAlignment="Center" />
-              <ComboBox Grid.Column="1" SelectedIndex="{Binding ThemeIndex}" VerticalAlignment="Center" AutomationProperties.Name="Chủ đề">
+            <c:Option Title="Chủ đề">
+              <ComboBox SelectedIndex="{Binding ThemeIndex}" AutomationProperties.Name="Chủ đề">
                 <ComboBoxItem Content="Tối" />
                 <ComboBoxItem Content="Sáng" />
                 <ComboBoxItem Content="Theo Windows" />
               </ComboBox>
-            </Grid>
-            <Grid Classes="option" ColumnDefinitions="*,Auto">
-              <TextBlock Text="{Binding TextSize, StringFormat='Cỡ chữ hội thoại: {0:0}'}" VerticalAlignment="Center" />
-              <Slider Grid.Column="1" Minimum="12" Maximum="22" TickFrequency="1" IsSnapToTickEnabled="True" Width="190" Value="{Binding TextSize}" AutomationProperties.Name="Cỡ chữ hội thoại" />
-            </Grid>
+            </c:Option>
+            <c:Option Title="{Binding TextSize, StringFormat='Cỡ chữ hội thoại: {0:0}'}">
+              <Slider Minimum="12" Maximum="22" TickFrequency="1" IsSnapToTickEnabled="True" Width="190" Value="{Binding TextSize}" AutomationProperties.Name="Cỡ chữ hội thoại" />
+            </c:Option>
 
             <TextBlock Classes="section" Text="Trợ lý" />
             <TextBlock Text="Chỉ dẫn chung" />
@@ -109,38 +70,25 @@
 
             <StackPanel DataContext="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Launch}">
               <TextBlock Classes="section" Text="X-Launch" />
-              <Grid Classes="option" ColumnDefinitions="*,Auto">
-                <TextBlock Text="Mở lệnh trong" VerticalAlignment="Center" />
-                <ComboBox Grid.Column="1" x:Name="TerminalChoice" SelectedIndex="{Binding TerminalIndex}" VerticalAlignment="Center" IsEnabled="{Binding !HasProblem}" AutomationProperties.Name="Mở lệnh trong">
+              <c:Option Title="Mở lệnh trong">
+                <ComboBox x:Name="TerminalChoice" SelectedIndex="{Binding TerminalIndex}" IsEnabled="{Binding !HasProblem}" AutomationProperties.Name="Mở lệnh trong">
                   <ComboBoxItem Content="Tự chọn" />
                   <ComboBoxItem Content="Windows Terminal" />
                   <ComboBoxItem Content="Console" />
                 </ComboBox>
-              </Grid>
-              <Grid Classes="option" ColumnDefinitions="*,Auto">
-                <StackPanel VerticalAlignment="Center" Spacing="3">
-                  <TextBlock Text="Giữ cửa sổ khi lệnh xong" />
-                  <TextBlock Classes="faint" Text="Khi tắt, cửa sổ tự đóng nếu lệnh chạy không lỗi." TextWrapping="Wrap" />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1" IsChecked="{Binding KeepOpen}" IsEnabled="{Binding !HasProblem}" AutomationProperties.Name="Giữ cửa sổ khi lệnh xong" />
-              </Grid>
-              <Grid Classes="option" ColumnDefinitions="*,Auto">
-                <StackPanel VerticalAlignment="Center" Spacing="3">
-                  <TextBlock Text="Máy chủ SSH" />
-                  <TextBlock Classes="faint" Text="Mỗi dòng Host có một tên trong tệp .ssh\config thành một máy chủ ở thanh bên của X-Launch. Không đọc tệp Include." TextWrapping="Wrap" />
-                </StackPanel>
-                <Button Grid.Column="1" Classes="pill" Content="Sửa tệp" Command="{Binding EditServersCommand}" VerticalAlignment="Center" />
-              </Grid>
-              <Grid Classes="option" ColumnDefinitions="*,Auto">
-                <StackPanel VerticalAlignment="Center" Spacing="3">
-                  <TextBlock Text="Danh sách dự án" />
-                  <TextBlock Classes="faint" Text="Xuất ra tệp để chuyển sang máy khác. Nhập thì thêm dự án mới và cập nhật dự án trùng mã, không bỏ dự án nào." TextWrapping="Wrap" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsEnabled="{Binding !HasProblem}">
+              </c:Option>
+              <c:Option Title="Giữ cửa sổ khi lệnh xong" Note="Khi tắt, cửa sổ tự đóng nếu lệnh chạy không lỗi.">
+                <ToggleSwitch IsChecked="{Binding KeepOpen}" IsEnabled="{Binding !HasProblem}" AutomationProperties.Name="Giữ cửa sổ khi lệnh xong" />
+              </c:Option>
+              <c:Option Title="Máy chủ SSH" Note="Mỗi dòng Host có một tên trong tệp .ssh\config thành một máy chủ ở thanh bên của X-Launch. Không đọc tệp Include.">
+                <Button Classes="pill" Content="Sửa tệp" Command="{Binding EditServersCommand}" />
+              </c:Option>
+              <c:Option Title="Danh sách dự án" Note="Xuất ra tệp để chuyển sang máy khác. Nhập thì thêm dự án mới và cập nhật dự án trùng mã, không bỏ dự án nào.">
+                <StackPanel Orientation="Horizontal" Spacing="6" IsEnabled="{Binding !HasProblem}">
                   <Button Classes="pill" Content="Nhập" Click="OnImport" AutomationProperties.HelpText="Danh sách dự án" />
                   <Button Classes="pill" Content="Xuất" Click="OnExport" AutomationProperties.HelpText="Danh sách dự án" />
                 </StackPanel>
-              </Grid>
+              </c:Option>
               <TextBlock Text="Nơi đặt kho mã mới" Margin="0,12,0,0" />
               <TextBlock Classes="faint" Text="Điền sẵn khi tải kho mã từ Git." Margin="0,3,0,8" TextWrapping="Wrap" />
               <TextBox x:Name="ParentFolder" Classes="field" Text="{Binding Parent, UpdateSourceTrigger=LostFocus}" MaxLength="2048" PlaceholderText="C:\X-Enterprise hoặc ~/projects"
@@ -148,13 +96,9 @@
             </StackPanel>
 
             <TextBlock Classes="section" Text="Riêng tư" />
-            <Grid Classes="option" ColumnDefinitions="*,Auto">
-              <StackPanel VerticalAlignment="Center" Spacing="3">
-                <TextBlock Text="Lưu hội thoại trên máy này" />
-                <TextBlock Classes="faint" Text="Khi tắt, hội thoại mới mất khi đóng ứng dụng. Hội thoại đã lưu vẫn còn." TextWrapping="Wrap" />
-              </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding SaveHistory}" AutomationProperties.Name="Lưu hội thoại trên máy này" />
-            </Grid>
+            <c:Option Title="Lưu hội thoại trên máy này" Note="Khi tắt, hội thoại mới mất khi đóng ứng dụng. Hội thoại đã lưu vẫn còn.">
+              <ToggleSwitch IsChecked="{Binding SaveHistory}" AutomationProperties.Name="Lưu hội thoại trên máy này" />
+            </c:Option>
           </StackPanel>
         </ScrollViewer>
       </Grid>

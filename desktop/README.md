@@ -75,7 +75,7 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
 - **Xem tệp** mở thư mục dự án ở một tab mới trong trang Tệp, kể cả thư mục nằm trong Linux.
 - Dán địa chỉ kho mã vào ô **Tải từ Git** thì ứng dụng tải về rồi mới thêm. Đường dẫn được điền sẵn theo kiểu hai thư mục cùng tên (`~/projects/kho/kho`). Chỉ nhận HTTPS và SSH, không chạy hook của kho vừa tải. Kho riêng tư cần đăng nhập Git trong Ubuntu trước. Tải chạy nền, vẫn dùng được các dự án khác trong lúc chờ.
 - **Kiểm tra** cho biết thư mục còn đó và lệnh nào chưa cài trong Linux, không chạy lệnh nào.
-- Nút lối tắt ở mỗi lệnh tạo biểu tượng ngoài Desktop, bấm vào là chạy thẳng lệnh đó. Giữ `X-Explorer.exe` nguyên chỗ để lối tắt còn dùng được.
+- Nút lối tắt ở mỗi lệnh tạo biểu tượng trên màn hình nền, bấm vào là chạy thẳng lệnh đó. Giữ `X-Explorer.exe` nguyên chỗ để lối tắt còn dùng được.
 - Nút sao chép ở mỗi lệnh cho một dòng dán vào PowerShell là chạy, ở đúng thư mục dự án.
 - **Cài đặt › Danh sách dự án** xuất cả danh sách ra một tệp để chuyển sang máy khác. Tệp có nguyên nội dung các lệnh, nên đừng gửi đi nếu trong lệnh có mật khẩu hay token. Khi nhập, dự án mới được thêm vào, dự án trùng mã được cập nhật, dự án khác và cài đặt giữ nguyên. Mỗi dự án có một mã riêng từ lúc thêm, nên cùng một kho mà thêm tay ở hai máy thì nhập xong thành hai mục. Bấm Hoàn tác để trả lại như cũ. Không lệnh nào tự chạy khi nhập.
 - **Cài đặt › Nơi đặt kho mã mới** là thư mục điền sẵn khi tải kho từ Git.

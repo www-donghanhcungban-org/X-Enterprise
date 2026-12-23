@@ -9,7 +9,7 @@
 
     <!-- Hội thoại -->
     <ScrollViewer x:Name="Thread" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !Current.IsEmpty}">
-      <ItemsControl ItemsSource="{Binding Current.Messages}" MaxWidth="792" Margin="24,8,24,28"
+      <ItemsControl ItemsSource="{Binding Current.Messages}" MaxWidth="{StaticResource ColumnWidth}" Margin="28,8,28,28"
                     TextElement.FontSize="{Binding TextSize}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:MessageViewModel">
@@ -29,8 +29,8 @@
                         VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,4,0,0" AutomationProperties.Name="Trợ lý" />
                 <c:AnswerView Grid.Column="1" IsVisible="{Binding HasText}" />
                 <TextBlock Grid.Column="1" Classes="soft" IsVisible="{Binding IsWaiting}" Text="Đang chờ model…" />
-                <Border Grid.Row="1" Grid.Column="1" IsVisible="{Binding HasNotice}" Background="{DynamicResource WarnTint}" CornerRadius="8" Padding="12,8" Margin="0,10,0,0" HorizontalAlignment="Left">
-                  <SelectableTextBlock Text="{Binding Notice}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" FontSize="13.5" />
+                <Border Grid.Row="1" Grid.Column="1" IsVisible="{Binding HasNotice}" Classes="notice" Margin="0,10,0,0" HorizontalAlignment="Left">
+                  <SelectableTextBlock Text="{Binding Notice}" TextWrapping="Wrap" FontSize="13.5" />
                 </Border>
                 <StackPanel Grid.Row="2" Grid.Column="1" Classes="reveal" Classes.always="{Binding IsLast}" Orientation="Horizontal"
                             Margin="-7,6,0,0" IsVisible="{Binding CanAct}">
@@ -62,7 +62,7 @@
 
     <!-- Lúc chưa có gì -->
     <ScrollViewer IsVisible="{Binding Current.IsEmpty}" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel VerticalAlignment="Center" MaxWidth="744" Margin="24,16">
+      <StackPanel VerticalAlignment="Center" MaxWidth="{StaticResource ColumnWidth}" Margin="28,16">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="-6,0,0,14">
           <c:Icon Data="{StaticResource IconPrompt}" Size="44" Weight="5" TextElement.Foreground="{DynamicResource Mint}" />
           <c:Icon Data="{StaticResource IconCursor}" Size="44" Weight="5" Margin="-12,0,0,0" TextElement.Foreground="{DynamicResource Mint}" />
@@ -77,7 +77,7 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:Starter">
-              <Button Classes="row" Padding="16,13" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="10"
+              <Button Classes="row" Padding="16,13" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="10" AutomationProperties.Name="{Binding Title}"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).UseStarterCommand}" CommandParameter="{Binding}">
                 <StackPanel Spacing="4">
                   <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
@@ -89,7 +89,7 @@
         </ItemsControl>
 
         <!-- Chưa có LM Studio: ba bước, tự nối lại khi máy chủ lên. -->
-        <Border IsVisible="{Binding IsOffline}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="20,18">
+        <Border Classes="panel" IsVisible="{Binding IsOffline}">
           <StackPanel Spacing="12">
             <TextBlock Classes="heading" Text="Bật LM Studio để bắt đầu" />
             <StackPanel Spacing="7">
@@ -104,7 +104,7 @@
             <TextBlock Classes="faint" Text="{Binding LinkProblem}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
-        <Border IsVisible="{Binding HasNoModel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="20,18">
+        <Border Classes="panel" IsVisible="{Binding HasNoModel}">
           <StackPanel Spacing="10">
             <TextBlock Classes="heading" Text="LM Studio đang chạy nhưng chưa có model" />
             <TextBlock Classes="soft" TextWrapping="Wrap" Text="Tải một model trong LM Studio. Ứng dụng sẽ tự nhận ra." />
@@ -114,12 +114,12 @@
     </ScrollViewer>
 
     <!-- Ô soạn -->
-    <StackPanel Grid.Row="1" MaxWidth="792" Margin="24,0,24,16">
+    <StackPanel Grid.Row="1" MaxWidth="{StaticResource ColumnWidth}" Margin="28,0,28,16">
       <Border Classes="sheet" IsVisible="{Binding IsSlashOpen}" Padding="6" Margin="0,0,0,8">
         <ItemsControl ItemsSource="{Binding Slash}" x:Name="SlashList">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:SlashCommand">
-              <Button Classes="row" Focusable="False" Padding="12,7"
+              <Button Classes="row" Focusable="False" Padding="12,7" AutomationProperties.Name="{Binding Title}"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RunSlashCommand}" CommandParameter="{Binding}">
                 <Grid ColumnDefinitions="110,*,Auto">
                   <TextBlock Text="{Binding Name}" FontFamily="{StaticResource MonoFont}" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource Mint}" />
@@ -133,9 +133,9 @@
       </Border>
 
       <Grid IsVisible="{Binding !Current.IsEmpty}">
-        <Border IsVisible="{Binding IsOffline}" Background="{DynamicResource WarnTint}" CornerRadius="10" Padding="14,6,6,6" Margin="0,0,0,8">
+        <Border Classes="notice" IsVisible="{Binding IsOffline}" Padding="14,6,6,6" Margin="0,0,0,8">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="{Binding LinkProblem}" Foreground="{DynamicResource Warn}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding LinkProblem}" VerticalAlignment="Center" TextWrapping="Wrap" />
             <Button Grid.Column="1" Classes="flat" Content="Thử lại" Command="{Binding RefreshModelsCommand}" />
           </Grid>
         </Border>
@@ -162,7 +162,7 @@
                 <TextBlock Text="X-Typing" FontSize="13" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Grid.Column="1" Classes="flat" Padding="8,5" Click="OnSlashClick" ToolTip.Tip="Xem lệnh" Focusable="False">
+            <Button Grid.Column="1" Classes="flat" Padding="8,5" Click="OnSlashClick" ToolTip.Tip="Xem lệnh" AutomationProperties.Name="Xem lệnh" Focusable="False">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <c:Icon Data="{StaticResource IconSlash}" Size="15" />
                 <TextBlock Text="Lệnh" FontSize="13" VerticalAlignment="Center" />

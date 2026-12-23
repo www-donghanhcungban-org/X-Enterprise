@@ -8,6 +8,13 @@
       <ResourceDictionary.ThemeDictionaries>
         <!-- Màu của phần Markdown theo cùng bảng màu. -->
         <ResourceDictionary x:Key="Dark">
+          <!-- Fluent vẽ dấu trắng lên nền bạc hà, gần như không thấy. -->
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#06231A" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#06231A" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#06231A" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFill" Color="#06231A" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPointerOver" Color="#06231A" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPressed" Color="#06231A" />
           <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#06231A" />
           <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#06231A" />
           <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#06231A" />
@@ -70,6 +77,16 @@
     <Setter Property="FontSize" Value="12" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontSize" Value="24" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.subtitle">
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
   <Style Selector="TextBlock.heading">
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -125,6 +142,9 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource LineStrong}" />
   </Style>
+  <Style Selector="Button.current">
+    <Setter Property="AutomationProperties.HelpText" Value="Đang chọn" />
+  </Style>
   <Style Selector="Button.current /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Picked}" />
     <Setter Property="Foreground" Value="{DynamicResource Ink}" />
@@ -150,6 +170,14 @@
     <Setter Property="Background" Value="{DynamicResource Hover}" />
     <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
   </Style>
+  <!-- Việc không lấy lại được. Phải đứng sau các kiểu main và danger ở trên. -->
+  <Style Selector="Button.main.danger">
+    <Setter Property="Background" Value="{DynamicResource Danger}" />
+  </Style>
+  <Style Selector="Button.main.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.main.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Danger}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnMint}" />
+  </Style>
   <Style Selector="Button.round">
     <Setter Property="Width" Value="34" />
     <Setter Property="Height" Value="34" />
@@ -164,6 +192,21 @@
     <Setter Property="FocusAdorner">
       <FocusAdornerTemplate>
         <Border BorderThickness="2" BorderBrush="{DynamicResource Mint}" CornerRadius="9" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <!-- Nút nền bạc hà: viền cùng màu nền thì không thấy, nên dùng màu chữ và đẩy ra ngoài mép. -->
+  <Style Selector="Button.main">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="2" BorderBrush="{DynamicResource Ink}" CornerRadius="11" Margin="-3" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.way">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderThickness="2" BorderBrush="{DynamicResource Ink}" CornerRadius="13" Margin="-3" />
       </FocusAdornerTemplate>
     </Setter>
   </Style>
@@ -220,7 +263,70 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Mint}" />
   </Style>
 
-  <!-- Thẻ nổi: danh sách model, lệnh, cài đặt -->
+  <!-- Ô chọn cùng cỡ và cùng nền với ô nhập đứng cạnh nó. -->
+  <Style Selector="ComboBox">
+    <Setter Property="MinWidth" Value="220" />
+    <Setter Property="MinHeight" Value="35" />
+    <Setter Property="Background" Value="{DynamicResource Page}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="ComboBox:pointerover /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource Page}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Mint}" />
+  </Style>
+  <Style Selector="ToggleSwitch">
+    <Setter Property="OnContent" Value="" />
+    <Setter Property="OffContent" Value="" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="0,0,-12,0" />
+  </Style>
+  <Style Selector="c|Option">
+    <Setter Property="MinHeight" Value="40" />
+    <Setter Property="Margin" Value="0,6" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+          <StackPanel VerticalAlignment="Center" Spacing="3">
+            <TextBlock Text="{TemplateBinding Title}" TextWrapping="Wrap" />
+            <TextBlock Classes="faint" Text="{TemplateBinding Note}" TextWrapping="Wrap" IsVisible="{TemplateBinding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+          <ContentPresenter Grid.Column="1" Name="PART_ContentPresenter" Content="{TemplateBinding Content}" VerticalAlignment="Center" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+
+  <!-- Thẻ nằm trong trang -->
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{DynamicResource Raised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="18,14" />
+  </Style>
+  <!-- Lời báo lỗi trong trang -->
+  <Style Selector="Border.notice">
+    <Setter Property="Background" Value="{DynamicResource WarnTint}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Warn}" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="14,8" />
+  </Style>
+  <!-- Một dòng của danh sách trong trang -->
+  <Style Selector="Border.item">
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="0,8" />
+  </Style>
+  <!-- Chân trang giữ nút chính, luôn thấy khi nội dung phía trên cuộn -->
+  <Style Selector="Border.footer">
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="28,12" />
+  </Style>
+
+  <!-- Thẻ nổi trên trang: danh sách model, lệnh, cài đặt, thông báo -->
   <Style Selector="Border.sheet">
     <Setter Property="Background" Value="{DynamicResource Raised}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
@@ -261,6 +367,10 @@
     <Setter Property="Padding" Value="11,5" />
     <Setter Property="MinHeight" Value="28" />
     <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <!-- Cửa sổ hẹp: đủ chỗ cho bốn trang và bốn mục của Studio ở bề rộng nhỏ nhất. -->
+  <Style Selector="Grid.narrow Button.page">
+    <Setter Property="Padding" Value="7,5" />
   </Style>
   <Style Selector="Button.page:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Hover}" />
@@ -425,7 +535,7 @@
     <Setter Property="Background" Value="{DynamicResource MintTint}" />
     <Setter Property="Foreground" Value="{DynamicResource Mint}" />
   </Style>
-  <Style Selector="Button.square:disabled /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.square:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.square:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.square:checked:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource LineStrong}" />
   </Style>

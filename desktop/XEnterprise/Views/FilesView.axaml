@@ -24,7 +24,7 @@
                 ToolTip.Tip="Lên một cấp (Alt+↑)" AutomationProperties.Name="Lên một cấp">
           <c:Icon Data="{StaticResource IconUp}" />
         </Button>
-        <Button Classes="square" Command="{Binding RefreshCommand}" ToolTip.Tip="Đọc lại (F5)" AutomationProperties.Name="Đọc lại">
+        <Button Classes="square" Command="{Binding RefreshCommand}" ToolTip.Tip="Làm mới (F5)" AutomationProperties.Name="Làm mới">
           <c:Icon Data="{StaticResource IconRetry}" />
         </Button>
       </StackPanel>

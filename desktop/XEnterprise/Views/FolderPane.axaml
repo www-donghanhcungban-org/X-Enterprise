@@ -58,7 +58,7 @@
       <!-- Danh sách đọc lại vì ổ đĩa đổi thì chỗ đang cuộn phải đứng yên; nơi cần cuộn tới mục chọn đều tự gọi. -->
       <c:FileList x:Name="List" Classes="files" AutoScrollToSelectedItem="False" ItemsSource="{Binding #Root.Tab.Items}" SelectionMode="Multiple" Focusable="True"
                SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTapped"
-               AutomationProperties.Name="Danh sách tệp">
+               AutomationProperties.Name="{Binding #Root.Tab.Title}">
         <ListBox.ContextMenu>
           <ContextMenu x:Name="Menu" Opening="OnMenuOpening">
             <MenuItem x:Name="MenuOpen" Header="Mở" InputGesture="Enter" Click="OnOpenClick" />

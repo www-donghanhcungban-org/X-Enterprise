@@ -37,7 +37,7 @@
     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
       <TextBox x:Name="TitleBox" Classes="field" Text="{Binding Title}" MaxLength="140" t:TelexInput.Enabled="True"
                PlaceholderText="Tên bài, ví dụ: Bóc khối lượng ống gió tầng 6" AutomationProperties.Name="Tên bài" />
-      <ComboBox Grid.Column="1" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" MinWidth="160" CornerRadius="8" AutomationProperties.Name="Thể loại video">
+      <ComboBox Grid.Column="1" ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" MinWidth="160" AutomationProperties.Name="Thể loại video">
         <ComboBox.ItemTemplate><DataTemplate DataType="vm:VideoKind"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
       </ComboBox>
       <CheckBox Grid.Column="2" IsChecked="{Binding IsEnglish}" Content="Lời đọc tiếng Anh" />
@@ -61,7 +61,7 @@
       </ListBox.ItemTemplate>
     </ListBox>
 
-    <Border Classes="sheet" Padding="24,28" BoxShadow="none" IsVisible="{Binding !Scenes.Count}">
+    <Border Classes="panel" Padding="24,28" IsVisible="{Binding !Scenes.Count}">
       <StackPanel Spacing="8" HorizontalAlignment="Center">
         <c:Icon Data="{StaticResource IconImage}" Size="36" Weight="1" TextElement.Foreground="{DynamicResource InkFaint}" />
         <TextBlock Text="Bắt đầu từ ảnh chụp màn hình" HorizontalAlignment="Center" FontWeight="Medium" />
@@ -107,13 +107,9 @@
         <TextBlock Classes="label" Text="Các ý hiện dần, mỗi dòng một ý, tối đa năm" />
         <TextBox Classes="field" Text="{Binding Points}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" t:TelexInput.Enabled="True" AutomationProperties.Name="Các ý hiện dần" />
       </StackPanel>
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20" IsVisible="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).NeedsAfter, FallbackValue=False}">
-        <StackPanel Spacing="3" VerticalAlignment="Center">
-          <TextBlock Text="Ảnh sau khi đổi" />
-          <TextBlock Classes="faint" Text="{Binding AfterName, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
-        <Button Grid.Column="1" Classes="pill" Content="Chọn ảnh…" Click="OnChangeAfter" IsEnabled="{Binding HasImage, FallbackValue=False}" VerticalAlignment="Center" />
-      </Grid>
+      <c:Option Title="Ảnh sau khi đổi" Note="{Binding AfterName, FallbackValue=''}" IsVisible="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).NeedsAfter, FallbackValue=False}">
+        <Button Classes="pill" Content="Chọn ảnh…" Click="OnChangeAfter" IsEnabled="{Binding HasImage, FallbackValue=False}" />
+      </c:Option>
     </StackPanel>
   </StackPanel>
 </UserControl>

@@ -231,6 +231,7 @@ public class ContrastTests
             Check("OnMint", "Mint", 4.5);
             Check("OnMint", "MintHover", 4.5);
             Check("Mint", "MintTint", 4.5);
+            Check("OnMint", "Danger", 4.5);
             Check("Warn", "WarnTint", 4.5);
             Check("Warn", "Side", 3);
             Check("LineStrong", "Page", 3);

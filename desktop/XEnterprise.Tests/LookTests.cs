@@ -1,0 +1,94 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using XEnterprise.Launch;
+using XEnterprise.Services;
+using XEnterprise.ViewModels;
+
+namespace XEnterprise.Tests;
+
+/// <summary>Những điều phải đúng trên mọi trang.</summary>
+[Collection("ui")]
+public class LookTests
+{
+    static double Right(Host host, Control control) => control.TranslatePoint(new(control.Bounds.Width, 0), host.Window)!.Value.X;
+
+    [Fact]
+    public Task Every_button_has_a_name() => Host.Run(async host =>
+    {
+        var bad = new SortedSet<string>(StringComparer.Ordinal);
+        void Look(string where)
+        {
+            Host.Settle();
+            // Nút nằm trong mẫu của theme (thanh cuộn, ô chọn) không phải của ứng dụng.
+            foreach (var button in host.Window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.TemplatedParent is null))
+            {
+                string? name = ControlAutomationPeer.CreatePeerForElement(button).GetName();
+                if (string.IsNullOrWhiteSpace(name) || name.StartsWith("Avalonia.", StringComparison.Ordinal) || name.StartsWith("XEnterprise.", StringComparison.Ordinal))
+                    bad.Add($"{where}: {string.Join(' ', button.Classes)} \"{name}\"");
+            }
+        }
+
+        await Host.Until(() => host.Model.IsOnline);
+        Look("Trò chuyện trống");
+        host.Type("/");
+        Look("Lệnh");
+        host.Composer.Text = "Xin chào";
+        host.Press(Avalonia.Input.Key.Enter);
+        await Host.Until(() => host.Chat.Requests.Count == 1);
+        host.Chat.Say("Chào bạn.");
+        host.Chat.End();
+        await Host.Until(() => !host.Model.Current.IsBusy);
+        Look("Trò chuyện");
+        host.Model.IsModelMenuOpen = true;
+        Look("Danh sách model");
+        host.Model.IsModelMenuOpen = false;
+
+        host.Model.ShowPage(AppPage.Files);
+        await host.Model.Files.GoAsync(host.Folder);
+        Look("Tệp");
+        host.Model.ShowPage(AppPage.Studio);
+        foreach (var section in Enum.GetValues<StudioSection>())
+        {
+            host.Model.Studio.Show(section);
+            Look("Studio " + section);
+        }
+        host.Model.ShowPage(AppPage.Launch);
+        Look("X-Launch");
+        host.Model.Launch.Add();
+        Look("Thêm dự án");
+        host.Model.Launch.Clean();
+        Look("Dọn nhánh");
+        host.Model.ToggleSettings();
+        Look("Cài đặt");
+        host.Model.ToggleHelp();
+        Look("Phím tắt");
+        Assert.True(bad.Count == 0, string.Join('\n', bad));
+    });
+
+    [Fact]
+    public Task The_title_bar_fits_the_smallest_window() => Host.Run(host =>
+    {
+        var bar = host.Find<Grid>("TopBar");
+        foreach (var button in bar.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible))
+            Assert.True(Right(host, button) <= Right(host, bar), $"{AutomationProperties.GetName(button) ?? button.Content} tới {Right(host, button)}, thanh chỉ tới {Right(host, bar)}");
+        host.Shot("smallest-studio");
+    }, width: 560, height: 480, page: AppPage.Studio);
+
+    [Fact]
+    public Task Pages_share_the_left_edge() => Host.Run(async host =>
+    {
+        double Left(Control control) => control.TranslatePoint(default, host.Window)!.Value.X;
+        double chat = Left(host.Window.GetVisualDescendants().OfType<Border>().First(b => b.IsEffectivelyVisible && b.Classes.Contains("box")));
+        host.Model.ShowPage(AppPage.Studio);
+        Host.Settle();
+        Assert.Equal(chat, Left(host.Window.GetVisualDescendants().OfType<Border>().First(b => b.IsEffectivelyVisible && b.Classes.Contains("box"))), 0.5);
+        host.Model.ShowPage(AppPage.Launch);
+        host.Model.Launch.Clean();
+        Host.Settle();
+        Assert.Equal(chat, Left(host.Window.GetVisualDescendants().OfType<TextBlock>().First(t => t.IsEffectivelyVisible && t.Classes.Contains("title"))), 0.5);
+        await Host.Until(() => !host.Model.Launch.Cleanup.IsBusy);
+    });
+}

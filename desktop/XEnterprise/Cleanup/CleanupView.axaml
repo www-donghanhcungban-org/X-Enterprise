@@ -11,7 +11,7 @@
         <ItemsControl ItemsSource="{Binding Rows}">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="k:CleanRow">
-              <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,8">
+              <Border Classes="item">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                   <CheckBox IsChecked="{Binding IsChosen}" IsVisible="{Binding CanChoose}" IsEnabled="{Binding !$parent[UserControl].((k:CleanupViewModel)DataContext).IsBusy}" MinWidth="0" Margin="0,0,12,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" />
                   <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
@@ -31,10 +31,10 @@
 
   <Grid RowDefinitions="*,Auto">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-      <StackPanel MaxWidth="760" Margin="28,24,28,28" Spacing="16">
+      <StackPanel MaxWidth="{StaticResource ColumnWidth}" Margin="28,24,28,28" Spacing="16">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="6">
-            <TextBlock Text="Dọn nhánh đã merge" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Classes="title" Text="Dọn nhánh đã merge" />
             <TextBlock Classes="soft" TextWrapping="Wrap" Text="Tìm trong Windows và Ubuntu. Chỉ xoá nhánh và thư mục làm việc trên máy này, không xoá gì trên GitHub." />
           </StackPanel>
           <Button x:Name="ScanButton" Grid.Column="1" Classes="pill" Content="Quét" Command="{Binding ScanCommand}" VerticalAlignment="Top" Margin="16,2,0,0" />
@@ -45,7 +45,7 @@
         </Grid>
         <TextBlock Classes="soft" Text="{Binding Summary}" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
         <TextBlock Classes="faint" Text="{Binding Disks}" IsVisible="{Binding Disks, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
-        <Border Classes="sheet" Padding="16,12" BoxShadow="none" IsVisible="{Binding HasLost}">
+        <Border Classes="panel" IsVisible="{Binding HasLost}">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="{Binding LostTitle}" FontWeight="Medium" VerticalAlignment="Center" />
@@ -62,21 +62,22 @@
       </StackPanel>
     </ScrollViewer>
 
-    <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="28,12" IsVisible="{Binding HasGroups}">
-      <Panel MaxWidth="760">
+    <Border Grid.Row="1" Classes="footer" IsVisible="{Binding HasGroups}">
+      <Panel MaxWidth="{StaticResource ColumnWidth}">
         <Grid ColumnDefinitions="*,Auto,Auto,Auto" IsVisible="{Binding !IsAsking}">
           <TextBlock Text="{Binding ChosenText}" VerticalAlignment="Center" TextWrapping="Wrap" />
           <Button Grid.Column="1" Classes="flat" Content="Bỏ chọn" Command="{Binding ChooseCommand}"><Button.CommandParameter><x:Boolean>False</x:Boolean></Button.CommandParameter></Button>
           <Button Grid.Column="2" Classes="flat" Content="Chọn mục an toàn" Command="{Binding ChooseCommand}" ToolTip.Tip="Bỏ qua các dòng có ghi chú màu vàng"><Button.CommandParameter><x:Boolean>True</x:Boolean></Button.CommandParameter></Button>
-          <Button Grid.Column="3" Classes="main" Content="Xoá" Command="{Binding AskCommand}" Margin="8,0,0,0" />
+          <Button Grid.Column="3" Classes="main" x:Name="AskButton" Content="Xoá…" Command="{Binding AskCommand}" Margin="8,0,0,0" />
         </Grid>
         <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding IsAsking}">
           <StackPanel Spacing="3" VerticalAlignment="Center">
             <TextBlock Text="{Binding Question}" FontWeight="Medium" TextWrapping="Wrap" />
             <TextBlock Classes="faint" Text="Nhánh lấy lại được tới lần quét sau. Thư mục và mọi tệp trong đó thì xoá hẳn, không qua Thùng rác." TextWrapping="Wrap" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="flat" Content="Thôi" Command="{Binding ForgetCommand}" />
-          <Button Grid.Column="2" Classes="main" Content="Xoá hẳn" Command="{Binding DeleteCommand}" Margin="8,0,0,0" />
+          <!-- Ngược với các chân trang khác: nút Thôi nằm đúng chỗ nút Xoá… vừa bấm, để bấm đúp không xoá mất gì. -->
+          <Button Grid.Column="1" Classes="main danger" Content="Xoá hẳn" Command="{Binding DeleteCommand}" Margin="16,0,8,0" />
+          <Button Grid.Column="2" Classes="pill" Content="Thôi" Command="{Binding ForgetCommand}" MinWidth="90" HorizontalContentAlignment="Center" />
         </Grid>
       </Panel>
     </Border>

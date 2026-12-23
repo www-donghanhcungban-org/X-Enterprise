@@ -231,7 +231,7 @@ public sealed partial class LocalFiles : IFiles
         try
         {
             // Tạo thư mục sẽ tạo luôn cả thư mục cha đã bị đổi tên hoặc xoá.
-            if (!Directory.Exists(parent)) throw new FileProblem("Thư mục này không còn ở chỗ cũ. Nhấn F5 để đọc lại.");
+            if (!Directory.Exists(parent)) throw new FileProblem("Thư mục này không còn ở chỗ cũ. Nhấn F5 để làm mới.");
             string name = "Thư mục mới";
             for (int i = 2; Path.Exists(Path.Combine(parent, name)); i++) name = "Thư mục mới (" + i + ")";
             return Directory.CreateDirectory(Path.Combine(parent, name)).FullName;
