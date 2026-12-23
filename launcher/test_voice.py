@@ -597,6 +597,26 @@ class TimingTests(unittest.TestCase):
         self.assertEqual((read["Ctrl+L"], read["Ctrl+Shift+N"]), ("control L", "control Shift N"))
         self.assertEqual(voice_worker.readings("Nhấn Ctrl+L.", words, "vi"), words)
 
+    def test_any_pipe_size_and_units_written_against_the_number(self):
+        words = {"m3/h": "mét khối trên giờ", "m/s": "mét trên giây", "DN50": "phi sáu mươi"}
+        text = "Ống DN400, DN 25, DN50, PN16; 5m3/h, 1.200,5m/s, 7 m3/h, xDN40."
+        found = {
+            key: said for key, said in voice_worker.readings(text, words, "vi").items() if key not in words
+        }
+        self.assertEqual(
+            found,
+            {
+                "DN400": "đê en 400",
+                "DN 25": "đê en 25",
+                "PN16": "pê en 16",
+                "5m3/h": "5 mét khối trên giờ",
+                "1.200,5m/s": "1.200,5 mét trên giây",
+            },
+        )
+        # Từ điển của người dùng thắng quy tắc chung.
+        self.assertEqual(voice_worker.readings(text, words, "vi")["DN50"], "phi sáu mươi")
+        self.assertEqual(voice_worker.readings("DN40", {}, "vi"), {"DN40": "đê en 40"})
+
     def test_open_ended_last_word(self):
         timed = voice_worker.timed("xong", self.heard((" xong", 1.0, None)), 1.5)
         self.assertEqual(timed, [{"text": "xong", "start": 1.0, "duration": 0.2}])
@@ -678,6 +698,67 @@ class PinTests(unittest.TestCase):
         for model in json.loads(setup_voice.MODELS.read_text(encoding="utf-8")).values():
             for name in model["files"]:
                 self.assertNotIn(Path(name).suffix, {".bin", ".pt", ".pth", ".pkl", ".ckpt"}, name)
+
+    def test_own_words_are_kept_and_win_over_the_shipped_ones(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(voice, "HOME", Path(folder) / "voice"):
+            shipped = voice.words()["BOQ"]
+            self.assertEqual(
+                voice.teach("  BOQ ", "bảng  khối\nlượng"), {"word": "BOQ", "say": "bảng khối lượng"}
+            )
+            voice.teach("Bảo An", "bảo an")
+            self.assertEqual(voice.words()["BOQ"], "bảng khối lượng")
+            self.assertEqual(set(voice.own_words()), {"BOQ", "Bảo An"})
+            voice.unteach("BOQ")
+            self.assertEqual(voice.words()["BOQ"], shipped)
+            with self.assertRaisesRegex(VoiceError, "không có “BOQ”"):
+                voice.unteach("BOQ")
+            self.assertEqual([path.name for path in voice.HOME.iterdir()], ["words.json"])
+
+    def test_words_that_would_spoil_every_sentence_are_refused(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(voice, "HOME", Path(folder)):
+            for word, say in (
+                ("", "a"),
+                (".", "chấm"),
+                ("...", "ba chấm"),
+                ("a" * 41, "a"),
+                ("BOQ", " "),
+                ("BOQ", "…"),
+                ("BOQ", "a" * 121),
+                ("BO\x00Q", "a"),
+            ):
+                with self.subTest(word=word, say=say), self.assertRaises(VoiceError):
+                    voice.teach(word, say)
+            voice.teach("↑", "mũi tên lên")
+            self.assertEqual(voice.own_words(), {"↑": "mũi tên lên"})
+
+    def test_a_damaged_dictionary_is_reported_and_left_alone(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(voice, "HOME", Path(folder)):
+            path = Path(folder) / "words.json"
+            for damaged in ('{"BOQ": ', '["BOQ"]', '{"": "x"}', '{"BOQ": 5}', '{"BOQ": " "}'):
+                path.write_text(damaged, encoding="utf-8")
+                with self.subTest(damaged=damaged):
+                    for work in (voice.words, lambda: voice.teach("AHU", "a hát u")):
+                        with self.assertRaisesRegex(VoiceError, "ừ điển riêng"):
+                            work()
+                    self.assertEqual(path.read_text(encoding="utf-8"), damaged)
+            # Notepad có thể ghi thêm dấu BOM ở đầu tệp.
+            path.write_text('{"AHU": "a hát u"}', encoding="utf-8-sig")
+            self.assertEqual(voice.own_words(), {"AHU": "a hát u"})
+
+    def test_a_word_can_be_tried_without_touching_the_greeting(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(voice, "HOME", Path(folder)),
+            patch.object(voice, "speaker", return_value={"voice": "Adam"}),
+            patch.object(voice, "read", return_value=iter([])) as read,
+        ):
+            for asked in ({}, {"text": "bê ô cu"}, {"text": "a hát u"}):
+                list(voice.trial("Adam", **asked))
+            texts = [call.args[0] for call in read.call_args_list]
+            files = {call.args[2] for call in read.call_args_list}
+            self.assertEqual(texts, [voice.TRIAL, "bê ô cu", "a hát u"])
+            self.assertEqual(len(files), 3)
+            self.assertIn(hashlib.sha256(b"Adam").hexdigest()[:12], read.call_args_list[0].args[2].name)
 
     def test_shipped_pronunciations_are_words(self):
         table = json.loads(voice.WORDS.read_text(encoding="utf-8"))

@@ -78,12 +78,13 @@
           </Button>
         </c:TrailingPanel>
 
-        <!-- Ba mục của Studio -->
+        <!-- Các mục của Studio -->
         <Border Grid.Column="2" Classes="pages" HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{Binding IsStudio}">
           <StackPanel Orientation="Horizontal" Spacing="2">
             <Button Classes="page" Classes.current="{Binding Studio.IsRead}" Command="{Binding Studio.ShowCommand}" CommandParameter="{x:Static vm:StudioSection.Read}" Content="Đọc" />
             <Button Classes="page" Classes.current="{Binding Studio.IsVideo}" Command="{Binding Studio.ShowCommand}" CommandParameter="{x:Static vm:StudioSection.Video}" Content="Video" />
             <Button Classes="page" Classes.current="{Binding Studio.IsVoices}" Command="{Binding Studio.ShowCommand}" CommandParameter="{x:Static vm:StudioSection.Voices}" Content="Giọng" />
+            <Button Classes="page" Classes.current="{Binding Studio.IsWords}" Command="{Binding Studio.ShowCommand}" CommandParameter="{x:Static vm:StudioSection.Words}" Content="Từ điển" />
           </StackPanel>
         </Border>
 

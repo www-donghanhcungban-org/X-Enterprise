@@ -6,6 +6,9 @@ python -m launcher.voice try "Ngọc Huyền"
 python -m launcher.voice read --voice "Ngọc Huyền" --check vi --out loi-doc.wav < loi-doc.txt
 python -m launcher.voice enroll giong-toi --sample mau.wav --owner "Họ tên" --self
 python -m launcher.voice forget giong-toi
+python -m launcher.voice words
+python -m launcher.voice teach --word AHU --say "a hát u"
+python -m launcher.voice unteach --word AHU
 """
 
 import argparse
@@ -19,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import wave
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -332,13 +336,64 @@ def sentences(text: str) -> list[str]:
     return found
 
 
-def words() -> dict[str, str]:
-    """How to say abbreviations of this trade. The user's own file wins over the shipped one."""
-    table: dict[str, str] = {}
-    for path in (WORDS, HOME / "words.json"):
-        if path.is_file():
-            table |= json.loads(path.read_text(encoding="utf-8"))
+def own_words() -> dict[str, str]:
+    """The user's part of the dictionary. A damaged file is reported, never silently ignored or replaced."""
+    path = HOME / "words.json"
+    if not path.is_file():
+        return {}
+    try:
+        table = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as problem:
+        raise VoiceError(f"Không đọc được từ điển riêng {path}: {problem}") from None
+    if not isinstance(table, dict) or not all(
+        word.strip() and isinstance(said, str) and said.strip() for word, said in table.items()
+    ):
+        raise VoiceError(f"Từ điển riêng {path} phải gồm các cặp “từ”: “cách đọc”, không để trống.")
     return table
+
+
+def words() -> dict[str, str]:
+    """How to say abbreviations of this trade. The user's own words win over the shipped ones."""
+    return json.loads(WORDS.read_text(encoding="utf-8")) | own_words()
+
+
+def keep_words(table: dict[str, str]) -> None:
+    HOME.mkdir(parents=True, exist_ok=True)
+    path = HOME / "words.json"
+    # Ghi cạnh rồi mới thay, để mất điện giữa chừng không làm mất cả từ điển.
+    made = path.with_suffix(".tam")
+    try:
+        made.write_text(json.dumps(table, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        made.replace(path)
+    except OSError as problem:
+        made.unlink(missing_ok=True)
+        raise VoiceError(f"Không ghi được từ điển riêng {path}: {problem}") from None
+
+
+def saying(text: str) -> str:
+    """A reading as typed by the user, tidied."""
+    text = " ".join(unicodedata.normalize("NFC", text).split())
+    if len(text) > 120 or not text.isprintable() or not re.search(r"\w", text):
+        raise VoiceError("Cách đọc phải có chữ và không dài quá 120 ký tự.")
+    return text
+
+
+def teach(word: str, say: str) -> dict[str, str]:
+    """Remember how to say a word, for every voice and every video."""
+    word = " ".join(unicodedata.normalize("NFC", word).split())
+    # Dạy cách đọc cho riêng dấu câu thì mọi câu sau đó đều hỏng.
+    if len(word) > 40 or not word.isprintable() or not re.search(r"[^\s.,;:!?…'\"()\[\]-]", word):
+        raise VoiceError("Từ cần sửa phải có chữ, số hoặc ký hiệu và không dài quá 40 ký tự.")
+    said = saying(say)
+    keep_words(own_words() | {word: said})
+    return {"word": word, "say": said}
+
+
+def unteach(word: str) -> None:
+    table = own_words()
+    if table.pop(word, None) is None:
+        raise VoiceError(f"Từ điển riêng không có “{word}”.")
+    keep_words(table)
 
 
 def worker(task: str, device: str, jobs: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
@@ -663,18 +718,19 @@ def read(
         yield {"file": str(out), **measured}
 
 
-def trial(name: str, device: str = "auto") -> Iterator[dict[str, Any]]:
+def trial(name: str, device: str = "auto", text: str = TRIAL) -> Iterator[dict[str, Any]]:
     """A short sample of a voice, made once. A cloned voice keeps it in its own folder, so forget removes it."""
     known = speaker(name)
     folder = Path(known["sample"]).parent if "sample" in known else HOME / "thu"
-    made = folder / f"nghe-thu-{hashlib.sha256(name.encode()).hexdigest()[:12]}.mp3"
+    asked = name if text == TRIAL else name + "\n" + text
+    made = folder / f"nghe-thu-{hashlib.sha256(asked.encode()).hexdigest()[:12]}.mp3"
     if made.is_file() and made.stat().st_size:
         yield {"file": str(made)}
     else:
         # Bản nghe thử là của riêng mô-đun này; phần sót lại của một lượt hỏng thì làm lại.
         for left in (made, record_of(made)):
             left.unlink(missing_ok=True)
-        yield from read(TRIAL, name, made, device)
+        yield from read(text, name, made, device)
 
 
 # ---- Dòng lệnh ----
@@ -704,7 +760,9 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
     commands.add_parser("voices")
-    commands.add_parser("try").add_argument("id")
+    trying = commands.add_parser("try")
+    trying.add_argument("id")
+    trying.add_argument("--text", help="câu ngắn để nghe thử, mặc định là câu chào")
     reading = commands.add_parser("read")
     reading.add_argument("--voice", default=DEFAULT)
     reading.add_argument("--out", type=Path, required=True)
@@ -723,6 +781,11 @@ def main() -> None:
     )
     agreed.add_argument("--consent", type=Path, help="tệp ghi âm hoặc văn bản đồng ý của chủ giọng")
     commands.add_parser("forget").add_argument("id")
+    commands.add_parser("words")
+    teaching = commands.add_parser("teach")
+    teaching.add_argument("--word", required=True, help="từ trong văn bản, phân biệt chữ hoa và chữ thường")
+    teaching.add_argument("--say", required=True, help="cách đọc, viết như đánh vần: “bê ô cu”")
+    commands.add_parser("unteach").add_argument("--word", required=True)
     args = parser.parse_args()
 
     def emit(line: dict[str, Any], text: str | None = None) -> None:
@@ -752,7 +815,7 @@ def main() -> None:
                 emit({**voice, "cloned": False}, f"{voice['id']} — {voice['about']}")
         elif args.command == "try":
             require()
-            for line in trial(args.id):
+            for line in trial(args.id, text=TRIAL if args.text is None else saying(args.text)):
                 emit(line)
         elif args.command == "read":
             for line in read(
@@ -767,6 +830,21 @@ def main() -> None:
         elif args.command == "enroll":
             made = enroll(args.id, args.sample, args.owner, args.consent)
             emit(made, f"Đã tạo giọng {made['id']} của {made['owner']}.")
+        elif args.command == "words":
+            mine = own_words()
+            for word, said in sorted(
+                words().items(), key=lambda pair: (pair[0] not in mine, pair[0].lower())
+            ):
+                emit(
+                    {"word": word, "say": said, "own": word in mine},
+                    f"{word} → {said}{' (của bạn)' if word in mine else ''}",
+                )
+        elif args.command == "teach":
+            taught = teach(args.word, args.say)
+            emit(taught, f"Từ nay “{taught['word']}” đọc là “{taught['say']}”.")
+        elif args.command == "unteach":
+            unteach(args.word)
+            emit({"removed": args.word}, f"Đã bỏ cách đọc riêng của “{args.word}”.")
         else:
             forget(args.id)
             emit({"forgotten": args.id}, f"Đã xoá mẫu và hồ sơ của giọng {args.id}.")

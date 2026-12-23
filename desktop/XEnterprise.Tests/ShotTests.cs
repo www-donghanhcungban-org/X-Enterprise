@@ -223,6 +223,12 @@ public class ShotTests
         studio.ToggleAdding();
         studio.VoiceOwner = "Nguyễn Lan";
         host.Shot(name + "-studio-5-voices");
+        host.Studio.OwnWords.Clear();
+        host.Studio.OwnWords.Add("""{"word": "AHU", "say": "a hát u", "own": true}""");
+        studio.Show(StudioSection.Words);
+        await Host.Until(() => studio.Words.Count == 3);
+        studio.EditWord(studio.Words[0]);
+        host.Shot(name + "-studio-6-words");
     }
 
     [Theory]

@@ -11,7 +11,9 @@ namespace XEnterprise.Tests;
 /// <summary>Bộ máy giả: câu hỏi về giọng và bài trả lời ngay, còn việc dài do bài test đẩy từng dòng.</summary>
 sealed class FakeStudio : IStudio
 {
-    static readonly string[] Quick = ["status", "voices", "list", "kinds", "preview"];
+    static readonly string[] Quick = ["status", "voices", "list", "kinds", "preview", "words"];
+    public List<string> OwnWords { get; } = [];
+    public string? WordsProblem { get; set; }
     public List<string> MoreVoices { get; } = [];
     public List<string> MoreLessons { get; } = [];
     public string? PreviewProblem { get; set; }
@@ -47,6 +49,12 @@ sealed class FakeStudio : IStudio
             """{"id": "co-gi-moi", "about": "Có gì mới: từng ý hiện ra theo lời đọc"}""",
             """{"id": "so-sanh", "about": "Trước và sau: thanh trượt giữa hai ảnh"}""",
         ],
+        "words" =>
+        [
+            .. OwnWords,
+            """{"word": "BOQ", "say": "bê ô cu", "own": false}""",
+            """{"word": "m3/h", "say": "mét khối trên giờ", "own": false}""",
+        ],
         _ => [],
     };
 
@@ -58,6 +66,7 @@ sealed class FakeStudio : IStudio
         {
             Asked.Add(all);
             if (all[0] == "preview" && PreviewProblem is { } problem) throw new StudioProblem(problem);
+            if (all[0] == "words" && WordsProblem is { } damaged) throw new StudioProblem(damaged);
             if (all[0] == "preview" && LocalStudio.FindRoot(AppContext.BaseDirectory) is { } root)
                 File.Copy(Path.Combine(root, "launcher", "lessons", "explorer", "thu-muc.webp"), all[^1]);
             foreach (string line in Answer(all)) yield return JsonDocument.Parse(line).RootElement;
@@ -314,6 +323,78 @@ public class StudioTests
         Assert.Equal("Mẹo tìm tệp không cần dấu - giới thiệu.mp4", Path.GetFileName(After(arguments, "--out")));
         host.Studio.End();
         await Host.Until(() => !studio.IsBusy);
+    });
+
+    [Fact]
+    public Task Words_are_taught_heard_edited_and_dropped() => Run(async (host, studio) =>
+    {
+        Assert.DoesNotContain(host.Studio.Asked, asked => asked[0] == "words");
+        studio.Show(StudioSection.Words);
+        await Host.Until(() => studio.Words.Count == 2);
+        Assert.False(studio.TeachCommand.CanExecute(null) || studio.HearCommand.CanExecute(null));
+
+        // Nghe được trước khi lưu, bằng giọng đang chọn.
+        studio.NewSay = " a hát u ";
+        Assert.True(studio.HearCommand.CanExecute(null));
+        Assert.False(studio.TeachCommand.CanExecute(null));
+        studio.HearCommand.Execute(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        Assert.Equal(["try", "Ngọc Huyền", "--text=a hát u"], host.Studio.Jobs[0].Arguments);
+        host.Studio.Say("""{"file": "C:/thu/ahu.mp3"}""");
+        host.Studio.End();
+        await Host.Until(() => !studio.IsBusy);
+        Assert.Equal(["C:/thu/ahu.mp3"], host.Studio.Played);
+        Assert.False(studio.HasResult);
+
+        // Enter trong ô cách đọc là lưu.
+        studio.NewWord = "-AHU";
+        host.Find<TextBox>("SayBox").Focus();
+        host.Press(Key.Enter);
+        await Host.Until(() => host.Studio.Jobs.Count == 2);
+        Assert.Equal(["teach", "--word=-AHU", "--say=a hát u"], host.Studio.Jobs[1].Arguments);
+        host.Studio.OwnWords.Add("""{"word": "-AHU", "say": "a hát u", "own": true}""");
+        host.Studio.End();
+        await Host.Until(() => studio.Words.Count == 3);
+        Assert.Equal(("", ""), (studio.NewWord, studio.NewSay));
+        Assert.Contains("“-AHU” đọc là “a hát u”", host.Model.Toast);
+
+        // Từ đi kèm sửa được nhưng không xoá được.
+        studio.EditWord(studio.Words[1]);
+        Assert.Equal(("BOQ", "bê ô cu"), (studio.NewWord, studio.NewSay));
+        studio.DropWordCommand.Execute(studio.Words[1]);
+        Host.Settle();
+        Assert.Equal(2, host.Studio.Jobs.Count);
+
+        studio.DropWordCommand.Execute(studio.Words[0]);
+        await Host.Until(() => host.Studio.Jobs.Count == 3);
+        Assert.Equal(["unteach", "--word=-AHU"], host.Studio.Jobs[2].Arguments);
+        host.Studio.OwnWords.Clear();
+        host.Studio.End();
+        await Host.Until(() => studio.Words.Count == 2 && !studio.IsBusy);
+        Assert.Equal("Hoàn tác", host.Model.ToastAction);
+        host.Model.RunToast();
+        await Host.Until(() => host.Studio.Jobs.Count == 4);
+        Assert.Equal(["teach", "--word=-AHU", "--say=a hát u"], host.Studio.Jobs[3].Arguments);
+        host.Studio.End();
+        await Host.Until(() => !studio.IsBusy);
+    });
+
+    [Fact]
+    public Task A_refused_word_stays_in_the_boxes_and_a_damaged_dictionary_is_explained() => Run(async (host, studio) =>
+    {
+        host.Studio.WordsProblem = "Không đọc được từ điển riêng.";
+        studio.Show(StudioSection.Words);
+        await Host.Until(() => studio.HasFailure);
+        Assert.Equal("Không đọc được từ điển riêng.", studio.Failure);
+        host.Studio.WordsProblem = null;
+
+        (studio.NewWord, studio.NewSay) = (".", "chấm");
+        studio.TeachCommand.Execute(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        host.Studio.Fail("Từ cần sửa phải có chữ.");
+        await Host.Until(() => !studio.IsBusy);
+        Assert.Equal("Từ cần sửa phải có chữ.", studio.Failure);
+        Assert.Equal((".", "chấm"), (studio.NewWord, studio.NewSay));
     });
 
     [Fact]

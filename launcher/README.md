@@ -141,7 +141,17 @@ python -m launcher.voice status
 Get-Content loi-doc.txt -Raw -Encoding utf8 | python -m launcher.voice read --voice "Ngọc Huyền" --check vi --out loi-doc.mp3
 ```
 
-`--check` cho máy nghe lại và đọc lại đoạn sai. Tệp ra là `.mp3`, `.wav` hoặc `.m4a`, kèm một tệp `.json` ghi rõ giọng do AI đọc. Chèn `[cười]`, `[thở dài]` hoặc `[hắng giọng]` vào văn bản để thêm sắc thái. Đọc tiếng Anh thì giọng `Adam` rõ nhất trong 12 giọng đã đo. Sửa cách đọc từ viết tắt trong `%LOCALAPPDATA%\XMCP\voice\words.json`, cùng dạng với [voice_words.json](voice_words.json).
+`--check` cho máy nghe lại và đọc lại đoạn sai. Tệp ra là `.mp3`, `.wav` hoặc `.m4a`, kèm một tệp `.json` ghi rõ giọng do AI đọc. Chèn `[cười]`, `[thở dài]` hoặc `[hắng giọng]` vào văn bản để thêm sắc thái. Đọc tiếng Anh thì giọng `Adam` rõ nhất trong 12 giọng đã đo.
+
+Dạy cách đọc từ viết tắt và tên riêng ở mục **Từ điển** của trang Studio, hoặc bằng lệnh:
+
+```powershell
+python -m launcher.voice words
+python -m launcher.voice teach --word AHU --say "a hát u"
+python -m launcher.voice unteach --word AHU
+```
+
+Từ riêng nằm trong `%LOCALAPPDATA%\XMCP\voice\words.json` và thắng [danh sách đi kèm](voice_words.json). Phân biệt chữ hoa và chữ thường. Cỡ ống (`DN400`), cấp áp (`PN16`) và đơn vị viết liền số (`5m³/h`) đọc theo quy tắc chung, không cần thêm.
 
 ### Nhân bản giọng
 

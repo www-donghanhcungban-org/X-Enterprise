@@ -5,6 +5,7 @@ python scripts/test_desktop.py --shots THƯ_MỤC  kiểm và ghi ảnh các mà
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -34,11 +35,12 @@ def main() -> None:
     env = {**os.environ, "NO_COLOR": "1"}
     if args.shots:
         env["XE_SHOTS"] = str(args.shots.resolve())
-    classes = sorted(
-        name
-        for path in TESTS.glob("*.cs")
-        for name in re.findall(r"^public class (\w+Tests)\b", path.read_text(encoding="utf-8"), re.MULTILINE)
+    library = TESTS / "bin/Debug/net10.0/XEnterprise.Tests.dll"
+    # Hỏi chính bộ test đã dựng. Đọc tên lớp từ mã từng bỏ sót một lớp khai "public sealed class".
+    listed = subprocess.run(  # noqa: S603 - lệnh cố định, không qua shell
+        [dotnet, library, "-list", "classes/json"], check=True, capture_output=True, encoding="utf-8"
     )
+    classes = json.loads(listed.stdout)
     if not classes:
         raise SystemExit("Không tìm thấy lớp test nào")
 
@@ -46,9 +48,9 @@ def main() -> None:
         done = subprocess.run(  # noqa: S603 - lệnh cố định, không qua shell
             [
                 dotnet,
-                TESTS / "bin/Debug/net10.0/XEnterprise.Tests.dll",
+                library,
                 "-class",
-                f"XEnterprise.Tests.{name}",
+                name,
             ],
             capture_output=True,
             text=True,
@@ -65,7 +67,7 @@ def main() -> None:
             # Lớp bị lọc sai tên chạy 0 bài và vẫn trả 0: coi là hỏng.
             bad = code != 0 or not total or total[1] == "0"
             failed |= bad
-            print(f"{'ĐỎ' if bad else 'đạt'}  {name}: {total[1] if total else '?'} bài")
+            print(f"{'ĐỎ' if bad else 'đạt'}  {name.rpartition('.')[2]}: {total[1] if total else '?'} bài")
             if bad:
                 print(output)
     raise SystemExit(1 if failed else 0)
