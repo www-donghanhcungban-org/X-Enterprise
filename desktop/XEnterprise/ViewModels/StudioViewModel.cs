@@ -36,6 +36,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
 
     readonly IStudio studio;
     readonly IFiles files;
+    readonly Storage storage;
     readonly Settings settings;
     readonly Action save;
     readonly Action<string, string?, Action?> toast;
@@ -43,10 +44,11 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     string folder = "";
     bool loaded;
 
-    internal StudioViewModel(IStudio studio, IFiles files, Settings settings, Action save, Action<string, string?, Action?> toast)
+    internal StudioViewModel(IStudio studio, IFiles files, Storage storage, Settings settings, Action save, Action<string, string?, Action?> toast)
     {
         this.studio = studio;
         this.files = files;
+        this.storage = storage;
         this.settings = settings;
         this.save = save;
         this.toast = toast;
@@ -60,12 +62,14 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     // ---- Mục ----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsRead), nameof(IsVideo), nameof(IsVoices), nameof(ShowBuild))]
+    [NotifyPropertyChangedFor(nameof(IsRead), nameof(IsVideo), nameof(IsVoices), nameof(ShowBuild), nameof(ShowLesson), nameof(ShowEditor))]
     public partial StudioSection Section { get; set; }
     public bool IsRead => Section == StudioSection.Read;
     public bool IsVideo => Section == StudioSection.Video;
     public bool IsVoices => Section == StudioSection.Voices;
-    public bool ShowBuild => IsVideo && !IsBusy;
+    public bool ShowBuild => ShowLesson && !IsBusy;
+    public bool ShowLesson => IsVideo && Editor is null;
+    public bool ShowEditor => IsVideo && Editor is not null;
 
     [RelayCommand]
     public void Show(StudioSection section)
@@ -149,6 +153,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             Fill(Kinds, found[2].Select(k => new VideoKind(Text(k, "id"), Text(k, "about"))));
             Voice = Voices.FirstOrDefault(v => v.Id == settings.StudioVoice) ?? Voices.FirstOrDefault(v => !v.Cloned);
             Lesson ??= Lessons.FirstOrDefault();
+            if (Editor is null && storage.LoadDraft() is { } draft) Edit(LessonEditorViewModel.Restore(draft, OwnLessons, storage.Pasted, Kinds));
             Problem = null;
         }
         catch (StudioProblem ex)
@@ -332,6 +337,77 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     public void OpenLessonFolder() { if (Lesson is not null) ShowInFiles?.Invoke(Lesson.Path); }
+
+    // ---- Soạn bài ----
+
+    internal static TimeSpan DraftDelay { get; set; } = TimeSpan.FromSeconds(2);
+    /// <summary>Các bài đã mở trong lượt chạy này, để lúc tắt biết ảnh dán nào không còn cần.</summary>
+    readonly List<LessonEditorViewModel> opened = [];
+    int draftNumber;
+    string OwnLessons => Path.Combine(folder, "bai-hoc");
+
+    /// <summary>Bài đang soạn, hoặc null khi đang chọn bài để dựng.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowBuild), nameof(ShowLesson), nameof(ShowEditor))]
+    public partial LessonEditorViewModel? Editor { get; private set; }
+
+    [RelayCommand]
+    public void NewLesson() => Edit(new LessonEditorViewModel(OwnLessons, storage.Pasted, Kinds, Kind));
+
+    /// <summary>Sửa bài đang chọn. Bài mẫu đi kèm mã nguồn thì mở thành bản sao, không sửa bản gốc.</summary>
+    [RelayCommand]
+    public async Task EditLessonAsync()
+    {
+        if (Lesson is not { } lesson) return;
+        try
+        {
+            var content = await Task.Run(() => LessonFile.Load(lesson.Path));
+            bool own = LocalFiles.Inside(lesson.Path, OwnLessons);
+            Edit(new LessonEditorViewModel(OwnLessons, storage.Pasted, Kinds, Kind, own ? content : content with { Title = content.Title + " (bản sao)" }, own ? lesson.Path : null));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { toast(ex.Message, null, null); }
+    }
+
+    void Edit(LessonEditorViewModel editor)
+    {
+        opened.Add(editor);
+        editor.Failed += message => toast(message, null, null);
+        editor.Changed += () => _ = KeepDraftAsync();
+        editor.Saved += path => _ = SavedAsync(path);
+        editor.Closed += () =>
+        {
+            Editor = null;
+            storage.DeleteDraft();
+            if (editor.IsChanged) toast("Đã đóng bài chưa lưu.", "Mở lại", () => { Show(StudioSection.Video); Editor = editor; _ = KeepDraftAsync(); });
+        };
+        Editor = editor;
+    }
+
+    /// <summary>Ghi bản nháp khi người dùng ngừng sửa một lúc.</summary>
+    async Task KeepDraftAsync()
+    {
+        int number = ++draftNumber;
+        await Task.Delay(DraftDelay);
+        if (number == draftNumber) WriteDraft();
+    }
+
+    void WriteDraft()
+    {
+        if (Editor is { IsChanged: true } editor && !storage.Save(editor.Draft())) toast("Chưa ghi được bản nháp. Hãy lưu bài sớm.", null, null);
+    }
+
+    async Task SavedAsync(string path)
+    {
+        Editor = null;
+        storage.DeleteDraft();
+        await RefreshAsync(lessons: true);
+        var saved = Lessons.FirstOrDefault(l => string.Equals(l.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (saved is null) { toast("Đã lưu bài, nhưng máy dựng chưa nhận. Mở lại bài để kiểm.", null, null); return; }
+        // Bài cũ vừa sửa vẫn bằng chính nó trong danh sách, nên phải tự vẽ lại khung hình thử.
+        if (Lesson == saved) OnLessonChanged(saved);
+        else Lesson = saved;
+        toast("Đã lưu bài “" + saved.Title + "”.", null, null);
+    }
 
     // ---- Giọng nhân bản ----
 
@@ -569,5 +645,9 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         job?.Cancel();
         preview?.Cancel();
         studio.StopPlaying();
+        WriteDraft();
+        // Bài đã lưu có bản chép riêng của ảnh dán. Chỉ bài còn dở mới cần giữ.
+        foreach (var editor in opened)
+            if (editor != Editor || !editor.IsChanged) editor.DropPasted();
     }
 }
