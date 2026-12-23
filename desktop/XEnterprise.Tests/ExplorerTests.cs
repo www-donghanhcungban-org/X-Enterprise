@@ -260,6 +260,381 @@ public class ExplorerTests
         Assert.Equal(new PixelRect(0, 1, 4, 3), LocalFiles.Trim([.. Enumerable.Repeat(0x00FFFFFFu, 4), .. Enumerable.Repeat(D, 12)], 4, 4));
     }
 
+    // ---- PDF ----
+
+    /// <summary>PDF nhỏ nhất có thể vẽ: hai trang, góc dưới bên trái màu đỏ.</summary>
+    static byte[] Pdf(int width, int height, string content = "1 0 0 rg 0 0 100 100 re f")
+    {
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+            $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Contents 4 0 R >>",
+            $"<< /Length {content.Length} >>\nstream\n{content}\nendstream", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+        ];
+        var file = new StringBuilder("%PDF-1.4\n");
+        var places = new List<int>();
+        for (int i = 0; i < objects.Length; i++)
+        {
+            places.Add(file.Length);
+            file.Append(i + 1).Append(" 0 obj\n").Append(objects[i]).Append("\nendobj\n");
+        }
+        int table = file.Length;
+        file.Append("xref\n0 6\n0000000000 65535 f \n");
+        foreach (int place in places) file.Append(place.ToString("D10")).Append(" 00000 n \n");
+        file.Append("trailer << /Size 6 /Root 1 0 R >>\nstartxref\n").Append(table).Append("\n%%EOF\n");
+        return Encoding.ASCII.GetBytes(file.ToString());
+    }
+
+    static uint Dot(Avalonia.Media.Imaging.Bitmap picture, int x, int y)
+    {
+        nint color = System.Runtime.InteropServices.Marshal.AllocHGlobal(4);
+        try
+        {
+            picture.CopyPixels(new PixelRect(x, y, 1, 1), color, 4, 4);
+            return (uint)System.Runtime.InteropServices.Marshal.ReadInt32(color);
+        }
+        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(color); }
+    }
+
+    [Fact]
+    public Task A_pdf_shows_its_first_page_and_is_never_locked() => Run(async (host, root) =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Bộ đọc PDF có sẵn trong Windows");
+        string path = Path.Combine(root, "bản vẽ in.pdf");
+        File.WriteAllBytes(path, Pdf(2384, 1684));
+        var item = new FileItem("bản vẽ in.pdf", path, FileKind.Document, "PDF", 1, null);
+        var disk = new LocalFiles();
+        // Ứng dụng khác đang mở để ghi thì vẫn xem được.
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        {
+            var made = await disk.PreviewAsync(item, TestContext.Current.CancellationToken);
+            // Không phụ thuộc độ phóng của màn hình.
+            Assert.InRange(made.Picture!.PixelSize.Width, 1597, 1603);
+            Assert.InRange(made.Picture.PixelSize.Height, 1127, 1133);
+            Assert.Equal([new("Số trang", "2"), new("Khổ giấy", "A1 ngang (841 × 594 mm)")], made.Facts);
+            Assert.Equal((0xFFFF0000u, 0xFFFFFFFFu), (Dot(made.Picture, 10, made.Picture.PixelSize.Height - 10), Dot(made.Picture, 800, 100)));
+            made.Picture.Dispose();
+        }
+        // Xem xong là nhả tệp ngay, xoá hay ghi đè được liền.
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+        File.Delete(path);
+        Assert.Contains("Không còn thấy", (await disk.PreviewAsync(item, TestContext.Current.CancellationToken)).Note, StringComparison.Ordinal);
+    });
+
+    /// <summary>Bản vẽ nhiều nét, Windows mất vài giây cho mỗi lần vẽ.</summary>
+    static byte[] Dense(int strokes)
+    {
+        var lines = new StringBuilder("0.1 w\n");
+        for (int i = 0; i < strokes; i++) lines.Append(i * 37 % 2384).Append(' ').Append(i * 91 % 1684).Append(" m ").Append(i * 53 % 2384).Append(' ').Append(i * 17 % 1684).Append(" l S\n");
+        return Pdf(2384, 1684, lines.ToString());
+    }
+
+    [Fact]
+    public Task A_cancelled_pdf_keeps_its_place_until_windows_stops() => Run(async (_, root) =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Bộ đọc PDF có sẵn trong Windows");
+        string path = Path.Combine(root, "nặng.pdf");
+        File.WriteAllBytes(path, Dense(60_000));
+        var item = new FileItem("nặng.pdf", path, FileKind.Document, "PDF", 1, null);
+        bool Held()
+        {
+            try { using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) return false; }
+            catch (IOException) { return true; }
+        }
+        using var stop = new CancellationTokenSource(400);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new LocalFiles().PreviewAsync(item, stop.Token));
+        long answered = clock.ElapsedMilliseconds;
+        bool early = false;
+        while (LocalFiles.Papers.CurrentCount < 2) { early |= !Held(); await Task.Delay(20, TestContext.Current.CancellationToken); }
+        TestContext.Current.TestOutputHelper!.WriteLine($"trả lời sau {answered} ms, nhả chỗ sau {clock.ElapsedMilliseconds} ms, nhả tệp sớm hơn chỗ: {early}");
+        // Người dùng không phải chờ, còn chỗ thì chỉ nhả khi Windows đã buông tệp.
+        Assert.InRange(answered, 0, 1500);
+        Assert.False(Held());
+    });
+
+    [Fact]
+    public Task A_broken_pdf_says_there_is_no_picture() => Run(async (host, root) =>
+    {
+        foreach (string content in new[] { "", "%PDF-1.4 hỏng", "không phải PDF" })
+        {
+            string path = Path.Combine(root, "hỏng.pdf");
+            File.WriteAllText(path, content);
+            var made = await new LocalFiles().PreviewAsync(new FileItem("hỏng.pdf", path, FileKind.Document, "PDF", 1, null), TestContext.Current.CancellationToken);
+            Assert.Null(made.Picture);
+            Assert.NotNull(made.Note);
+        }
+    });
+
+    [Theory]
+    [InlineData(841.2, 594.1, "A1 ngang (841 × 594 mm)")]
+    [InlineData(210, 297, "A4 dọc (210 × 297 mm)")]
+    [InlineData(1189, 841, "A0 ngang (1189 × 841 mm)")]
+    [InlineData(215.9, 279.4, "216 × 279 mm")]
+    public void Paper_sizes_have_their_usual_names(double width, double height, string shown) => Assert.Equal(shown, FileText.Paper(width, height));
+
+    // ---- Excel ----
+
+    static (string Text, string Shown, string[] Sheets) ReadSheet(Stream book) => SheetPreview.Read(book, TestContext.Current.CancellationToken);
+
+    static MemoryStream Book(string sheet, string strings = "", string styles = "", string book = "", string sheets = "", string stringsName = "sharedStrings.xml")
+    {
+        const string main = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"";
+        var made = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(made, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Put(string name, string content)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                writer.Write(content);
+            }
+            Put("xl/workbook.xml", $"<workbook {main} xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">{book}<sheets>" +
+                (sheets.Length > 0 ? sheets : "<sheet name=\"Khối lượng\" sheetId=\"1\" r:id=\"rId1\"/>") + "</sheets></workbook>");
+            Put("xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+                "<Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Target=\"/xl/worksheets/sheet2.xml\"/></Relationships>");
+            Put("xl/worksheets/sheet1.xml", $"<worksheet {main}><sheetData>{sheet}</sheetData></worksheet>");
+            Put("xl/worksheets/sheet2.xml", $"<worksheet {main}><sheetData><row><c t=\"str\"><v>trang hai</v></c></row></sheetData></worksheet>");
+            Put("xl/" + stringsName, $"<sst {main}>{strings}</sst>");
+            Put("xl/styles.xml", $"<styleSheet {main}>{styles}</styleSheet>");
+        }
+        made.Position = 0;
+        return made;
+    }
+
+    [Fact]
+    public void A_sheet_becomes_aligned_text_with_vietnamese_numbers()
+    {
+        var (text, shown, sheets) = ReadSheet(Book(
+            """
+            <row r="1"><c r="A1" t="inlineStr"><is><t>Bảng khối lượng ống gió tầng hầm B2 zone 7 tháp A</t></is></c></row>
+            <row r="2"><c r="A2" t="s"><v>0</v></c><c r="C2" t="s"><v>1</v></c><c r="D2" t="s"><v>2</v></c></row>
+            <row r="3"><c r="A3" t="s"><v>3</v></c><c r="C3"><f>SUM(1,2)</f><v>1234.5678</v></c><c r="D3" s="1"><v>46379</v></c></row>
+            <row r="4" hidden="1"><c r="A4"><v>999</v></c></row>
+            <row r="5"><c r="A5" t="str"><v>Tổng</v></c><c r="C5" s="2"><v>0.125</v></c><c r="D5" t="b"><v>1</v></c></row>
+            <row r="6"/>
+            """,
+            "<si><t>Ống</t></si><si><r><t xml:space=\"preserve\">Diện </t></r><r><t>tích</t></r><rPh sb=\"0\" eb=\"1\"><t>x</t></rPh></si><si><t>Ngày</t></si><si><t>D21\n×  3</t></si>",
+            "<numFmts><numFmt numFmtId=\"164\" formatCode=\"dd/mm/yyyy\"/></numFmts><cellStyleXfs><xf numFmtId=\"9\"/></cellStyleXfs>" +
+            "<cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"164\"/><xf numFmtId=\"10\"/></cellXfs>"));
+        Assert.Equal("Khối lượng", shown);
+        Assert.Equal(["Khối lượng"], sheets);
+        Assert.Equal(
+            """
+            Bảng khối lượng ống gió tầng hầm B2 zone 7 tháp A
+            Ống      Diện tích  Ngày
+            D21 × 3  1234,5678  23/12/2026
+            Tổng        12,50%  TRUE
+            """.ReplaceLineEndings("\n"), text);
+    }
+
+    [Fact]
+    public void The_sheet_that_excel_would_open_is_shown()
+    {
+        var (text, shown, sheets) = ReadSheet(Book("<row><c><v>1</v></c></row>", book: "<bookViews><workbookView activeTab=\"2\"/></bookViews>",
+            sheets: "<sheet name=\"Một\" r:id=\"rId1\"/><sheet name=\"Ẩn\" state=\"hidden\" r:id=\"rId1\"/><sheet name=\"Hai\" r:id=\"rId2\"/>"));
+        Assert.Equal(("trang hai", "Hai"), (text, shown));
+        Assert.Equal(["Một", "Hai"], sheets);
+    }
+
+    [Theory]
+    [InlineData("0", "1234.5", "1235")]
+    [InlineData("#,##0.00", "1234.5", "1.234,50")]
+    [InlineData("#,##0.0#", "1234.5", "1.234,5")]
+    [InlineData("\"ngày\" 0.0", "1234.5", "1234,5")]
+    [InlineData("[Red]0.00;[Blue]-0.00", "1234.5", "1234,50")]
+    [InlineData("[Magenta]0.0", "1234.5", "1234,5")]
+    [InlineData("#,##0,", "1234567", "1.235")]
+    [InlineData("0.0000", "0.0045", "0,0045")]
+    [InlineData("0.0%", "0.0045", "0,5%")]
+    [InlineData("0.00E+00", "0.0045", "0,0045")]
+    [InlineData("# ?/?", "0.5", "0,5")]
+    [InlineData("General", "0.0045", "0,0045")]
+    [InlineData("General", "0.30000000000000004", "0,3")]
+    [InlineData("General", "2026", "2026")]
+    [InlineData("General", "-0.0000012", "-0,0000012")]
+    [InlineData("General", "0", "0")]
+    [InlineData("yyyy\\-mm\\-dd", "1234.5", "18/05/1903 12:00")]
+    [InlineData("yyyy-mm-dd hh:mm:ss.000", "1234.5", "18/05/1903 12:00")]
+    [InlineData("mmmm", "46379", "23/12/2026")]
+    [InlineData("[h]:mm", "1234.5", "29628:00")]
+    [InlineData("[h]:mm:ss", "1.500011574", "36:00:01")]
+    [InlineData("[mm]:ss", "1.5", "2160:00")]
+    [InlineData("h:mm AM/PM", "1234.5", "12:00")]
+    // Chữ trong ngoặc kép trông giống mã tổng giờ, tổng phút.
+    [InlineData("0.00\" [m]\"", "12.5", "12,50")]
+    [InlineData("#,##0.0\" [s]\"", "12.5", "12,5")]
+    [InlineData("0.0\" [h]\"", "2.5", "2,5")]
+    // Không chắc hiện đúng thì hiện số đầy đủ.
+    [InlineData("[<1]0.0%;0.0", "12.5", "12,5")]
+    [InlineData("[>=1000000]0.0,,\"M\";[>=1000]0.0,\"K\";0", "500", "500")]
+    [InlineData("#,##0.0,,\"tr\"", "1234567", "1234567")]
+    [InlineData("0000 000 000", "912345678.5", "912345678,5")]
+    [InlineData("# ##0.00", "1234.56", "1.234,56")]
+    [InlineData("0000", "7", "0007")]
+    [InlineData(";;;", "7", "")]
+    [InlineData("[h]:mm", "0.0630208333333333", "1:30")]
+    [InlineData("d/m/yyyy", "0", "00/01/1900")]
+    [InlineData("d/m/yyyy", "1", "01/01/1900")]
+    [InlineData("d/m/yyyy", "59", "28/02/1900")]
+    [InlineData("d/m/yyyy", "60", "29/02/1900")]
+    [InlineData("d/m/yyyy", "61", "01/03/1900")]
+    [InlineData("d/m/yyyy", "2958465", "31/12/9999")]
+    [InlineData("d/m/yyyy", "2958466", "2958466")]
+    public void Numbers_read_as_excel_shows_them(string code, string value, string shown) => Assert.Equal(shown, ReadSheet(Book($"<row><c s=\"0\"><v>{value}</v></c></row>",
+        styles: $"<numFmts><numFmt numFmtId=\"170\" formatCode=\"{System.Security.SecurityElement.Escape(code)}\"/></numFmts><cellXfs><xf numFmtId=\"170\"/></cellXfs>")).Text);
+
+    [Fact]
+    public void Only_the_start_of_a_large_sheet_is_read()
+    {
+        string rows = string.Concat(Enumerable.Range(1, 5000).Select(r => "<row>" + string.Concat(Enumerable.Range(0, 40).Select(c => $"<c t=\"str\"><v>{new string('x', 50)}</v></c>")) + "</row>"));
+        string[] lines = ReadSheet(Book(rows)).Text.Split('\n');
+        Assert.Equal(SheetPreview.MostRows, lines.Length);
+        Assert.All(lines, line => Assert.InRange(line.Length, 1, SheetPreview.MostColumns * (SheetPreview.MostWidth + 2) + 60));
+    }
+
+    [Fact]
+    public void One_huge_text_shared_by_every_cell_stays_small()
+    {
+        string rows = string.Concat(Enumerable.Repeat("<row>" + string.Concat(Enumerable.Repeat("<c t=\"s\"><v>0</v></c>", 12)) + "</row>", 60));
+        // Biểu tượng nằm ở mọi chỗ có thể cắt, và không bao giờ bị tách đôi.
+        using var book = Book(rows, "<si><t>" + string.Concat(Enumerable.Repeat("a 😀", 1_000_000)) + "</t></si>");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        string text = ReadSheet(book).Text;
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 30_000_000);
+        Assert.InRange(text.Length, 1000, 60 * 500);
+        Assert.True(text.IsNormalized());
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("")]
+    [InlineData("@@")]
+    public void A_cell_with_a_broken_address_is_the_next_cell(string place) =>
+        Assert.Equal("một  hai", ReadSheet(Book($"<row><c r=\"A1\" t=\"str\"><v>một</v></c><c r=\"{place}\" t=\"str\"><v>hai</v></c></row>")).Text);
+
+    [Fact]
+    public void Dates_counted_from_1904_stay_inside_the_calendar()
+    {
+        const string styles = "<cellXfs><xf numFmtId=\"14\"/></cellXfs>", old = "<workbookPr date1904=\"1\"/>";
+        Assert.Equal("02/01/1904", ReadSheet(Book("<row><c><v>1</v></c></row>", styles: styles, book: old)).Text);
+        Assert.Equal("2958465", ReadSheet(Book("<row><c><v>2958465</v></c></row>", styles: styles, book: old)).Text);
+    }
+
+    [Fact]
+    public void Cells_that_repeat_an_address_and_endless_names_stay_small()
+    {
+        var (text, shown, _) = ReadSheet(Book("<row>" + string.Concat(Enumerable.Repeat("<c r=\"A1\" t=\"s\"><v>0</v></c>", 50_000)) + "</row>",
+            "<si><t>" + new string('x', 300) + "</t></si>", sheets: "<sheet name=\"" + new string('n', 500_000) + "\" r:id=\"rId1\"/>"));
+        Assert.Equal(120, text.Length);
+        Assert.Equal(31, shown.Length);
+    }
+
+    [Fact]
+    public void Hidden_columns_stay_hidden_and_formulas_without_a_result_are_said_so()
+    {
+        var (text, _, _) = ReadSheet(Book("<cols><col min=\"2\" max=\"3\" hidden=\"1\"/></cols><row><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>999</v></c><c r=\"C1\"><v>999</v></c><c r=\"D1\"><f>1+1</f></c><c r=\"E1\" t=\"str\"><f>\"\"</f><v></v></c></row>",
+            "<si><t>Tổng</t></si>", stringsName: "SharedStrings.xml"));
+        Assert.Equal("Tổng  (chưa tính)", text);
+    }
+
+    [Fact]
+    public void Hostile_sheets_are_refused_before_they_fill_the_memory()
+    {
+        string deep = string.Concat(Enumerable.Repeat("<a>", 200_000)), many = string.Concat(Enumerable.Range(0, 200_000).Select(i => " a" + i + "=\"\""));
+        foreach (var book in new[] { Book(deep), Book("<row><c><v" + many + ">1</v></c></row>"), Book("<row><c><v>1</v></c></row>", styles: "<x" + many + "/>") })
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Throws<InvalidDataException>(() => ReadSheet(book));
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
+        }
+    }
+
+    [Fact]
+    public void Only_the_styles_in_use_are_read()
+    {
+        // Mã dài quá mức Excel cho phép thì bỏ qua, và kiểu không ô nào dùng thì không dịch.
+        string styles = "<numFmts><numFmt numFmtId=\"170\" formatCode=\"" + new string('0', 100_000) + "\"/><numFmt numFmtId=\"171\" formatCode=\"0.0\"/></numFmts><cellXfs>"
+            + string.Concat(Enumerable.Repeat("<xf numFmtId=\"170\"/>", 5000)) + "<xf numFmtId=\"171\"/></cellXfs>";
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal("1,5  1,5", ReadSheet(Book("<row><c s=\"0\"><v>1.5</v></c><c s=\"5000\"><v>1.5</v></c></row>", styles: styles)).Text);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 20_000_000);
+    }
+
+    [Fact]
+    public Task A_busy_folder_does_not_restart_a_slow_preview() => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        files.ShowPreview = true;
+        var slow = new TaskCompletionSource();
+        int reads = 0;
+        host.Files.BeforePreview = () => { reads++; return slow.Task; };
+        await Pick(host, "ảnh.png");
+        await Host.Until(() => files.Card is { IsReady: false, Item.Name: "ảnh.png" });
+        for (int i = 0; i < 4; i++)
+        {
+            File.WriteAllText(Path.Combine(root, "tải về " + i + ".part"), "x");
+            await files.Current.RefreshAsync();
+            await Host.Until(() => files.Current.Items.Count == 5 + i && files.Current.Selected is [{ Name: "ảnh.png" }]);
+            await Task.Delay(120, TestContext.Current.CancellationToken);
+            Host.Settle();
+        }
+        Assert.Equal(1, reads);
+        slow.SetResult();
+        await Host.Until(() => files.Card is { IsReady: true, Item.Name: "ảnh.png", Picture: not null });
+
+        // Chính tệp đó đổi thì phải đọc lại.
+        File.AppendAllText(Path.Combine(root, "ghi chú.txt"), "a");
+        await Pick(host, "ghi chú.txt");
+        await Host.Until(() => files.Card is { IsReady: true, Item.Name: "ghi chú.txt" });
+        File.AppendAllText(Path.Combine(root, "ghi chú.txt"), "bản mới");
+        await files.Current.RefreshAsync();
+        await Host.Until(() => files.Card is { IsReady: true, Text: { } text } && text.Contains("bản mới", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void Reading_a_sheet_stops_when_cancelled()
+    {
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => SheetPreview.Read(Book("<row><c><v>1</v></c></row>"), stop.Token));
+    }
+
+    [Fact]
+    public Task The_card_never_keeps_the_previous_file() => Run(async (host, _) =>
+    {
+        var files = host.Model.Files;
+        files.ShowPreview = true;
+        await Pick(host, "ghi chú.txt");
+        await Host.Until(() => files.Card is { IsReady: true, Item.Name: "ghi chú.txt" });
+
+        // Đọc lâu: tên tệp mới hiện trước nội dung.
+        var slow = new TaskCompletionSource();
+        host.Files.BeforePreview = () => slow.Task;
+        await Pick(host, "ảnh.png");
+        await Host.Until(() => files.Card is { IsReady: false, Item.Name: "ảnh.png", Note: "Đang đọc tệp…", Text: null });
+        slow.SetResult();
+        await Host.Until(() => files.Card is { IsReady: true, Item.Name: "ảnh.png", Picture: not null });
+
+        host.Files.BeforePreview = () => throw new IndexOutOfRangeException();
+        await Pick(host, "ghi chú.txt");
+        await Host.Until(() => files.Card is { Item.Name: "ghi chú.txt", Note: "Chưa xem trước được tệp này (IndexOutOfRangeException).", Picture: null });
+    });
+
+    [Fact]
+    public Task A_broken_or_locked_sheet_is_explained() => Run(async (host, _) =>
+    {
+        await host.Model.Files.GoAsync(Path.Combine(host.Model.Files.Current.Path, "Bản vẽ", "Tầng 6"));
+        var made = await new LocalFiles().PreviewAsync(Item(host, "Bảo ôn ống gió.xlsx"), TestContext.Current.CancellationToken);
+        Assert.StartsWith("Không đọc được tệp Excel này.", made.Note, StringComparison.Ordinal);
+        // Thực thể XML tự nhân bản không được bung ra.
+        const string bomb = "<!DOCTYPE x [<!ENTITY a \"aaaa\">]><x>&a;</x>";
+        var zip = new MemoryStream();
+        using (var file = new System.IO.Compression.ZipArchive(zip, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        using (var writer = new StreamWriter(file.CreateEntry("xl/workbook.xml").Open())) writer.Write(bomb);
+        zip.Position = 0;
+        Assert.Throws<InvalidDataException>(() => ReadSheet(zip));
+    });
+
     [Fact]
     public Task Preview_never_locks_the_file() => Run(async (host, _) =>
     {
