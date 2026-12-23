@@ -15,7 +15,7 @@ import secrets
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from .config import is_lan
 from .store import Store
@@ -103,13 +103,18 @@ def authenticate(store: Store, token: str | None, *, now: datetime | None = None
         raise AuthError(401, "token không hợp lệ")
     digest = hash_token(token)
     row = store.conn.execute(
-        "SELECT id, name, program, cad_write, token_hash FROM agent WHERE token_hash = ?", (digest,)
+        "SELECT id, name, program, cad_write, token_hash, last_seen FROM agent WHERE token_hash = ?",
+        (digest,),
     ).fetchone()
     # So sánh hằng thời gian dù đã tra theo băm (phòng khi đổi cách tra về sau).
     if row is None or not hmac.compare_digest(row["token_hash"], digest):
         raise AuthError(401, "token không hợp lệ")
-    stamp = (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    store.conn.execute("UPDATE agent SET last_seen = ? WHERE id = ?", (stamp, row["id"]))
+    moment = now or datetime.now(UTC)
+    stamp, recent = (t.strftime("%Y-%m-%dT%H:%M:%SZ") for t in (moment, moment - timedelta(minutes=1)))
+    if (
+        not recent < (row["last_seen"] or "") <= stamp
+    ):  # mỗi lần gọi tool xác thực hai lần, không cần ghi đĩa cả hai
+        store.conn.execute("UPDATE agent SET last_seen = ? WHERE id = ?", (stamp, row["id"]))
     write = row["name"] != LOCAL_READER and bool(row["cad_write"])
     return Agent(row["id"], row["name"], row["program"], write)
 

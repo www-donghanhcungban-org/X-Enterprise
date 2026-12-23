@@ -166,7 +166,7 @@ def inbox(
     now: datetime | None = None,
     mark_read: bool = True,
 ) -> list[Message]:
-    """Tin chưa xác nhận (`ack`) gửi tới AI này, mới nhất sau cùng; đánh dấu đã đọc. Không đổi trạng thái ack."""
+    """Tin chưa xác nhận (`ack`) gửi tới AI này, chưa đọc đứng trước, mới nhất sau cùng; đánh dấu đã đọc. Không đổi trạng thái ack."""
     limit = max(1, min(limit, INBOX_MAX))
     sql = (
         "SELECT m.id, m.thread_id, a.name AS sender, r.slug AS repo, m.task_ref, m.kind, m.importance, m.body, "
@@ -181,16 +181,13 @@ def inbox(
     if thread_id is not None:
         sql += " AND m.thread_id = ?"
         params.append(thread_id)
-    sql += " ORDER BY m.importance DESC, m.id ASC LIMIT ?"
+    sql += " ORDER BY d.read_at IS NOT NULL, m.importance DESC, m.id ASC LIMIT ?"
     params.append(limit)
     stamp = _stamp(now or datetime.now(UTC))
     with store.transaction():
         rows = store.conn.execute(sql, params).fetchall()
         if mark_read:
-            store.conn.executemany(
-                "UPDATE delivery SET read_at = COALESCE(read_at, ?) WHERE message_id = ? AND to_agent = ?",
-                [(stamp, r["id"], agent_id) for r in rows],
-            )
+            _mark(store, agent_id, [r["id"] for r in rows], stamp)
     return [
         Message(
             r["id"],
@@ -205,6 +202,19 @@ def inbox(
         )
         for r in rows
     ]
+
+
+def _mark(store: Store, agent_id: int, ids: list[int], stamp: str) -> None:
+    store.conn.executemany(
+        "UPDATE delivery SET read_at = COALESCE(read_at, ?) WHERE message_id = ? AND to_agent = ?",
+        [(stamp, number, agent_id) for number in ids],
+    )
+
+
+def mark_read(store: Store, agent_id: int, ids: list[int], *, now: datetime | None = None) -> None:
+    """Đánh dấu đã đọc đúng các tin đã hiện trọn; tin bị cắt vì trần ký tự vẫn là chưa đọc."""
+    with store.transaction():
+        _mark(store, agent_id, ids, _stamp(now or datetime.now(UTC)))
 
 
 def ack(store: Store, agent_id: int, message_id: int, *, now: datetime | None = None) -> bool:

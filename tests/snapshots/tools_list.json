@@ -127,6 +127,10 @@
     "description": "Đọc bản bàn giao mới nhất của repo (hoặc task). Báo CŨ nếu HEAD hay PROGRESS.md đã đổi.",
     "inputSchema": {
       "properties": {
+        "max_chars": {
+          "default": 6000,
+          "type": "integer"
+        },
         "repo": {
           "type": "string"
         },
@@ -375,11 +379,15 @@
     "name": "msg_ack"
   },
   {
-    "description": "Đọc tin chưa xác nhận gửi cho bạn (đánh dấu đã đọc, chưa xác nhận). Lọc theo repo hoặc thread.",
+    "description": "Đọc tin chưa xác nhận gửi cho bạn; tin hiện trọn được đánh dấu đã đọc. Lọc theo repo hoặc thread.",
     "inputSchema": {
       "properties": {
         "limit": {
           "default": 20,
+          "type": "integer"
+        },
+        "max_chars": {
+          "default": 6000,
           "type": "integer"
         },
         "repo": {
