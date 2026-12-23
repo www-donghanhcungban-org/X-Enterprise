@@ -39,8 +39,11 @@ public static partial class RepoClone
             throw new LaunchProblem("Kho mã phải nằm trong hai thư mục cùng tên, ví dụ ~/projects/kho/kho.");
     }
 
+    /// <summary>Git không nhận HTTPS:// viết hoa.</summary>
+    static string LowerScheme(string url) => url.IndexOf("://", StringComparison.Ordinal) is > 0 and var end ? url[..end].ToLowerInvariant() + url[end..] : url;
+
     internal static string Script(string url, string path) => $$"""
-        url={{SystemLauncher.Quote(url)}}
+        url={{SystemLauncher.Quote(LowerScheme(url))}}
         dest={{SystemLauncher.Quote(path)}}
         export GIT_ALLOW_PROTOCOL={{(url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? "https" : "ssh")}}
         command -v git >/dev/null 2>&1 || exit 61
@@ -62,6 +65,7 @@ public static partial class RepoClone
         git -c core.hooksPath=/dev/null -c http.followRedirects=false clone --no-checkout --no-recurse-submodules --template= -- "$url" "$dest" </dev/null >/dev/null 2>&1 || exit 66
         GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1 git -c core.hooksPath=/dev/null -c submodule.recurse=false -C "$dest" reset --hard </dev/null >/dev/null 2>&1 || exit 67
         trap - EXIT TERM
+        printf '%s\n' "$WSL_DISTRO_NAME"
 
         """;
 

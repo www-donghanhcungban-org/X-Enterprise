@@ -22,6 +22,7 @@ public static partial class Shortcut
         if (Environment.ProcessPath is not { } program || Path.GetFileNameWithoutExtension(program).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             throw new LaunchProblem("Mở ứng dụng bằng X-Explorer.exe rồi tạo lối tắt.");
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (!Directory.Exists(desktop)) throw new LaunchProblem("Không tìm thấy thư mục Desktop.");
         LocalFiles.Writable(desktop);
         string name = FileName(project, command), path = Path.Combine(desktop, name + ".lnk");
         for (int i = 2; File.Exists(path); i++) path = Path.Combine(desktop, name + " (" + i + ").lnk");
@@ -78,7 +79,10 @@ public static partial class Shortcut
     {
         if (args is not [Launch, var project, ..]) return false;
         string? command = args is [_, _, Command, var id, ..] ? id : null;
-        string? problem = Task.Run(() => OpenAsync(new ProjectBook(ProjectBook.DefaultFolder), new SystemLauncher(), project, command)).GetAwaiter().GetResult();
+        string? problem;
+        try { problem = Task.Run(() => OpenAsync(new ProjectBook(ProjectBook.DefaultFolder), new SystemLauncher(), project, command)).GetAwaiter().GetResult(); }
+        // Không có cửa sổ nào để hiện lỗi, nên bắt tất cả. Lối tắt không được chết mà không nói gì.
+        catch (Exception ex) { problem = "Chưa mở được. " + ex.Message; }
         if (problem is not null && OperatingSystem.IsWindows()) _ = MessageBoxW(0, problem, "X-Launch", 0x30);
         return true;
     }

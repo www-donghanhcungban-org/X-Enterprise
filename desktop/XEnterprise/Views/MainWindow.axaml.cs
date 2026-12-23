@@ -86,6 +86,19 @@ public sealed partial class MainWindow : Window
         { if (model is not null) model.Toast = "Chưa sao chép được, clipboard đang bận. Thử lại."; }
     }
 
+    bool warned;
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        // Git chạy trong Linux vẫn tải tiếp sau khi ứng dụng đóng, nhưng kho sẽ không tự vào danh sách.
+        if (!warned && e.CloseReason != WindowCloseReason.OSShutdown && model is { Launch.IsDownloading: true })
+        {
+            warned = e.Cancel = true;
+            model.Toast = "Đang tải kho mã. Đóng lần nữa nếu vẫn muốn thoát.";
+        }
+        base.OnClosing(e);
+    }
+
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);

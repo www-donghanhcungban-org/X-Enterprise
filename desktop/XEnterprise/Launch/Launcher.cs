@@ -15,8 +15,8 @@ public interface ILauncher
     Task<string> FolderAsync(Project project);
     /// <summary>Mã các lệnh mà chương trình của nó chưa có trong Linux. Không chạy lệnh nào. Ném lỗi khi không vào được thư mục.</summary>
     Task<IReadOnlyList<string>> MissingAsync(Project project);
-    /// <summary>Tải kho mã về đúng thư mục của dự án.</summary>
-    Task CloneAsync(Project project, string url);
+    /// <summary>Tải kho mã về đúng thư mục của dự án. Trả về tên bản Linux đã dùng.</summary>
+    Task<string> CloneAsync(Project project, string url);
     void CreateShortcut(Project project, ProjectCommand command);
 }
 
@@ -35,11 +35,15 @@ public static partial class ProjectPath
     {
         string path = text.Trim().Trim('"').Trim();
         if (Share.Match(path) is { Success: true } share)
-            return (Slashes(share.Groups[2].Value) is { Length: > 0 } inside ? inside : "/", share.Groups[1].Value.Trim());
+            return (Tidy("/" + Slashes(share.Groups[2].Value)), share.Groups[1].Value.Trim());
         if (Drive.Match(path) is { Success: true } drive)
-            return (("/mnt/" + drive.Groups[1].Value.ToLowerInvariant() + "/" + Slashes(drive.Groups[2].Value)).TrimEnd('/'), null);
-        return (path, null);
+            return (Tidy("/mnt/" + drive.Groups[1].Value.ToLowerInvariant() + "/" + Slashes(drive.Groups[2].Value)), null);
+        return (Tidy(path), null);
     }
+
+    /// <summary>Bỏ dấu / thừa ở giữa và ở cuối. Thứ không phải đường dẫn Linux thì để nguyên cho bước kiểm báo lỗi.</summary>
+    static string Tidy(string path) => path is not (['/', ..] or ['~', '/', ..]) ? path :
+        (path[0] == '/' ? "/" : "") + string.Join('/', path.Split('/', StringSplitOptions.RemoveEmptyEntries));
 
     static string Slashes(string path) => path.Replace('\\', '/').TrimEnd('/', ' ');
 
@@ -203,14 +207,14 @@ public sealed partial class SystemLauncher : ILauncher
         return [.. output.Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith(Mark, StringComparison.Ordinal)).Select(line => line[Mark.Length..])];
     }
 
-    public async Task CloneAsync(Project project, string url)
+    public async Task<string> CloneAsync(Project project, string url)
     {
         RepoClone.Check(url, project.Path);
         string[] arguments = Arguments(await DistroAsync(project), RepoClone.Script(url, project.Path));
         int bash = Array.IndexOf(arguments, "bash");
         // Môi trường sạch: không nạp .bashrc, và tự dừng khi quá lâu.
-        var (code, _, _) = await HiddenAsync([.. arguments[..bash], "/usr/bin/env", "-u", "BASH_ENV", "-u", "ENV", "/usr/bin/timeout", "--kill-after=5s", "600s", "/bin/bash", "--noprofile", "--norc", "-c", arguments[^1]], 615);
-        if (code != 0) throw new LaunchProblem(RepoClone.Explain(code));
+        var (code, output, _) = await HiddenAsync([.. arguments[..bash], "/usr/bin/env", "-u", "BASH_ENV", "-u", "ENV", "/usr/bin/timeout", "--kill-after=5s", "600s", "/bin/bash", "--noprofile", "--norc", "-c", arguments[^1]], 615);
+        return code == 0 ? output.Trim() : throw new LaunchProblem(RepoClone.Explain(code));
     }
 
     public void CreateShortcut(Project project, ProjectCommand command) => Shortcut.Create(project, command);
@@ -250,7 +254,7 @@ public sealed partial class SystemLauncher : ILauncher
         {
             // Chỉ dừng tiến trình do chính hàm này mở.
             try { process.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) { }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or AggregateException) { }
             throw new LaunchProblem("WSL phản hồi quá lâu. Mở Ubuntu một lần rồi thử lại.");
         }
     }

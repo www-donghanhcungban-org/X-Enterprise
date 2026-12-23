@@ -30,7 +30,7 @@ sealed class FakeLauncher : ILauncher
     public async Task<string> FolderAsync(Project project) { await Note(project.Name + " folder"); return Folder; }
     public IReadOnlyList<string> Missing { get; set; } = [];
     public async Task<IReadOnlyList<string>> MissingAsync(Project project) { await Note(project.Name + " kiểm"); return Missing; }
-    public Task CloneAsync(Project project, string url) => Note(url + " > " + project.Path);
+    public async Task<string> CloneAsync(Project project, string url) { await Note(url + " > " + project.Path); return "Ubuntu-24.04"; }
     public void CreateShortcut(Project project, ProjectCommand command) => Opened.Add("lối tắt " + Shortcut.FileName(project, command) + " " + Shortcut.Arguments(project, command));
 }
 
@@ -248,9 +248,14 @@ public class LaunchTests
         editor.Url = "https://github.com/ten/kho-moi.git";
         Assert.Equal("/a/khac/khac", editor.Path);
 
+        // Đường dẫn điền sẵn phải còn nguyên khi thử lại hay khi xoá địa chỉ để dùng thư mục đã có.
+        editor.Path = "";
+        editor.Url = "git@github.com:ten/khac.git";
+        Assert.Equal("~/projects/khac/khac", editor.Path);
+
         host.Launcher.Problem = "Git không tải được.";
         await launch.StoreAsync();
-        Assert.True(launch.IsEditing);
+        Assert.Same(editor, launch.Editor);
         Assert.Equal(2, Config(host)["projects"]!.AsArray().Count);
 
         host.Launcher.Problem = null;
@@ -259,8 +264,53 @@ public class LaunchTests
         Assert.True(launch.IsEditing);
         await launch.StoreAsync();
         Assert.False(launch.IsEditing);
-        Assert.Equal(["https://github.com/ten/kho-moi.git > /a/khac/khac"], host.Launcher.Opened);
-        Assert.Equal(("khac", "/a/khac/khac"), (launch.Selected!.Name, launch.Selected.Path));
+        Assert.Equal(["git@github.com:ten/khac.git > ~/projects/khac/khac"], host.Launcher.Opened);
+        Assert.Equal(("khac", "~/projects/khac/khac", "Ubuntu-24.04"), (launch.Selected!.Name, launch.Selected.Path, launch.Selected.Distro));
+    });
+
+    [Fact]
+    public Task A_download_runs_behind_and_never_interrupts() => Run(async (host, launch) =>
+    {
+        host.Launcher.Gate = new TaskCompletionSource();
+        launch.Add();
+        var editor = launch.Editor!;
+        editor.Url = "https://github.com/ten/kho.git";
+        var download = launch.StoreAsync();
+        Assert.False(launch.IsEditing);
+        Assert.Contains("Đang tải kho", launch.Downloading);
+        Host.Settle();
+
+        // Trong lúc tải: đóng cửa sổ được hỏi lại, kho thứ hai phải đợi, dự án khác vẫn sửa được.
+        host.Window.Close();
+        Assert.True(host.Window.IsVisible);
+        Assert.Contains("Đóng lần nữa", host.Model.Toast);
+        launch.Add();
+        launch.Editor!.Url = "https://github.com/ten/hai.git";
+        await launch.StoreAsync();
+        Assert.StartsWith("Đang tải một kho mã khác", host.Model.Toast);
+        launch.Editor.Url = "";
+        launch.Cancel();
+        launch.Edit();
+        launch.Editor!.Description = "đang gõ dở";
+
+        host.Launcher.Problem = "Git không tải được.";
+        host.Launcher.Gate.SetResult();
+        await download;
+        Assert.Equal("đang gõ dở", launch.Editor!.Description);
+        Assert.Equal("Mở lại", host.Model.ToastAction);
+        host.Model.RunToast();
+        Assert.Same(editor, launch.Editor);
+
+        host.Launcher.Problem = null;
+        host.Launcher.Gate = new TaskCompletionSource();
+        download = launch.StoreAsync();
+        launch.Select(launch.Rows.OfType<ProjectRow>().First(row => row.Name == "Bản vẽ").Project);
+        host.Launcher.Gate.SetResult();
+        await download;
+        Assert.Equal("Bản vẽ", launch.Selected!.Name);
+        host.Model.RunToast();
+        Assert.Equal("kho", launch.Selected.Name);
+        Assert.False(launch.IsDownloading);
     });
 
     [Fact]
@@ -284,7 +334,8 @@ public class LaunchTests
         Host.Settle();
         var choice = host.Find<ComboBox>("TerminalChoice");
         choice.SelectedIndex = 2;
-        launch.KeepOpen = true;
+        var keep = host.Window.GetVisualDescendants().OfType<ToggleSwitch>().First(toggle => Avalonia.Automation.AutomationProperties.GetName(toggle) == "Giữ cửa sổ khi lệnh xong");
+        keep.IsChecked = true;
         var settings = Config(host)["settings"]!;
         Assert.Equal(("console", true, "ocean"), ((string)settings["terminal"]!, (bool)settings["keepOpen"]!, (string)settings["theme"]!));
         using var other = new Mutex(false, ProjectBook.MutexName(host.LaunchFolder));
@@ -293,6 +344,10 @@ public class LaunchTests
         Assert.StartsWith("Bản X-Launch riêng đang chạy", host.Model.Toast);
         Assert.Equal(2, launch.TerminalIndex);
         Assert.Equal(2, choice.SelectedIndex);
+        keep.IsChecked = false;
+        Host.Settle();
+        Assert.True(launch.KeepOpen);
+        Assert.True(keep.IsChecked);
     });
 
     [Fact]
@@ -620,12 +675,35 @@ public class LaunchTests
             printf '*.txt filter=x\n' > "$root/goc/.gitattributes"
             git -C "$root/goc" add .
             git -C "$root/goc" -c user.name=t -c user.email=t@example.invalid commit -q -m a
+            # Cấu hình riêng của người dùng có bộ lọc và hook. Chạy một cái là để lại dấu.
+            export HOME="$root/nha" XDG_CONFIG_HOME="$root/nha" WSL_DISTRO_NAME=
+            mkdir -p "$HOME/hook"
+            for hook in post-checkout reference-transaction; do
+              printf '#!/bin/sh\ntouch "%s/dau-hook"\n' "$root" > "$HOME/hook/$hook"
+              chmod +x "$HOME/hook/$hook"
+            done
+            git config --global core.hooksPath "$HOME/hook"
+            git config --global filter.x.smudge "touch '$root/dau-loc'; cat"
 
             """.ReplaceLineEndings("\n");
         const string Report = "cat \"$root/ra/kho/kho/a.txt\"; ls -A \"$root/ra/kho\"\n( " ;
-        var (code, output) = Bash(setup + "(\n" + script + ")\necho \"lan1=$?\"\n" + Report + "\n" + script + ")\necho \"lan2=$?\"\ncat \"$root/ra/kho/kho/a.txt\"\ncase \"$root\" in /tmp/xe-kho-*) rm -r -- \"$root\" ;; esac\n");
+        var (code, output) = Bash(setup + "(\n" + script + ")\necho \"lan1=$?\"\n" + Report + "\n" + script + ")\necho \"lan2=$?\"\ncat \"$root/ra/kho/kho/a.txt\"\nls \"$root\" | grep dau\ncase \"$root\" in /tmp/xe-kho-*) rm -r -- \"$root\" ;; esac\n");
         Assert.Equal(0, code);
-        Assert.Equal("lan1=0\nxin chàokho\nlan2=63\nxin chào", output);
+        Assert.Equal("\nlan1=0\nxin chàokho\nlan2=63\nxin chào", output);
+    }
+
+    [Fact]
+    public void A_clone_keeps_every_guard()
+    {
+        string script = RepoClone.Script("HTTPS://Host/Ten/kho", "~/kho/kho");
+        Assert.Contains("url='https://Host/Ten/kho'", script);
+        foreach (string guard in new[]
+        {
+            "GIT_ALLOW_PROTOCOL=https\n", "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=Never", "GIT_ASKPASS=/bin/false", "SSH_ASKPASS_REQUIRE=never", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+            "http.followRedirects=false", "--no-checkout", "--no-recurse-submodules", "--template= -- ", "GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1", "submodule.recurse=false",
+            "trap 'rmdir -- \"$dest\"", "trap 'exit 124' TERM",
+        }) Assert.Contains(guard, script);
+        Assert.Contains("GIT_ALLOW_PROTOCOL=ssh\n", RepoClone.Script("git@host:ten/kho", "~/kho/kho"));
     }
 
     [Fact]
@@ -669,6 +747,10 @@ public class LaunchTests
     [InlineData(@"\\wsl$\Ubuntu-24.04", "/", "Ubuntu-24.04")]
     [InlineData(@"\\wsl$\ -x\home", "/home", "-x")]
     [InlineData(@"C:\a\ \", "/mnt/c/a", null)]
+    [InlineData("~/kho//kho/", "~/kho/kho", null)]
+    [InlineData("/a//b/", "/a/b", null)]
+    [InlineData("/", "/", null)]
+    [InlineData("~/", "~", null)]
     [InlineData(" ~/du-an ", "~/du-an", null)]
     [InlineData("/home/ten", "/home/ten", null)]
     [InlineData("C:du-an", "C:du-an", null)]
