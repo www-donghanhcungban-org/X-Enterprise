@@ -56,6 +56,13 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 
 ## Trang Trò chuyện
 
+- Chữ đang soạn ở hội thoại mới vẫn còn khi mở hội thoại khác rồi quay lại.
+- Sửa câu hỏi cuối thì câu trả lời của nó bị gỡ, bấm Hoàn tác hoặc Ctrl+Z để lấy lại. Tệp đã lưu chỉ đổi khi gửi câu hỏi mới, nên đóng ứng dụng lúc đang sửa cũng không mất. Tạo lại mà không ra chữ nào thì câu trả lời cũ được giữ. Ra được một phần rồi lỗi hoặc bị dừng thì bấm Hoàn tác để lấy lại câu trước đó. Tạo lại dở dang mấy lần thì bấm bấy nhiêu lần để về câu trọn vẹn gần nhất. Nút Hoàn tác hiện trong 15 giây, hết thời gian đó thì Ctrl+Z không còn lấy lại câu trả lời trước. Đóng ứng dụng khi đang tạo lại thì tệp giữ câu trả lời trước đó.
+- Xoá nhầm hội thoại thì bấm Hoàn tác, tệp đã lưu cũng trở lại kể cả khi đang tắt lưu hội thoại.
+- Khi Cài đặt hoặc Phím tắt đang mở, Ctrl+K, Ctrl+M và Ctrl+R không có tác dụng.
+- Bấm một thẻ gợi ý khi đã có chữ trong ô thì mẫu bao quanh chữ đó, con trỏ đứng ở chỗ cần dán.
+- Chưa gửi được thì lý do hiện cạnh nút Gửi. Chọn model chưa nạp thì câu trả lời đầu ghi rõ đang nạp.
+
 | Phím | Việc |
 |---|---|
 | Enter, Shift+Enter | Gửi, xuống dòng |
@@ -64,7 +71,17 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 | ↑ khi ô nhập trống | Sửa câu hỏi cuối |
 | Ctrl+R, Esc | Tạo lại, dừng câu trả lời |
 | Ctrl+N, Ctrl+K, Ctrl+M | Hội thoại mới, tìm, chọn model |
+
+## Phím chung cho mọi trang
+
+| Phím | Việc |
+|---|---|
+| Ctrl+Z | Bấm nút Hoàn tác của thông báo đang hiện. Ô đang gõ có chữ để hoàn tác thì ô đó được trước |
+| Enter hoặc ↓ trong ô tìm | Sang kết quả đầu, ↑ ↓ để đi giữa các kết quả, Enter để mở. ↑ ở kết quả đầu thì về ô tìm |
 | Ctrl+B, Ctrl+`,`, F1 | Ẩn thanh bên, Cài đặt, xem mọi phím tắt |
+| Esc | Đóng lớp đang mở. Chỉ dừng câu trả lời khi đang ở trang Trò chuyện |
+
+Cài đặt mở đúng mục của trang đang đứng, bảng phím tắt đưa phím của trang đó lên đầu.
 
 ## Trang X-Launch
 

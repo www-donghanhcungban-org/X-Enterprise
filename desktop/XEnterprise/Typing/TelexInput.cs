@@ -95,7 +95,8 @@ internal sealed class TelexInput
             e.Handled = Feed('\b');
             return;
         }
-        if (e.Key is Key.Enter or Key.Tab && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) == 0)
+        // Ở ô tìm một dòng, ↓ cũng là rời ô để sang danh sách.
+        if ((e.Key is Key.Enter or Key.Tab || e.Key == Key.Down && !box.AcceptsReturn) && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) == 0)
         {
             Settle();
             return;
