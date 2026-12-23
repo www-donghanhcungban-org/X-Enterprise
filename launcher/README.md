@@ -74,7 +74,7 @@ Tra theo từ khóa không dấu hoặc mã. Tối đa bốn đoạn được g�
 
 ### Lệnh cho ứng dụng desktop
 
-Trang Trợ lý hồ sơ gọi `python -X utf8 -m launcher.records --json <lệnh>` từ gốc repo. Mỗi dòng ra là một JSON. Lỗi là `{"error": "…"}` kèm mã thoát 1. Bỏ `--json` để đọc bằng chữ thường.
+Trang Trợ lý hồ sơ gọi `python -X utf8 -m launcher.records --json <lệnh>` từ gốc repo. Mỗi dòng ra là một JSON. Lỗi là `{"error": "…"}` kèm mã thoát 1, kể cả lỗi tham số. Chi tiết kỹ thuật ở stderr. Truyền chữ người dùng nhập bằng một tham số `--find=<chữ>` và `--file=<đường dẫn>`, để giá trị bắt đầu bằng `-` không bị hiểu là cờ. Bỏ `--json` để đọc bằng chữ thường.
 
 | Lệnh | Kết quả |
 |---|---|

@@ -3,17 +3,19 @@
 import io
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
-from contextlib import redirect_stdout
+import zipfile
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+from launcher import delegate, media, records
 from launcher import knowledge as k
-from launcher import media, records
 from src.xmcp.memory import Memory
 
 REPO = Path(__file__).resolve().parents[1]
@@ -41,7 +43,8 @@ class RecordsTests(unittest.TestCase):
     def call(self, *args, text=""):
         """Exit code and JSON lines of one in-process run."""
         out, code = io.StringIO(), 0
-        given = io.TextIOWrapper(io.BytesIO(text.encode()), encoding="utf-8")
+        data = text if isinstance(text, bytes) else text.encode()
+        given = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8")
         with redirect_stdout(out), patch.object(sys, "stdin", given):
             try:
                 records.main(["--json", *args], self.root)
@@ -322,6 +325,151 @@ class RecordsTests(unittest.TestCase):
             model.side_effect = FileNotFoundError("device.txt")
             self.assertNotIn("device", self.refused("memory", "suggest", text=text))
         self.assertEqual(self.listed(), [])
+
+    # ---- Mọi lỗi đều là một câu tiếng Việt ----
+
+    def picture(self, name, data=None, size=(100, 100)):
+        from PIL import Image
+
+        path = self.folder / name
+        if data is None:
+            Image.new("RGB", size).save(path)
+        else:
+            path.write_bytes(data)
+        return "read", "Demo", "--file", name
+
+    def plain(self, message):
+        """Không lộ đường dẫn máy hay chữ của thư viện."""
+        self.assertNotIn(str(self.root.parent), message)
+        for word in ("Errno", "cannot", "codec", "locked", "Error"):
+            self.assertNotIn(word, message)
+        return message
+
+    def test_unreadable_pictures(self):
+        from PIL import Image
+
+        self.allow()
+        with patch.object(Image, "MAX_IMAGE_PIXELS", 1000):
+            found = self.refused(*self.picture("A0.png"), text="?")
+        self.assertEqual(found, "Ảnh vượt 25 megapixel.")
+        self.picture("to.png", size=(5001, 5000))
+        self.assertEqual(self.refused("read", "Demo", "--file", "to.png", text="?"), found)
+        self.picture("tot.png")
+        half = (self.folder / "tot.png").read_bytes()[:60]
+        for name, data in (("rong.jpg", b""), ("sai.png", b"khong phai anh"), ("cut.png", half)):
+            message = self.plain(self.refused(*self.picture(name, data), text="?"))
+            self.assertEqual(message, "Không mở được ảnh. Tệp hỏng hoặc sai định dạng.")
+
+    def test_missing_model_files_while_reading_a_picture(self):
+        self.allow()
+        args = self.picture("tot.png")
+        with patch.object(media, "use_nine", return_value=False), patch.object(media, "ROOT", self.root):
+            self.assertEqual(self.plain(self.refused(*args, text="?")), records.NO_QWEN)
+
+    def test_broken_model_reply_is_not_blamed_on_the_input(self):
+        self.allow()
+        args = self.picture("tot.png")
+        answer = json.dumps({"answer": "D21 dày 10"})
+        for reply in (b"", b"\xff\xfe{", b"[" * 100_000):
+            done = subprocess.CompletedProcess([], 0, reply, b"")
+            with (
+                patch.object(media, "use_nine", return_value=True),
+                patch.object(delegate, "use_nine", return_value=True),
+                patch.object(delegate.subprocess, "run", return_value=done),
+            ):
+                self.assertEqual(self.refused("memory", "suggest", text=answer), records.NO_QWEN)
+                self.assertEqual(self.refused(*args, text="?"), records.NO_QWEN)
+        (self.root / "device.txt").write_text("Vulkan0", encoding="ascii")
+        done = subprocess.CompletedProcess([], 0, b"\xff", b"")
+        with (
+            patch.object(delegate, "use_nine", return_value=False),
+            patch.object(delegate, "ROOT", self.root),
+            patch.object(delegate.subprocess, "run", return_value=done),
+        ):
+            self.assertIn("GPU", self.plain(self.refused("memory", "suggest", text=answer)))
+
+    def test_wrong_encoding_is_reported_where_it_is(self):
+        self.allow()
+        ask = ("ask", "Demo", "--source", "notes", "--search")
+        sent = "Nội dung gửi vào phải là UTF-8."
+        self.assertEqual(self.refused(*ask, text="D21".encode("utf-16")), sent)
+        self.assertEqual(self.refused("memory", "add", SCOPE, text=b"\xff"), sent)
+        for name in ("topic", "body", "source"):
+            entry = {"topic": "a", "body": "b", "source": "c", name: "a\ud800"}
+            self.assertEqual(self.refused("memory", "add", SCOPE, text=json.dumps(entry)), sent)
+        self.assertEqual(self.listed(), [])
+        deep = self.refused("memory", "add", SCOPE, text="[" * 60_000)
+        self.assertEqual(deep, "Nội dung gửi vào phải là một đối tượng JSON.")
+        self.notes.write_text("## Ống\nD21 dài 10 m", encoding="utf-16")
+        with patch("launcher.reader.lookup", return_value=self.found):
+            self.assertEqual(self.refused(*ask, text="D21"), "DU-AN.md phải lưu bằng UTF-8.")
+
+    def test_broken_lookup_workbook_is_named(self):
+        from openpyxl import Workbook
+
+        self.allow()
+        path = self.folder / "Demo - Tra cứu a.xlsx"
+        book = Workbook()
+        book.active.title = "Vật tư"
+        book.active.append(["Mã"])
+        book.save(path)
+        with zipfile.ZipFile(path) as source:
+            parts = {name: source.read(name) for name in source.namelist()}
+
+        def damaged(name, data):
+            with zipfile.ZipFile(path, "w") as out:
+                for part, content in {**parts, name: data}.items():
+                    if content is not None:
+                        out.writestr(part, content)
+
+        def refusal():
+            with patch("launcher.reader.lookup", return_value=self.found):
+                return self.refused("ask", "Demo", "--source", "notes", "--search", text="D21")
+
+        expected = f"Không đọc được bảng tra {path.name}. Tệp hỏng hoặc đang được ghi."
+        for name in ("[Content_Types].xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml"):
+            damaged(name, None if name.startswith("[") else parts[name][: len(parts[name]) // 2])
+            self.assertEqual(refusal(), expected, name)
+        path.write_bytes(b"khong phai zip")
+        self.assertEqual(refusal(), expected)
+
+    def test_library_and_unforeseen_errors_stay_off_the_screen(self):
+        hidden = str(self.root / "bí mật.sqlite")
+        for problem in (
+            OSError(13, "Permission denied", hidden),
+            sqlite3.OperationalError("database is locked"),
+            KeyError(hidden),
+            RecursionError("maximum recursion depth exceeded"),
+        ):
+            log = io.StringIO()
+            with patch.object(records, "register", side_effect=problem), redirect_stderr(log):
+                message = self.plain(self.refused("open", "Demo"))
+                self.assertIn("Không", message)
+                with self.assertRaises(SystemExit) as stop:
+                    records.main(["open", "Demo"], self.root)
+            self.assertEqual(stop.exception.code, message)
+            self.assertIn(type(problem).__name__, log.getvalue())
+
+    def test_bad_arguments_answer_in_json(self):
+        self.one("open", "Demo")
+        for args in (
+            ("memory", "list", SCOPE, "--find", "-D21"),
+            ("read", "Demo", "--file", "-a.txt"),
+            ("memory", "approve", SCOPE, "một", "--digest", "x"),
+            ("ask", "Demo"),
+            ("xoa",),
+            (),
+        ):
+            with redirect_stderr(io.StringIO()) as log:
+                self.assertIn("Tham số", self.refused(*args), args)
+            self.assertTrue(log.getvalue(), args)
+        self.assertEqual(self.call("memory", "list", SCOPE, "--find=-D21"), (0, []))
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as stop:
+            records.main(["ask", "Demo"], self.root)
+        self.assertEqual(stop.exception.code, 2)
+        code, (line,) = self.process("memory", "list", SCOPE, "--find", "-D21", module=True)
+        self.assertEqual(code, 1)
+        self.assertIn("Tham số", line["error"])
 
     # ---- Tiến trình thật ----
 

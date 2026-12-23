@@ -14,11 +14,12 @@ import json
 import sqlite3
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 from zipfile import BadZipFile
 
 from launcher import knowledge
-from launcher.delegate import use_nine
+from launcher.delegate import NO_QWEN, use_nine
 from src.xmcp.config import data_dir
 from src.xmcp.memory import Memory, ScopeUnavailable
 
@@ -29,11 +30,9 @@ PROBLEMS = (OSError, ValueError, ImportError, BadZipFile, sqlite3.Error, subproc
 
 
 def explain(problem):
-    if isinstance(problem, UnicodeDecodeError):
-        return "Nội dung gửi vào phải là UTF-8."
-    if isinstance(problem, json.JSONDecodeError):
-        return "Nội dung gửi vào phải là một đối tượng JSON."
-    if isinstance(problem, ValueError):
+    """One Vietnamese sentence. Text written by a library goes to stderr, never to the person."""
+    # UnicodeError và JSONDecodeError cũng là ValueError, nhưng chữ của chúng là của thư viện.
+    if isinstance(problem, ValueError) and not isinstance(problem, (UnicodeError, json.JSONDecodeError)):
         return str(problem)
     if isinstance(problem, subprocess.TimeoutExpired):
         return "Qwen trả lời quá lâu. Thử lại sau."
@@ -41,7 +40,10 @@ def explain(problem):
         return f"Môi trường Python của dự án thiếu thư viện {problem.name}."
     if isinstance(problem, BadZipFile):
         return "Tệp Office hỏng hoặc đang được ghi."
-    return f"Không đọc được dữ liệu trên máy. {problem}"
+    traceback.print_exception(problem, file=sys.stderr)
+    if isinstance(problem, (OSError, sqlite3.Error)):
+        return "Không đọc được dữ liệu trên máy. Kiểm tra tệp, quyền truy cập rồi thử lại."
+    return "Không làm được việc này vì lỗi chưa lường trước. Thử lại, nếu vẫn lỗi thì báo người phụ trách."
 
 
 def state(root, project):
@@ -75,7 +77,14 @@ def register(root, project):
 def read(root, project, name, question):
     if len(question.encode()) > 600 or "<|" in question:
         raise ValueError("Câu hỏi tối đa 600 byte, không chứa token điều khiển.")
-    return knowledge.attached(root, project, name, question, Path(name).suffix.lower() in PICTURES)
+    picture = Path(name).suffix.lower() in PICTURES
+    try:
+        return knowledge.attached(root, project, name, question, picture)
+    except FileNotFoundError as problem:
+        if not picture:
+            raise
+        # Tệp ảnh đã được kiểm là có, nên thứ còn thiếu là bộ chạy Qwen.
+        raise ValueError(NO_QWEN) from problem
 
 
 def entries(scope, find=""):
@@ -104,10 +113,22 @@ def review(scope, number, action, digest):
     return {"id": number, "state": entry(scope, number)["state"]}
 
 
+def utf8(convert, *args):
+    try:
+        return convert(*args)
+    except UnicodeError as problem:
+        raise ValueError("Nội dung gửi vào phải là UTF-8.") from problem
+
+
 def fields(text, *names):
-    data = json.loads(text)
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError) as problem:
+        raise ValueError("Nội dung gửi vào phải là một đối tượng JSON.") from problem
     if not isinstance(data, dict) or not all(isinstance(data.get(name), str) for name in names):
         raise ValueError("Thiếu nội dung: " + ", ".join(names) + ".")
+    # JSON cho phép nửa cặp surrogate, thứ không ghi ra UTF-8 được.
+    utf8("".join(value for value in data.values() if isinstance(value, str)).encode)
     return data
 
 
@@ -124,18 +145,27 @@ def suggest(text):
     try:
         return {"body": knowledge.suggest(answer)}
     except OSError as problem:
-        raise ValueError("Qwen chưa trả lời được. Kiểm tra model rồi thử lại.") from problem
+        raise ValueError(NO_QWEN) from problem
 
 
 def typed():
     data = sys.stdin.buffer.read(MOST_INPUT + 1)
     if len(data) > MOST_INPUT:
         raise ValueError("Nội dung gửi vào quá dài.")
-    return data.decode("utf-8-sig").strip()
+    return utf8(data.decode, "utf-8-sig").strip()
 
 
-def arguments():
-    parser = argparse.ArgumentParser(
+class JsonArguments(argparse.ArgumentParser):
+    """A bad argument raises instead of exiting with code 2 and an empty stdout."""
+
+    def error(self, message):
+        print(f"{self.prog}: {message}", file=sys.stderr)
+        raise ValueError('Tham số lệnh không hợp lệ. Giá trị bắt đầu bằng "-" viết dạng --find=giá-trị.')
+
+
+def arguments(as_json):
+    # Các lệnh con dùng cùng lớp với parser gốc.
+    parser = (JsonArguments if as_json else argparse.ArgumentParser)(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--json", action="store_true", help="mỗi dòng kết quả là một JSON, dành cho Explorer")
@@ -196,12 +226,14 @@ def results(args, root):
 
 
 def main(argv=None, root=knowledge.PROJECTS):
-    args = arguments().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else list(argv)
+    as_json = "--json" in argv
     try:
+        args = arguments(as_json).parse_args(argv)
         for line, text in results(args, root):
-            print(json.dumps(line, ensure_ascii=False) if args.json else text, flush=True)
-    except PROBLEMS as problem:
-        if args.json:
+            print(json.dumps(line, ensure_ascii=False) if as_json else text, flush=True)
+    except Exception as problem:  # Trang desktop chỉ đọc stdout, nên không lỗi nào được thành traceback trần.
+        if as_json:
             print(json.dumps({"error": explain(problem)}, ensure_ascii=False), flush=True)
             raise SystemExit(1) from None
         raise SystemExit(explain(problem)) from None

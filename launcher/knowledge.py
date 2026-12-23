@@ -61,7 +61,11 @@ def records(root, project):
     if valid(notes) and notes.is_file():
         section = ""
         archived = False
-        for i, line in enumerate(notes.read_text(encoding="utf-8-sig").splitlines(), 1):
+        try:
+            lines = notes.read_text(encoding="utf-8-sig").splitlines()
+        except UnicodeDecodeError as exc:
+            raise ValueError("DU-AN.md phải lưu bằng UTF-8.") from exc
+        for i, line in enumerate(lines, 1):
             if line.startswith("#"):
                 section = line.lstrip("# ")
                 if line.startswith(("# ", "## ")):
@@ -76,21 +80,24 @@ def records(root, project):
             continue
         from openpyxl import load_workbook
 
-        book = load_workbook(path, read_only=True, data_only=True, keep_links=False)
         try:
-            for sheet in book:
-                if sheet.title not in SHEETS or sheet.sheet_state != "visible":
-                    continue
-                rows = sheet.iter_rows(min_row=3, max_col=12, values_only=True)
-                headers = next(rows, ())
-                for i, row in enumerate(rows, 4):
-                    line = " • ".join(
-                        f"{h}: {v}" for h, v in zip(headers, row, strict=True) if h and v is not None
-                    )
-                    if line:
-                        yield f"{path.name} › {sheet.title}!{i}", clean(line)
-        finally:
-            book.close()
+            book = load_workbook(path, read_only=True, data_only=True, keep_links=False)
+            try:
+                for sheet in book:
+                    if sheet.title not in SHEETS or sheet.sheet_state != "visible":
+                        continue
+                    rows = sheet.iter_rows(min_row=3, max_col=12, values_only=True)
+                    headers = next(rows, ())
+                    for i, row in enumerate(rows, 4):
+                        line = " • ".join(
+                            f"{h}: {v}" for h, v in zip(headers, row, strict=True) if h and v is not None
+                        )
+                        if line:
+                            yield f"{path.name} › {sheet.title}!{i}", clean(line)
+            finally:
+                book.close()
+        except Exception as exc:
+            raise ValueError(f"Không đọc được bảng tra {path.name}. Tệp hỏng hoặc đang được ghi.") from exc
 
 
 def identifiers(question):

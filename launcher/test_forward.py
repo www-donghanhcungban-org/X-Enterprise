@@ -47,7 +47,7 @@ class ForwardTest(unittest.TestCase):
                 with self.subTest(args=args):
                     got.unlink(missing_ok=True)
                     program = str(root / "launcher" / name)
-                    subprocess.run([program, *args], check=True, timeout=30)  # noqa: S603
+                    subprocess.run([program, *args], check=True, timeout=30)  # noqa: S603 - the program built above in a temporary folder
                     until = time.monotonic() + 10
                     while not got.exists() and time.monotonic() < until:
                         time.sleep(0.05)
