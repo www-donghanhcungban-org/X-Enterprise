@@ -19,7 +19,7 @@ public sealed class TabPanel : Panel
         double even = double.IsInfinity(available) ? Widest : Math.Min(Widest, available / Math.Max(1, Children.Count));
         double current = Math.Max(even, Math.Min(CurrentNarrowest, available));
         double other = Children.Count < 2 || double.IsInfinity(available) ? even
-            : Math.Clamp((available - current) / (Children.Count - 1), Narrowest, even);
+            : Math.Clamp((available - current) / (Children.Count - 1), Math.Min(Narrowest, even), even);
         return [.. Children.Select(child => child.DataContext == Current ? current : other)];
     }
 

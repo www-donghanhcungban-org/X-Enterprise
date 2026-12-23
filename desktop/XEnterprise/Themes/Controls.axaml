@@ -352,6 +352,15 @@
   <Style Selector="c|Icon.file.folder">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource Mint}" />
   </Style>
+  <Style Selector="TextBlock.half">
+    <Setter Property="Margin" Value="19,2,24,4" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
+  </Style>
+  <Style Selector="TextBlock.half.active">
+    <Setter Property="Foreground" Value="{DynamicResource Mint}" />
+  </Style>
   <Style Selector="ListBox.files">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Padding" Value="8,0,12,12" />

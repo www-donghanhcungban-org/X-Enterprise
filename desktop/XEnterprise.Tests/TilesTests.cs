@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using SkiaSharp;
@@ -158,7 +159,6 @@ public class TilesTests(ITestOutputHelper output)
         await files.GoAsync(FolderTab.Home);
         await Host.Until(() => !files.Current.IsLoading);
         Assert.True(files.Tiles);
-        Assert.False(files.ShowsTiles);
         Assert.Empty(host.Window.GetVisualDescendants().OfType<TilePanel>());
     }, files: 300);
 
@@ -356,4 +356,70 @@ public class TilesTests(ITestOutputHelper output)
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => left);
         Assert.False(shelf.TryTake(Item(8), out Bitmap? _));
     });
+
+    [Fact]
+    public Task Switching_between_grid_and_list_does_not_pile_up_rows() => Run(async (host, _) =>
+    {
+        var files = host.Model.Files;
+        int most = 0;
+        for (int i = 0; i < 12; i++)
+        {
+            files.Tiles = !files.Tiles;
+            Host.Settle();
+            if (i == 1) most = List(host).GetLogicalChildren().Count();
+        }
+        Assert.InRange(List(host).GetLogicalChildren().Count(), 1, most);
+        // Đi “Máy này” rồi quay lại cũng đổi giữa hai kiểu.
+        for (int i = 0; i < 6; i++)
+        {
+            await files.GoAsync(FolderTab.Home);
+            await files.BackAsync();
+            await Host.Until(() => !files.Current.IsLoading && List(host).ItemCount == 62);
+        }
+        Assert.InRange(List(host).GetLogicalChildren().Count(), 1, most);
+        Filled(host);
+    }, files: 60);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task A_change_on_disk_leaves_the_scroll_position_alone(bool tiles) => Run(async (host, root) =>
+    {
+        host.Model.Files.Tiles = tiles;
+        Host.Settle();
+        void Hit(int index, RawInputModifiers modifiers)
+        {
+            List(host).ScrollIntoView(index);
+            Host.Settle();
+            var at = List(host).ContainerFromIndex(index)!.TranslatePoint(new Point(40, 15), host.Window)!.Value;
+            host.Window.MouseDown(at, MouseButton.Left, modifiers);
+            host.Window.MouseUp(at, MouseButton.Left, modifiers);
+            Host.Settle();
+        }
+        Hit(1, RawInputModifiers.None);
+        Hit(150, RawInputModifiers.Shift);
+        double before = List(host).Scroll!.Offset.Y;
+        Assert.True(before > 500);
+        File.WriteAllText(Path.Combine(root, "zz mới.txt"), "");
+        await Host.Until(() => List(host).ItemCount == 203 && List(host).SelectedItems!.Count == 150);
+        Assert.Equal(before, List(host).Scroll!.Offset.Y, 1.0);
+    }, files: 200);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Rereading_a_folder_with_everything_selected_stays_quick(bool tiles) => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        files.Tiles = tiles;
+        Host.Settle();
+        List(host).SelectAll();
+        Assert.Equal(1502, files.Current.Selected.Count);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        File.WriteAllText(Path.Combine(root, "zz mới.txt"), "");
+        await files.RefreshAsync();
+        await Host.Until(() => List(host).ItemCount == 1503 && files.Current.Selected.Count == 1502 && List(host).SelectedItems!.Count == 1502);
+        output.WriteLine($"đọc lại khi chọn 1.502 mục: {clock.ElapsedMilliseconds} ms");
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 5000);
+    }, files: 1500);
 }
