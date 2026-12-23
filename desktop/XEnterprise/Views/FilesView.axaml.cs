@@ -30,6 +30,13 @@ public sealed partial class FilesView : UserControl
         List.AddHandler(KeyDownEvent, OnListKey, RoutingStrategies.Tunnel);
         List.AddHandler(PointerPressedEvent, OnListPressed, RoutingStrategies.Tunnel);
         List.AddHandler(TextInputEvent, OnListText, RoutingStrategies.Tunnel);
+        // Danh sách tự xử lý di chuột, nên phải nghe cả sự kiện đã xử lý.
+        List.AddHandler(PointerMovedEvent, OnListMoved, RoutingStrategies.Bubble, handledEventsToo: true);
+        List.AddHandler(PointerReleasedEvent, OnListReleased, RoutingStrategies.Bubble, handledEventsToo: true);
+        DragDrop.AddDragOverHandler(Body, OnDragOver);
+        DragDrop.AddDragLeaveHandler(Body, (_, _) => MarkDrop(null));
+        DragDrop.AddDropHandler(Body, OnDrop);
+        Body.SizeChanged += (_, change) => Fit(change.NewSize.Width);
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -79,32 +86,40 @@ public sealed partial class FilesView : UserControl
 
     // ---- Lựa chọn ----
 
-    IReadOnlyList<string> chosen = [];
+    HashSet<string> chosen = [];
+    /// <summary>Danh sách mà lựa chọn hiện tại thuộc về.</summary>
+    object? restored;
     bool restoring;
 
     void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (model is null || restoring) return;
+        // Danh sách vừa được thay, ví dụ ứng dụng khác vừa ghi vào tệp: ListBox bỏ cả nhóm rồi chỉ chọn lại những dòng y như cũ.
+        // Đây không phải người dùng bỏ chọn; Restore sẽ chọn lại theo đường dẫn. Coi là bỏ chọn thì lệnh chép
+        // hoặc xoá sau đó âm thầm thiếu tệp.
+        if (!ReferenceEquals(model.Current.Items, restored) && e.AddedItems.OfType<FileItem>().All(item => chosen.Contains(item.Path))) return;
         model.Current.Selected = [.. List.SelectedItems!.OfType<FileItem>()];
-        chosen = [.. model.Current.Selected.Select(item => item.Path)];
+        chosen = Paths(model.Current.Selected);
     }
+
+    static HashSet<string> Paths(IEnumerable<FileItem> items) => items.Select(item => item.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Danh sách đọc lại thì giữ nguyên các mục đang chọn, theo đường dẫn.</summary>
     void Restore() => Dispatcher.UIThread.Post(() =>
     {
         if (model is null || watched is null) return;
-        var wanted = (watched.Reveal is { } reveal ? [reveal] : chosen).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var found = watched.Items.Where(item => wanted.Contains(item.Path)).ToArray();
+        var found = watched.Items.Where(item => watched.Reveal is { } reveal
+            ? string.Equals(item.Path, reveal, StringComparison.OrdinalIgnoreCase) : chosen.Contains(item.Path)).ToArray();
+        restored = watched.Items;
         restoring = true;
         List.SelectedItems!.Clear();
         foreach (var item in found) List.SelectedItems.Add(item);
         restoring = false;
         watched.Selected = found;
+        chosen = Paths(found);
         if (watched.Reveal is not null && found.Length > 0)
         {
             watched.Reveal = null;
-            // Danh sách có thể đọc lại lần nữa ngay sau đó; phải nhớ mục này như thể người dùng tự chọn.
-            chosen = [.. found.Select(item => item.Path)];
             List.ScrollIntoView(found[0]);
         }
         // Dòng đang giữ tiêu điểm bị thay khi đọc lại; không trả về danh sách thì bàn phím mất tác dụng.
@@ -144,6 +159,13 @@ public sealed partial class FilesView : UserControl
             case Key.L when control: model.IsEditingPath = true; break;
             case Key.D when alt: model.IsEditingPath = true; break;
             case Key.F or Key.K when control: FilterBox.Focus(); FilterBox.SelectAll(); break;
+            case Key.F when controlShift:
+                if (model.Current.IsHome) return true;
+                model.Current.Deep = !model.Current.Deep || !FilterBox.IsFocused;
+                FilterBox.Focus();
+                FilterBox.SelectAll();
+                break;
+            case Key.P when alt: model.ShowPreview = !model.ShowPreview; break;
             case Key.H when control: model.ShowHidden = !model.ShowHidden; break;
             case Key.N when controlShift: _ = NewFolderAsync(); break;
             default: return false;
@@ -209,7 +231,123 @@ public sealed partial class FilesView : UserControl
         if (properties.IsMiddleButtonPressed && item is { IsFolder: true }) { model?.OpenTab(item.Path, activate: false); e.Handled = true; }
         // Bấm vào khoảng trống thì bỏ chọn, để thao tác sau áp cho cả thư mục.
         else if (item is null && (e.Source as Visual)?.FindAncestorOfType<Avalonia.Controls.Primitives.ScrollBar>() is null) List.SelectedItems!.Clear();
+        // Bút và ngón tay kéo là để cuộn danh sách.
+        press = properties.IsLeftButtonPressed && e.Pointer.Type == PointerType.Mouse && item is { Kind: not FileKind.Drive } ? e : null;
+        keep = null;
+        // Bấm vào mục đang chọn có thể là bắt đầu kéo cả nhóm, kể cả khi giữ Ctrl để chép. Vì vậy chờ nhả chuột mới đổi lựa chọn.
+        if (press is null || model?.Current.Selected.Contains(item!) != true) return;
+        keep = item;
+        e.Handled = true;
     }
+
+    // ---- Kéo thả ----
+
+    const double DragDistance = 6;
+    PointerPressedEventArgs? press;
+    FileItem? keep;
+    ListBoxItem? marked;
+
+    void OnListReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        press = null;
+        if (keep is not { } item) return;
+        keep = null;
+        int at = List.Items.IndexOf(item);
+        if (at < 0) return;
+        var chosen = List.Selection;
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            int from = Math.Max(chosen.AnchorIndex, 0);
+            chosen.BeginBatchUpdate();
+            if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) chosen.Clear();
+            chosen.SelectRange(Math.Min(from, at), Math.Max(from, at));
+            chosen.AnchorIndex = from;
+            chosen.EndBatchUpdate();
+        }
+        else if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) chosen.Deselect(at);
+        else List.SelectedIndex = at;
+        // Phím mũi tên đi tiếp từ dòng vừa bấm.
+        List.ContainerFromIndex(at)?.Focus();
+    }
+
+    /// <summary>Những tệp sẽ mang đi nếu bắt đầu kéo ngay lúc này.</summary>
+    internal string[] Cargo => press is null || model is null ? [] : model.Movable();
+
+    async void OnListMoved(object? sender, PointerEventArgs e)
+    {
+        if (press is not { } start || model is null) return;
+        if (!e.GetCurrentPoint(List).Properties.IsLeftButtonPressed) { press = null; return; }
+        var moved = e.GetPosition(List) - start.GetPosition(List);
+        if (Math.Abs(moved.X) < DragDistance && Math.Abs(moved.Y) < DragDistance) return;
+        string[] paths = Cargo;
+        press = null;
+        keep = null;
+        if (paths.Length == 0 || await PackAsync(paths) is not { } data) return;
+        await DragDrop.DoDragDropAsync(start, data, DragDropEffects.Copy | DragDropEffects.Move);
+        MarkDrop(null);
+    }
+
+    async Task<DataTransfer?> PackAsync(string[] paths)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top) return null;
+        var data = new DataTransfer();
+        foreach (string path in paths)
+        {
+            IStorageItem? item = Directory.Exists(path)
+                ? await top.StorageProvider.TryGetFolderFromPathAsync(path) : await top.StorageProvider.TryGetFileFromPathAsync(path);
+            if (item is not null) data.Add(DataTransferItem.CreateFile(item));
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// Thả lên một thư mục trong danh sách thì vào thư mục đó, còn lại vào thư mục đang mở.
+    /// Kết quả tìm nằm ở nhiều thư mục con, nên lúc đó chỉ nhận thả lên một thư mục.
+    /// </summary>
+    (string Folder, ListBoxItem? Row) Target(DragEventArgs e)
+    {
+        var row = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
+        return row?.DataContext is FileItem { IsFolder: true } into ? (into.Path, row) : (model!.Current.Searches ? "" : model.Current.Path, null);
+    }
+
+    void OnDragOver(object? sender, DragEventArgs e)
+    {
+        if (model is null) return;
+        var (folder, row) = Target(e);
+        MarkDrop(FileDrop.Over(e, folder) ? row : null);
+        // Kéo tới mép thì danh sách tự cuộn.
+        if (List.Scroll is not { } scroll) return;
+        double y = e.GetPosition(Body).Y, step = y < 28 ? -18 : y > Body.Bounds.Height - 28 ? 18 : 0;
+        if (step != 0) scroll.Offset = scroll.Offset.WithY(Math.Clamp(scroll.Offset.Y + step, 0, Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height)));
+    }
+
+    void OnDrop(object? sender, DragEventArgs e)
+    {
+        MarkDrop(null);
+        if (model is not null) FileDrop.Drop(e, Target(e).Folder, model);
+    }
+
+    void MarkDrop(ListBoxItem? row)
+    {
+        if (marked == row) return;
+        marked?.Classes.Remove("drop");
+        marked = row;
+        row?.Classes.Add("drop");
+    }
+
+    // ---- Khung xem trước ----
+
+    double? edge;
+
+    void OnEdgePressed(object? sender, PointerPressedEventArgs e) => edge = e.GetPosition(this).X + PreviewPane.Bounds.Width;
+
+    void OnEdgeMoved(object? sender, PointerEventArgs e)
+    {
+        // Luôn chừa chỗ cho cột Tên.
+        if (edge is { } from && model is not null) model.PreviewWidth = Math.Min(from - e.GetPosition(this).X, Bounds.Width - 320);
+    }
+
+    void OnEdgeReleased(object? sender, PointerReleasedEventArgs e) { edge = null; model?.KeepPreviewWidth(); }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -297,16 +435,9 @@ public sealed partial class FilesView : UserControl
 
     async Task CopyAsync(bool move)
     {
-        if (model is null || TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard } top) return;
+        if (model is null || TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard }) return;
         string[] paths = model.Movable();
-        if (paths.Length == 0) return;
-        var data = new DataTransfer();
-        foreach (string path in paths)
-        {
-            IStorageItem? item = Directory.Exists(path)
-                ? await top.StorageProvider.TryGetFolderFromPathAsync(path) : await top.StorageProvider.TryGetFileFromPathAsync(path);
-            if (item is not null) data.Add(DataTransferItem.CreateFile(item));
-        }
+        if (paths.Length == 0 || await PackAsync(paths) is not { } data) return;
         data.Add(DataTransferItem.Create(DropEffect, [move ? MoveEffect : CopyEffect, 0, 0, 0]));
         await Guard(() => clipboard.SetDataAsync(data));
         model.Say((move ? "Đã cắt " : "Đã sao chép ") + paths.Length + " mục. Mở thư mục đích rồi nhấn Ctrl+V.");
@@ -351,6 +482,7 @@ public sealed partial class FilesView : UserControl
         bool any = selected.Count > 0, movable = any && selected.All(item => item.Kind != FileKind.Drive), home = model.Current.IsHome;
         MenuOpen.IsVisible = selected.Count == 1;
         MenuOpenTab.IsVisible = any && selected.Any(item => item.IsFolder);
+        MenuPlace.IsVisible = selected is [{ Place.Length: > 0 }];
         MenuPin.IsVisible = selected is [{ IsFolder: true }];
         if (selected is [var one]) MenuPin.Header = model.IsPinned(one.Path) ? "Bỏ ghim khỏi thanh bên" : "Ghim vào thanh bên";
         MenuCut.IsEnabled = MenuCopy.IsEnabled = MenuDelete.IsEnabled = movable;
@@ -361,6 +493,7 @@ public sealed partial class FilesView : UserControl
 
     void OnOpenClick(object? sender, RoutedEventArgs e) => Open();
     void OnOpenTabClick(object? sender, RoutedEventArgs e) => OpenInTabs();
+    void OnPlaceClick(object? sender, RoutedEventArgs e) { if (model?.Current.Selected is [var item]) _ = model.ShowPlaceAsync(item); }
     void OnPinClick(object? sender, RoutedEventArgs e) { if (model?.Current.Selected is [var item]) model.TogglePin(item.Path); }
     void OnCopyPathClick(object? sender, RoutedEventArgs e) => _ = CopyPathAsync();
     void OnCutClick(object? sender, RoutedEventArgs e) => _ = CopyAsync(move: true);
@@ -373,9 +506,15 @@ public sealed partial class FilesView : UserControl
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
-        // Hẹp dần thì bỏ Loại, rồi Sửa lúc; Tên và Kích thước luôn còn.
-        Classes.Set("medium", e.NewSize.Width < 760);
-        Classes.Set("narrow", e.NewSize.Width < 560);
-        FilterBar.Width = e.NewSize.Width < 760 ? 150 : 230;
+        FilterBar.Width = e.NewSize.Width < 760 ? 176 : 280;
+        // Cửa sổ quá hẹp thì danh sách được ưu tiên, khung xem trước tạm ẩn.
+        PreviewPane.MaxWidth = e.NewSize.Width < 620 ? 0 : Math.Max(240, e.NewSize.Width - 320);
+    }
+
+    /// <summary>Hẹp dần thì bỏ Loại, rồi Sửa lúc; Tên và Kích thước luôn còn.</summary>
+    void Fit(double width)
+    {
+        Classes.Set("medium", width < 760);
+        Classes.Set("narrow", width < 560);
     }
 }

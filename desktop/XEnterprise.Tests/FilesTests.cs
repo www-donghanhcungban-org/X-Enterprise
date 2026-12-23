@@ -17,12 +17,24 @@ sealed class FakeFiles : IFiles
     public List<string> Recycled { get; } = [];
     public List<(string[] Paths, string Folder, bool Move)> Transfers { get; } = [];
     public Func<string, Task>? BeforeList { get; set; }
+    public Func<Task>? BeforeFind { get; set; }
+    public int Finds { get; private set; }
+    /// <summary>Chuyển và chép thật trong thư mục tạm, thay cho hộp thoại của Windows.</summary>
+    public bool ReallyMoves { get; set; }
 
     public async Task<IReadOnlyList<FileItem>> ListAsync(string folder, CancellationToken cancel)
     {
         if (BeforeList is { } wait) await wait(folder);
         return await disk.ListAsync(folder, cancel);
     }
+    public async IAsyncEnumerable<IReadOnlyList<FileItem>> FindAsync(string folder, string name, bool hidden, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel)
+    {
+        Finds++;
+        if (BeforeFind is { } wait) await wait().WaitAsync(cancel);
+        await foreach (var batch in disk.FindAsync(folder, name, hidden, cancel)) yield return batch;
+    }
+    public Task<Preview> PreviewAsync(FileItem item, CancellationToken cancel) => disk.PreviewAsync(item, cancel);
+    public Task<FolderSize> MeasureAsync(string folder, CancellationToken cancel) => disk.MeasureAsync(folder, cancel);
     public IReadOnlyList<FileItem> Drives() => [new("Hệ thống (C:)", Path.GetPathRoot(Path.GetTempPath())!, FileKind.Drive, "Trống 14 GB / 476 GB", null, null)];
     public bool FolderExists(string path) => disk.FolderExists(path);
     public bool FileExists(string path) => disk.FileExists(path);
@@ -37,6 +49,9 @@ sealed class FakeFiles : IFiles
     public Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, nint owner)
     {
         Transfers.Add(([.. paths], folder, move));
+        foreach (string path in ReallyMoves ? paths : [])
+            if (move) Directory.Move(path, Path.Combine(folder, Path.GetFileName(path)));
+            else File.Copy(path, Path.Combine(folder, Path.GetFileName(path)));
         return Task.FromResult(true);
     }
 }

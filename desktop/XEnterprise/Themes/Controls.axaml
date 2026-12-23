@@ -374,6 +374,14 @@
     <Setter Property="Background" Value="{DynamicResource Picked}" />
     <Setter Property="Foreground" Value="{DynamicResource Ink}" />
   </Style>
+  <!-- Nơi sẽ nhận tệp đang kéo -->
+  <Style Selector="ListBox.files ListBoxItem.drop /template/ ContentPresenter#PART_ContentPresenter, Button.row.drop /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource MintTint}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Mint}" />
+  </Style>
+  <Style Selector="Border.tab.drop">
+    <Setter Property="Background" Value="{DynamicResource MintTint}" />
+  </Style>
   <Style Selector="ToggleButton.square">
     <Setter Property="Width" Value="32" />
     <Setter Property="Height" Value="32" />

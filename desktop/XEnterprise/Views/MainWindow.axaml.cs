@@ -192,6 +192,51 @@ public sealed partial class MainWindow : Window
         if (e.GetCurrentPoint(this).Properties.IsMiddleButtonPressed && PlaceOf(sender) is { } place) model?.Files.OpenTab(place.Path, activate: false);
     }
 
+    // ---- Thả tệp vào thanh bên hoặc tab ----
+
+    FolderTab? hovered;
+    DispatcherTimer? spring;
+
+    void OnPlaceDragOver(object? sender, DragEventArgs e)
+    {
+        if (PlaceOf(sender) is { } place) ((StyledElement)sender!).Classes.Set("drop", FileDrop.Over(e, place.Path));
+    }
+
+    void OnPlaceDrop(object? sender, DragEventArgs e)
+    {
+        ((StyledElement)sender!).Classes.Remove("drop");
+        if (model is not null && PlaceOf(sender) is { } place) FileDrop.Drop(e, place.Path, model.Files);
+    }
+
+    void OnTabDragOver(object? sender, DragEventArgs e)
+    {
+        if (TabOf(sender) is not { } tab) return;
+        ((StyledElement)sender!).Classes.Set("drop", FileDrop.Over(e, tab.Path));
+        if (hovered == tab) return;
+        hovered = tab;
+        // Dừng trên tab một chút thì mở tab đó, để thả tiếp vào thư mục bên trong.
+        spring?.Stop();
+        spring = new DispatcherTimer(TimeSpan.FromMilliseconds(650), DispatcherPriority.Input, (_, _) =>
+        {
+            spring?.Stop();
+            if (hovered is { } open) model?.Files.Activate(open);
+        });
+        spring.Start();
+    }
+
+    void OnTabDrop(object? sender, DragEventArgs e)
+    {
+        OnDragLeft(sender, e);
+        if (model is not null && TabOf(sender) is { } tab) FileDrop.Drop(e, tab.Path, model.Files);
+    }
+
+    void OnDragLeft(object? sender, DragEventArgs e)
+    {
+        ((StyledElement)sender!).Classes.Remove("drop");
+        hovered = null;
+        spring?.Stop();
+    }
+
     void OnPlaceTabClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.OpenTab(place.Path); }
     void OnUnpinClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.TogglePin(place.Path); }
 

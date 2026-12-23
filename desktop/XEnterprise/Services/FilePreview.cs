@@ -1,0 +1,222 @@
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
+using System.Text;
+using Avalonia;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using SkiaSharp;
+
+namespace XEnterprise.Services;
+
+/// <summary>Nội dung xem trước của một tệp: hình, chữ, hoặc lời giải thích khi không xem được.</summary>
+public sealed record Preview(Bitmap? Picture = null, string? Text = null, string? Note = null, string? Pixels = null);
+
+public static class PreviewText
+{
+    public const int MostBytes = 64 * 1024, MostLines = 400, MostColumns = 400;
+
+    static PreviewText() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+    /// <summary>Đọc phần đầu tệp thành chữ, hoặc null khi đây là tệp nhị phân.</summary>
+    public static string? Read(ReadOnlySpan<byte> head, bool cut)
+    {
+        string text;
+        if (head.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE])) text = Encoding.Unicode.GetString(head[2..(head.Length & ~1)]);
+        else if (head.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF])) text = Encoding.BigEndianUnicode.GetString(head[2..(head.Length & ~1)]);
+        else
+        {
+            if (head.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) head = head[3..];
+            if (head.Contains((byte)0)) return null;
+            try
+            {
+                var decoder = new UTF8Encoding(false, throwOnInvalidBytes: true).GetDecoder();
+                var letters = new char[head.Length];
+                // Chỗ cắt có thể rơi giữa một chữ có dấu; không flush thì phần dở đó được bỏ qua thay vì báo lỗi.
+                text = new string(letters, 0, decoder.GetChars(head, letters, flush: !cut));
+            }
+            // Tệp cũ của Windows tiếng Việt: dấu thanh là ký tự riêng, phải ghép lại.
+            catch (DecoderFallbackException) { text = Encoding.GetEncoding(1258).GetString(head).Normalize(NormalizationForm.FormC); }
+        }
+        if (text.Count(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t' or '\f')) > text.Length / 100) return null;
+        return Shorten(text);
+    }
+
+    /// <summary>Vài trăm dòng đầu, dòng quá dài thì cắt, để tệp một dòng vài MB không làm đứng cửa sổ.</summary>
+    static string Shorten(string text)
+    {
+        var lines = text.ReplaceLineEndings("\n").Split('\n');
+        var shown = lines.Take(MostLines).Select(line => line.Length > MostColumns ? line[..MostColumns] + "…" : line);
+        return string.Join('\n', shown).Replace("\t", "    ").TrimEnd();
+    }
+}
+
+public sealed partial class LocalFiles
+{
+    const int PictureSize = 1024;
+
+    // Tệp chỉ có trên mây (OneDrive, Google Drive): đọc nội dung là tải cả tệp về.
+    const FileAttributes InCloud = FileAttributes.Offline | (FileAttributes)0x40000 | (FileAttributes)0x400000;
+
+    // Bộ tạo ảnh của ứng dụng khác có thể chậm; hai việc một lúc là đủ để một tệp chậm không chặn tệp kế.
+    static readonly SemaphoreSlim Pictures = new(2);
+
+    public async Task<Preview> PreviewAsync(FileItem item, CancellationToken cancel)
+    {
+        try
+        {
+            if ((await Task.Run(() => File.GetAttributes(item.Path), cancel) & InCloud) != 0)
+                return new Preview(Note: "Tệp đang ở trên mây. Mở tệp để tải về máy.");
+            if (item.Kind == FileKind.Image && await PictureAsync(item, cancel) is { } image) return image;
+            bool words = item.Kind is FileKind.Code or FileKind.Image || item.Type is "Văn bản" or "Bảng CSV" or "Phụ đề"
+                || item.Kind == FileKind.Other && item.Type.StartsWith("Tệp", StringComparison.Ordinal);
+            if (words && await Task.Run(() => TextOf(item.Path), cancel) is { } text)
+                return text.Length > 0 ? new Preview(Text: text) : new Preview(Note: "Tệp này trống.");
+            if (item.Kind != FileKind.Image && await PictureAsync(item, cancel) is { } picture) return picture;
+            return new Preview(Note: "Loại tệp này chưa có hình xem trước.");
+        }
+        catch (Exception ex) when (Expected(ex)) { return new Preview(Note: Explain(ex, item.Name)); }
+    }
+
+    static string? TextOf(string path)
+    {
+        // Cho phép ứng dụng khác ghi, đổi tên hoặc xoá tệp trong lúc xem.
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var head = new byte[PreviewText.MostBytes];
+        int length = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        return PreviewText.Read(head.AsSpan(0, length), cut: length == head.Length);
+    }
+
+    static async Task<Preview?> PictureAsync(FileItem item, CancellationToken cancel)
+    {
+        await Pictures.WaitAsync(cancel);
+        try
+        {
+            var made = await OnShellThread(() => OperatingSystem.IsWindows() ? Thumbnail(item.Path, trim: item.Kind == FileKind.Cad) : null);
+            string? pixels = null;
+            if (item.Kind == FileKind.Image) (made, pixels) = await Task.Run(() => Decode(item.Path, made), CancellationToken.None);
+            if (cancel.IsCancellationRequested) { made?.Dispose(); cancel.ThrowIfCancellationRequested(); }
+            return made is null ? null : new Preview(Picture: made, Pixels: pixels);
+        }
+        finally { Pictures.Release(); }
+    }
+
+    /// <summary>Kích thước thật của ảnh, và tự giải mã khi Windows không có ảnh thu nhỏ.</summary>
+    static (Bitmap?, string?) Decode(string path, Bitmap? made)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var codec = SKCodec.Create(stream);
+        if (codec is null) return (made, null);
+        // Ảnh chụp dọc bằng điện thoại thường lưu nằm ngang kèm cờ xoay.
+        bool turned = codec.EncodedOrigin >= SKEncodedOrigin.LeftTop;
+        var (width, height) = turned ? (codec.Info.Height, codec.Info.Width) : (codec.Info.Width, codec.Info.Height);
+        if (made is null)
+        {
+            using var again = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            made = codec.Info.Width > PictureSize ? Bitmap.DecodeToWidth(again, PictureSize) : new Bitmap(again);
+        }
+        return (made, width.ToString("N0", Vietnamese.Culture) + " × " + height.ToString("N0", Vietnamese.Culture) + " px");
+    }
+
+    /// <summary>Bộ tạo ảnh của AutoCAD, Office và PDF cần luồng STA.</summary>
+    static Task<Bitmap?> OnShellThread(Func<Bitmap?> work)
+    {
+        var done = new TaskCompletionSource<Bitmap?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try { done.SetResult(work()); }
+            catch (Exception ex) { done.SetException(ex); }
+        }) { IsBackground = true };
+        if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
+    }
+
+    // ---- Ảnh thu nhỏ của Windows ----
+
+    /// <summary>Phần ảnh còn lại sau khi bỏ viền trắng. AutoCAD đặt bản vẽ vào khung vuông và để trắng phần thừa.</summary>
+    internal static PixelRect Trim(ReadOnlySpan<uint> pixels, int width, int height)
+    {
+        const uint white = 0xFFFFFF;
+        int top = 0, bottom = height, left = 0, right = width;
+        while (top < bottom && Blank(pixels, top * width, 1, width)) top++;
+        // Cả ảnh đều trắng thì để nguyên.
+        if (top == bottom) return new PixelRect(0, 0, width, height);
+        while (Blank(pixels, (bottom - 1) * width, 1, width)) bottom--;
+        while (Blank(pixels, top * width + left, width, bottom - top)) left++;
+        while (Blank(pixels, top * width + right - 1, width, bottom - top)) right--;
+        // Hình trong bản vẽ chỉ rộng 256 điểm, Windows phóng lên nên hàng giáp viền bị pha trắng. Bỏ luôn hàng đó.
+        int seam = Math.Max(width, height) / 256;
+        if (left > 0) left += seam;
+        if (top > 0) top += seam;
+        if (right < width) right -= seam;
+        if (bottom < height) bottom -= seam;
+        return right > left && bottom > top ? new PixelRect(left, top, right - left, bottom - top) : new PixelRect(0, 0, width, height);
+
+        static bool Blank(ReadOnlySpan<uint> pixels, int start, int step, int count)
+        {
+            for (int i = 0; i < count; i++)
+                if ((pixels[start + i * step] & white) != white) return false;
+            return true;
+        }
+    }
+
+    static unsafe Bitmap? Thumbnail(string path, bool trim)
+    {
+        const int BiggerIsFine = 1, ThumbnailOnly = 8;
+        if (SHCreateItemFromParsingName(path, 0, typeof(IShellItemImageFactory).GUID, out var factory) != 0) return null;
+        if (factory.GetImage(new Extent { Width = PictureSize, Height = PictureSize }, BiggerIsFine | ThumbnailOnly, out nint handle) != 0) return null;
+        nint screen = 0;
+        try
+        {
+            if (GetObject(handle, sizeof(BitmapInfo), out var info) == 0 || info.Width <= 0 || info.Height == 0) return null;
+            int width = info.Width, height = Math.Abs(info.Height);
+            // Chiều cao âm: dòng đầu ở trên cùng, đúng thứ tự Avalonia cần.
+            var header = new BitmapHeader { Size = sizeof(BitmapHeader), Width = width, Height = -height, Planes = 1, Bits = 32 };
+            var pixels = new uint[width * height];
+            screen = GetDC(0);
+            fixed (uint* first = pixels)
+            {
+                if (GetDIBits(screen, handle, 0, (uint)height, (nint)first, ref header, 0) != height) return null;
+                // Nhiều bộ tạo ảnh để trống kênh trong suốt; coi như ảnh đặc thay vì vô hình.
+                bool blank = !pixels.AsSpan().ContainsAnyInRange(0x01000000u, uint.MaxValue);
+                var kept = trim ? Trim(pixels, width, height) : new PixelRect(0, 0, width, height);
+                return new Bitmap(PixelFormat.Bgra8888, blank ? AlphaFormat.Opaque : AlphaFormat.Premul, (nint)(first + kept.Y * width + kept.X),
+                    kept.Size, new Vector(96, 96), width * 4);
+            }
+        }
+        finally
+        {
+            if (screen != 0) _ = ReleaseDC(0, screen);
+            _ = DeleteObject(handle);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct BitmapInfo { public int Type, Width, Height, Stride; public ushort Planes, Bits; public nint Pixels; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct BitmapHeader { public int Size, Width, Height; public ushort Planes, Bits; public int Compression, Length, PerMeterX, PerMeterY, Used, Important; }
+
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHCreateItemFromParsingName(string path, nint context, in Guid kind, out IShellItemImageFactory factory);
+    [LibraryImport("gdi32.dll", EntryPoint = "GetObjectW")]
+    private static partial int GetObject(nint handle, int size, out BitmapInfo info);
+    [LibraryImport("gdi32.dll")]
+    private static partial int GetDIBits(nint context, nint bitmap, uint start, uint lines, nint pixels, ref BitmapHeader header, uint usage);
+    [LibraryImport("gdi32.dll")]
+    private static partial int DeleteObject(nint handle);
+    [LibraryImport("user32.dll")]
+    private static partial nint GetDC(nint window);
+    [LibraryImport("user32.dll")]
+    private static partial int ReleaseDC(nint window, nint context);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+struct Extent { public int Width, Height; }
+
+[GeneratedComInterface, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+partial interface IShellItemImageFactory
+{
+    [PreserveSig]
+    int GetImage(Extent size, int flags, out nint bitmap);
+}

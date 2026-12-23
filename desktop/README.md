@@ -30,6 +30,9 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 
 - Gõ chữ trong danh sách để lọc ngay, gõ không dấu cũng khớp (`tang 2` ra `Tầng 2.dwg`).
 - Tên có số xếp theo giá trị: Tầng 2 đứng trước Tầng 10.
+- Ctrl+Shift+F tìm trong mọi thư mục con. Kết quả hiện dần trong lúc tìm, tối đa 5.000 mục. Bấm chuột phải để mở thư mục chứa tệp.
+- Alt+P mở khung xem trước: ảnh, bản vẽ DWG, video, văn bản, và thông tin tệp. Hình lấy từ bộ tạo ảnh thu nhỏ của Windows, nên loại tệp nào máy chưa cài bộ tạo ảnh (thường gặp với PDF, Excel) thì chỉ có thông tin. Tệp còn nằm trên OneDrive không bị tải về để xem trước.
+- Kéo tệp bằng chuột vào thư mục, tab hoặc thanh bên, cả từ và sang File Explorer. Cùng ổ đĩa thì chuyển, khác ổ thì chép. Giữ Ctrl để chép, giữ Shift để chuyển. Dừng chuột trên một tab thì tab đó mở ra. Chuyển nhầm thì bấm Hoàn tác, trừ khi nơi đến đã có tệp trùng tên. Đang xem kết quả tìm sâu thì chỉ thả được lên một thư mục.
 - Bấm vào thanh đường dẫn để dán đường dẫn. Dán đường dẫn của một tệp thì mở thư mục chứa nó và chọn tệp đó.
 - Chép, chuyển và xoá do Windows thực hiện, nên có hộp tiến độ, hỏi khi trùng tên, và xoá luôn vào Thùng rác. Cắt và dán dùng chung clipboard với File Explorer.
 - Danh sách tự cập nhật khi thư mục thay đổi. Ổ mạng không báo thay đổi thì nhấn F5.
@@ -40,6 +43,7 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 | Ctrl+Tab, Ctrl+1 đến Ctrl+9 | Tab kế, tab theo thứ tự |
 | Alt+←, Alt+→, Alt+↑ | Quay lại, tiến tới, lên một cấp |
 | Ctrl+L, Ctrl+F | Nhập đường dẫn, lọc |
+| Ctrl+Shift+F, Alt+P | Tìm trong thư mục con, khung xem trước |
 | Enter, Ctrl+Enter | Mở, mở trong tab mới |
 | F2, Delete, Ctrl+Shift+N | Đổi tên, đưa vào Thùng rác, thư mục mới |
 | Ctrl+Shift+E, Ctrl+Shift+A, Ctrl+Shift+G | Sang trang Tệp, Trò chuyện, Studio |
@@ -112,6 +116,5 @@ Mỗi lần biên dịch, gói Avalonia có thể gửi thống kê ẩn danh. `
 ## Chưa có
 
 - Đã mở và chụp cửa sổ thật trên Windows 11, chưa thử trò chuyện với LM Studio và X-Typing thật.
-- Trang Tệp chưa kéo thả được tệp, chưa xem trước và chưa tìm trong thư mục con.
 - Chưa gửi được ảnh hay tệp, chưa gọi công cụ MCP của hub.
 - Trước khi phát hành cho người khác cần kèm thông báo giấy phép của các gói và ký số.
