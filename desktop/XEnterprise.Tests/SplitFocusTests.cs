@@ -277,6 +277,8 @@ public partial class SplitTests
         Click(host, List(host, "RightPane").ContainerFromIndex(3)!);
         await Host.Until(() => host.Model.Files.Left.Items.Any(item => item.Name == "moi.txt"));
         Assert.True(File.Exists(Path.Combine(root, "Trái", "moi.txt")));
+        // Bàn phím nằm ở đúng khung đang được chọn, không bị việc ghi tên kéo sang khung khác.
+        Assert.True(List(host, host.Model.Files.Current.Title == "Phải" ? "RightPane" : "LeftPane").IsKeyboardFocusWithin);
         // Đổi khung bằng phím thì bỏ tên đang gõ.
         Click(host, List(host, "LeftPane").ContainerFromIndex(1)!);
         string name = host.Model.Files.Current.Selected.Single().Name;

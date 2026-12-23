@@ -806,6 +806,52 @@ public class FilesTests
         Assert.True(host.Find<ListBox>("List").IsKeyboardFocusWithin);
     });
 
+    /// <summary>Ghi tên xong thì bàn phím ở danh sách, dù mở ô từ đâu; không thì Enter kế tiếp bấm lại nút và tạo thêm thư mục.</summary>
+    [Theory]
+    [InlineData("nút", false)]
+    [InlineData("ô lọc", false)]
+    [InlineData("nút", true)]
+    public Task After_naming_a_new_folder_enter_opens_it(string from, bool clickAway) => Run(async (host, root) =>
+    {
+        if (from == "nút") Click(host, Named(host, "Thư mục mới"));
+        else
+        {
+            host.Press(Key.F, RawInputModifiers.Control);
+            host.Press(Key.N, RawInputModifiers.Control | RawInputModifiers.Shift);
+        }
+        await Host.Until(() => RenamePopup(host).IsOpen);
+        host.Type("zz");
+        if (clickAway) Click(host, host.Find<ListBox>("List"), 0.9);
+        else host.Press(Key.Enter);
+        await Host.Until(() => Names(host).Contains("zz"));
+        await Loaded(host);
+        Host.Settle();
+        // Bấm ra chỗ trống có thể bỏ chọn dòng vừa đặt tên.
+        if (clickAway) await Pick(host, "zz");
+        host.Press(Key.Enter);
+        Host.Settle();
+        Assert.False(RenamePopup(host).IsOpen);
+        await Host.Until(() => host.Model.Files.Current.Title == "zz");
+        Assert.Equal(3, Directory.GetDirectories(root).Length);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task After_renaming_from_the_button_the_list_has_the_keyboard(bool clickAway) => Run(async (host, _) =>
+    {
+        await Pick(host, "ghi chú.txt");
+        Click(host, Named(host, "Đổi tên"));
+        Assert.True(RenamePopup(host).IsOpen);
+        host.Type("zz");
+        if (clickAway) Click(host, host.Find<ListBox>("List"), 0.9);
+        else host.Press(Key.Enter);
+        await Host.Until(() => Names(host).Contains("zz.txt"));
+        await Loaded(host);
+        Host.Settle();
+        Assert.True(host.Find<ListBox>("List").IsKeyboardFocusWithin);
+    });
+
     static ListBoxItem? RowOf(Host host, string name) =>
         host.Find<ListBox>("List").GetRealizedContainers().OfType<ListBoxItem>().FirstOrDefault(row => (row.DataContext as FileItem)?.Name == name);
 

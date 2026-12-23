@@ -443,7 +443,7 @@ public sealed partial class FolderPane : UserControl
         e.Handled = true;
         TelexInput.Settle(RenameBox);
         // Tên được ghi ngay trong lời gọi, phần còn chờ là đọc lại thư mục. Tên bị từ chối thì để ô mở cho người dùng sửa tiếp.
-        if (model.RenameAsync(Tab, item, RenameBox.Text) is not { IsCompletedSuccessfully: true, Result: false }) StopRename();
+        if (model.RenameAsync(Tab, item, RenameBox.Text) is not { IsCompletedSuccessfully: true, Result: false }) { DropRename(); FocusList(); }
     }
 
     // Chỉ có hai cách ghi tên: Enter, và bấm chuột ra ngoài ô. Ô đóng vì bất cứ lý do nào khác đều bỏ chữ.
@@ -456,6 +456,8 @@ public sealed partial class FolderPane : UserControl
         // Phải chốt từ đang gõ trước khi ô mất tiêu điểm, vì bộ gõ quên từ đó ngay sau.
         TelexInput.Settle(RenameBox);
         DropRename();
+        // Không thì bàn phím nằm lại ở nút đã mở ô. Chuyển ngay, để chỗ được bấm mà nhận bàn phím thì vẫn lấy được sau đó.
+        List.Focus();
         _ = model.RenameAsync(Tab, item, RenameBox.Text);
     }
 
