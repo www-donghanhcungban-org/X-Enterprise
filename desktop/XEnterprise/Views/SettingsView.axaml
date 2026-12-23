@@ -134,7 +134,7 @@
               <Grid Classes="option" ColumnDefinitions="*,Auto">
                 <StackPanel VerticalAlignment="Center" Spacing="3">
                   <TextBlock Text="Danh sách dự án" />
-                  <TextBlock Classes="faint" Text="Xuất ra tệp để chuyển sang máy khác. Nhập thì thêm dự án mới và cập nhật dự án trùng, không bỏ dự án nào." TextWrapping="Wrap" />
+                  <TextBlock Classes="faint" Text="Xuất ra tệp để chuyển sang máy khác. Nhập thì thêm dự án mới và cập nhật dự án trùng mã, không bỏ dự án nào." TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsEnabled="{Binding !HasProblem}">
                   <Button Classes="pill" Content="Nhập" Click="OnImport" AutomationProperties.HelpText="Danh sách dự án" />
