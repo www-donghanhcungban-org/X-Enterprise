@@ -65,11 +65,11 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:FolderTab">
-                <Border Classes="tab" Classes.current="{Binding IsCurrent}" PointerPressed="OnTabPressed"
+                <Border Classes="tab" Classes.current="{Binding IsCurrent}" PointerPressed="OnTabPressed" SizeChanged="OnTabSized"
                         DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver" DragDrop.DragLeave="OnDragLeft" DragDrop.Drop="OnTabDrop"
                         ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Title}">
                   <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{Binding Title}" Margin="11,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
                     <Button Grid.Column="1" Classes="square close" Margin="0,0,6,0" Click="OnCloseTabClick" Focusable="False"
                             ToolTip.Tip="Đóng tab (Ctrl+W)" AutomationProperties.Name="Đóng tab">
                       <c:Icon Data="{StaticResource IconClose}" Size="12" />
@@ -158,7 +158,7 @@
               <ItemsControl x:Name="PlaceList" ItemsSource="{Binding Files.Places}" Margin="8,6,8,12">
                 <ItemsControl.DataTemplates>
                   <DataTemplate DataType="vm:Place">
-                    <Button Classes="row" Click="OnPlaceClick" PointerPressed="OnPlacePressed" ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Name}"
+                    <Button Classes="row" Classes.current="{Binding IsHere}" Click="OnPlaceClick" PointerPressed="OnPlacePressed" ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Name}"
                             DragDrop.AllowDrop="True" DragDrop.DragOver="OnPlaceDragOver" DragDrop.DragLeave="OnDragLeft" DragDrop.Drop="OnPlaceDrop">
                       <Button.ContextMenu>
                         <ContextMenu>
