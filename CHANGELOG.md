@@ -52,7 +52,7 @@
 - `layer_translate` và `entity_layer_assign` từ chối layer nguồn đang đóng băng, đúng như mô tả lệnh.
 - Bản xem trước lệnh ghi CAD nêu số dòng chưa hiện. Đơn sai cột được báo trước khi AutoCAD chạy.
 - Trang Trò chuyện không còn làm mất chữ đang soạn khi mở hội thoại khác, và lấy lại được câu trả lời sau khi sửa câu hỏi hoặc tạo lại hỏng. Ctrl+Z bấm nút Hoàn tác của thông báo ở mọi trang, Esc ở trang khác không còn dừng câu trả lời, lỗi LM Studio nêu đúng lý do, Cài đặt và Phím tắt mở đúng phần của trang đang đứng.
-- Hoàn tác xoá hội thoại trả lại cả tệp đã lưu khi đang tắt lưu hội thoại. Đổi tên một hội thoại đang sửa câu hỏi đầu không còn làm trống tệp của nó. Ctrl+K, Ctrl+M và Ctrl+R không còn chạy ngầm sau Cài đặt và Phím tắt. Mở Cài đặt hoặc Phím tắt thì danh sách model đóng lại, không còn nằm đè lên.
+- Hoàn tác xoá hội thoại trả lại cả tệp đã lưu khi đang tắt lưu hội thoại. Đổi tên một hội thoại đang sửa câu hỏi đầu không còn làm trống tệp của nó. Ctrl+K, Ctrl+M và Ctrl+R không còn chạy ngầm sau Cài đặt và Phím tắt. Mở Cài đặt, Phím tắt hoặc sang trang khác thì danh sách model đóng lại, không còn nằm đè lên.
 - Ứng dụng không còn bị đóng khi mở nhiều tab hơn bề ngang của thanh tab.
 - Page Up và Page Down trong trang Tệp chuyển mục đang chọn. Trước đây chỉ cuộn danh sách.
 - `prime` đọc được trạng thái git của repo nằm trong WSL khi hub chạy trên Windows. Khi không đọc được thì nêu lý do, không đếm được tệp thay đổi thì ghi không rõ, và cảnh báo khi nhánh đang đứng thiếu commit của main.

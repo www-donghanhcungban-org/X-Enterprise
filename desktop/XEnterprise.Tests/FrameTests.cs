@@ -381,6 +381,19 @@ public class FrameTests
         Assert.True(host.Composer.IsFocused);
     });
 
+    [Theory]
+    [InlineData(Key.E)]
+    [InlineData(Key.G)]
+    [InlineData(Key.L)]
+    public Task Changing_the_page_closes_the_model_list(Key page) => Host.Run(host =>
+    {
+        host.Press(Key.M, RawInputModifiers.Control);
+        Assert.True(host.Model.IsModelMenuOpen);
+        host.Press(page, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Assert.NotEqual(AppPage.Chat, host.Model.Page);
+        Assert.False(host.Model.IsModelMenuOpen);
+    });
+
     // ---- Cài đặt và phím tắt ----
 
     static string Section(Host host) => host.Find<SettingsView>("SettingsLayer").GetVisualDescendants().OfType<Button>()

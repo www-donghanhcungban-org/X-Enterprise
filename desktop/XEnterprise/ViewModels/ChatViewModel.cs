@@ -195,7 +195,11 @@ public sealed partial class ChatViewModel : ObservableObject
         if (answer.Answer.Length == 0)
         {
             PutBack();
-            return "Vẫn giữ câu trả lời cũ. " + (answer.Notice ?? "Model chỉ suy nghĩ, không trả lời gì.");
+            string why = answer.Notice ?? "Model chỉ suy nghĩ, không trả lời gì.";
+            // Còn câu gỡ từ lần trước thì nút Hoàn tác đổi chính câu đang hiện, phải nói rõ.
+            return IsAnswerRemoved
+                ? "Vẫn giữ câu đang hiện. " + why + " Bấm Hoàn tác để về câu trước nó."
+                : "Vẫn giữ câu trả lời cũ. " + why;
         }
         if (answer.HasNotice) return "Câu trả lời mới chưa trọn. " + answer.Notice;
         // Đã có câu trọn vẹn thì bỏ câu cũ cùng những mẩu dở dang trước nó.
@@ -291,8 +295,8 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public StoredChat Store()
     {
-        // Đang tạo lại mà chưa có chữ mới thì ghi câu trả lời vừa gỡ. Lượt gỡ ra để sửa thì luôn được ghi.
-        bool old = IsAnswerRemoved && Messages[^1] is { IsStreaming: true, Answer.Length: 0 };
+        // Đang tạo lại mà chưa xong thì ghi câu trả lời vừa gỡ. Lượt gỡ ra để sửa thì luôn được ghi.
+        bool old = IsAnswerRemoved && Messages[^1] is { IsStreaming: true };
         var kept = removed.Where((part, i) => !part.IsAnswer || old && i == 0).SelectMany(part => part.Messages);
         return new()
         {

@@ -106,7 +106,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void ShowPage(AppPage page)
     {
-        IsSettingsOpen = IsHelpOpen = false;
+        IsSettingsOpen = IsHelpOpen = IsModelMenuOpen = false;
         if (page == Page) { FocusComposer?.Invoke(); return; }
         Page = page;
         settings.Page = page;
