@@ -244,6 +244,26 @@ class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("KHÔNG có previewToken", out)
         self.assertIsNone(self.ops("preview")[-1]["preview_token_hash"])
 
+    def test_preview_says_how_many_lines_are_hidden(self) -> None:
+        base = {
+            "success": True,
+            "previewToken": "a" * 32,
+            "documentId": "d",
+            "summary": "Sẽ xoá 500",
+            "affectedCount": 500,
+        }
+
+        def shown(**extra: object) -> list[str]:
+            out = cad_write.record_preview(
+                self.store, self.writer, "autocad", "entity_delete", {}, base | extra
+            )
+            return [line for line in out.splitlines() if line.startswith(("ghi chú", "lỗi"))]
+
+        notes = [f"dòng {i}" for i in range(20)]
+        self.assertEqual(shown(messages=notes, messageCount=500)[5:], ["ghi chú: … còn 495 dòng chưa hiện"])
+        self.assertEqual(shown(messages=notes)[5:], ["ghi chú: … còn 15 dòng chưa hiện"])  # add-in bản cũ
+        self.assertEqual(len(shown(messages=notes[:5], messageCount=5)), 5)
+
     async def test_events_are_logged(self) -> None:
         token = await self.preview()
         await self.call(self.writer, "cad_commit", {"app": "autocad", "preview_token": token})

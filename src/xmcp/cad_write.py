@@ -140,8 +140,13 @@ def record_preview(
         )
     lines = [f"xem trước {app}:{command}: {result.get('summary') or '(không có tóm tắt)'}"]
     lines.append(f"ảnh hưởng: {result.get('affectedCount', '?')} phần tử")
-    for key in ("messages", "errors"):
-        lines += [f"{'lỗi' if key == 'errors' else 'ghi chú'}: {m}" for m in (result.get(key) or [])[:5]]
+    for key, label in (("messages", "ghi chú"), ("errors", "lỗi")):
+        shown = result.get(key) or []
+        lines += [f"{label}: {m}" for m in shown[:5]]
+        count = result.get("messageCount") if key == "messages" else None
+        rest = max(len(shown), count if isinstance(count, int) else 0) - 5
+        if rest > 0:  # người duyệt phải biết danh sách chưa đủ
+            lines.append(f"{label}: … còn {rest} dòng chưa hiện")
     if not ok:
         lines.append(
             "KHÔNG có previewToken (xem trước lỗi hoặc chưa đủ): chưa thể ghi. Sửa config rồi xem trước lại."

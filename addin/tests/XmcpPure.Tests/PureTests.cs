@@ -143,6 +143,22 @@ public class MTextTests
     }
 
     [Fact]
+    public void ParagraphCodesAreUntouched()
+    {
+        var result = Pure.ReplaceInMText(@"\pi-3,l3,t3;Cao 3\PRộng 3", "3", "4", out var count);
+        Assert.Equal(@"\pi-3,l3,t3;Cao 4\PRộng 4", result);
+        Assert.Equal(2, count);
+    }
+
+    [Fact]
+    public void CharacterCodesAreUntouched()
+    {
+        var result = Pure.ReplaceInMText(@"\U+2205200 \M+1826F2 \U+22", "2", "3", out var count);
+        Assert.Equal(@"\U+2205300 \M+1826F3 \U+22", result);
+        Assert.Equal(2, count);
+    }
+
+    [Fact]
     public void FindNeverSpansAcrossACode()
     {
         var result = Pure.ReplaceInMText(@"AB\PCD", @"B\PC", "X", out var count);

@@ -122,10 +122,17 @@ public static class Pure
             {
                 Flush();
                 var next = contents[i + 1];
-                if ("AaCcFfHhQqTtWwSs".Contains(next))
+                // `\p` thường là thụt lề và tab (`\pi-3,l3,t3;`); `\P` hoa là xuống dòng, không có dấu `;`.
+                if ("AaCcFfHhpQqTtWwSs".Contains(next))
                 {
                     var semi = contents.IndexOf(';', i + 2);
                     var stop = semi < 0 ? contents.Length : semi + 1;
+                    output.Append(contents, i, stop - i);
+                    i = stop;
+                }
+                else if (next is 'U' or 'M' && i + 2 < contents.Length && contents[i + 2] == '+')
+                {
+                    var stop = Math.Min(contents.Length, i + (next == 'U' ? 7 : 8)); // \U+2205, \M+1826F: mã ký tự
                     output.Append(contents, i, stop - i);
                     i = stop;
                 }

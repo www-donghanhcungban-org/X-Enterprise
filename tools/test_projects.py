@@ -56,6 +56,12 @@ class Projects(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Nguồn"):
             project.check(self.p, "R01")
 
+    def test_bad_order_stops_before_autocad(self):
+        (self.p / "nguon" / "don.csv").write_text("Cost;Name\n1;A\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "tiêu đề"):
+            project.run(self.p, "R09", self.src.name, 1, False, "Tang 2", None, "don.csv")
+        self.assertFalse((self.p / "lan-chay" / "R09").exists())
+
     def test_notes(self):
         notes = [
             dict(Text="Khối lượng ống tầng 4: 15 đốt, 13,2 m, 26 m² tôn; 4 co", Handle="FF"),

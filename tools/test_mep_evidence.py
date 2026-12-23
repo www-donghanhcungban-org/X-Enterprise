@@ -77,6 +77,29 @@ class Geometry(unittest.TestCase):
         self.assertEqual(geo.region(zones, [27000, 2000]), "")
         self.assertEqual(geo.region({"F": zones["F"], "H": zones["F"]}, [500, 500]), "")
 
+    def test_every_system_is_known_everywhere(self):
+        for name in geo.SYSTEMS.split("|"):
+            with self.subTest(name):
+                title = entity(
+                    "T", "MText", position=[200, 6100, 0], annotation=f"MẶT BẰNG ỐNG GIÓ {name} TẦNG 2"
+                )
+                (zone,) = geo.frames([frame(), title]).values()
+                self.assertEqual((zone["role"], zone["system"]), ("Hệ", name))
+                self.assertEqual(geo.system(f"M-{name}"), name)
+
+    def test_fan_labels_are_not_duct_sizes(self):
+        def tags(label):
+            items = [frame(), dict(duct(), layer="M-EAF")]
+            items.append(
+                entity("T", "MLeader", annotation=label, position=[1100, 900, 0], tips=[[1500, 600, 0]])
+            )
+            return len(audit.collect(items, {})["tags"])
+
+        for label in ("EAF-1 x 5.5kW", "EAF-01 x 2 SETS", "EAF-2x50%", "EAF-1 x 12000CMH", "EAF-01"):
+            self.assertEqual(tags(label), 0, label)
+        for name in geo.SYSTEMS.split("|"):
+            self.assertEqual(tags(f"{name}-1200x600"), 1, name)
+
     def test_edges_and_conflict(self):
         r = duct()
         data = audit.collect([frame(), r], {})
@@ -171,6 +194,53 @@ class Orders(unittest.TestCase):
             _, _, rows = orders.load_order(file, {"columns": {"qty": "Amount"}, "scope": "A"})
             self.assertEqual([r["issue"] for r in rows], ["", "Ngoài phạm vi", "Kiểm SL hoặc công thức"])
             self.assertEqual(len(orders.match(rows, [], 5)[0]), 2)
+
+    def test_thousands_dot_is_never_guessed(self):
+        head = ["Width", "Height", "L", "System", "Qty"]
+        for row in (["800", "300", "1.110", "FAD", "2"], ["800", "300", "600", "FAD", "1.000"]):
+            _, rows = orders.table([head, row], {})
+            self.assertEqual([r["issue"] for r in rows], ["Kiểm dấu chấm trong số"])
+            self.assertEqual(orders.match(rows, [], 5)[0], [])
+        # Ô số thật của Excel và số lẻ viết rõ thì không nghi ngờ.
+        _, rows = orders.table([head, [800, 300, 1110.0, "FAD", 2], ["800", "300", "610.5", "FAD", "2"]], {})
+        self.assertEqual([(r["length"], r["issue"]) for r in rows], [(1110, ""), (610.5, "")])
+
+    def test_unreadable_size_is_flagged_not_dropped(self):
+        _, rows = orders.table([["W", "H", "L", "System", "Qty"], ["800", "300", "1,110", "FAD", "2"]], {})
+        self.assertEqual([(r["kind"], r["issue"]) for r in rows], [("Thân", "Thiếu kích thước")])
+
+    def test_rows_that_are_not_goods_are_skipped(self):
+        head = ["W", "H", "L", "System", "Qty"]
+        for row in (
+            ["(mm)", "(mm)", "(mm)", None, None],
+            [0, 0, 0, None, 0],
+            ["-", " ", "", None, None],
+            ["TẦNG 2 - FAD", None, None, None, None],
+            ["TỔNG", None, None, None, 120],
+        ):
+            self.assertEqual(orders.table([head, row], {})[1], [], row)
+        # Có số lượng, hoặc có số mà đọc không ra, thì phải hiện để người kiểm.
+        for row in (
+            ["800", "300", "1,110", "FAD", None],
+            ["#REF!", None, None, "FAD", None],
+            ["A", "B", "C", "FAD", 2],
+        ):
+            (r,) = orders.table([head, row], {})[1]
+            self.assertTrue(r["issue"], row)
+
+    def test_wrong_reading_of_numbers_is_flagged(self):
+        head = ["Code", "Description", "W", "H", "L", "System", "Qty"]
+
+        def issue(*row):
+            return orders.table([head, list(row)], {})[1][0]["issue"]
+
+        for text in ("Co 90 1.200x300", "Co 90 300x1,200", "Côn 800x300/600x300 L1.110"):
+            self.assertEqual(issue("", text, None, None, None, "FAD", 2), "Kiểm dấu chấm trong số", text)
+        self.assertEqual(issue("", "", 0.8, 0.3, 1.11, "FAD", 2), "Kiểm đơn vị kích thước")
+        self.assertEqual(issue("CO90-01", "", 400, 300, None, "FAD", 2), "Thiếu mô tả")
+        # Cách đọc hàng nghìn ra 800 m thì chắc chắn là số lẻ; co không dùng cột dài.
+        self.assertEqual(issue("", "", "800.000", "300.000", "600.000", "FAD", 2), "")
+        self.assertEqual(issue("", "Co 90 800x300", None, None, "1.110", "FAD", 2), "")
 
     def test_minimum_residual(self):
         rows = [dict(kind="Thân", issue="", qty=2, group="FAD", width=200, length=800, line=10)]

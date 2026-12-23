@@ -144,6 +144,22 @@ class DxfBridgeTest(unittest.TestCase):
         (self.dir / "a.dxf").write_text(SAMPLE, encoding="utf-8")
         self.bridge = DxfBridge(self.dir)
 
+    def test_minsert_array_counts_every_copy(self) -> None:
+        data = SAMPLE.replace(
+            "0\nINSERT\n8\n0\n2\nFAN\n", "0\nINSERT\n8\n0\n2\nFAN\n70\n     3\n71\n     2\n", 1
+        )
+        (self.dir / "mang.dxf").write_text(data, encoding="utf-8")
+        summary = parse(self.dir / "mang.dxf")
+        self.assertEqual(summary.inserts["FAN"], 3 * 2 + 1)
+        self.assertEqual(summary.by_type["INSERT"], 2)
+
+    def test_empty_array_code_is_one_and_paper_space_is_not_counted(self) -> None:
+        for extra, count in (("70\n     0\n71\n     0\n", 2), ("67\n     1\n", 1), ("67\n     0\n", 2)):
+            data = SAMPLE.replace("0\nINSERT\n8\n0\n2\nFAN\n", "0\nINSERT\n8\n0\n2\nFAN\n" + extra, 1)
+            (self.dir / "mang.dxf").write_text(data, encoding="utf-8")
+            with self.subTest(extra):
+                self.assertEqual(parse(self.dir / "mang.dxf").inserts["FAN"], count)
+
     def test_extra_metadata_and_repeated_block_definition(self) -> None:
         data = SAMPLE.replace("$EXTMIN\n", "$EXTMIN\n999\ncomment\n")
         data = data.replace("DASHED\n", "DASHED\n370\n25\n")
