@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using XEnterprise.Launch;
 using XEnterprise.Services;
 using XEnterprise.Typing;
 using XEnterprise.ViewModels;
@@ -79,6 +80,8 @@ sealed class Host : IDisposable
     public FakeSystem System { get; } = new();
     public FakeFiles Files { get; } = new();
     public FakeStudio Studio { get; } = new();
+    public FakeLauncher Launcher { get; } = new();
+    public string LaunchFolder => Path.Combine(Folder, "x-launch");
     public string Folder { get; }
     public MainViewModel Model { get; }
     public MainWindow Window { get; }
@@ -90,7 +93,7 @@ sealed class Host : IDisposable
         Folder = folder ?? Directory.CreateTempSubdirectory("xe-test-").FullName;
         Chat = new FakeChat();
         prepare?.Invoke(this);
-        Model = ((App)Application.Current!).Compose(Chat, new Storage(Folder), System, Files, Studio);
+        Model = ((App)Application.Current!).Compose(Chat, new Storage(Folder), System, Files, Studio, new ProjectBook(LaunchFolder), Launcher);
         Model.ShowPage(page);
         Window = new MainWindow { DataContext = Model, Width = width, Height = height };
         if (Environment.GetEnvironmentVariable("XE_SHOTS_SCALE") == "2") Window.SetRenderScaling(2);

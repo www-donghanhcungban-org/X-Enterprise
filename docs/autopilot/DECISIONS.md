@@ -218,3 +218,10 @@
 - Chọn: Trang Studio trong Explorer, gọi lệnh Python ở nền qua luồng JSON
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu mọi tính năng chạy trong ứng dụng của dự án. Gọi tiến trình nền không mở cổng mạng, dừng giữa chừng thì xoá được trọn phần dở dang.
 - Đường lùi: Hoàn nguyên phần desktop, các lệnh Python vẫn dùng được.
+
+### D-033 · 2026-12-23T07:59:04+00:00 · Đưa X-Launch vào ứng dụng desktop bằng cách nào
+
+- Phương án: (1) Module mã riêng trong desktop, hiện thành một trang, dùng chung config.json cũ · (2) Nhúng giao diện web cũ bằng WebView · (3) Tệp cấu hình mới, chuyển dữ liệu một lần
+- Chọn: Module mã riêng trong desktop, hiện thành một trang, dùng chung config.json cũ
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu X-Launch là một module của X-Enterprise. Dùng chung cấu hình nên chuyển dần được, không mất dữ liệu. Chi tiết ở docs/adr/0008.
+- Đường lùi: Xoá thư mục Launch và phần nối, bản X-Launch riêng vẫn dùng nguyên cấu hình.

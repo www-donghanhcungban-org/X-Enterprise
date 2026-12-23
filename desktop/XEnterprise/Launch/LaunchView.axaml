@@ -1,0 +1,190 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:XEnterprise.Controls"
+             xmlns:t="using:XEnterprise.Typing"
+             xmlns:l="using:XEnterprise.Launch"
+             x:Class="XEnterprise.Launch.LaunchView"
+             x:DataType="l:LaunchViewModel">
+  <UserControl.Styles>
+    <Style Selector="ComboBox">
+      <Setter Property="MinWidth" Value="220" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
+    </Style>
+    <!-- Bốn cách mở. Cách mặc định của dự án có nền bạc hà. -->
+    <Style Selector="Button.way">
+      <Setter Property="Background" Value="{DynamicResource Raised}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="Margin" Value="0,0,8,8" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.way:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
+    </Style>
+    <Style Selector="Button.way.usual /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Mint}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnMint}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Mint}" />
+    </Style>
+    <Style Selector="Button.way.usual:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource MintHover}" />
+    </Style>
+    <Style Selector="Button.way:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Hover}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <Panel MaxWidth="760" Margin="28,24,28,28">
+
+      <!-- Không đọc được cấu hình -->
+      <Border Classes="sheet" Padding="18,14" BoxShadow="none" VerticalAlignment="Top" IsVisible="{Binding HasProblem}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" />
+          <Button Classes="main" Content="Đọc lại" Command="{Binding ReloadCommand}" />
+        </StackPanel>
+      </Border>
+
+      <!-- Chưa có dự án -->
+      <StackPanel Spacing="10" Margin="0,80,0,0" HorizontalAlignment="Center" MaxWidth="420" IsVisible="{Binding IsEmpty}">
+        <TextBlock Text="Chưa có dự án nào" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
+        <TextBlock Classes="soft" TextWrapping="Wrap" TextAlignment="Center" Text="Thêm thư mục dự án một lần, sau đó mở terminal, chạy lệnh hoặc mở VS Code chỉ bằng một lần bấm." />
+        <Button Classes="main" Content="Thêm dự án" Command="{Binding AddCommand}" HorizontalAlignment="Center" Margin="0,8,0,0" />
+      </StackPanel>
+
+      <!-- Dự án đang chọn -->
+      <StackPanel Spacing="20" IsVisible="{Binding ShowProject}">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding Selected.Name}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Classes="soft" Text="{Binding ShownPath}" FontFamily="{StaticResource MonoFont}" FontSize="13" TextWrapping="Wrap" />
+            <TextBlock Classes="faint" Text="{Binding Facts}" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+            <Button Classes="square" Command="{Binding ToggleFavoriteCommand}" ToolTip.Tip="Yêu thích" AutomationProperties.Name="Yêu thích">
+              <Panel>
+                <c:Icon Data="{StaticResource IconStar}" IsVisible="{Binding !Selected.Favorite}" />
+                <c:Icon Data="{StaticResource IconStar}" Filled="True" TextElement.Foreground="{DynamicResource Mint}" IsVisible="{Binding Selected.Favorite, FallbackValue=False}" />
+              </Panel>
+            </Button>
+            <Button Classes="square" Command="{Binding EditCommand}" ToolTip.Tip="Sửa" AutomationProperties.Name="Sửa"><c:Icon Data="{StaticResource IconEdit}" /></Button>
+            <Button Classes="square danger" Command="{Binding RemoveCommand}" ToolTip.Tip="Bỏ khỏi danh sách" AutomationProperties.Name="Bỏ khỏi danh sách"><c:Icon Data="{StaticResource IconTrash}" /></Button>
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="soft" Text="{Binding Selected.Description}" TextWrapping="Wrap" IsVisible="{Binding HasDescription}" />
+
+        <StackPanel Spacing="4">
+          <WrapPanel>
+            <Button x:Name="WayTerminal" Classes="way" Classes.usual="{Binding IsTerminal}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Terminal}">
+              <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{StaticResource IconTerminal}" /><TextBlock Text="Terminal" FontWeight="Medium" VerticalAlignment="Center" /></StackPanel>
+            </Button>
+            <Button x:Name="WayCommand" Classes="way" Classes.usual="{Binding IsCommand}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Command}">
+              <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{StaticResource IconPlay}" /><TextBlock Text="{Binding CommandLabel}" FontWeight="Medium" VerticalAlignment="Center" /></StackPanel>
+            </Button>
+            <Button x:Name="WayEditor" Classes="way" Classes.usual="{Binding IsEditor}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Editor}">
+              <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{StaticResource IconCode}" /><TextBlock Text="VS Code" FontWeight="Medium" VerticalAlignment="Center" /></StackPanel>
+            </Button>
+            <Button x:Name="WayFolder" Classes="way" Classes.usual="{Binding IsFolder}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Folder}">
+              <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{StaticResource IconFolder}" /><TextBlock Text="Xem tệp" FontWeight="Medium" VerticalAlignment="Center" /></StackPanel>
+            </Button>
+          </WrapPanel>
+          <TextBlock Classes="faint" Text="{Binding Working}" MinHeight="18" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+          <TextBlock Classes="heading" Text="Lệnh" Margin="0,0,0,4" />
+          <ItemsControl ItemsSource="{Binding Commands}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="l:CommandRow">
+                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,9">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="{Binding Command.Label}" FontWeight="Medium" />
+                        <TextBlock Text="Mặc định" FontSize="12.5" Foreground="{DynamicResource Mint}" VerticalAlignment="Center" IsVisible="{Binding IsDefault}" />
+                      </StackPanel>
+                      <TextBlock Classes="faint" Text="{Binding Command.Command}" FontFamily="{StaticResource MonoFont}" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="pill" Content="Chạy" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.HelpText="{Binding Command.Label}"
+                            Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).RunCommand}" CommandParameter="{Binding Command}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+
+      <!-- Thêm hoặc sửa -->
+      <ContentControl Content="{Binding Editor}" IsVisible="{Binding ShowEditor}" HorizontalContentAlignment="Stretch">
+        <ContentControl.ContentTemplate>
+          <DataTemplate DataType="l:ProjectEditor">
+            <StackPanel Spacing="16">
+              <TextBlock Text="{Binding Heading}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <StackPanel Spacing="6">
+                <TextBlock Text="Thư mục" />
+                <TextBox x:Name="EditPath" Classes="field" Text="{Binding Path}" MaxLength="2048" PlaceholderText="C:\X-Enterprise hoặc ~/du-an" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Thư mục" />
+                <TextBlock Classes="faint" TextWrapping="Wrap" Text="Dán đường dẫn Windows hoặc Linux đều được. Lệnh chạy trong WSL, thư mục Windows nằm sẵn ở /mnt." />
+              </StackPanel>
+              <StackPanel Spacing="6">
+                <TextBlock Text="Tên" />
+                <TextBox Classes="field" Text="{Binding Name}" MaxLength="80" PlaceholderText="Để trống thì lấy tên thư mục" t:TelexInput.Enabled="True" AutomationProperties.Name="Tên dự án" />
+              </StackPanel>
+              <StackPanel Spacing="6">
+                <TextBlock Text="Mô tả" />
+                <TextBox Classes="field" Text="{Binding Description}" MaxLength="400" PlaceholderText="Không bắt buộc" t:TelexInput.Enabled="True" AutomationProperties.Name="Mô tả" />
+              </StackPanel>
+              <WrapPanel ItemSpacing="24" LineSpacing="16">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Cách mở mặc định" />
+                  <ComboBox SelectedIndex="{Binding ModeIndex}" AutomationProperties.Name="Cách mở mặc định">
+                    <ComboBoxItem Content="Terminal" />
+                    <ComboBoxItem Content="Lệnh mặc định" />
+                    <ComboBoxItem Content="VS Code" />
+                    <ComboBoxItem Content="Xem tệp" />
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Bản Linux" />
+                  <TextBox Classes="field" Width="260" Text="{Binding Distro}" MaxLength="128" PlaceholderText="Để trống thì dùng Ubuntu" AutomationProperties.Name="Bản Linux" />
+                </StackPanel>
+              </WrapPanel>
+              <StackPanel Spacing="8">
+                <TextBlock Classes="heading" Text="Lệnh" />
+                <TextBlock Classes="faint" Text="Chọn một lệnh làm mặc định." />
+                <ItemsControl ItemsSource="{Binding Commands}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="l:CommandDraft">
+                      <Grid ColumnDefinitions="Auto,160,*,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                        <RadioButton GroupName="usual" IsChecked="{Binding IsDefault}" MinWidth="0" VerticalAlignment="Center" ToolTip.Tip="Lệnh mặc định" AutomationProperties.Name="Lệnh mặc định" />
+                        <TextBox Grid.Column="1" Classes="field" Text="{Binding Label}" MaxLength="60" PlaceholderText="Tên" t:TelexInput.Enabled="True" VerticalAlignment="Top" AutomationProperties.Name="Tên lệnh" />
+                        <TextBox Grid.Column="2" Classes="field" Text="{Binding Command}" MaxLength="8000" PlaceholderText="npm run dev" AcceptsReturn="True" MaxHeight="160" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Lệnh" />
+                        <Button Grid.Column="3" Classes="square danger" VerticalAlignment="Center" ToolTip.Tip="Bỏ lệnh này" AutomationProperties.Name="Bỏ lệnh này"
+                                Command="{Binding $parent[StackPanel].((l:ProjectEditor)DataContext).RemoveCommandCommand}" CommandParameter="{Binding}">
+                          <c:Icon Data="{StaticResource IconTrash}" />
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Classes="pill" Content="Thêm lệnh" Command="{Binding AddCommandCommand}" HorizontalAlignment="Left" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                <Button Classes="main" Content="Lưu" Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).StoreCommand}" />
+                <Button Classes="flat" Content="Huỷ" Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).CancelCommand}" ToolTip.Tip="Esc" />
+              </StackPanel>
+            </StackPanel>
+          </DataTemplate>
+        </ContentControl.ContentTemplate>
+      </ContentControl>
+    </Panel>
+  </ScrollViewer>
+</UserControl>

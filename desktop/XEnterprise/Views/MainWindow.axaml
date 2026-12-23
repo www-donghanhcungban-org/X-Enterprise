@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:XEnterprise.Controls"
+        xmlns:l="using:XEnterprise.Launch"
         xmlns:t="using:XEnterprise.Typing"
         xmlns:v="using:XEnterprise.Views"
         xmlns:vm="using:XEnterprise.ViewModels"
@@ -45,6 +46,13 @@
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <c:Icon Data="{StaticResource IconStudio}" Size="16" />
                 <TextBlock Text="Studio" IsVisible="{Binding !IsNarrow}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="page" Classes.current="{Binding IsLaunch}" Command="{Binding ShowPageCommand}" CommandParameter="{x:Static s:AppPage.Launch}"
+                    ToolTip.Tip="X-Launch: mở dự án (Ctrl+Shift+L)" AutomationProperties.Name="X-Launch">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <c:Icon Data="{StaticResource IconTerminal}" Size="16" />
+                <TextBlock Text="X-Launch" IsVisible="{Binding !IsNarrow}" />
               </StackPanel>
             </Button>
           </StackPanel>
@@ -190,6 +198,9 @@
               </Panel>
             </ScrollViewer>
 
+            <!-- Dự án của X-Launch -->
+            <l:ProjectList x:Name="Projects" DataContext="{Binding Launch}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLaunch}" Picked="OnProjectPicked" />
+
             <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsChat}">
               <Button Classes="row" Margin="8,6,8,2" Command="{Binding NewChatCommand}">
                 <Grid ColumnDefinitions="Auto,*,Auto">
@@ -282,6 +293,7 @@
           <v:FilesView x:Name="FilesPage" DataContext="{Binding Files}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsFiles}" />
           <v:ChatView x:Name="Chat" IsVisible="{Binding IsChat}" />
           <v:StudioView x:Name="StudioPage" DataContext="{Binding Studio}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsStudio}" />
+          <l:LaunchView x:Name="LaunchPage" DataContext="{Binding Launch}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLaunch}" />
         </Panel>
       </SplitView>
     </Grid>

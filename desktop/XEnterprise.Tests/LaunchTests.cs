@@ -1,0 +1,610 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using XEnterprise.Launch;
+using XEnterprise.Services;
+using XEnterprise.ViewModels;
+
+namespace XEnterprise.Tests;
+
+/// <summary>Ghi lại việc được yêu cầu, không mở gì trên máy.</summary>
+sealed class FakeLauncher : ILauncher
+{
+    public List<string> Opened { get; } = [];
+    public string? Problem { get; set; }
+    public string Folder { get; set; } = "";
+    public TaskCompletionSource? Gate { get; set; }
+
+    async Task Note(string text)
+    {
+        if (Gate is not null) await Gate.Task;
+        if (Problem is not null) throw new LaunchProblem(Problem);
+        Opened.Add(text);
+    }
+
+    public Task TerminalAsync(Project project, ProjectCommand? command, LaunchOptions options) => Note(project.Name + " terminal " + (command?.Command ?? "-") + (options.KeepOpen ? "" : " đóng"));
+    public Task EditorAsync(Project project) => Note(project.Name + " editor");
+    public async Task<string> FolderAsync(Project project) { await Note(project.Name + " folder"); return Folder; }
+}
+
+[Collection("ui")]
+public class LaunchTests
+{
+    /// <summary>Đúng dạng tệp bản X-Launch riêng đang ghi, kèm các trường trang này không hiện.</summary>
+    internal const string Saved = """
+        {"version":1,"projects":[
+        {"id":"x-hub","name":"X-Hub","description":"Hub MCP cục bộ","path":"/home/ten/x-hub","distro":"Ubuntu","color":"#adbcff","icon":"cube","favorite":false,"showOnLauncher":false,"launcherMode":"command",
+         "commands":[{"id":"codex","label":"Codex","command":"codex"},{"id":"dev","label":"Dev server","command":"npm run dev"}],"defaultCommandId":"dev","lastOpened":"2026-12-20T03:00:00.0000000Z"},
+        {"id":"ban-ve","name":"Bản vẽ","description":"","path":"/mnt/c/Du an/Ban ve","distro":"","color":"#8af0c2","icon":"layers","favorite":true,"launcherMode":"terminal",
+         "commands":[{"id":"claude","label":"Claude Code","command":"claude"}],"defaultCommandId":"claude","lastOpened":""}],
+        "settings":{"terminal":"auto","keepOpen":false,"theme":"ocean","defaultProjectPath":"~/projects"}}
+        """;
+
+    static string ConfigFile(Host host) => Path.Combine(host.LaunchFolder, "config.json");
+    static JsonNode Config(Host host) => JsonNode.Parse(File.ReadAllText(ConfigFile(host)))!;
+    static JsonNode Entry(Host host, string id) => Config(host)["projects"]!.AsArray().First(project => (string)project!["id"]! == id)!;
+
+    static void Seed(Host host, string text = Saved)
+    {
+        Directory.CreateDirectory(host.LaunchFolder);
+        File.WriteAllText(ConfigFile(host), text);
+    }
+
+    static Task Run(Func<Host, LaunchViewModel, Task> test, Action<Host>? prepare = null, double width = 1180) => Host.Run(async host =>
+    {
+        host.Model.Launch.Pause = TimeSpan.FromMilliseconds(50);
+        await test(host, host.Model.Launch);
+    }, width: width, prepare: prepare ?? (host => Seed(host)), page: AppPage.Launch);
+
+    static Task Run(Action<Host, LaunchViewModel> test, Action<Host>? prepare = null, double width = 1180) =>
+        Run((host, launch) => { test(host, launch); return Task.CompletedTask; }, prepare, width);
+
+    static string[] Rows(LaunchViewModel launch) => [.. launch.Rows.Select(row => row is GroupHeader header ? "# " + header.Title : ((ProjectRow)row).Name)];
+    static Button Button(Host host, string content) => host.Window.GetVisualDescendants().OfType<Button>().First(button => button.IsEffectivelyVisible && (button.Content as string) == content);
+    static void Click(Host host, Control control)
+    {
+        var point = control.TranslatePoint(new(control.Bounds.Width / 2, control.Bounds.Height / 2), host.Window)!.Value;
+        Avalonia.Headless.HeadlessWindowExtensions.MouseDown(host.Window, point, MouseButton.Left);
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(host.Window, point, MouseButton.Left);
+        Host.Settle();
+    }
+
+    [Fact]
+    public Task The_page_lists_the_saved_projects() => Run((host, launch) =>
+    {
+        Assert.Equal(["# Yêu thích", "Bản vẽ", "# Mở gần đây", "X-Hub"], Rows(launch));
+        Assert.Equal("X-Hub", launch.Selected!.Name);
+        Assert.Equal("Chạy Dev server", launch.CommandLabel);
+        Assert.Equal(@"C:\Du an\Ban ve", launch.Rows.OfType<ProjectRow>().First().Path);
+        launch.Search = "ban ve";
+        Assert.Equal(["# Yêu thích", "Bản vẽ"], Rows(launch));
+        launch.Search = "không có";
+        Assert.True(launch.NothingFound);
+    });
+
+    [Fact]
+    public Task Enter_opens_the_usual_way_and_only_touches_the_time() => Run(async (host, launch) =>
+    {
+        var before = Config(host);
+        host.Press(Key.Enter);
+        await Host.Until(() => host.Launcher.Opened.Count == 1 && launch.Working is null);
+        Assert.Equal(["X-Hub terminal npm run dev đóng"], host.Launcher.Opened);
+        var after = Config(host);
+        Assert.NotEqual((string)before["projects"]![0]!["lastOpened"]!, (string)after["projects"]![0]!["lastOpened"]!);
+        after["projects"]![0]!["lastOpened"] = (string)before["projects"]![0]!["lastOpened"]!;
+        Assert.True(JsonNode.DeepEquals(before, after));
+        Assert.False(File.Exists(Path.Combine(host.LaunchFolder, "config.backup.json")));
+    });
+
+    [Fact]
+    public Task Every_way_goes_to_its_own_place() => Run(async (host, launch) =>
+    {
+        await launch.OpenAsync(OpenMode.Terminal);
+        await launch.OpenAsync(OpenMode.Editor);
+        await launch.RunAsync(launch.Selected!.Commands[0]);
+        Assert.Equal(["X-Hub terminal - đóng", "X-Hub editor", "X-Hub terminal codex đóng"], host.Launcher.Opened);
+        host.Launcher.Folder = host.Folder;
+        int tabs = host.Model.Files.Tabs.Count;
+        await launch.OpenAsync(OpenMode.Folder);
+        await Host.Until(() => host.Model.IsFiles && host.Model.Files.Current.Path == host.Folder);
+        Assert.Equal(tabs + 1, host.Model.Files.Tabs.Count);
+    });
+
+    [Fact]
+    public Task A_second_press_waits_for_the_first() => Run(async (host, launch) =>
+    {
+        // Mở xong tức thì vẫn không nhận lần bấm thứ hai của một cú bấm đúp.
+        launch.Pause = TimeSpan.FromMilliseconds(300);
+        var quick = launch.OpenAsync(OpenMode.Terminal);
+        await launch.OpenDefaultAsync(launch.Selected!);
+        await quick;
+        Assert.Single(host.Launcher.Opened);
+        host.Launcher.Opened.Clear();
+        host.Launcher.Gate = new TaskCompletionSource();
+        var first = launch.OpenAsync(OpenMode.Terminal);
+        Assert.False(launch.OpenCommand.CanExecute(OpenMode.Terminal));
+        await launch.OpenDefaultAsync(launch.Selected!);
+        host.Launcher.Gate.SetResult();
+        await first;
+        Assert.Single(host.Launcher.Opened);
+        Assert.True(launch.OpenCommand.CanExecute(OpenMode.Terminal));
+    });
+
+    [Fact]
+    public Task A_failure_is_told_and_not_counted_as_opened() => Run(async (host, launch) =>
+    {
+        string before = File.ReadAllText(ConfigFile(host));
+        host.Launcher.Problem = "Máy chưa có WSL.";
+        await launch.OpenAsync(OpenMode.Terminal);
+        Assert.Equal("Máy chưa có WSL.", host.Model.Toast);
+        Assert.Null(launch.Working);
+        Assert.Equal(before, File.ReadAllText(ConfigFile(host)));
+    });
+
+    [Fact]
+    public Task Adding_a_windows_folder_keeps_the_file_valid_for_the_old_app() => Run((host, launch) =>
+    {
+        host.Press(Key.N, RawInputModifiers.Control);
+        Assert.True(launch.IsEditing);
+        // Con trỏ đã ở ô Thư mục.
+        host.Window.GetVisualDescendants().OfType<TextBox>().First(box => box.IsFocused).Text = "\"D:\\Du an\\Nha may\\\"";
+        Host.Settle();
+        Click(host, Button(host, "Lưu"));
+        Assert.False(launch.IsEditing);
+        Assert.Equal("Nha may", launch.Selected!.Name);
+        var saved = Entry(host, launch.Selected.Id);
+        Assert.Equal("/mnt/d/Du an/Nha may", (string)saved["path"]!);
+        Assert.Equal("terminal", (string)saved["launcherMode"]!);
+        // Bản riêng đòi đủ các trường này, thiếu một trường là nó từ chối cả tệp.
+        foreach (string field in new[] { "color", "icon", "distro", "description", "defaultCommandId", "lastOpened" }) Assert.NotNull(saved[field]);
+        Assert.Equal(2, saved["commands"]!.AsArray().Count);
+        Assert.True(File.Exists(Path.Combine(host.LaunchFolder, "config.backup.json")));
+    });
+
+    [Fact]
+    public Task Editing_keeps_what_this_page_does_not_know() => Run((host, launch) =>
+    {
+        launch.Edit();
+        var editor = launch.Editor!;
+        editor.Name = "X-Hub mới";
+        editor.AddCommand();
+        editor.Commands[^1].Label = "Kiểm";
+        editor.Commands[^1].Command = "npm test\r\nnpm run lint";
+        editor.RemoveCommand(editor.Commands.First(command => command.IsDefault));
+        launch.Store();
+        var saved = Entry(host, "x-hub");
+        Assert.Equal("X-Hub mới", (string)saved["name"]!);
+        Assert.Equal("#adbcff", (string)saved["color"]!);
+        Assert.False((bool)saved["showOnLauncher"]!);
+        Assert.Equal("codex", (string)saved["defaultCommandId"]!);
+        Assert.Equal("npm test\nnpm run lint", (string)saved["commands"]![1]!["command"]!);
+        Assert.Equal("ocean", (string)Config(host)["settings"]!["theme"]!);
+    });
+
+    [Fact]
+    public Task A_bad_entry_never_reaches_the_file() => Run((host, launch) =>
+    {
+        string before = File.ReadAllText(ConfigFile(host));
+        launch.Edit();
+        launch.Editor!.Path = "du-an";
+        launch.Store();
+        Assert.True(launch.IsEditing);
+        Assert.StartsWith("Nhập thư mục đầy đủ", host.Model.Toast);
+        launch.Editor.Path = "~/du-an";
+        launch.Editor.Commands[0].Command = " ";
+        launch.Store();
+        Assert.Contains("Codex", host.Model.Toast);
+        foreach (var command in launch.Editor.Commands.ToArray()) launch.Editor.RemoveCommand(command);
+        launch.Store();
+        Assert.StartsWith("Mỗi dự án cần có", host.Model.Toast);
+        Assert.Equal(before, File.ReadAllText(ConfigFile(host)));
+    });
+
+    [Fact]
+    public Task Escape_drops_the_draft_but_it_can_come_back() => Run((host, launch) =>
+    {
+        launch.Edit();
+        host.Press(Key.Escape);
+        Assert.False(launch.IsEditing);
+        Assert.Null(host.Model.Toast);
+        launch.Edit();
+        launch.Editor!.Name = "Tên khác";
+        host.Press(Key.Escape);
+        Assert.False(launch.IsEditing);
+        host.Model.RunToast();
+        Assert.Equal("Tên khác", launch.Editor!.Name);
+    });
+
+    [Fact]
+    public Task Removing_can_be_undone_in_place() => Run((host, launch) =>
+    {
+        var before = Config(host);
+        launch.Remove();
+        Assert.Equal(["# Yêu thích", "Bản vẽ"], Rows(launch));
+        Assert.Equal("Bản vẽ", launch.Selected!.Name);
+        host.Model.RunToast();
+        Assert.True(JsonNode.DeepEquals(before, Config(host)));
+        Assert.Equal("X-Hub", launch.Selected!.Name);
+    });
+
+    static void Outside(Host host, Action<JsonNode> change)
+    {
+        var config = Config(host);
+        change(config["projects"]![0]!);
+        File.WriteAllText(ConfigFile(host), config.ToJsonString());
+    }
+
+    [Fact]
+    public Task Only_changed_fields_are_written_over_an_outside_edit() => Run(async (host, launch) =>
+    {
+        Outside(host, project => { project["name"] = "Tên ở nơi khác"; project["commands"]![1]!["command"] = "npm run moi"; });
+        launch.ToggleFavorite();
+        var saved = Entry(host, "x-hub");
+        Assert.Equal("Tên ở nơi khác", (string)saved["name"]!);
+        Assert.Equal("npm run moi", (string)saved["commands"]![1]!["command"]!);
+        Assert.True((bool)saved["favorite"]!);
+
+        launch.Edit();
+        Outside(host, project => project["commands"]![1]!["command"] = "npm run moi-nua");
+        launch.Editor!.Description = "Mô tả mới";
+        launch.Store();
+        Assert.False(launch.IsEditing);
+        Assert.Equal("npm run moi-nua", (string)Entry(host, "x-hub")["commands"]![1]!["command"]!);
+
+        // Lệnh được chạy là lệnh đang nằm trong tệp.
+        Outside(host, project => project["commands"]![1]!["command"] = "npm run cuoi");
+        await launch.OpenAsync(OpenMode.Command);
+        Assert.Equal(["Tên ở nơi khác terminal npm run cuoi đóng"], host.Launcher.Opened);
+    });
+
+    [Fact]
+    public Task Two_edits_of_one_field_stop_instead_of_overwriting() => Run((host, launch) =>
+    {
+        launch.Edit();
+        Outside(host, project => project["name"] = "Tên ở nơi khác");
+        launch.Editor!.Name = "Tên ở đây";
+        launch.Store();
+        Assert.True(launch.IsEditing);
+        Assert.Contains("vừa được sửa ở nơi khác", host.Model.Toast);
+        Assert.Equal("Tên ở nơi khác", (string)Entry(host, "x-hub")["name"]!);
+    });
+
+    [Fact]
+    public Task Undo_stays_until_it_works() => Run((host, launch) =>
+    {
+        launch.Remove();
+        using (new Mutex(false, ProjectBook.MutexName(host.LaunchFolder))) host.Model.RunToast();
+        Assert.Equal("Hoàn tác", host.Model.ToastAction);
+        host.Model.RunToast();
+        Assert.Equal("X-Hub", launch.Selected!.Name);
+    });
+
+    [Fact]
+    public Task Enter_opens_right_after_a_click_in_the_list_and_again() => Run(async (host, launch) =>
+    {
+        Click(host, host.Window.GetVisualDescendants().OfType<Button>().First(button => button.DataContext is ProjectRow { Name: "Bản vẽ" }));
+        for (int i = 1; i <= 2; i++)
+        {
+            host.Press(Key.Enter);
+            await Host.Until(() => host.Launcher.Opened.Count == i && launch.Working is null);
+        }
+        Assert.All(host.Launcher.Opened, opened => Assert.Equal("Bản vẽ terminal - đóng", opened));
+    });
+
+    [Fact]
+    public Task Escape_closes_the_open_choice_first() => Run((host, launch) =>
+    {
+        launch.Edit();
+        Host.Settle();
+        var box = host.Window.GetVisualDescendants().OfType<ComboBox>().First(box => box.IsEffectivelyVisible);
+        box.Focus();
+        box.IsDropDownOpen = true;
+        host.Press(Key.Escape);
+        Assert.True(launch.IsEditing);
+        Assert.False(box.IsDropDownOpen);
+        host.Press(Key.Escape);
+        Assert.False(launch.IsEditing);
+    });
+
+    [Fact]
+    public Task Favourites_move_to_the_top_group() => Run((_, launch) =>
+    {
+        launch.ToggleFavorite();
+        Assert.Equal(["# Yêu thích", "Bản vẽ", "X-Hub"], Rows(launch));
+        Assert.True(launch.Selected!.Favorite);
+    });
+
+    [Fact]
+    public Task Nothing_is_written_while_the_old_app_is_open() => Run(async (host, launch) =>
+    {
+        string before = File.ReadAllText(ConfigFile(host));
+        using var other = new Mutex(false, ProjectBook.MutexName(host.LaunchFolder));
+        launch.ToggleFavorite();
+        Assert.StartsWith("Bản X-Launch riêng đang chạy", host.Model.Toast);
+        host.Model.Toast = null;
+        await launch.OpenAsync(OpenMode.Terminal);
+        Assert.Single(host.Launcher.Opened);
+        Assert.Null(host.Model.Toast);
+        Assert.Equal(before, File.ReadAllText(ConfigFile(host)));
+    });
+
+    [Theory]
+    [InlineData("{ hỏng")]
+    [InlineData("[]")]
+    [InlineData("""{"version":2,"projects":[]}""")]
+    [InlineData("""{"version":1,"projects":[{"id":5}]}""")]
+    [InlineData("""{"version":1,"projects":[{"id":"a","id":"a"}]}""")]
+    [InlineData("""{"version":1,"projects":[],"settings":{"terminal":"auto","terminal":"auto"}}""")]
+    public Task A_broken_file_is_reported_and_left_alone(string text) => Run((host, launch) =>
+    {
+        Assert.Contains("Tệp được giữ nguyên", launch.Problem);
+        host.Press(Key.N, RawInputModifiers.Control);
+        Assert.False(launch.IsEditing);
+        Assert.Equal(text, File.ReadAllText(ConfigFile(host)));
+        File.WriteAllText(ConfigFile(host), Saved);
+        Click(host, Button(host, "Đọc lại"));
+        Assert.Equal("X-Hub", launch.Selected!.Name);
+    }, host => Seed(host, text));
+
+    [Fact]
+    public Task A_new_machine_starts_empty_and_writes_only_when_asked() => Run((host, launch) =>
+    {
+        Assert.True(launch.IsEmpty);
+        Assert.False(File.Exists(ConfigFile(host)));
+        launch.Add();
+        launch.Editor!.Path = "~/du-an";
+        launch.Store();
+        Assert.Equal(1, (int)Config(host)["version"]!);
+        Assert.Equal("du-an", launch.Selected!.Name);
+    }, _ => { });
+
+    [Fact]
+    public Task Shortcut_opens_the_page_and_reads_the_file_again() => Host.Run(host =>
+    {
+        Seed(host);
+        host.Press(Key.L, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Assert.True(host.Model.IsLaunch);
+        Assert.Equal("X-Hub", host.Model.Launch.Selected!.Name);
+        Assert.Equal(AppPage.Launch, new Storage(host.Folder).LoadSettings().Page);
+        // Phím của trang Trò chuyện không chạy ngầm ở đây.
+        host.Press(Key.M, RawInputModifiers.Control);
+        Assert.False(host.Model.IsModelMenuOpen);
+        host.Press(Key.K, RawInputModifiers.Control);
+        Assert.True(host.Find<TextBox>("ProjectSearch").IsFocused);
+    });
+
+    [Theory]
+    [InlineData(1180, "wide")]
+    [InlineData(600, "narrow")]
+    public Task Shots(double width, string name) => Run(async (host, launch) =>
+    {
+        host.Shot("launch-" + name + "-1");
+        if (width < 860)
+        {
+            host.Press(Key.B, RawInputModifiers.Control);
+            await Task.Delay(400, TestContext.Current.CancellationToken);
+            host.Shot("launch-" + name + "-2-list");
+            host.Press(Key.Escape);
+            await Task.Delay(400, TestContext.Current.CancellationToken);
+        }
+        launch.Edit();
+        host.Shot("launch-" + name + "-3-edit");
+        host.Model.Options.ThemeIndex = 1;
+        launch.Cancel();
+        host.Shot("launch-" + name + "-4-light");
+        host.Model.Options.ThemeIndex = 0;
+    }, width: width);
+
+    // ---- Luật của tệp chung. Các con số lấy từ launcher/backend/App.cs, không lấy từ mã đang kiểm ----
+
+    static Project Good => new("a", "Tên", "/a", "", "", false, OpenMode.Terminal, [new("c", "Lệnh", "true")], "c", null);
+    static IReadOnlyList<ProjectCommand> Many(int count) => [.. Enumerable.Range(0, count).Select(i => new ProjectCommand("c" + i, "Lệnh", "true"))];
+
+    public static TheoryData<string, bool> Limits => new()
+    {
+        { "id 80", true }, { "id 81", false }, { "id _a", false }, { "id a b", false }, { "name 80", true }, { "name 81", false }, { "name 0", false }, { "name dòng", false },
+        { "description 400", true }, { "description 401", false }, { "path 2048", true }, { "path 2049", false }, { "path dòng", false }, { "path ~", true }, { "path ~a", false }, { "path C:", false },
+        { "distro 128", true }, { "distro 129", false }, { "distro -x", false }, { "distro a;b", false }, { "distro a/b", false }, { "distro a\\b", false }, { "distro a\"b", false },
+        { "label 60", true }, { "label 61", false }, { "label 0", false }, { "command 8192", true }, { "command 8193", false }, { "command nul", false },
+        { "commands 24", true }, { "commands 25", false }, { "commands 0", false }, { "commands trùng", false }, { "default lạ", false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Limits))]
+    public void The_rules_match_the_old_app(string what, bool allowed)
+    {
+        string[] parts = what.Split(' ', 2);
+        string text = int.TryParse(parts[1], out int size) ? new string('a', size) : parts[1] switch { "dòng" => "/a\nb", "nul" => "a\0b", _ => parts[1] };
+        ProjectCommand command = Good.Commands[0];
+        Project project = parts[0] switch
+        {
+            "id" => Good with { Id = text },
+            "name" => Good with { Name = text },
+            "description" => Good with { Description = text },
+            "path" => Good with { Path = size > 0 ? "/" + text[1..] : text },
+            "distro" => Good with { Distro = text },
+            "label" => Good with { Commands = [command with { Label = text }] },
+            "command" => Good with { Commands = [command with { Command = text }] },
+            "default" => Good with { DefaultCommand = "khac" },
+            _ => Good with { Commands = parts[1] == "trùng" ? [command, command] : Many(size), DefaultCommand = parts[1] == "trùng" ? "c" : "c0" },
+        };
+        if (allowed) ProjectBook.Check(project);
+        else Assert.Throws<LaunchProblem>(() => ProjectBook.Check(project));
+    }
+
+    static void InBook(Action<ProjectBook, string> test)
+    {
+        string folder = Directory.CreateTempSubdirectory("xe-so-").FullName;
+        try { test(new ProjectBook(folder), Path.Combine(folder, "config.json")); }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public void The_file_never_grows_past_what_the_old_app_reads() => InBook((book, file) =>
+    {
+        var heavy = Good with { Commands = [.. Many(24).Select(command => command with { Command = new string('x', 8000) })], DefaultCommand = "c0" };
+        for (int i = 0; i < 10; i++) book.Add(heavy with { Id = "p" + i });
+        string before = File.ReadAllText(file);
+        Assert.Contains("2 MB", Assert.Throws<LaunchProblem>(() => book.Add(heavy with { Id = "p10" })).Message);
+        Assert.Equal(before, File.ReadAllText(file));
+        Assert.Equal(10, book.Load().Projects.Count);
+    });
+
+    [Fact]
+    public void Two_hundred_projects_is_the_most_even_through_undo() => InBook((book, file) =>
+    {
+        var config = new JsonObject { ["version"] = 1, ["projects"] = new JsonArray([.. Enumerable.Range(0, 200).Select(i => (JsonNode)new JsonObject { ["id"] = "p" + i, ["name"] = "Tên", ["path"] = "/a", ["commands"] = new JsonArray(new JsonObject { ["id"] = "c", ["label"] = "Lệnh", ["command"] = "true" }) })]) };
+        File.WriteAllText(file, config.ToJsonString());
+        Assert.Throws<LaunchProblem>(() => book.Add(Good));
+        var restore = book.Remove("p5");
+        book.Add(Good);
+        Assert.Throws<LaunchProblem>(restore);
+        Assert.Equal(200, book.Load().Projects.Count);
+        // Thiếu lệnh mặc định vẫn là tệp hợp lệ với bản riêng.
+        book.Update(book.Load().Projects[0], book.Load().Projects[0] with { Favorite = true });
+        Assert.True(book.Load().Projects[0].Favorite);
+    });
+
+    [Fact]
+    public void Stray_spaces_are_trimmed_like_the_old_app() => InBook((book, _) =>
+    {
+        book.Add(Good with { Name = " Tên ", Distro = " Ubuntu ", Commands = [new("c", " Lệnh ", "true")] });
+        var saved = book.Load().Projects[0];
+        Assert.Equal(("Tên", "Ubuntu", "Lệnh"), (saved.Name, saved.Distro, saved.Commands[0].Label));
+        Assert.Throws<LaunchProblem>(() => book.Add(Good with { Id = "b", Name = "  " }));
+        Assert.Throws<LaunchProblem>(() => book.Add(Good with { Id = "b", Distro = " -x" }));
+    });
+
+    [Fact]
+    public void The_lock_has_the_very_name_the_old_app_holds()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Đường dẫn Windows");
+        // Tính riêng bằng Python: SHA-256 của đường dẫn viết thường, 24 ký tự đầu.
+        Assert.Equal(@"Local\AILaunch-1EB1FA2D9EF11FB387529C76", ProjectBook.MutexName(@"C:\Users\Tên\AppData\Roaming\AI-Launch"));
+    }
+
+    // ---- Đường dẫn và lệnh ----
+
+    [Theory]
+    [InlineData(@"C:\X-Enterprise\Bản vẽ\", "/mnt/c/X-Enterprise/Bản vẽ", null)]
+    [InlineData("\"d:/a b\"", "/mnt/d/a b", null)]
+    [InlineData("C:", "/mnt/c", null)]
+    [InlineData(@"C:\", "/mnt/c", null)]
+    [InlineData(@"\\wsl.localhost\Ubuntu\home\ten\x", "/home/ten/x", "Ubuntu")]
+    [InlineData(@"\\wsl$\Ubuntu-24.04", "/", "Ubuntu-24.04")]
+    [InlineData(@"\\wsl$\ -x\home", "/home", "-x")]
+    [InlineData(@"C:\a\ \", "/mnt/c/a", null)]
+    [InlineData(" ~/du-an ", "~/du-an", null)]
+    [InlineData("/home/ten", "/home/ten", null)]
+    [InlineData("C:du-an", "C:du-an", null)]
+    public void Any_path_style_is_saved_the_linux_way(string typed, string path, string? distro) => Assert.Equal((path, distro), ProjectPath.Parse(typed));
+
+    [Theory]
+    [InlineData("/mnt/c/a/b", @"C:\a\b")]
+    [InlineData("/mnt/c", @"C:\")]
+    [InlineData("/mnt/data/x", null)]
+    [InlineData("/home/ten", null)]
+    public void Windows_folders_are_shown_the_windows_way(string path, string? shown) => Assert.Equal(shown, ProjectPath.Windows(path));
+
+    [Fact]
+    public void Ubuntu_is_picked_like_the_old_app()
+    {
+        const string List = "  NAME              STATE           VERSION\r\n* docker-desktop    Running         2\r\n  Ubuntu-22.04      Stopped         2\r\n  Ubuntu            Stopped         2\r\n";
+        Assert.Equal("Ubuntu", SystemLauncher.PickUbuntu(List));
+        Assert.Equal("Ubuntu-22.04", SystemLauncher.PickUbuntu(List.Replace("  Ubuntu            Stopped         2\r\n", "")));
+        Assert.Equal("", SystemLauncher.PickUbuntu(List.Replace("Stopped         2", "Stopped         1")));
+    }
+
+    static Project Sample(string path, string command = "true") => new("a", "Tên; lạ 'nháy'", path, "Ubuntu", "", false, OpenMode.Command, [new("c", "Chạy", command)], "c", null);
+
+    [Fact]
+    public void Nothing_in_the_arguments_can_split_a_terminal_command()
+    {
+        var project = Sample("/tmp/a; b", "echo 1; echo \"2\"");
+        string[] all = [.. SystemLauncher.TabArguments(project, project.Default), .. SystemLauncher.Arguments(project.Distro, SystemLauncher.Run(project, project.Default!, false))];
+        Assert.DoesNotContain(all, argument => argument.Contains(';') || argument.Contains('\n') || argument.Contains('"'));
+        Assert.Equal("new", all[1]);
+    }
+
+    /// <summary>Mở terminal thật trên màn hình, nên chỉ chạy khi được gọi đích danh và chạy một mình.</summary>
+    [Theory]
+    [InlineData("windows-terminal")]
+    [InlineData("console")]
+    public async Task A_real_window_runs_the_command(string terminal)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("XE_REAL_TERMINAL") == "1", "Cần XE_REAL_TERMINAL=1");
+        string? fence = LocalFiles.OnlyUnder;
+        string folder = Directory.CreateTempSubdirectory("xe-that; ").FullName;
+        LocalFiles.OnlyUnder = null;
+        try
+        {
+            var launcher = new SystemLauncher();
+            var project = Sample(ProjectPath.Parse(folder).Path, "echo \"xong; $PWD\" > ket-qua.txt") with { Distro = "" };
+            await launcher.TerminalAsync(project, project.Default, new(terminal, KeepOpen: false));
+            string result = Path.Combine(folder, "ket-qua.txt");
+            for (int i = 0; i < 200 && !(File.Exists(result) && new FileInfo(result).Length > 0); i++) await Task.Delay(100, TestContext.Current.CancellationToken);
+            Assert.Equal("xong; " + project.Path + "\n", File.ReadAllText(result));
+            Assert.Equal(folder, await launcher.FolderAsync(project));
+            string home = await launcher.FolderAsync(project with { Path = "~" });
+            Assert.True(Directory.Exists(home), home);
+            await Assert.ThrowsAsync<LaunchProblem>(() => launcher.FolderAsync(project with { Path = "/khong/co" }));
+        }
+        finally
+        {
+            LocalFiles.OnlyUnder = fence;
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>Chạy thật đoạn lệnh, ẩn và chỉ đọc: bằng bash của máy trên Linux, trong WSL trên Windows.</summary>
+    static (int Code, string Output) Bash(string script, string input = "")
+    {
+        bool windows = OperatingSystem.IsWindows();
+        Assert.SkipUnless(!windows || Environment.GetEnvironmentVariable("XE_REAL_WSL") == "1", "Cần XE_REAL_WSL=1");
+        string[] arguments = SystemLauncher.Arguments("Ubuntu", script, login: false);
+        Assert.Equal(["--distribution", "Ubuntu", "--exec", "bash", "-c"], arguments[..5]);
+        using var process = Process.Start(new ProcessStartInfo(windows ? "wsl.exe" : "bash", windows ? arguments : arguments[4..])
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8,
+        })!;
+        process.StandardInput.Write(input);
+        process.StandardInput.Close();
+        _ = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output);
+    }
+
+    [Fact]
+    public void An_empty_terminal_waits_for_commands_in_the_folder()
+    {
+        var (code, output) = Bash(SystemLauncher.Shell(Sample("/usr/share")), "pwd\nexit 3\n");
+        Assert.Equal(3, code);
+        Assert.Contains("/usr/share", output);
+    }
+
+    [Fact]
+    public void Keeping_the_window_open_leaves_a_shell_after_the_command()
+    {
+        var project = Sample("/usr/share", "exit 7");
+        var (code, output) = Bash(SystemLauncher.Run(project, project.Default!, keepOpen: true), "exit 5\n");
+        Assert.Equal(5, code);
+        Assert.Contains("ma thoat: 7", output);
+    }
+
+    [Theory]
+    [InlineData("/usr/share", "pwd; exit 7", "/usr/share\n", 7)]
+    [InlineData("~", "[ \"$PWD\" = \"$HOME\" ] && printf '%s' \"nháy ' và \\\"\"", "nháy ' và \"", 0)]
+    [InlineData("/khong/co/thu/muc", "echo sai", "", 44)]
+    public void The_script_really_runs_in_wsl(string path, string command, string expected, int code)
+    {
+        var project = Sample(path, command);
+        var (exit, output) = Bash(SystemLauncher.Run(project, project.Default!, keepOpen: false));
+        Assert.Equal(code, exit);
+        Assert.Equal(expected, output.Split("\u001b[0m\n\n")[^1]);
+    }
+}
