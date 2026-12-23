@@ -18,6 +18,14 @@ public sealed partial class ProjectRow(Project project) : ObservableObject
     public partial bool IsSelected { get; set; }
 }
 
+/// <summary>Máy chủ hoặc công cụ trong danh sách. Bấm là mở, không có trang riêng.</summary>
+public sealed record ToolRow(LocalTool Tool)
+{
+    public string Name => Tool.Name;
+    public string Detail => Tool.Detail;
+    public string OpenLabel => "Mở " + Tool.Name;
+}
+
 public sealed record CommandRow(ProjectCommand Command, bool IsDefault, bool IsMissing);
 
 /// <summary>Trang X-Launch: danh sách dự án ở thanh bên, dự án đang chọn ở giữa.</summary>
@@ -28,6 +36,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     readonly Action<string> showFolder;
     readonly Action<string, string?, Action?> toast;
     IReadOnlyList<Project> projects = [];
+    IReadOnlyList<LocalTool> tools = [];
     LaunchOptions options = new();
     string parent = "~";
     IReadOnlyList<string> missing = [];
@@ -44,7 +53,7 @@ public sealed partial class LaunchViewModel : ObservableObject
 
     /// <summary>Tiêu đề nhóm và dự án, theo thứ tự hiển thị.</summary>
     public ObservableCollection<object> Rows { get; } = [];
-    public bool NothingFound => Rows.Count == 0 && projects.Count > 0;
+    public bool NothingFound => Rows.Count == 0 && projects.Count + tools.Count > 0;
 
     [ObservableProperty]
     public partial string Search { get; set; } = "";
@@ -61,6 +70,8 @@ public sealed partial class LaunchViewModel : ObservableObject
     public void Reload()
     {
         var before = projects;
+        var toolsBefore = tools;
+        tools = launcher.Tools();
         try
         {
             (projects, options, parent) = book.Load();
@@ -74,7 +85,8 @@ public sealed partial class LaunchViewModel : ObservableObject
             Problem = ex.Message;
         }
         // Dựng lại danh sách làm mất tiêu điểm bàn phím, nên chỉ làm khi có thay đổi.
-        if (projects.Count == 0 || projects.Count != before.Count || !projects.Zip(before).All(pair => pair.First.Same(pair.Second))) Show(Selected?.Id);
+        if (projects.Count != before.Count || !projects.Zip(before).All(pair => pair.First.Same(pair.Second)) ||
+            !tools.Select(tool => (tool.Id, tool.Detail)).SequenceEqual(toolsBefore.Select(tool => (tool.Id, tool.Detail)))) Show(Selected?.Id);
     }
 
     /// <summary>Chọn lại đúng dự án sau khi danh sách đổi. Lần đầu thì chọn dự án mở gần nhất.</summary>
@@ -92,6 +104,11 @@ public sealed partial class LaunchViewModel : ObservableObject
         Add("Yêu thích", found.Where(project => project.Favorite).OrderBy(project => project.Name, StringComparer.Create(Vietnamese.Culture, ignoreCase: true)));
         Add("Mở gần đây", found.Where(project => !project.Favorite && project.Opened is not null).OrderByDescending(project => project.Opened));
         Add("Dự án khác", found.Where(project => !project.Favorite && project.Opened is null));
+        foreach (var group in tools.Where(tool => Vietnamese.Fold(tool.Name + " " + tool.Detail).Contains(wanted)).GroupBy(tool => tool.Group))
+        {
+            Rows.Add(new GroupHeader(group.Key));
+            foreach (var tool in group) Rows.Add(new ToolRow(tool));
+        }
         OnPropertyChanged(nameof(NothingFound));
 
         void Add(string title, IEnumerable<Project> group)
@@ -222,6 +239,28 @@ public sealed partial class LaunchViewModel : ObservableObject
         }
         catch (LaunchProblem ex) { toast(ex.Message, null, null); }
         finally { Working = null; }
+    }
+
+    public async Task OpenToolAsync(LocalTool tool)
+    {
+        if (Working is { } busy) { toast(busy + " Đợi xong rồi mở.", null, null); return; }
+        Working = "Đang mở " + tool.Name + "…";
+        try
+        {
+            launcher.OpenTool(tool, options);
+            // Trang giữa có thể đang hiện một dự án khác, nên báo rõ thứ vừa mở.
+            toast("Đã mở terminal cho " + tool.Name + ".", null, null);
+            await Task.Delay(Pause);
+        }
+        catch (LaunchProblem ex) { toast(ex.Message, null, null); }
+        finally { Working = null; }
+    }
+
+    [RelayCommand]
+    public void EditServers()
+    {
+        try { launcher.EditServers(); }
+        catch (LaunchProblem ex) { toast(ex.Message, null, null); }
     }
 
     [RelayCommand]

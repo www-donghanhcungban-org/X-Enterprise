@@ -13,9 +13,9 @@ X-Launch là ứng dụng riêng, viết bằng .NET Framework với giao diện
 3. **Không ghi khi bản riêng đang mở.** Bản đó giữ cấu hình trong bộ nhớ và ghi đè cả tệp. Trang mới nhận ra nó qua đúng tên khoá (mutex) nó đang giữ. Lúc ấy vẫn mở được dự án, chỉ không lưu thay đổi.
 4. **Đường dẫn lưu theo kiểu Linux.** `C:\Du an` được lưu thành `/mnt/c/Du an`, vì bản riêng từ chối cả tệp cấu hình nếu gặp đường dẫn Windows. Trên màn hình vẫn hiện kiểu Windows.
 5. **Thư mục dự án mở trong trang Tệp**, không mở File Explorer.
-6. **Chuyển dần từng phần.** Đã chuyển: danh sách dự án, bốn cách mở, thêm, sửa, bỏ dự án, tải kho mã từ Git, kiểm tra lệnh, lối tắt và tuỳ chọn terminal. Bản riêng chỉ được gỡ khi các phần còn lại đã chuyển xong và bộ cài mang bản Avalonia.
+6. **Chuyển dần từng phần.** Đã chuyển: danh sách dự án, bốn cách mở, thêm, sửa, bỏ dự án, tải kho mã từ Git, kiểm tra lệnh, lối tắt, tuỳ chọn terminal, máy chủ, Qwen trong terminal và trợ lý hồ sơ. Bản riêng chỉ được gỡ khi các phần còn lại đã chuyển xong và bộ cài mang bản Avalonia.
 
-Còn ở bản riêng: VPS, trợ lý hồ sơ, trò chuyện với Qwen qua `AI.ps1`, nhập và xuất cấu hình, 12 giao diện màu.
+Còn ở bản riêng: nhập và xuất cấu hình, sao chép lệnh khởi chạy, đổi thư mục mặc định cho dự án mới. Không chuyển: 12 giao diện màu, nút mở AI cùng lúc với SSH, trò chuyện bằng Qwen 4B, vì ứng dụng mới đã có chủ đề và trang Trò chuyện riêng.
 
 ## Phương án đã loại
 

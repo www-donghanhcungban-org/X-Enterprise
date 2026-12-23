@@ -42,6 +42,17 @@
                 </StackPanel>
               </Grid>
             </DataTemplate>
+            <DataTemplate DataType="l:ToolRow">
+              <Button Classes="row" Click="OnTool" ToolTip.Tip="{Binding OpenLabel}" AutomationProperties.Name="{Binding OpenLabel}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Classes="faint" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <c:Icon Grid.Column="1" Data="{StaticResource IconTerminal}" Size="16" Margin="8,0,2,0" VerticalAlignment="Center" TextElement.Foreground="{DynamicResource InkFaint}" />
+                </Grid>
+              </Button>
+            </DataTemplate>
           </ItemsControl.DataTemplates>
         </ItemsControl>
         <TextBlock Classes="faint" Margin="18,12" TextWrapping="Wrap" IsVisible="{Binding NothingFound}" Text="Không có dự án nào khớp. Có thể gõ không dấu." />

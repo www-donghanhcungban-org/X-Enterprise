@@ -28,6 +28,11 @@ public sealed partial class ProjectList : UserControl
         Picked?.Invoke(this, EventArgs.Empty);
     }
 
+    void OnTool(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as StyledElement)?.DataContext is ToolRow row) _ = Model?.OpenToolAsync(row.Tool);
+    }
+
     void OnOpenTapped(object? sender, TappedEventArgs e) => OnOpen(sender, e);
 
     void OnOpen(object? sender, RoutedEventArgs e)
