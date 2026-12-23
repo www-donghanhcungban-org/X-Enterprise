@@ -66,6 +66,17 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     /// <summary>Đang hiện ở một trong hai khung.</summary>
     internal bool IsShown { get; set; }
 
+    /// <summary>
+    /// Ngừng theo dõi trong lúc đổi tên, chuyển hay xoá thư mục chứa nó: Windows từ chối khi bên trong còn thư mục đang được theo dõi.
+    /// </summary>
+    internal bool Paused { get; set { field = value; Watch(); } }
+
+    internal bool IsIn(string folder) => Path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) &&
+        (Path.Length == folder.Length || Path[folder.Length] is '\\' or '/');
+
+    /// <summary>Thư mục đang mở, hoặc thư mục chứa nó, vừa đổi tên.</summary>
+    internal Task MovedAsync(string from, string to) => ShowAsync(to + Path[from.Length..]);
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial bool IsLoading { get; private set; }
@@ -304,7 +315,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     {
         watcher?.Dispose();
         watcher = null;
-        if (!IsShown || IsHome) return;
+        if (!IsShown || Paused || IsHome) return;
         try
         {
             var next = new FileSystemWatcher(Path)
@@ -657,6 +668,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         }
         if (tab == Current) Current = Tabs[index + 1 < Tabs.Count ? index + 1 : index - 1];
         Tabs.Remove(tab);
+        if (previous == tab) previous = null;
         tab.Dispose();
         Remember();
     }
@@ -721,15 +733,14 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         var (folder, file) = await Task.Run(() => (files.FolderExists(path), files.FileExists(path)));
         if (!folder && !file) { toast("Không thấy “" + path + "”.", null, null); return false; }
         IsEditingPath = false;
-        if (!folder) return await GoToFileAsync(path);
+        if (!folder) return await GoToFileAsync(tab, path);
         await tab.GoAsync(path);
         Remember();
         return true;
     }
 
-    async Task<bool> GoToFileAsync(string path)
+    async Task<bool> GoToFileAsync(FolderTab tab, string path)
     {
-        var tab = Current;
         // Bộ lọc đang bật có thể giấu chính tệp cần tới.
         tab.Filter = "";
         tab.Reveal = path;
@@ -754,9 +765,9 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     public void Say(string text) => toast(text, null, null);
 
     /// <summary>True khi Windows đã làm xong, false khi người dùng hủy hoặc có lỗi.</summary>
-    public Task<bool> PasteAsync(IReadOnlyList<string> paths, bool move)
+    public Task<bool> PasteAsync(IReadOnlyList<string> paths, string folder, bool move)
     {
-        if (!Current.IsHome) return TransferAsync(paths, Current.Path, move, tell: false);
+        if (folder != FolderTab.Home) return TransferAsync(paths, folder, move, tell: false);
         Say("Mở một thư mục rồi mới dán.");
         return Task.FromResult(false);
     }
@@ -780,7 +791,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             string text = (move ? "Đã chuyển " : "Đã chép ") + what + " vào “" + (Path.GetFileName(folder) is { Length: > 0 } name ? name : folder) + "”.";
             bool undoable = simple && await Task.Run(() => targets.All(Exists) && !paths.Any(Exists));
             toast(text, undoable ? "Hoàn tác" : null, undoable ? () => _ = UndoMoveAsync(targets, paths) : null);
-        });
+        }, move ? paths : []);
         await RefreshShownAsync();
         return done;
 
@@ -794,7 +805,8 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         foreach (var home in moved.Zip(before).GroupBy(pair => Path.GetDirectoryName(pair.Second)!, StringComparer.OrdinalIgnoreCase))
         {
             bool back = false;
-            await Try(async () => back = await files.TransferAsync([.. home.Select(pair => pair.First)], home.Key, move: true, Owner));
+            string[] these = [.. home.Select(pair => pair.First)];
+            await Try(async () => back = await files.TransferAsync(these, home.Key, move: true, Owner), these);
             all &= back;
         }
         if (all) Say("Đã trả về chỗ cũ.");
@@ -802,19 +814,19 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Mở thư mục chứa một kết quả tìm và chọn đúng tệp đó.</summary>
-    public Task<bool> ShowPlaceAsync(FileItem item) => GoToFileAsync(item.Path);
+    public Task<bool> ShowPlaceAsync(FileItem item) => GoToFileAsync(Current, item.Path);
 
     [RelayCommand]
-    public Task RecycleAsync()
+    public async Task RecycleAsync()
     {
         string[] paths = Movable();
-        if (paths.Length == 0) return Task.CompletedTask;
-        return Try(async () =>
+        if (paths.Length == 0) return;
+        await Try(async () =>
         {
             if (await files.RecycleAsync(paths, Owner))
                 toast("Đã đưa " + (paths.Length == 1 ? "“" + Path.GetFileName(paths[0]) + "”" : paths.Length + " mục") + " vào Thùng rác.", null, null);
-            await RefreshShownAsync();
-        });
+        }, paths);
+        await RefreshShownAsync();
     }
 
     /// <summary>Trả đường dẫn thư mục mới để giao diện mở ô đổi tên.</summary>
@@ -824,9 +836,10 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         string? made = null;
         await Try(async () =>
         {
-            made = files.CreateFolder(Current.Path);
-            Current.Reveal = made;
-            await Current.RefreshAsync();
+            var tab = Current;
+            made = files.CreateFolder(tab.Path);
+            tab.Reveal = made;
+            await tab.RefreshAsync();
         });
         return made;
     }
@@ -837,15 +850,24 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         if (string.IsNullOrEmpty(name) || name == item.Name || item.Kind == FileKind.Drive) return true;
         return await Try(async () =>
         {
-            Current.Reveal = files.Rename(item.Path, name);
-            await Current.RefreshAsync();
-        });
+            var tab = Current;
+            string renamed = files.Rename(item.Path, name);
+            tab.Reveal = renamed;
+            // Tab đang mở thư mục này, hoặc thư mục con của nó, đi theo tên mới.
+            foreach (var open in Tabs.Where(open => open.IsIn(item.Path))) _ = open.MovedAsync(item.Path, renamed);
+            Remember();
+            await tab.RefreshAsync();
+        }, [item.Path]);
     }
 
-    async Task<bool> Try(Func<Task> action)
+    /// <param name="touched">Những mục sắp bị đổi chỗ hoặc đổi tên.</param>
+    async Task<bool> Try(Func<Task> action, IReadOnlyList<string>? touched = null)
     {
+        FolderTab[] paused = [.. Tabs.Where(tab => tab.IsShown && touched?.Any(tab.IsIn) == true)];
+        foreach (var tab in paused) tab.Paused = true;
         try { await action(); return true; }
         catch (FileProblem problem) { toast(problem.Message, null, null); return false; }
+        finally { foreach (var tab in paused) tab.Paused = false; }
     }
 
     // ---- Thanh bên ----

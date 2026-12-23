@@ -11,7 +11,7 @@ namespace XEnterprise.Tests;
 
 /// <summary>Hai thư mục cạnh nhau ở trang Tệp.</summary>
 [Collection("ui")]
-public class SplitTests
+public partial class SplitTests
 {
     static Task Run(Func<Host, string, Task> test, double width = 1180) => Host.Run(async host =>
     {

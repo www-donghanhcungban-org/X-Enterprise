@@ -55,7 +55,7 @@
     </Grid>
 
     <Panel Grid.Row="2" x:Name="Body" Background="Transparent" DragDrop.AllowDrop="True">
-      <ListBox x:Name="List" Classes="files" ItemsSource="{Binding #Root.Tab.Items}" SelectionMode="Multiple" Focusable="True"
+      <c:FileList x:Name="List" Classes="files" ItemsSource="{Binding #Root.Tab.Items}" SelectionMode="Multiple" Focusable="True"
                SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTapped"
                AutomationProperties.Name="Danh sách tệp">
         <ListBox.ContextMenu>
@@ -75,7 +75,7 @@
             <MenuItem x:Name="MenuDelete" Header="Đưa vào Thùng rác" InputGesture="Delete" Click="OnDeleteClick" />
           </ContextMenu>
         </ListBox.ContextMenu>
-      </ListBox>
+      </c:FileList>
 
       <TextBlock Classes="faint" Text="{Binding #Root.Tab.EmptyText}" IsVisible="{Binding #Root.Tab.IsEmpty, FallbackValue=False}" IsHitTestVisible="False"
                  HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24,72,24,0" TextWrapping="Wrap" />

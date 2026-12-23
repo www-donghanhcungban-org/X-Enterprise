@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Selection;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -68,7 +69,26 @@ public sealed partial class FolderPane : UserControl
         MarkActive();
     }
 
-    void MarkActive() => Heading.Classes.Set("active", Tab is not null && model?.Current == Tab);
+    void MarkActive()
+    {
+        bool active = Tab is not null && model?.Current == Tab;
+        Heading.Classes.Set("active", active);
+        // Phím Tab đi qua khung kia thì khung đó thành khung đang dùng, và nút Xoá ở thanh trạng thái sẽ xoá nhầm bên. F6 mới là phím đổi khung.
+        KeyboardNavigation.SetTabNavigation(this, active ? KeyboardNavigationMode.Continue : KeyboardNavigationMode.None);
+    }
+
+    /// <summary>Bàn phím đang ở khung này, kể cả trong ô đổi tên.</summary>
+    internal bool HasKeyboard => IsKeyboardFocusWithin || RenamePopup.IsOpen;
+
+    /// <summary>
+    /// Nhận bàn phím từ khung kia ngay lập tức. Để sót lại thì menu vừa đóng trả bàn phím về khung cũ, và Delete xoá nhầm tệp ở đó.
+    /// Ô đổi tên của khung kia đóng sau, vì lúc đóng nó trả bàn phím về khung của nó nếu còn đang giữ.
+    /// </summary>
+    internal void TakeKeyboardFrom(FolderPane other)
+    {
+        List.Focus();
+        other.RenamePopup.IsOpen = false;
+    }
 
     /// <summary>Trang “Máy này” luôn là danh sách, vì ổ đĩa cần thấy dung lượng còn trống.</summary>
     void MarkTiles()
@@ -89,6 +109,7 @@ public sealed partial class FolderPane : UserControl
     {
         if (watched is not null) watched.PropertyChanged -= OnTabChanged;
         watched = Tab;
+        RenamePopup.IsOpen = false;
         MarkActive();
         if (watched is null) return;
         watched.PropertyChanged += OnTabChanged;
@@ -143,12 +164,17 @@ public sealed partial class FolderPane : UserControl
     void Restore() => Dispatcher.UIThread.Post(() =>
     {
         if (watched is null) return;
-        var found = watched.Items.Where(item => watched.Reveal is { } reveal
-            ? string.Equals(item.Path, reveal, StringComparison.OrdinalIgnoreCase) : chosen.Contains(item.Path)).ToArray();
+        var at = Enumerable.Range(0, watched.Items.Count).Where(i => watched.Reveal is { } reveal
+            ? string.Equals(watched.Items[i].Path, reveal, StringComparison.OrdinalIgnoreCase) : chosen.Contains(watched.Items[i].Path)).ToArray();
+        FileItem[] found = [.. at.Select(i => watched.Items[i])];
         restored = watched.Items;
         restoring = true;
-        List.SelectedItems!.Clear();
-        foreach (var item in found) List.SelectedItems.Add(item);
+        // Chọn cả lô. Thêm từng mục thì nghìn tệp đang chọn làm cửa sổ đứng hàng chục giây.
+        using (List.Selection.BatchUpdate())
+        {
+            List.Selection.Clear();
+            foreach (int i in at) List.Selection.Select(i);
+        }
         restoring = false;
         watched.Selected = found;
         chosen = Paths(found);
@@ -346,20 +372,20 @@ public sealed partial class FolderPane : UserControl
 
     void Open()
     {
-        if (model!.Current.Selected is [var only]) _ = model.OpenAsync(only);
+        if (Tab!.Selected is [var only]) _ = model!.OpenAsync(only);
         else OpenInTabs();
     }
 
     void OpenInTabs()
     {
-        foreach (var item in model!.Current.Selected.Where(item => item.IsFolder).ToArray()) model.OpenTab(item.Path, activate: false);
+        foreach (var item in Tab!.Selected.Where(item => item.IsFolder).ToArray()) model!.OpenTab(item.Path, activate: false);
     }
 
     // ---- Đổi tên ----
 
     public void BeginRename()
     {
-        if (model?.Current.Selected is not [{ Kind: not FileKind.Drive } item]) return;
+        if (Tab?.Selected is not [{ Kind: not FileKind.Drive } item]) return;
         List.ScrollIntoView(item);
         renaming = item;
         RenamePopup.PlacementTarget = List.ContainerFromItem(item) ?? List;
@@ -389,6 +415,8 @@ public sealed partial class FolderPane : UserControl
         TelexInput.Settle(RenameBox);
         // Tên chưa hợp lệ thì để ô mở cho người dùng sửa tiếp.
         if (!await model.RenameAsync(item, RenameBox.Text)) return;
+        // Trong lúc chờ đọc lại, người dùng có thể đã sang khung kia.
+        if (model.Current != Tab || !RenamePopup.IsOpen) return;
         RenamePopup.IsOpen = false;
         FocusList();
     }
@@ -396,7 +424,7 @@ public sealed partial class FolderPane : UserControl
     public async Task NewFolderAsync()
     {
         if (model is null || await model.CreateFolderAsync() is not { } made) return;
-        Dispatcher.UIThread.Post(() => { if (model.Current.Selected is [var only] && only.Path == made) BeginRename(); }, DispatcherPriority.Background);
+        Dispatcher.UIThread.Post(() => { if (model.Current == Tab && Tab.Selected is [var only] && only.Path == made) BeginRename(); }, DispatcherPriority.Background);
     }
 
     // ---- Clipboard ----
@@ -413,22 +441,24 @@ public sealed partial class FolderPane : UserControl
 
     public async Task PasteAsync()
     {
-        if (model is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        if (model is null || Tab is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        // Clipboard bận thì phải chờ. Đổi khung hay đổi thư mục trong lúc đó, tệp vẫn vào nơi vừa nhấn Dán.
+        string folder = Tab.Path;
         await Guard(async () =>
         {
             var files = await clipboard.TryGetFilesAsync();
             string[] paths = [.. (files ?? []).Select(file => file.TryGetLocalPath()).OfType<string>()];
             if (paths.Length == 0) { model.Say("Clipboard chưa có tệp nào."); return; }
             bool move = await clipboard.TryGetValueAsync(DropEffect) is [MoveEffect, ..];
-            if (await model.PasteAsync(paths, move) && move) await clipboard.ClearAsync();
+            if (await model.PasteAsync(paths, folder, move) && move) await clipboard.ClearAsync();
         });
     }
 
     async Task CopyPathAsync()
     {
-        if (model is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        var selected = model.Current.Selected;
-        string text = selected.Count == 0 ? model.Current.Path : string.Join(Environment.NewLine, selected.Select(item => item.Path));
+        if (model is null || Tab is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        var selected = Tab.Selected;
+        string text = selected.Count == 0 ? Tab.Path : string.Join(Environment.NewLine, selected.Select(item => item.Path));
         if (text.Length == 0) return;
         await Guard(() => clipboard.SetTextAsync(text));
         model.Say("Đã sao chép đường dẫn.");
@@ -445,9 +475,9 @@ public sealed partial class FolderPane : UserControl
 
     void OnMenuOpening(object? sender, CancelEventArgs e)
     {
-        if (model is null) return;
-        var selected = model.Current.Selected;
-        bool any = selected.Count > 0, movable = any && selected.All(item => item.Kind != FileKind.Drive), home = model.Current.IsHome;
+        if (model is null || Tab is null) return;
+        var selected = Tab.Selected;
+        bool any = selected.Count > 0, movable = any && selected.All(item => item.Kind != FileKind.Drive), home = Tab.IsHome;
         MenuOpen.IsVisible = selected.Count == 1;
         MenuOpenTab.IsVisible = any && selected.Any(item => item.IsFolder);
         MenuPlace.IsVisible = selected is [{ Place.Length: > 0 }];
@@ -461,8 +491,8 @@ public sealed partial class FolderPane : UserControl
 
     void OnOpenClick(object? sender, RoutedEventArgs e) => Open();
     void OnOpenTabClick(object? sender, RoutedEventArgs e) => OpenInTabs();
-    void OnPlaceClick(object? sender, RoutedEventArgs e) { if (model?.Current.Selected is [var item]) _ = model.ShowPlaceAsync(item); }
-    void OnPinClick(object? sender, RoutedEventArgs e) { if (model?.Current.Selected is [var item]) model.TogglePin(item.Path); }
+    void OnPlaceClick(object? sender, RoutedEventArgs e) { if (Tab?.Selected is [var item]) _ = model?.ShowPlaceAsync(item); }
+    void OnPinClick(object? sender, RoutedEventArgs e) { if (Tab?.Selected is [var item]) model?.TogglePin(item.Path); }
     void OnCopyPathClick(object? sender, RoutedEventArgs e) => _ = CopyPathAsync();
     void OnCutClick(object? sender, RoutedEventArgs e) => _ = CopyAsync(move: true);
     void OnCopyClick(object? sender, RoutedEventArgs e) => _ = CopyAsync(move: false);

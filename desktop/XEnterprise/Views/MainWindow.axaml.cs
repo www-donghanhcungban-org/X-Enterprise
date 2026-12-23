@@ -219,7 +219,9 @@ public sealed partial class MainWindow : Window
         spring = new DispatcherTimer(TimeSpan.FromMilliseconds(650), DispatcherPriority.Input, (_, _) =>
         {
             spring?.Stop();
-            if (hovered is { } open) model?.Files.Activate(open);
+            if (hovered is not { } open) return;
+            model?.Files.Activate(open);
+            FilesPage.FocusList();
         });
         spring.Start();
     }

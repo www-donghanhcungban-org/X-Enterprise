@@ -18,6 +18,8 @@ public sealed partial class HelpView : UserControl
         new("Nhập đường dẫn, lọc trong thư mục", "Ctrl+L, Ctrl+F"),
         new("Tìm cả trong thư mục con", "Ctrl+Shift+F"),
         new("Bật hoặc tắt xem trước", "Alt+P"),
+        new("Lưới ảnh, danh sách", "Ctrl+Shift+2, Ctrl+Shift+6"),
+        new("Hai khung cạnh nhau, sang khung kia", "Ctrl+\\, F6"),
         new("Mở, mở trong tab mới", "Enter, Ctrl+Enter"),
         new("Cắt, sao chép, dán, sao chép đường dẫn", "Ctrl+X, C, V, Ctrl+Shift+C"),
         new("Đổi tên, Thùng rác, thư mục mới", "F2, Delete, Ctrl+Shift+N"),

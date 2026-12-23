@@ -20,6 +20,8 @@ public sealed partial class FilesView : UserControl
     /// <summary>Khung đang dùng: phím tắt, thanh đường dẫn, bộ lọc và khung xem trước đều theo nó.</summary>
     FolderPane Active => model is not null && model.Right == model.Current ? RightPane : LeftPane;
 
+    FolderPane Idle => Active == RightPane ? LeftPane : RightPane;
+
     public void FocusList() => Active.FocusList();
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -29,7 +31,8 @@ public sealed partial class FilesView : UserControl
         model = next;
         model.PropertyChanged += (_, change) =>
         {
-            if (change.PropertyName is nameof(FilesViewModel.Current) or nameof(FilesViewModel.IsSplit)) Divide();
+            if (change.PropertyName is nameof(FilesViewModel.Current) or nameof(FilesViewModel.IsSplit) or nameof(FilesViewModel.ShowPreview)) Divide();
+            if (change.PropertyName == nameof(FilesViewModel.Current) && Idle.HasKeyboard) Active.TakeKeyboardFrom(Idle);
             if (change.PropertyName == nameof(FilesViewModel.IsEditingPath) && model.IsEditingPath)
             {
                 PathBox.Text = model.Current.Path;
@@ -92,7 +95,7 @@ public sealed partial class FilesView : UserControl
                 FilterBox.Focus();
                 FilterBox.SelectAll();
                 break;
-            case Key.P when alt: model.ShowPreview = !model.ShowPreview; Divide(); break;
+            case Key.P when alt: model.ShowPreview = !model.ShowPreview; break;
             case Key.H when control: model.ShowHidden = !model.ShowHidden; break;
             // Hai phím quen thuộc của Windows: biểu tượng lớn và danh sách chi tiết.
             case Key.D2 when controlShift: model.Tiles = !model.Tiles; break;
@@ -185,6 +188,7 @@ public sealed partial class FilesView : UserControl
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
+        Classes.Set("medium", e.NewSize.Width < 760);
         FilterBar.Width = e.NewSize.Width < 760 ? 176 : 280;
         // Cửa sổ quá hẹp thì danh sách được ưu tiên, khung xem trước tạm ẩn.
         PreviewPane.MaxWidth = e.NewSize.Width < 620 ? 0 : Math.Max(240, e.NewSize.Width - 320);
