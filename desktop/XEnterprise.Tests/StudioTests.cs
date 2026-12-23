@@ -156,9 +156,9 @@ public class StudioTests
         var building = studio.BuildCommand.ExecuteAsync(null);
         await Host.Until(() => host.Studio.Jobs.Count == 1);
         string output = After(host.Studio.Jobs[0].Arguments, "--out"), name = Path.GetFileNameWithoutExtension(output);
-        string other = Path.Combine(host.Studio.Folder, ".tao-video-khac.mp4");
+        string other = Path.Combine(host.Studio.Folder, ".xmcp-video-khac.mp4");
         foreach (string ending in new[] { ".mp4", ".mp4.json", ".srt", ".jpg" })
-            File.WriteAllText(Path.Combine(host.Studio.Folder, ".tao-" + name + ending), "dở");
+            File.WriteAllText(Path.Combine(host.Studio.Folder, ".xmcp-" + name + ending), "dở");
         File.WriteAllText(other, "lượt khác");
         studio.Cancel();
         await building;

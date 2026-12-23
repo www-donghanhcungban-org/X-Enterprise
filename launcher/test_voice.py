@@ -479,7 +479,7 @@ class ReadTests(unittest.TestCase):
         copy = shutil.copyfile
 
         def full(source, target):
-            if Path(target).name == ".tao-a.mp4":
+            if Path(target).name == ".xmcp-a.mp4":
                 copy(source, target)
                 raise OSError(28, "hết chỗ")
             return copy(source, target)
@@ -493,12 +493,41 @@ class ReadTests(unittest.TestCase):
             {path.name: path.read_bytes() for path in self.root.iterdir() if path.is_file()}, before
         )
 
+    def test_a_read_only_file_changes_nothing(self):
+        names = ("a.mp4", "a.srt")
+        for path in self.deliver("một", *names):
+            before = {found.name: found.read_bytes() for found in self.root.glob("a.*")}
+            path.chmod(0o444)
+            with (
+                self.subTest(path=path.name),
+                self.assertRaisesRegex(VoiceError, f"Không ghi được {path.name}"),
+            ):
+                self.deliver("hai", *names)
+            path.chmod(0o644)
+            found = {found.name: found.read_bytes() for found in self.root.iterdir() if found.is_file()}
+            self.assertEqual(found, before)
+
+    def test_other_files_in_the_folder_are_left_alone(self):
+        folder = self.root / ".tao-nhap"
+        folder.mkdir()
+        (folder / "ghi-chu.txt").write_text("của người dùng", encoding="utf-8")
+        for path in (folder / "ghi-chu.txt", folder):
+            os.utime(path, (0, 0))
+        self.deliver("một", "a.mp4", "a.srt")
+        self.assertTrue((folder / "ghi-chu.txt").is_file())
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows không phân biệt chữ hoa trong tên tệp")
+    def test_the_same_name_in_capitals_is_the_same_file(self):
+        self.deliver("một", "a.mp4", "a.srt")
+        out, _ = self.deliver("hai", "A.mp4", "A.srt")
+        self.assertEqual(out.read_text(encoding="utf-8"), "hai")
+
     @unittest.skipUnless(sys.platform == "win32", "chỉ Windows khoá tệp đang mở")
     def test_a_file_open_elsewhere_changes_nothing(self):
         names = ("a.mp4", "a.srt")
         out, _ = self.deliver("một", *names)
         before = {path.name: path.read_bytes() for path in self.root.glob("a.*")}
-        with out.open("rb"), self.assertRaisesRegex(VoiceError, "a.mp4. Tệp có thể đang mở"):
+        with out.open("rb"), self.assertRaisesRegex(VoiceError, "Không ghi được a.mp4. Tệp có thể"):
             self.deliver("hai", *names)
         self.assertEqual(
             {path.name: path.read_bytes() for path in self.root.iterdir() if path.is_file()}, before

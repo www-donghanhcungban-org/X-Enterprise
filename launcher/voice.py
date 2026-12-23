@@ -231,7 +231,7 @@ def enroll(name: str, sample: Path, owner: str, consent: Path | None) -> dict[st
     if not volume or float(volume[1]) < -50:
         raise VoiceError("Mẫu gần như im lặng. Thu lại gần micro hơn.")
     # Làm trong thư mục tạm của hệ thống: bị dừng giữa chừng thì mẫu giọng người thật không nằm lại trong kho giọng.
-    sweep(Path(tempfile.gettempdir()), "xmcp-mau-*")
+    sweep()
     with tempfile.TemporaryDirectory(prefix="xmcp-mau-") as made:
         temp = Path(made) / name
         temp.mkdir()
@@ -276,7 +276,6 @@ def enroll(name: str, sample: Path, owner: str, consent: Path | None) -> dict[st
 
 def store(made: Path, folder: Path) -> None:
     """Move a finished profile into the collection in one step, also from another drive."""
-    sweep(VOICES)
     VOICES.mkdir(parents=True, exist_ok=True)
     try:
         made.rename(folder)
@@ -287,22 +286,18 @@ def store(made: Path, folder: Path) -> None:
             (Path(near) / folder.name).rename(folder)
 
 
-def sweep(folder: Path, pattern: str = ".tao-*") -> None:
-    """Remove half-made files that a killed run left behind an hour ago or more."""
-    for left in folder.glob(pattern):
+def sweep() -> None:
+    """Remove half-made voices that a killed run left behind an hour ago or more. Never looks in the user's folders."""
+    for left in [*VOICES.glob(".tao-*"), *Path(tempfile.gettempdir()).glob("xmcp-mau-*")]:
         with contextlib.suppress(OSError):
-            if time.time() - left.stat().st_mtime <= 3600:
-                continue
-            if left.is_dir():
+            if time.time() - left.stat().st_mtime > 3600:
                 shutil.rmtree(left, ignore_errors=True)
-            else:
-                left.unlink()
 
 
 def forget(name: str) -> None:
     """Withdraw consent: remove the sample, the proof and the profile."""
     folder = profile_folder(name)
-    sweep(VOICES)
+    sweep()
     if not folder.is_dir():
         raise VoiceError(f"Không có giọng {name}.")
     shutil.rmtree(folder)
@@ -486,10 +481,16 @@ def fresh(out: Path, *beside: Path) -> None:
     known: dict[str, str] = {}
     with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
         found = json.loads(record.read_text(encoding="utf-8"))
-        known = dict(found["files"]) if found["ai_generated"] is True else {}
+        if found["ai_generated"] is True:
+            # Windows coi BAI.mp4 và bai.mp4 là một tệp.
+            known = {name.casefold(): sha for name, sha in dict(found["files"]).items()}
     for path in (record, out, *beside):
         try:
-            ours = bool(known) if path == record else path.is_file() and known.get(path.name) == digest(path)
+            ours = (
+                bool(known)
+                if path == record
+                else path.is_file() and known.get(path.name.casefold()) == digest(path)
+            )
         except OSError:
             ours = False
         if path.exists() and not ours:
@@ -517,20 +518,21 @@ def deliver(made: Path, out: Path, facts: dict[str, Any], beside: dict[Path, Pat
     # Tệp chính đứng cuối: thấy nó thì chắc chắn đã có đủ hồ sơ và các tệp đi kèm.
     files = {record_of(out): note, **beside, out: made}
     # Chép vào cùng thư mục rồi mới đổi tên, nên không ai thấy tệp dở dang.
-    parts = {target: target.with_name(f".tao-{target.name}") for target in files}
-    sweep(out.parent)
+    parts = {target: target.with_name(f".xmcp-{target.name}") for target in files}
     target = out
     try:
         for target, source in files.items():
             shutil.copyfile(source, parts[target])
             if target.exists():
-                # Tệp đang mở trong chương trình khác thì Windows từ chối ngay ở đây, khi chưa thay tệp nào.
+                # Tệp chỉ đọc hoặc đang mở trong chương trình khác thì dừng ngay ở đây, khi chưa thay tệp nào.
+                if not os.access(target, os.W_OK):
+                    raise PermissionError(f"{target.name} is read-only")
                 target.replace(target)
         for target, part in parts.items():
             part.replace(target)
     except OSError as problem:
         raise VoiceError(
-            f"Không ghi được {target.name}. Tệp có thể đang mở trong chương trình khác. Đóng lại rồi thử lại."
+            f"Không ghi được {target.name}. Tệp có thể chỉ cho đọc hoặc đang mở trong chương trình khác."
         ) from problem
     finally:
         for part in parts.values():

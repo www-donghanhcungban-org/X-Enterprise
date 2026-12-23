@@ -470,12 +470,12 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         return false;
     }
 
-    /// <summary>Bộ máy bị dừng đúng lúc đang chép tệp ra thì bản chép dở mang tên .tao-… nằm cạnh tệp đích.</summary>
+    /// <summary>Bộ máy bị dừng đúng lúc đang chép tệp ra thì bản chép dở mang tên .xmcp-… nằm cạnh tệp đích.</summary>
     static void Discard(string output)
     {
         foreach (string path in (string[])[output, .. Beside(output)])
         {
-            try { File.Delete(Path.Combine(Path.GetDirectoryName(path)!, ".tao-" + Path.GetFileName(path))); }
+            try { File.Delete(Path.Combine(Path.GetDirectoryName(path)!, ".xmcp-" + Path.GetFileName(path))); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
