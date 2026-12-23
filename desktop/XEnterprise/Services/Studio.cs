@@ -7,9 +7,11 @@ using System.Text.Json;
 namespace XEnterprise.Services;
 
 /// <param name="Id">Mã gửi cho bộ máy. Giọng nhân bản có mã không dấu.</param>
-/// <param name="Name">Tên cho người đọc, không trùng nhau trong danh sách.</param>
-public sealed record VoiceInfo(string Id, string Name, string About, bool Cloned)
+/// <param name="Owner">Tên chủ giọng, hoặc tên của giọng có sẵn. Hai giọng nhân bản có thể cùng tên này.</param>
+public sealed record VoiceInfo(string Id, string Owner, string About, bool Cloned)
 {
+    /// <summary>Tên cho người đọc, không trùng nhau trong danh sách.</summary>
+    public string Name { get; init; } = Owner;
     // Ô chọn giọng tìm theo chữ gõ dựa vào tên này.
     public override string ToString() => Name;
 }

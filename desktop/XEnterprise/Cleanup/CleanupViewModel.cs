@@ -133,6 +133,9 @@ public sealed partial class CleanupViewModel : ObservableObject
                 }
                 catch (Exception ex) { problems.Add(host.Name + ": " + ex.Message); }
             }));
+            // Trước khi cho chọn lại: một tên nhánh chỉ được có một bản để lấy lại.
+            foreach (var item in Lost.ToArray())
+                if (await MergedWork.IsBackAsync(item)) Found(item);
             Groups = Group(reports, fate => fate != Fate.Keep);
             Kept = Group(reports, fate => fate == Fate.Keep);
             foreach (var report in reports.Where(report => report.Problem is not null)) problems.Add(report.Host.Show(report.Repo) + ": " + report.Problem);
@@ -236,6 +239,8 @@ public sealed partial class CleanupViewModel : ObservableObject
     public string LostTitle => "Vừa xoá " + Lost.Count + " nhánh";
     public string LostText => string.Join("\n", Lost.Select(item => item.Commit[..10] + "  " + item.Branch + "  ·  " + item.Host.Show(item.Repo)));
 
+    void Found(Leftover item) => Lost = [.. Lost.Where(one => one != item)];
+
     [RelayCommand(CanExecute = nameof(IsIdle))]
     public async Task RestoreAsync()
     {
@@ -246,8 +251,11 @@ public sealed partial class CleanupViewModel : ObservableObject
         try
         {
             foreach (var item in Lost.ToArray())
-                try { await MergedWork.RestoreAsync(item); Lost = [.. Lost.Where(one => one != item)]; back++; }
+            {
+                if (await MergedWork.IsBackAsync(item)) { Found(item); problem = item.Branch + " đã có sẵn trong kho."; continue; }
+                try { await MergedWork.RestoreAsync(item); Found(item); back++; }
                 catch (LaunchProblem ex) { problem = ex.Message; }
+            }
         }
         finally { Working = null; }
         toast("Đã lấy lại " + back + " nhánh." + (problem is null ? " Bấm Quét để xem lại danh sách." : " " + problem), null, null);

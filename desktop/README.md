@@ -86,7 +86,7 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
   - Luôn giữ: nhánh còn commit chưa merge, thư mục còn thay đổi chưa commit, thao tác Git dở dang, thư mục đang khoá hoặc đang có chương trình dùng, thư mục có kho Git khác bên trong, thư mục chính của kho, các nhánh sống lâu như `main`, `develop`, `release/…`.
   - Không chọn sẵn, phải tự đánh dấu: thư mục có tệp ngoài Git như `.env` hay bản vẽ để nhờ trong `build`, thư mục vừa dùng trong ngày.
   - Ngay trước khi xoá, ứng dụng kiểm lại từng thư mục. Có tệp nào đổi so với lúc quét thì dừng.
-  - Nhánh vừa xoá nằm trên trang kèm mã commit, bấm **Lấy lại nhánh** để dựng lại, tới khi đóng ứng dụng. Thư mục thì không lấy lại được.
+  - Nhánh vừa xoá nằm trên trang kèm mã commit, bấm **Lấy lại nhánh** để dựng lại, tới khi đóng ứng dụng. Nhánh đã có lại trong kho thì không còn trong danh sách này. Thư mục thì không lấy lại được.
   - Chỗ xoá trong Ubuntu có thể chưa về lại Windows ngay, vì nó nằm trong ổ ảo của WSL. Trang có ghi ổ ảo đang chiếm bao nhiêu. Ứng dụng không tự thu gọn ổ ảo, vì việc đó có báo cáo làm hỏng đĩa ([WSL #42545](https://github.com/microsoft/WSL/issues/42545)). Sao lưu trước khi tự làm.
 - Khi bản X-Launch riêng đang mở, trang này vẫn mở được dự án nhưng không lưu thay đổi, để hai bên không ghi đè nhau.
 
@@ -102,10 +102,10 @@ Cần [cài giọng đọc](../launcher/README.md#giọng-đọc-và-video-hư�
 
 - **Đọc**: gõ hoặc dán văn bản, chọn giọng, nhấn Ctrl+Enter. Kết quả là tệp MP3 nghe được ngay.
 - **Video**: chọn bài, rồi một trong năm thể loại, xem khung hình thử rồi dựng. Đổi bài thì thể loại về mặc định của bài đó. **Soạn bài mới** ghép ảnh chụp thành bài: mỗi ảnh một cảnh, kéo chuột để khoanh chỗ video phóng tới, gõ tiêu đề và lời đọc. Cảnh còn thiếu có chấm vàng, bấm câu báo ở dưới trang để tới đúng ô cần điền. Bỏ nhầm cảnh thì bấm Hoàn tác. Sửa bài mẫu thì mở ra bản sao. Bài chưa lưu được giữ thành bản nháp và hiện lại ở lần mở sau. Video 52 giây mất khoảng một phút rưỡi trên máy phát triển.
-- **Giọng**: nghe thử, thêm giọng khi chủ giọng đã đồng ý, xoá giọng. Xoá là mất hẳn mẫu và hồ sơ đồng ý, nên ứng dụng hỏi trước.
+- **Giọng**: nghe thử, thêm giọng khi chủ giọng đã đồng ý, xoá giọng. Xoá là mất hẳn mẫu và hồ sơ đồng ý, nên ứng dụng hỏi trước. Hai giọng nhân bản trùng tên thì tên kèm mã, ví dụ `An (an-2)`.
 - **Từ điển**: dạy máy đọc từ viết tắt và tên riêng, nghe thử trước khi lưu. Áp dụng cho mọi giọng và mọi video.
 
-Đang có tiếng thì dưới trang có dòng **Đang phát** kèm nút Dừng, ở mục nào cũng thấy. Esc cũng dừng tiếng.
+Đang có tiếng thì dưới trang có dòng **Đang phát** kèm nút **Dừng tiếng**, ở mục nào cũng thấy. Esc cũng dừng tiếng.
 
 Thanh bên liệt kê tệp đã tạo, mới nhất trước. Bấm **Dừng** ở việc đang chạy thì phần dở dang được xoá. Mỗi lúc chạy một việc, để không tranh GPU với nhau.
 

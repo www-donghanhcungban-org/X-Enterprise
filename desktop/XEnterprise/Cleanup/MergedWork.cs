@@ -248,6 +248,9 @@ sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> p
         if (item.Branch is { } branch && await item.Host.GitAsync(item.Repo, "branch", "--", branch, item.Commit) is { Ok: false } refused) throw new LaunchProblem("Chưa lấy lại được " + branch + ". " + refused.Error);
     }
 
+    /// <summary>Nhánh lại có trong kho, ở commit nào cũng vậy. Không hỏi được thì coi là chưa.</summary>
+    public static async Task<bool> IsBackAsync(Leftover item) => item.Branch is { } branch && await CommitAsync(item, branch) != "";
+
     static async Task<string> CommitAsync(Leftover item, string branch) => (await item.Host.GitAsync(item.Repo, "rev-parse", "--verify", "--quiet", Heads + branch)).Output.Trim();
 
     /// <summary>Hỏi GitHub bằng gh đã đăng nhập sẵn trên máy. Trả về null khi không hỏi được.</summary>

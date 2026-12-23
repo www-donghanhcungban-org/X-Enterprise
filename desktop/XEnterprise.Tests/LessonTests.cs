@@ -418,7 +418,63 @@ public sealed class LessonTests : IDisposable
         Assert.Equal("Cảnh 3 chưa có dòng gợi ý.", editor.Problem);
         Go();
         Lands("TipBox");
+        host.Type("xong");
+        Assert.Equal([false, false, false, false], Dots(host));
         return Task.CompletedTask;
+    });
+
+    /// <summary>Các ý còn trong bài thì máy dựng vẫn kiểm và vẫn vẽ, dù thể loại nào.</summary>
+    [Fact]
+    public Task Points_stay_in_reach_when_the_kind_changes() => Run((host, studio) =>
+    {
+        studio.NewLesson();
+        var editor = studio.Editor!;
+        editor.Title = "Bài";
+        for (int i = 0; i < 3; i++) editor.AddText();
+        Fill(editor);
+        Host.Settle();
+        var box = host.Find<TextBox>("PointsBox");
+        editor.Kind = editor.Kinds.Single(kind => kind.Id == "huong-dan");
+        Host.Settle();
+        Assert.False(box.IsEffectivelyVisible);
+        editor.Scenes[1].Points = "1\n2\n3\n4\n5\n6";
+        Host.Settle();
+        Assert.Equal("Cảnh 2 có quá 5 ý.", editor.Problem);
+        host.Click(host.Find<TextBlock>("LessonProblem").FindAncestorOfType<Button>()!);
+        Assert.Same(editor.Scenes[1], editor.Scene);
+        Assert.True(box.IsFocused);
+        // Xoá hết để gõ lại thì ô không biến mất giữa chừng.
+        host.Press(Key.A, RawInputModifiers.Control);
+        host.Press(Key.Back);
+        host.Type("7");
+        Assert.True(box.IsFocused);
+        Assert.Equal("7", editor.Scene!.Points);
+        Assert.True(editor.SaveCommand.CanExecute(null));
+        host.Press(Key.A, RawInputModifiers.Control);
+        host.Press(Key.Back);
+        host.Click(host.Find<TextBox>("TitleBox"));
+        Assert.False(box.IsEffectivelyVisible);
+        return Task.CompletedTask;
+    }, height: 1240);
+
+    [Fact]
+    public Task A_removed_scene_cannot_be_put_back_into_a_saved_lesson() => Run(async (host, studio) =>
+    {
+        studio.NewLesson();
+        var editor = studio.Editor!;
+        editor.Title = "Bài";
+        for (int i = 0; i < 4; i++) editor.AddText();
+        Fill(editor);
+        Host.Settle();
+        host.Click(Named(host, "Bỏ cảnh này"));
+        Assert.Equal("Hoàn tác", host.Model.ToastAction);
+        host.Studio.ListGate = new TaskCompletionSource();
+        host.Click(Named(host, "Lưu bài"));
+        await Host.Until(() => studio.Editor is null);
+        // Máy còn đang đọc lại danh sách, nhưng bài đã đóng rồi.
+        Assert.Equal(("Đã lưu bài “Bài”.", null), (host.Model.Toast, host.Model.ToastAction));
+        host.Studio.ListGate.SetResult();
+        await Host.Until(() => host.Model.Toast!.Contains("máy dựng chưa nhận", StringComparison.Ordinal));
     });
 
     static bool[] Dots(Host host) => [.. host.Find<ListBox>("SceneList").GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>().Select(dot => dot.IsEffectivelyVisible)];

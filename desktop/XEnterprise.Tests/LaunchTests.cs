@@ -360,6 +360,8 @@ public class LaunchTests
         Assert.Equal("Mở lại", host.Model.ToastAction);
         host.Model.RunToast();
         Assert.Same(editor, launch.Editor);
+        // Thông báo nổi đã tắt, lý do vẫn nằm trong biểu mẫu.
+        Assert.Equal("Git không tải được.", launch.Editor!.Problem);
 
         host.Launcher.Problem = null;
         host.Launcher.Gate = new TaskCompletionSource();

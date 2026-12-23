@@ -619,6 +619,43 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
     });
 
     [Fact]
+    public Task A_branch_made_again_is_no_longer_offered_back() => Page(async (window, clean, twist, repo) =>
+    {
+        async Task Press(string name)
+        {
+            window.Click(window.Window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && button.Content as string == name));
+            await Host.Until(() => !clean.IsBusy);
+        }
+        async Task Delete()
+        {
+            await Press("Xoá…");
+            await Press("Xoá hẳn");
+            Assert.Equal("Vừa xoá 1 nhánh", clean.LostTitle);
+        }
+
+        // Tự dựng lại nhánh bằng cách khác thì không còn gì để lấy lại, dù bấm nút ngay hay quét lại trước.
+        string first = await Run(repo, "rev-parse", "gop-thuong");
+        await Delete();
+        await Run(repo, "branch", "gop-thuong", first);
+        await Press("Lấy lại nhánh");
+        Assert.Equal("Đã lấy lại 0 nhánh. gop-thuong đã có sẵn trong kho.", window.Model.Toast);
+        Assert.False(clean.HasLost);
+        await Press("Quét");
+        await Delete();
+        string second = await Run(repo, "commit-tree", "-p", "main", "-m", "viec moi", "main^{tree}");
+        await Run(repo, "update-ref", "refs/remotes/origin/main", second);
+        await Run(repo, "branch", "gop-thuong", second);
+        await Press("Quét");
+        Assert.False(clean.HasLost);
+
+        // Tên cũ, việc mới: lấy lại đúng việc mới.
+        await Delete();
+        await Press("Lấy lại nhánh");
+        Assert.Equal(second, await Run(repo, "rev-parse", "gop-thuong"));
+        Assert.False(clean.HasLost);
+    });
+
+    [Fact]
     public Task The_question_repeats_the_warning_and_escape_answers_no() => Page(async (window, clean, twist, repo) =>
     {
         Assert.True(window.Find<Button>("ScanButton").IsFocused);

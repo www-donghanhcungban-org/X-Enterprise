@@ -120,7 +120,15 @@
                  PlaceholderText="Nhấn Ctrl T để mở thêm một tab. Mỗi tab nhớ thư mục riêng." AutomationProperties.Name="Lời đọc" />
         <TextBlock Classes="faint" Text="{Binding Length, FallbackValue=''}" Margin="0,-4,0,0" AutomationProperties.LiveSetting="Polite" />
 
-        <StackPanel Spacing="10" IsVisible="{Binding $parent[UserControl].((vm:LessonEditorViewModel)DataContext).NeedsPoints, FallbackValue=False}">
+        <!-- Đổi sang thể loại khác thì các ý đã nhập vẫn được kiểm và vẽ, nên phải còn chỗ để sửa. Đang gõ mà xoá trống thì ô vẫn ở lại. -->
+        <StackPanel Spacing="10">
+          <StackPanel.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.Or}">
+              <Binding Path="$parent[UserControl].((vm:LessonEditorViewModel)DataContext).NeedsPoints" FallbackValue="False" />
+              <Binding Path="Points" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" FallbackValue="False" />
+              <Binding Path="#PointsBox.IsFocused" />
+            </MultiBinding>
+          </StackPanel.IsVisible>
           <TextBlock Classes="label" Text="Các ý hiện dần, mỗi dòng một ý, tối đa năm" />
           <TextBox x:Name="PointsBox" Classes="field" Text="{Binding Points}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" t:TelexInput.Enabled="True" AutomationProperties.Name="Các ý hiện dần" />
         </StackPanel>
