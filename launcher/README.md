@@ -58,9 +58,9 @@ Khi cài lại trên Windows, chủ máy chạy `.venv/Scripts/python.exe -I lau
 
 Trợ lý giới hạn ở `project_search`, `memory_recall`, `cad_status`, `cad_catalog`, `cad_query`. Model chọn trong các phương án có sẵn. Chương trình lập tham số và chỉ gửi truy vấn CAD đọc đã biết có trong danh mục. CAD lấy tài liệu **đang mở**, có thể khác dự án đang chọn. Không tự mở tệp DWG/RVT. Truy vấn thường tối đa 30 mục. Đếm layer đọc tối đa 600 mục và dừng nếu không kiểm chứng được phân trang. Kiểm tra trích dẫn chỉ xác nhận đoạn trả về có trong nguồn. Nguồn có thể sai hoặc mâu thuẫn.
 
-Khi ứng dụng nằm trong thư mục X-Enterprise, trang X-Launch có mục **Trợ lý hồ sơ** ở thanh bên. Chọn mã khi có nhiều dự án rồi nhập từng câu hỏi độc lập. Nhấn Enter trên dòng trống để thoát. Mục này dùng Python trong `.venv`, cần có `openpyxl` để đọc Excel.
+Khi ứng dụng nằm trong thư mục X-Enterprise, trang X-Launch có mục **Trợ lý hồ sơ** ở thanh bên. Chọn dự án và nơi tra rồi nhập từng câu hỏi độc lập, xem [cách dùng](../desktop/README.md#trợ-lý-hồ-sơ). Mục này dùng Python trong `.venv`, cần có `openpyxl` để đọc Excel.
 
-Từ gốc repo, có thể chạy tương tác hoặc truyền câu hỏi qua PowerShell 7
+Từ gốc repo, có thể chạy tương tác (Enter trên dòng trống để thoát) hoặc truyền câu hỏi qua PowerShell 7
 
 ```powershell
 python -m launcher.knowledge DA01

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -30,10 +31,10 @@ public sealed record WordInfo(string Word, string Say, bool Own);
 /// <summary>Lỗi của bộ máy giọng và video, đã viết thành câu cho người dùng.</summary>
 public sealed class StudioProblem(string message) : Exception(message);
 
-/// <summary>Bộ máy giọng và video của dự án, chạy ở nền và trả từng dòng JSON.</summary>
+/// <summary>Bộ máy giọng, video và tra hồ sơ của dự án, chạy ở nền và trả từng dòng JSON.</summary>
 public interface IStudio
 {
-    /// <param name="tool">Tên mô-đun trong launcher: voice hoặc tutorial.</param>
+    /// <param name="tool">Tên mô-đun trong launcher: voice, tutorial hoặc records.</param>
     IAsyncEnumerable<JsonElement> RunAsync(string tool, IReadOnlyList<string> arguments, string? input, CancellationToken cancel);
     /// <summary>Phát âm thanh ngay trong ứng dụng. False khi Windows không phát được. Chỉ gọi từ luồng giao diện:
     /// bộ phát của Windows cần luồng STA và chỉ nhận lệnh dừng từ đúng luồng đã mở tệp.</summary>
@@ -68,6 +69,7 @@ public sealed partial class LocalStudio : IStudio
         string scratch;
         try { scratch = Directory.CreateTempSubdirectory(Prefix).FullName; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new StudioProblem("Không tạo được thư mục tạm: " + ex.Message); }
+        Scratches[scratch] = 0;
         _ = Task.Run(Sweep, CancellationToken.None);
         var start = new ProcessStartInfo(python)
         {
@@ -121,14 +123,26 @@ public sealed partial class LocalStudio : IStudio
     }
 
     /// <summary>Xoá thư mục tạm. Tiến trình dùng GPU nhả tệp chậm vài giây sau khi bị dừng, nên phải thử lại.</summary>
-    static void Remove(string scratch)
+    static void Remove(string scratch, int attempts = 60)
     {
-        for (int attempt = 0; attempt < 60; attempt++)
+        for (int attempt = 0; attempt < attempts; attempt++)
         {
-            try { Directory.Delete(scratch, recursive: true); return; }
-            catch (DirectoryNotFoundException) { return; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(250); }
+            try { Directory.Delete(scratch, recursive: true); }
+            catch (DirectoryNotFoundException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(250); continue; }
+            Scratches.TryRemove(scratch, out _);
+            return;
         }
+    }
+
+    static readonly ConcurrentDictionary<string, byte> Scratches = new();
+
+    static LocalStudio() => AppDomain.CurrentDomain.ProcessExit += (_, _) => RemoveAll();
+
+    /// <summary>Ứng dụng đóng khi việc đang chạy thì không còn ai dọn. Bộ máy có thể đã ghi câu hỏi vào thư mục tạm, nên xoá trước khi thoát.</summary>
+    internal static void RemoveAll()
+    {
+        foreach (string scratch in Scratches.Keys) Remove(scratch, attempts: 8);
     }
 
     static int swept;

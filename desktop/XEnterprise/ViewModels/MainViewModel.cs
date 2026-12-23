@@ -64,7 +64,7 @@ public sealed partial class MainViewModel : ObservableObject
         Studio = new StudioViewModel(studio, files, storage, settings, () => Save(storage.Save(settings)), ShowToast);
         Studio.CopyRequested += text => CopyRequested?.Invoke(text);
         Studio.ShowInFiles += ShowInFiles;
-        Launch = new LaunchViewModel(projects, launcher, ShowInFiles, ShowToast);
+        Launch = new LaunchViewModel(projects, launcher, studio, ShowInFiles, ShowToast);
         Launch.CopyRequested += text => CopyRequested?.Invoke(text);
         foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
         Current = Blank();
@@ -92,6 +92,8 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFiles), nameof(IsChat), nameof(IsStudio), nameof(IsLaunch), nameof(IsToastOnTop))]
     public partial AppPage Page { get; private set; }
+    // Lần đầu được đặt khi các trang chưa dựng xong.
+    partial void OnPageChanged(AppPage value) => Launch?.OnShown(value == AppPage.Launch);
     public bool IsFiles => Page == AppPage.Files;
     public bool IsChat => Page == AppPage.Chat;
     public bool IsStudio => Page == AppPage.Studio;
@@ -640,6 +642,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Files.Dispose();
         Studio.Dispose();
+        Launch.Records.Leave();
         foreach (var chat in chats.Where(c => c.IsBusy).ToArray())
         {
             chat.Stop();

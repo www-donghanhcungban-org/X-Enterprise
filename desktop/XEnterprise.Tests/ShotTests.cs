@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Input;
+using XEnterprise.Launch;
+using XEnterprise.Records;
 using XEnterprise.Services;
 using XEnterprise.ViewModels;
 
@@ -249,4 +251,68 @@ public class ShotTests
         await host.Model.Studio.Reload();
         await ShowStudio(host, "narrow");
     }, width: 600, height: 720, prepare: host => { SeedStudio(host); host.Studio.Installed = false; }, page: AppPage.Studio);
+
+    [Theory]
+    [InlineData(1180, ThemeChoice.Dark)]
+    [InlineData(1180, ThemeChoice.Light)]
+    [InlineData(560, ThemeChoice.Dark)]
+    [InlineData(560, ThemeChoice.Light)]
+    public Task Records_page_renders(double width, ThemeChoice theme) => RecordsTests.Run(async (host, records) =>
+    {
+        string name = "records-" + width + "-" + theme.ToString().ToLowerInvariant();
+        host.Model.Options.ThemeIndex = (int)theme;
+        var page = host.Find<RecordsView>("RecordsPage");
+        void Shot(string what) { Host.Settle(); RecordsTests.Fits(host, page); host.Shot(name + "-" + what); }
+        Shot("1-start");
+        records.Question = "D21 nổi dùng bảo ôn nào?";
+        host.Studio.Records.Answer = """{"kind": "model", "title": "Qwen · trích theo nguồn · DA01", "text": "Mã: D21 • Vị trí: nổi ngoài trời • Bảo ôn: 13 mm, bọc thêm lớp nhôm theo ghi chú của tư vấn ngày 14/12", "sources": [{"ref": "DA01 - Tra cứu vật tư.xlsx › Vật tư!12", "text": "Mã: D21 • Vị trí: nổi ngoài trời • Bảo ôn: 13 mm, bọc thêm lớp nhôm theo ghi chú của tư vấn ngày 14/12", "file": "DA01 - Tra cứu vật tư.xlsx", "line": 12, "chosen": true}, {"ref": "[projects/DA01 #4]", "text": "Ống D21 âm tường dùng 10 mm.", "file": "", "line": 0, "chosen": false}], "files": [], "more": false}""";
+        await records.AskAsync();
+        Shot("2-answer");
+        records.Project = records.Projects[1];
+        await records.RegisterAsync();
+        Shot("3-blocked");
+        records.Project = records.Projects[0];
+        records.PlaceIndex = 2;
+        records.Question = "mặt bằng B2";
+        host.Studio.Records.Answer = """{"kind": "files", "title": "Tệp · DA01", "text": "", "sources": [], "files": ["02 Bản vẽ/B2/Mặt bằng thông gió tầng hầm B2 - phát hành lần 3.dwg", "03 Thuyết minh/B2 thuyết minh.pdf"], "more": true}""";
+        await records.AskAsync();
+        Shot("4-files");
+        records.Read(records.Answer!.Files[1]);
+        host.Studio.Records.Held = "read";
+        records.Question = new string('ố', 210);
+        Shot("5-too-long");
+        records.Question = "tầng B2";
+        var reading = records.AskAsync();
+        Shot("6-busy");
+        records.Stop();
+        await reading;
+        var memory = await RecordsTests.Open(host, records);
+        memory.Ask(memory.Items[0]);
+        Shot("7-memory");
+        memory.Revise(memory.Items[2]);
+        Shot("8-draft");
+    }, width);
+
+    [Theory]
+    [InlineData(1180, ThemeChoice.Dark)]
+    [InlineData(1180, ThemeChoice.Light)]
+    [InlineData(560, ThemeChoice.Dark)]
+    [InlineData(560, ThemeChoice.Light)]
+    public Task Server_page_renders(double width, ThemeChoice theme) => ServerTests.Run(async (host, launch) =>
+    {
+        string name = "server-" + width + "-" + theme.ToString().ToLowerInvariant();
+        host.Model.Options.ThemeIndex = (int)theme;
+        launch.ShowTool(host.Launcher.Local[0]);
+        Host.Settle();
+        RecordsTests.Fits(host, host.Find<ServerView>("ServerPage"));
+        host.Shot(name + "-1");
+        launch.ShowTool(host.Launcher.Local[1]);
+        host.Launcher.Local[2] = ServerTests.Qwen(@"C:\Users\ten\LocalAI9B\AI.ps1", @"C:\Users\ten\AppData\Local\XMCP\offline-ai\lmstudio-9b.enabled");
+        launch.Reload();
+        Host.Settle();
+        RecordsTests.Fits(host, host.Find<ServerView>("ServerPage"));
+        host.Shot(name + "-2-missing");
+        await Task.CompletedTask;
+    }, width, LaunchTests.Server("web") with { About = "Kết nối bằng OpenSSH, theo mục Host web trong tệp cấu hình SSH." },
+        ServerTests.Private(@"C:\VPS\Connect-Vps.ps1", @"C:\VPS\4CPUx24GB\.env"), ServerTests.Qwen());
 }

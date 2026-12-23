@@ -17,6 +17,8 @@ namespace XEnterprise.Tests;
 sealed class FakeStudio : IStudio
 {
     static readonly string[] Quick = ["status", "voices", "list", "kinds", "preview", "words"];
+    /// <summary>Phần trả lời cho launcher.records.</summary>
+    public FakeRecords Records { get; } = new();
     public List<string> OwnWords { get; } = [];
     public string? WordsProblem { get; set; }
     public List<string> MoreVoices { get; } = [];
@@ -73,6 +75,11 @@ sealed class FakeStudio : IStudio
         [EnumeratorCancellation] CancellationToken cancel)
     {
         string[] all = [.. arguments];
+        if (tool == "records")
+        {
+            foreach (string line in await Records.AnswerAsync(all, input, cancel)) yield return JsonDocument.Parse(line).RootElement;
+            yield break;
+        }
         if (Quick.Contains(all[0]))
         {
             Asked.Add(all);

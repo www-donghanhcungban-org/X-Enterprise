@@ -20,6 +20,7 @@ public sealed partial class ProjectList : UserControl
     public event EventHandler? Picked;
 
     LaunchViewModel? Model => DataContext as LaunchViewModel;
+    static ToolRow? ToolOf(object? sender) => (sender as StyledElement)?.DataContext as ToolRow;
     static ProjectRow? RowOf(object? sender) => (sender as StyledElement)?.DataContext as ProjectRow;
 
     public void FocusSearch() => Dispatcher.UIThread.Post(() => { ProjectSearch.Focus(); ProjectSearch.SelectAll(); });
@@ -35,7 +36,20 @@ public sealed partial class ProjectList : UserControl
 
     void OnTool(object? sender, RoutedEventArgs e)
     {
-        if ((sender as StyledElement)?.DataContext is ToolRow row) _ = Model?.OpenToolAsync(row.Tool);
+        if (ToolOf(sender) is not { } row) return;
+        if (!row.HasPage) { _ = Model?.OpenToolAsync(row.Tool); return; }
+        Model?.ShowTool(row.Tool);
+        Picked?.Invoke(this, EventArgs.Empty);
+    }
+
+    void OnToolTapped(object? sender, TappedEventArgs e) { if (ToolOf(sender) is { Tool.IsServer: true }) OnOpenTool(sender, e); }
+
+    void OnOpenTool(object? sender, RoutedEventArgs e)
+    {
+        if (ToolOf(sender) is not { } row) return;
+        Model?.ShowTool(row.Tool);
+        _ = Model?.OpenToolAsync(row.Tool);
+        Picked?.Invoke(this, EventArgs.Empty);
     }
 
     void OnOpenTapped(object? sender, TappedEventArgs e) => OnOpen(sender, e);

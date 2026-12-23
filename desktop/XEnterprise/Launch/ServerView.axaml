@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:XEnterprise.Launch"
+             x:Class="XEnterprise.Launch.ServerView"
+             x:DataType="l:ServerViewModel">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel MaxWidth="{StaticResource ColumnWidth}" Margin="28,24,28,28" Spacing="20">
+      <StackPanel Spacing="6">
+        <TextBlock Classes="title" Text="{Binding Name}" />
+        <TextBlock Classes="faint" Text="{Binding Detail}" TextWrapping="Wrap" />
+        <TextBlock Classes="soft" Text="{Binding About}" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <Border Classes="notice" IsVisible="{Binding IsMissing}">
+        <StackPanel Spacing="6">
+          <TextBlock Text="Chưa mở được máy chủ này vì thiếu tệp:" FontWeight="Medium" TextWrapping="Wrap" />
+          <SelectableTextBlock x:Name="MissingFiles" Text="{Binding Missing}" FontFamily="{StaticResource MonoFont}" FontSize="13" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel Spacing="8">
+        <WrapPanel ItemSpacing="8" LineSpacing="8">
+          <Button x:Name="SshButton" Classes="main" Content="SSH" MinWidth="90" HorizontalContentAlignment="Center" Command="{Binding OpenCommand}" />
+          <Button x:Name="SshQwenButton" Classes="pill" Content="SSH kèm Qwen" Command="{Binding OpenWithQwenCommand}" ToolTip.Tip="Mở một terminal Qwen, rồi mở SSH ở cửa sổ khác" />
+          <Button x:Name="EditServersButton" Classes="pill" Content="Sửa cấu hình" Command="{Binding EditCommand}" ToolTip.Tip="Mở .ssh\config bằng Notepad" />
+        </WrapPanel>
+        <TextBlock x:Name="QwenProblem" Classes="faint" Text="{Binding QwenProblem}" TextWrapping="Wrap" IsVisible="{Binding QwenProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <TextBlock Classes="faint" Text="{Binding Working}" MinHeight="18" AutomationProperties.LiveSetting="Polite" />
+      </StackPanel>
+
+      <TextBlock Classes="soft" TextWrapping="Wrap" Text="Nội dung terminal không được tự chia sẻ cho AI. Qwen chạy trên máy này, trong cửa sổ riêng." />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

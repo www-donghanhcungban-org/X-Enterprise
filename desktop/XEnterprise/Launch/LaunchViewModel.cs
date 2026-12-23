@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using XEnterprise.Cleanup;
+using XEnterprise.Records;
 using XEnterprise.Services;
 using XEnterprise.ViewModels;
 
@@ -19,15 +20,25 @@ public sealed partial class ProjectRow(Project project) : ObservableObject
     public partial bool IsSelected { get; set; }
 }
 
-/// <summary>Máy chủ hoặc công cụ trong danh sách. Bấm là mở, không có trang riêng.</summary>
-public sealed record ToolRow(LocalTool Tool)
+/// <summary>Máy chủ hoặc công cụ trong danh sách. Máy chủ và trợ lý hồ sơ có trang riêng, thứ khác bấm là mở.</summary>
+public sealed partial class ToolRow(LocalTool tool) : ObservableObject
 {
+    public LocalTool Tool { get; } = tool;
     public string Name => Tool.Name;
-    public string Detail => Tool.Detail;
+    public string Detail => Tool.IsReady ? Tool.Detail : "Thiếu tệp kết nối";
     public string OpenLabel => "Mở " + Tool.Name;
+    public bool HasPage => Tool.IsServer || Tool.IsRecords;
+    public bool CanOpen => Tool.IsServer && Tool.IsReady;
+    public string Label => HasPage ? Name : OpenLabel;
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
 }
 
 public sealed record CommandRow(ProjectCommand Command, bool IsDefault, bool IsMissing);
+
+/// <summary>Thứ đang hiện ở trang giữa của X-Launch.</summary>
+public enum LaunchPart { Project, Server, Records, Cleaning }
 
 /// <summary>Trang X-Launch: danh sách dự án ở thanh bên, dự án đang chọn ở giữa.</summary>
 public sealed partial class LaunchViewModel : ObservableObject
@@ -41,33 +52,65 @@ public sealed partial class LaunchViewModel : ObservableObject
     LaunchOptions options = new();
     IReadOnlyList<string> missing = [];
 
-    internal LaunchViewModel(ProjectBook book, ILauncher launcher, Action<string> showFolder, Action<string, string?, Action?> toast)
+    internal LaunchViewModel(ProjectBook book, ILauncher launcher, IStudio studio, Action<string> showFolder, Action<string, string?, Action?> toast)
     {
         this.book = book;
         this.launcher = launcher;
         this.showFolder = showFolder;
         this.toast = toast;
         Cleanup = new(launcher.HostsAsync, new MergedWork(launcher.PullsAsync, () => DateTimeOffset.UtcNow), toast);
+        Server = new(this);
+        Records = new(studio, showFolder, text => CopyRequested?.Invoke(text), toast);
+    }
+
+    // ---- Phần đang hiện ----
+
+    public ServerViewModel Server { get; }
+    public RecordsViewModel Records { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProject), nameof(IsServer), nameof(IsRecords), nameof(IsCleaning))]
+    public partial LaunchPart Part { get; private set; }
+    partial void OnPartChanged(LaunchPart oldValue, LaunchPart newValue)
+    {
+        if (oldValue == LaunchPart.Records) Records.Leave();
+        Mark();
+    }
+    public bool IsProject => Part == LaunchPart.Project;
+    public bool IsServer => Part == LaunchPart.Server;
+    public bool IsRecords => Part == LaunchPart.Records;
+    public bool IsCleaning => Part == LaunchPart.Cleaning;
+
+    /// <summary>Về lại dự án đang chọn.</summary>
+    [RelayCommand]
+    public void ShowProjects() => Part = LaunchPart.Project;
+
+    /// <summary>Hiện trang của một máy chủ hoặc của trợ lý hồ sơ.</summary>
+    public void ShowTool(LocalTool tool)
+    {
+        Cancel();
+        if (tool.IsServer) Server.Show(tool, Qwen);
+        Part = tool.IsServer ? LaunchPart.Server : LaunchPart.Records;
+        if (tool.IsRecords) Records.Enter(tool.Folder);
+        Mark();
+    }
+
+    /// <summary>Ứng dụng vừa sang trang này hoặc sang trang khác. Việc tra hồ sơ không chạy tiếp ở chỗ khuất.</summary>
+    internal void OnShown(bool shown)
+    {
+        if (!shown) Records.Leave();
+        else if (IsRecords && tools.FirstOrDefault(tool => tool.IsRecords) is { } records) Records.Enter(records.Folder);
     }
 
     // ---- Dọn nhánh ----
 
     public CleanupViewModel Cleanup { get; }
 
-    /// <summary>Trang giữa đang là phần dọn nhánh thay cho dự án.</summary>
-    [ObservableProperty]
-    public partial bool IsCleaning { get; private set; }
-    partial void OnIsCleaningChanged(bool value) => Mark();
-
-    /// <summary>Rời phần dọn nhánh, về lại dự án đang chọn.</summary>
-    [RelayCommand]
-    public void ShowProjects() => IsCleaning = false;
-
     [RelayCommand]
     public void Clean()
     {
         Cancel();
-        IsCleaning = true;
+        Part = LaunchPart.Cleaning;
         // Lần đầu thì quét luôn. Các lần sau giữ kết quả cũ cho tới khi bấm Quét.
         if (Cleanup.Summary.Length == 0 && !Cleanup.IsBusy) _ = Cleanup.ScanAsync();
     }
@@ -106,9 +149,24 @@ public sealed partial class LaunchViewModel : ObservableObject
             projects = [];
             Problem = ex.Message;
         }
+        SyncTools();
         // Dựng lại danh sách làm mất tiêu điểm bàn phím, nên chỉ làm khi có thay đổi.
         if (projects.Count != before.Count || !projects.Zip(before).All(pair => pair.First.Same(pair.Second)) ||
-            !tools.Select(tool => (tool.Id, tool.Detail)).SequenceEqual(toolsBefore.Select(tool => (tool.Id, tool.Detail)))) Show(Selected?.Id);
+            !tools.Select(Seen).SequenceEqual(toolsBefore.Select(Seen))) Show(Selected?.Id);
+        static (string, string, bool) Seen(LocalTool tool) => (tool.Id, tool.Detail, tool.IsReady);
+    }
+
+    LocalTool? Qwen => tools.FirstOrDefault(tool => tool.Id == LocalTools.Qwen);
+
+    /// <summary>Trang đang hiện theo đúng tệp trên máy. Máy chủ vừa bị xoá khỏi cấu hình thì về lại dự án.</summary>
+    void SyncTools()
+    {
+        if (IsServer)
+        {
+            if (tools.FirstOrDefault(tool => tool.Id == Server.Tool?.Id) is { } server) Server.Show(server, Qwen);
+            else ShowProjects();
+        }
+        else if (IsRecords && !tools.Any(tool => tool.IsRecords)) ShowProjects();
     }
 
     /// <summary>Chọn lại đúng dự án sau khi danh sách đổi. Lần đầu thì chọn dự án mở gần nhất.</summary>
@@ -126,7 +184,7 @@ public sealed partial class LaunchViewModel : ObservableObject
         Add("Yêu thích", found.Where(project => project.Favorite).OrderBy(project => project.Name, StringComparer.Create(Vietnamese.Culture, ignoreCase: true)));
         Add("Mở gần đây", found.Where(project => !project.Favorite && project.Opened is not null).OrderByDescending(project => project.Opened));
         Add("Dự án khác", found.Where(project => !project.Favorite && project.Opened is null));
-        foreach (var group in tools.Where(tool => Vietnamese.Fold(tool.Name + " " + tool.Detail).Contains(wanted)).GroupBy(tool => tool.Group))
+        foreach (var group in tools.Where(tool => (tool.IsReady || tool.IsServer) && Vietnamese.Fold(tool.Name + " " + tool.Detail).Contains(wanted)).GroupBy(tool => tool.Group))
         {
             Rows.Add(new GroupHeader(group.Key));
             foreach (var tool in group) Rows.Add(new ToolRow(tool));
@@ -146,11 +204,12 @@ public sealed partial class LaunchViewModel : ObservableObject
         }
     }
 
-    /// <summary>Tô dòng của dự án đang hiện ở trang giữa. Đang thêm dự án mới hoặc dọn nhánh thì không dòng nào được tô.</summary>
+    /// <summary>Tô dòng của thứ đang hiện ở trang giữa. Đang thêm dự án mới hoặc dọn nhánh thì không dòng nào được tô.</summary>
     void Mark()
     {
-        string? shown = IsCleaning || Editor is { IsNew: true } ? null : Selected?.Id;
+        string? shown = !IsProject || Editor is { IsNew: true } ? null : Selected?.Id;
         foreach (var row in Rows.OfType<ProjectRow>()) row.IsSelected = row.Project.Id == shown;
+        foreach (var row in Rows.OfType<ToolRow>()) row.IsSelected = IsServer && row.Tool.Id == Server.Tool?.Id || IsRecords && row.Tool.IsRecords;
     }
 
     // ---- Dự án đang chọn ----
@@ -193,7 +252,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     public void Select(Project project)
     {
         Cancel();
-        IsCleaning = false;
+        ShowProjects();
         Selected = project;
     }
 
@@ -203,6 +262,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(RunCommand), nameof(TestCommand))]
     public partial string? Working { get; private set; }
+    partial void OnWorkingChanged(string? value) => Server.Refresh();
     bool IsIdle => Working is null;
     internal TimeSpan Pause { get; set; } = TimeSpan.FromSeconds(1);
 
@@ -269,18 +329,27 @@ public sealed partial class LaunchViewModel : ObservableObject
         finally { Working = null; }
     }
 
-    public async Task OpenToolAsync(LocalTool tool)
+    /// <param name="withQwen">Mở terminal Qwen trước, rồi tới <paramref name="tool"/>. Hai cửa sổ không nối với nhau.</param>
+    public async Task OpenToolAsync(LocalTool tool, bool withQwen = false)
     {
         if (Working is { } busy) { toast(busy + " Đợi xong rồi mở.", null, null); return; }
+        // Tệp cấu hình hoặc tập lệnh có thể vừa đổi từ lúc danh sách được dựng.
+        Reload();
+        if (tools.FirstOrDefault(found => found.Id == tool.Id) is not { } fresh) { toast(tool.Name + " không còn trong danh sách.", null, null); return; }
+        if (!fresh.IsReady) { toast("Chưa mở được " + tool.Name + ". Thiếu " + string.Join(", ", fresh.Missing) + ".", null, null); return; }
+        var qwen = withQwen ? Qwen : null;
+        if (withQwen && ServerViewModel.WhyNoQwen(qwen) is { } why) { toast(why, null, null); return; }
         Working = "Đang mở " + tool.Name + "…";
+        bool chatting = false;
         try
         {
-            launcher.OpenTool(tool, options);
+            if (qwen is not null) { launcher.OpenTool(qwen, options); chatting = true; }
+            launcher.OpenTool(fresh, options);
             // Trang giữa có thể đang hiện một dự án khác, nên báo rõ thứ vừa mở.
-            toast("Đã mở terminal cho " + tool.Name + ".", null, null);
+            toast("Đã mở terminal cho " + (chatting ? "Qwen và " : "") + tool.Name + ".", null, null);
             await Task.Delay(Pause);
         }
-        catch (LaunchProblem ex) { toast(ex.Message, null, null); }
+        catch (LaunchProblem ex) { toast((chatting ? "Đã mở Qwen nhưng chưa mở được SSH. Thử lại bằng nút SSH. " : "") + ex.Message, null, null); }
         finally { Working = null; }
     }
 
@@ -425,7 +494,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     public partial ProjectEditor? Editor { get; private set; }
     partial void OnEditorChanged(ProjectEditor? value)
     {
-        if (value is not null) IsCleaning = false;
+        if (value is not null) ShowProjects();
         Mark();
     }
     public bool IsEditing => Editor is not null;
@@ -484,8 +553,8 @@ public sealed partial class LaunchViewModel : ObservableObject
         {
             // Người dùng có thể đang ở trang khác nên vẫn báo nổi. Lý do cũng nằm lại trong biểu mẫu.
             editor.Problem = ex.Message;
-            if (Editor is null) { Editor = editor; toast(ex.Message, null, null); }
-            // Đang sửa dự án khác thì không chen ngang.
+            if (Editor is null && !IsRecords) { Editor = editor; toast(ex.Message, null, null); }
+            // Đang sửa dự án khác hoặc đang tra hồ sơ thì không chen ngang.
             else toast(ex.Message, "Mở lại", () => { Cancel(); Editor = editor; });
         }
         finally { Downloading = null; }
