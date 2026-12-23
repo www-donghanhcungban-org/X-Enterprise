@@ -241,10 +241,10 @@ public class RecordsTests
         host.Press(Key.L, RawInputModifiers.Control | RawInputModifiers.Shift);
         Assert.True(host.Model.Launch.IsRecords && records.HasAnswer);
         // Đường dẫn đi ra ngoài dự án thì không mở.
-        records.OpenFile(@"..\..\..\khac.txt");
+        records.OpenFile("../../../khac.txt");
         Assert.True(host.Model.IsLaunch);
         Assert.Contains("nằm ngoài", records.Failure);
-        records.OpenFile(@"C:\Windows\win.ini");
+        records.OpenFile(Path.Combine(Path.GetTempPath(), "ngoai.ini"));
         Assert.True(host.Model.IsLaunch);
     });
 

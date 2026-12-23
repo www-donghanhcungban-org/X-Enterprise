@@ -939,6 +939,7 @@ public class LaunchTests
     [InlineData("ssh.exe", "dhcb,vps-cu,instabox")]
     public void A_private_server_says_which_file_is_missing(string gone, string locked)
     {
+        gone = gone.Replace('\\', Path.DirectorySeparatorChar);
         var found = Servers(path => !path.EndsWith(gone, StringComparison.Ordinal));
         Assert.Equal(["dhcb", "vps-cu", "instabox"], found.Select(tool => tool.Id));
         Assert.Equal(locked, string.Join(",", found.Where(tool => !tool.IsReady).Select(tool => tool.Id)));

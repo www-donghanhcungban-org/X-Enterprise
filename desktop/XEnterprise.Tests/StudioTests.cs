@@ -307,6 +307,22 @@ public class StudioTests
         Assert.Equal([other], Directory.GetFiles(host.Studio.Folder));
     });
 
+    /// <summary>Một tệp chưa xoá được: Windows thì còn chương trình giữ nó, hệ khác thì khoá quyền ghi thư mục.</summary>
+    static IDisposable Held(string path)
+    {
+        if (OperatingSystem.IsWindows()) return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        File.WriteAllText(path, "");
+        string folder = Path.GetDirectoryName(path)!;
+        var mode = File.GetUnixFileMode(folder);
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        return new Release(() => { if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(folder, mode); });
+    }
+
+    sealed class Release(Action let) : IDisposable
+    {
+        public void Dispose() => let();
+    }
+
     [Fact]
     public Task Stopping_waits_for_the_half_copied_file_to_be_let_go() => Run(async (host, studio) =>
     {
@@ -316,7 +332,7 @@ public class StudioTests
         string output = After(host.Studio.Jobs[0].Arguments, "--out");
         string half = Path.Combine(host.Studio.Folder, ".xmcp-" + Path.GetFileName(output));
         // Tiến trình vừa bị dừng còn giữ tệp thêm một chốc.
-        using (new FileStream(half, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+        using (Held(half))
         {
             studio.Cancel();
             await Host.Until(() => studio.Note == "Đang xoá phần dở dang");
@@ -335,7 +351,7 @@ public class StudioTests
         var building = studio.BuildCommand.ExecuteAsync(null);
         await Host.Until(() => host.Studio.Jobs.Count == 1);
         string half = Path.Combine(host.Studio.Folder, ".xmcp-" + Path.GetFileName(After(host.Studio.Jobs[0].Arguments, "--out")));
-        using (new FileStream(half, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+        using (Held(half))
         {
             studio.Cancel();
             await building;
