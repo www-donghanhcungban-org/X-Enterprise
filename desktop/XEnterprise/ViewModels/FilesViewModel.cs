@@ -71,11 +71,22 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     /// </summary>
     internal bool Paused { get; set { field = value; Watch(); } }
 
-    internal bool IsIn(string folder) => Path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) &&
-        (Path.Length == folder.Length || Path[folder.Length] is '\\' or '/');
+    internal bool IsIn(string folder) => IsIn(Path, folder);
+    static bool IsIn(string path, string folder) => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) &&
+        (path.Length == folder.Length || path[folder.Length] is '\\' or '/');
 
-    /// <summary>Thư mục đang mở, hoặc thư mục chứa nó, vừa đổi tên.</summary>
-    internal Task MovedAsync(string from, string to) => ShowAsync(to + Path[from.Length..]);
+    /// <summary>Một thư mục vừa đổi tên: nơi đang mở và những nơi đã qua đều đi theo tên mới.</summary>
+    internal void Renamed(string from, string to)
+    {
+        string Now(string path) => IsIn(path, from) ? to + path[from.Length..] : path;
+        foreach (var trail in (Stack<string>[])[back, forward])
+        {
+            string[] places = [.. trail.Reverse().Select(Now)];
+            trail.Clear();
+            foreach (string place in places) trail.Push(place);
+        }
+        if (IsIn(from)) _ = ShowAsync(Now(Path));
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
@@ -854,7 +865,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             string renamed = files.Rename(item.Path, name);
             tab.Reveal = renamed;
             // Tab đang mở thư mục này, hoặc thư mục con của nó, đi theo tên mới.
-            foreach (var open in Tabs.Where(open => open.IsIn(item.Path))) _ = open.MovedAsync(item.Path, renamed);
+            foreach (var open in Tabs) open.Renamed(item.Path, renamed);
             Remember();
             await tab.RefreshAsync();
         }, [item.Path]);

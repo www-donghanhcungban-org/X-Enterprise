@@ -77,17 +77,18 @@ public sealed partial class FolderPane : UserControl
         KeyboardNavigation.SetTabNavigation(this, active ? KeyboardNavigationMode.Continue : KeyboardNavigationMode.None);
     }
 
-    /// <summary>Bàn phím đang ở khung này, kể cả trong ô đổi tên.</summary>
-    internal bool HasKeyboard => IsKeyboardFocusWithin || RenamePopup.IsOpen;
+    /// <summary>Bàn phím đang ở khung này, kể cả trong ô đổi tên hoặc menu, là hai cửa sổ riêng trên Windows.</summary>
+    internal bool HasKeyboard => IsKeyboardFocusWithin || RenamePopup.IsOpen || Menu.IsOpen;
 
     /// <summary>
     /// Nhận bàn phím từ khung kia ngay lập tức. Để sót lại thì menu vừa đóng trả bàn phím về khung cũ, và Delete xoá nhầm tệp ở đó.
-    /// Ô đổi tên của khung kia đóng sau, vì lúc đóng nó trả bàn phím về khung của nó nếu còn đang giữ.
+    /// Ô đổi tên và menu của khung kia đóng sau, vì lúc đóng chúng trả bàn phím về khung của mình nếu còn đang giữ.
     /// </summary>
     internal void TakeKeyboardFrom(FolderPane other)
     {
         List.Focus();
         other.RenamePopup.IsOpen = false;
+        other.Menu.Close();
     }
 
     /// <summary>Trang “Máy này” luôn là danh sách, vì ổ đĩa cần thấy dung lượng còn trống.</summary>
@@ -143,6 +144,8 @@ public sealed partial class FolderPane : UserControl
     // ---- Lựa chọn ----
 
     HashSet<string> chosen = [];
+    /// <summary>Mục đầu của dải chọn bằng Shift.</summary>
+    string? anchor;
     /// <summary>Danh sách mà lựa chọn hiện tại thuộc về.</summary>
     object? restored;
     bool restoring;
@@ -156,6 +159,7 @@ public sealed partial class FolderPane : UserControl
         if (!ReferenceEquals(Tab.Items, restored) && e.AddedItems.OfType<FileItem>().All(item => chosen.Contains(item.Path))) return;
         Tab.Selected = [.. List.SelectedItems!.OfType<FileItem>()];
         chosen = Paths(Tab.Selected);
+        anchor = List.Selection.AnchorIndex is >= 0 and var at && at < Tab.Items.Count ? Tab.Items[at].Path : null;
     }
 
     static HashSet<string> Paths(IEnumerable<FileItem> items) => items.Select(item => item.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -174,6 +178,8 @@ public sealed partial class FolderPane : UserControl
         {
             List.Selection.Clear();
             foreach (int i in at) List.Selection.Select(i);
+            // Giữ mục đầu, để Shift chọn tiếp đúng dải đang dở.
+            if (at.FirstOrDefault(i => watched.Items[i].Path == anchor, -1) is >= 0 and var first) List.Selection.AnchorIndex = first;
         }
         restoring = false;
         watched.Selected = found;

@@ -37,10 +37,11 @@ public partial class SplitTests
     static async Task Pick(Host host, string name)
     {
         var item = List(host, "RightPane").ContextMenu!.Items.OfType<MenuItem>().First(item => item.Name == name);
-        var at = item.TranslatePoint(new Point(20, item.Bounds.Height / 2), TopLevel.GetTopLevel(item)!)!.Value;
-        host.Window.MouseMove(at);
-        host.Window.MouseDown(at, MouseButton.Left);
-        host.Window.MouseUp(at, MouseButton.Left);
+        var top = TopLevel.GetTopLevel(item)!;
+        var at = item.TranslatePoint(new Point(20, item.Bounds.Height / 2), top)!.Value;
+        top.MouseMove(at);
+        top.MouseDown(at, MouseButton.Left);
+        top.MouseUp(at, MouseButton.Left);
         Host.Settle();
         await Host.Until(() => !List(host, "RightPane").ContextMenu!.IsOpen);
     }
@@ -67,6 +68,25 @@ public partial class SplitTests
         if (copies) await Pick(host, "MenuCopy"); else host.Press(Key.Escape);
         Assert.Equal("Phải", host.Model.Files.Current.Title);
         await DeleteHits(host, "Phải 3.txt");
+    });
+
+    [Fact]
+    public Task Shift_extends_the_same_range_after_the_folder_is_read_again() => Run(async (host, root) =>
+    {
+        void Hit(int index, RawInputModifiers modifiers)
+        {
+            var at = List(host, "LeftPane").ContainerFromIndex(index)!.TranslatePoint(new Point(40, 15), host.Window)!.Value;
+            host.Window.MouseDown(at, MouseButton.Left, modifiers);
+            host.Window.MouseUp(at, MouseButton.Left, modifiers);
+            Host.Settle();
+        }
+        Hit(1, RawInputModifiers.None);
+        Hit(3, RawInputModifiers.Shift);
+        // Tệp mới đứng đầu, nên mọi mục lùi một dòng.
+        File.WriteAllText(Path.Combine(root, "Trái", "A.txt"), "");
+        await Host.Until(() => List(host, "LeftPane").ItemCount == 6 && List(host, "LeftPane").SelectedItems!.Count == 3);
+        Hit(5, RawInputModifiers.Shift);
+        Assert.Equal(["Trái 1.txt", "Trái 2.txt", "Trái 3.txt", "Trái 4.txt"], host.Model.Files.Current.Selected.Select(item => item.Name).Order());
     });
 
     [Fact]
@@ -243,6 +263,27 @@ public partial class SplitTests
         // Vẫn theo dõi ổ đĩa ở tên mới.
         File.WriteAllText(Path.Combine(now, "mới.txt"), "");
         await Host.Until(() => files.Other.Items.Count == 2);
+        // Quay lại cũng tới tên mới.
+        await files.Other.GoAsync(Path.Combine(now, ".."));
+        await files.Other.BackAsync();
+        Assert.Equal((now, null), (files.Other.Path, files.Other.Problem));
+    });
+
+    [Fact]
+    public Task Going_back_follows_a_renamed_folder() => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        Directory.CreateDirectory(Path.Combine(root, "Cha", "Con"));
+        await files.GoAsync(root);
+        var beside = files.Tabs.First(tab => tab != files.Current);
+        await beside.GoAsync(Path.Combine(root, "Cha"));
+        await beside.GoAsync(Path.Combine(root, "Cha", "Con"));
+        files.IsSplit = true;
+        Assert.True(await files.RenameAsync(files.Current.Items.First(item => item.Name == "Cha"), "Mới"));
+        await beside.BackAsync();
+        Assert.Equal((Path.Combine(root, "Mới"), null), (beside.Path, beside.Problem));
+        await beside.ForwardAsync();
+        Assert.Equal((Path.Combine(root, "Mới", "Con"), null), (beside.Path, beside.Problem));
     });
 
     [Fact]

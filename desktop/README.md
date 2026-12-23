@@ -111,6 +111,8 @@ python scripts/test_desktop.py --shots .build/shots
 
 Lệnh này kiểm lõi X-Typing chưa bị sửa tay, khôi phục gói theo khóa, rồi chạy từng lớp test trong tiến trình riêng. Test mở cửa sổ thật ở chế độ không màn hình, gõ bằng sự kiện phím và đo tương phản WCAG AA của hai chủ đề. `--shots` ghi ảnh các màn hình.
 
+Đặt `XE_REAL_WINDOW=1` rồi chạy lại để thử thêm menu và phím trên cửa sổ Windows thật, khoảng bảy giây. Chạy bài này khi sửa menu, ô đổi tên hoặc tiêu điểm, vì chế độ không màn hình làm khác Windows ở đó.
+
 Mỗi lần biên dịch, gói Avalonia có thể gửi thống kê ẩn danh. `Directory.Build.targets` tắt bước này.
 
 ## Giấy phép dữ liệu gõ
