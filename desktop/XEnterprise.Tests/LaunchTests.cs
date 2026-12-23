@@ -28,6 +28,10 @@ sealed class FakeLauncher : ILauncher
     public Task TerminalAsync(Project project, ProjectCommand? command, LaunchOptions options) => Note(project.Name + " terminal " + (command?.Command ?? "-") + (options.KeepOpen ? "" : " đóng"));
     public Task EditorAsync(Project project) => Note(project.Name + " editor");
     public async Task<string> FolderAsync(Project project) { await Note(project.Name + " folder"); return Folder; }
+    public IReadOnlyList<string> Missing { get; set; } = [];
+    public async Task<IReadOnlyList<string>> MissingAsync(Project project) { await Note(project.Name + " kiểm"); return Missing; }
+    public Task CloneAsync(Project project, string url) => Note(url + " > " + project.Path);
+    public void CreateShortcut(Project project, ProjectCommand command) => Opened.Add("lối tắt " + Shortcut.FileName(project, command) + " " + Shortcut.Arguments(project, command));
 }
 
 [Collection("ui")]
@@ -174,7 +178,7 @@ public class LaunchTests
         editor.Commands[^1].Label = "Kiểm";
         editor.Commands[^1].Command = "npm test\r\nnpm run lint";
         editor.RemoveCommand(editor.Commands.First(command => command.IsDefault));
-        launch.Store();
+        launch.StoreCommand.Execute(null);
         var saved = Entry(host, "x-hub");
         Assert.Equal("X-Hub mới", (string)saved["name"]!);
         Assert.Equal("#adbcff", (string)saved["color"]!);
@@ -190,15 +194,15 @@ public class LaunchTests
         string before = File.ReadAllText(ConfigFile(host));
         launch.Edit();
         launch.Editor!.Path = "du-an";
-        launch.Store();
+        launch.StoreCommand.Execute(null);
         Assert.True(launch.IsEditing);
         Assert.StartsWith("Nhập thư mục đầy đủ", host.Model.Toast);
         launch.Editor.Path = "~/du-an";
         launch.Editor.Commands[0].Command = " ";
-        launch.Store();
+        launch.StoreCommand.Execute(null);
         Assert.Contains("Codex", host.Model.Toast);
         foreach (var command in launch.Editor.Commands.ToArray()) launch.Editor.RemoveCommand(command);
-        launch.Store();
+        launch.StoreCommand.Execute(null);
         Assert.StartsWith("Mỗi dự án cần có", host.Model.Toast);
         Assert.Equal(before, File.ReadAllText(ConfigFile(host)));
     });
@@ -230,6 +234,84 @@ public class LaunchTests
         Assert.Equal("X-Hub", launch.Selected!.Name);
     });
 
+    [Fact]
+    public Task A_repository_is_downloaded_before_it_joins_the_list() => Run(async (host, launch) =>
+    {
+        launch.Add();
+        var editor = launch.Editor!;
+        editor.Url = "https://github.com/ten/kho-moi.git";
+        Assert.Equal("~/projects/kho-moi/kho-moi", editor.Path);
+        editor.Url = "git@github.com:ten/khac";
+        Assert.Equal("~/projects/khac/khac", editor.Path);
+        // Đường dẫn tự gõ thì không bị điền đè.
+        editor.Path = "/a/khac/khac";
+        editor.Url = "https://github.com/ten/kho-moi.git";
+        Assert.Equal("/a/khac/khac", editor.Path);
+
+        host.Launcher.Problem = "Git không tải được.";
+        await launch.StoreAsync();
+        Assert.True(launch.IsEditing);
+        Assert.Equal(2, Config(host)["projects"]!.AsArray().Count);
+
+        host.Launcher.Problem = null;
+        // Tải xong mà chưa ghi được danh sách: lần Lưu sau chỉ ghi, không tải lại vào thư mục đã có.
+        using (new Mutex(false, ProjectBook.MutexName(host.LaunchFolder))) await launch.StoreAsync();
+        Assert.True(launch.IsEditing);
+        await launch.StoreAsync();
+        Assert.False(launch.IsEditing);
+        Assert.Equal(["https://github.com/ten/kho-moi.git > /a/khac/khac"], host.Launcher.Opened);
+        Assert.Equal(("khac", "/a/khac/khac"), (launch.Selected!.Name, launch.Selected.Path));
+    });
+
+    [Fact]
+    public Task A_check_marks_the_commands_that_are_not_installed() => Run(async (host, launch) =>
+    {
+        host.Launcher.Missing = ["codex"];
+        await launch.TestAsync();
+        Assert.Equal("Chưa cài trong Linux: Codex.", host.Model.Toast);
+        Assert.Equal([true, false], launch.Commands.Select(row => row.IsMissing));
+        launch.Select(launch.Rows.OfType<ProjectRow>().First().Project);
+        Assert.DoesNotContain(launch.Commands, row => row.IsMissing);
+        host.Launcher.Missing = [];
+        await launch.TestAsync();
+        Assert.StartsWith("Thư mục và mọi lệnh đều sẵn sàng", host.Model.Toast);
+    });
+
+    [Fact]
+    public Task Options_are_shared_with_the_old_app() => Run((host, launch) =>
+    {
+        host.Model.IsSettingsOpen = true;
+        Host.Settle();
+        var choice = host.Find<ComboBox>("TerminalChoice");
+        choice.SelectedIndex = 2;
+        launch.KeepOpen = true;
+        var settings = Config(host)["settings"]!;
+        Assert.Equal(("console", true, "ocean"), ((string)settings["terminal"]!, (bool)settings["keepOpen"]!, (string)settings["theme"]!));
+        using var other = new Mutex(false, ProjectBook.MutexName(host.LaunchFolder));
+        choice.SelectedIndex = 1;
+        Host.Settle();
+        Assert.StartsWith("Bản X-Launch riêng đang chạy", host.Model.Toast);
+        Assert.Equal(2, launch.TerminalIndex);
+        Assert.Equal(2, choice.SelectedIndex);
+    });
+
+    [Fact]
+    public Task A_shortcut_opens_the_exact_command() => Run(async (host, launch) =>
+    {
+        launch.MakeShortcut(launch.Selected!.Commands[0]);
+        Assert.Equal(["lối tắt X-Hub - Codex --launch x-hub --command codex"], host.Launcher.Opened);
+        host.Launcher.Opened.Clear();
+        var book = new ProjectBook(host.LaunchFolder);
+        Assert.Null(await Shortcut.OpenAsync(book, host.Launcher, "x-hub", "codex"));
+        Assert.Null(await Shortcut.OpenAsync(book, host.Launcher, "x-hub", null));
+        Assert.Equal(["X-Hub terminal codex đóng", "X-Hub terminal npm run dev đóng"], host.Launcher.Opened);
+        Assert.NotEqual("2026-12-20T03:00:00.0000000Z", (string)Entry(host, "x-hub")["lastOpened"]!);
+        Assert.Contains("không còn", await Shortcut.OpenAsync(book, host.Launcher, "mat", null));
+        Assert.Contains("không còn", await Shortcut.OpenAsync(book, host.Launcher, "x-hub", "mat"));
+        Assert.False(Shortcut.Handle([]));
+        Assert.False(Shortcut.Handle(["--launch"]));
+    });
+
     static void Outside(Host host, Action<JsonNode> change)
     {
         var config = Config(host);
@@ -250,7 +332,7 @@ public class LaunchTests
         launch.Edit();
         Outside(host, project => project["commands"]![1]!["command"] = "npm run moi-nua");
         launch.Editor!.Description = "Mô tả mới";
-        launch.Store();
+        launch.StoreCommand.Execute(null);
         Assert.False(launch.IsEditing);
         Assert.Equal("npm run moi-nua", (string)Entry(host, "x-hub")["commands"]![1]!["command"]!);
 
@@ -266,7 +348,7 @@ public class LaunchTests
         launch.Edit();
         Outside(host, project => project["name"] = "Tên ở nơi khác");
         launch.Editor!.Name = "Tên ở đây";
-        launch.Store();
+        launch.StoreCommand.Execute(null);
         Assert.True(launch.IsEditing);
         Assert.Contains("vừa được sửa ở nơi khác", host.Model.Toast);
         Assert.Equal("Tên ở nơi khác", (string)Entry(host, "x-hub")["name"]!);
@@ -356,7 +438,7 @@ public class LaunchTests
         Assert.False(File.Exists(ConfigFile(host)));
         launch.Add();
         launch.Editor!.Path = "~/du-an";
-        launch.Store();
+        launch.StoreCommand.Execute(null);
         Assert.Equal(1, (int)Config(host)["version"]!);
         Assert.Equal("du-an", launch.Selected!.Name);
     }, _ => { });
@@ -390,12 +472,18 @@ public class LaunchTests
             host.Press(Key.Escape);
             await Task.Delay(400, TestContext.Current.CancellationToken);
         }
+        launch.Add();
+        host.Shot("launch-" + name + "-5-add");
+        launch.Cancel();
         launch.Edit();
         host.Shot("launch-" + name + "-3-edit");
         host.Model.Options.ThemeIndex = 1;
         launch.Cancel();
         host.Shot("launch-" + name + "-4-light");
         host.Model.Options.ThemeIndex = 0;
+        host.Launcher.Missing = ["codex"];
+        await launch.TestAsync();
+        host.Shot("launch-" + name + "-6-check");
     }, width: width);
 
     // ---- Luật của tệp chung. Các con số lấy từ launcher/backend/App.cs, không lấy từ mã đang kiểm ----
@@ -484,6 +572,90 @@ public class LaunchTests
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Đường dẫn Windows");
         // Tính riêng bằng Python: SHA-256 của đường dẫn viết thường, 24 ký tự đầu.
         Assert.Equal(@"Local\AILaunch-1EB1FA2D9EF11FB387529C76", ProjectBook.MutexName(@"C:\Users\Tên\AppData\Roaming\AI-Launch"));
+    }
+
+    // ---- Tải kho mã ----
+
+    [Theory]
+    [InlineData("https://github.com/ten/kho.git", "~/kho/kho")]
+    [InlineData("HTTPS://github.com:443/ten/kho/", "~/kho/kho")]
+    [InlineData("ssh://git@host:22/ten/kho.git", "~/kho/kho")]
+    [InlineData("git@host:ten/kho.git", "~/kho/kho")]
+    [InlineData("https://ten:matkhau@github.com/ten/kho.git", "")]
+    [InlineData("https://token@github.com/ten/kho.git", "")]
+    [InlineData("http://github.com/ten/kho.git", "")]
+    [InlineData("file:///etc/kho", "")]
+    [InlineData("ext::sh -c id", "")]
+    [InlineData("--upload-pack=id", "")]
+    [InlineData("git@host:-x/kho", "")]
+    [InlineData("https://github.com/ten/kho.git?a=1", "")]
+    [InlineData("https://github.com/ten/%0akho", "")]
+    [InlineData("https://github.com/", "")]
+    [InlineData("https://github.com/..", "")]
+    public void Only_plain_network_addresses_are_accepted(string url, string path)
+    {
+        Assert.Equal(path, RepoClone.Suggest(url, "~"));
+        if (path.Length > 0) RepoClone.Check(url, path);
+        else Assert.Throws<LaunchProblem>(() => RepoClone.Check(url, "~/kho/.."));
+    }
+
+    [Theory]
+    [InlineData("~/kho")]
+    [InlineData("~/a/kho")]
+    [InlineData("/kho")]
+    [InlineData("~/kho/../kho/kho")]
+    public void A_clone_needs_its_own_outer_folder(string path) => Assert.Throws<LaunchProblem>(() => RepoClone.Check("https://github.com/ten/kho.git", path));
+
+    /// <summary>Tải thật một kho nằm ngay trên máy. Hook và bộ lọc của kho không được chạy, thư mục đã có thì không đụng tới.</summary>
+    [Fact]
+    public void Cloning_really_works_and_runs_nothing_from_the_repository()
+    {
+        // Mã thật chỉ cho HTTPS và SSH; bài kiểm mở thêm “file” để không cần mạng.
+        string script = RepoClone.Script("https://x/kho", "/KHO/ra/kho/kho").Replace("GIT_ALLOW_PROTOCOL=https", "GIT_ALLOW_PROTOCOL=file")
+            .Replace("url='https://x/kho'", "url=\"file://$root/goc\"").Replace("dest='/KHO/ra/kho/kho'", "dest=\"$root/ra/kho/kho\"");
+        string setup = """
+            root=$(mktemp -d /tmp/xe-kho-XXXXXX)
+            git init -q "$root/goc"
+            printf 'xin chào' > "$root/goc/a.txt"
+            printf '*.txt filter=x\n' > "$root/goc/.gitattributes"
+            git -C "$root/goc" add .
+            git -C "$root/goc" -c user.name=t -c user.email=t@example.invalid commit -q -m a
+
+            """.ReplaceLineEndings("\n");
+        const string Report = "cat \"$root/ra/kho/kho/a.txt\"; ls -A \"$root/ra/kho\"\n( " ;
+        var (code, output) = Bash(setup + "(\n" + script + ")\necho \"lan1=$?\"\n" + Report + "\n" + script + ")\necho \"lan2=$?\"\ncat \"$root/ra/kho/kho/a.txt\"\ncase \"$root\" in /tmp/xe-kho-*) rm -r -- \"$root\" ;; esac\n");
+        Assert.Equal(0, code);
+        Assert.Equal("lan1=0\nxin chàokho\nlan2=63\nxin chào", output);
+    }
+
+    [Fact]
+    public void The_check_only_asks_and_never_runs_the_commands()
+    {
+        var project = Sample("/usr/share") with { Commands = [new("co", "a", "bash -c 'echo CHAY'"), new("khong", "b", "khong-co-lenh-nay --x"), new("ghep", "c", "(echo CHAY)"), new("chay", "d", "echo CHAY")] };
+        var (code, output) = Bash(SystemLauncher.Probe(project));
+        Assert.Equal(0, code);
+        Assert.Equal("xe-thieu:khong", output.Trim());
+        Assert.Equal(44, Bash(SystemLauncher.Probe(project with { Path = "/khong/co" })).Code);
+    }
+
+    [Fact]
+    public void A_shortcut_file_really_points_to_the_app()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Lối tắt Windows");
+        if (!OperatingSystem.IsWindows()) return;
+        string folder = Directory.CreateTempSubdirectory("xe-lnk-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, Shortcut.FileName(Sample("/a") with { Name = "Bản/vẽ: 1" }, new("c", "Chạy?", "x")) + ".lnk");
+            Assert.EndsWith("Bản-vẽ- 1 - Chạy-.lnk", path);
+            string program = Path.Combine(folder, "Ứng dụng của Tên.exe");
+            File.WriteAllText(program, "");
+            Shortcut.Write(path, program, "--launch a --command c", "Mở");
+            string raw = System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(path)) + System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(path)[1..]);
+            Assert.Contains("--launch a --command c", raw);
+            Assert.Contains("Ứng dụng của Tên.exe", raw);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
     }
 
     // ---- Đường dẫn và lệnh ----

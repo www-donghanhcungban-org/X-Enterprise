@@ -18,7 +18,7 @@ public sealed partial class ProjectRow(Project project) : ObservableObject
     public partial bool IsSelected { get; set; }
 }
 
-public sealed record CommandRow(ProjectCommand Command, bool IsDefault);
+public sealed record CommandRow(ProjectCommand Command, bool IsDefault, bool IsMissing);
 
 /// <summary>Trang X-Launch: danh sách dự án ở thanh bên, dự án đang chọn ở giữa.</summary>
 public sealed partial class LaunchViewModel : ObservableObject
@@ -29,6 +29,8 @@ public sealed partial class LaunchViewModel : ObservableObject
     readonly Action<string, string?, Action?> toast;
     IReadOnlyList<Project> projects = [];
     LaunchOptions options = new();
+    string parent = "~";
+    IReadOnlyList<string> missing = [];
 
     internal LaunchViewModel(ProjectBook book, ILauncher launcher, Action<string> showFolder, Action<string, string?, Action?> toast)
     {
@@ -61,8 +63,10 @@ public sealed partial class LaunchViewModel : ObservableObject
         var before = projects;
         try
         {
-            (projects, options) = book.Load();
+            (projects, options, parent) = book.Load();
             Problem = null;
+            OnPropertyChanged(nameof(TerminalIndex));
+            OnPropertyChanged(nameof(KeepOpen));
         }
         catch (LaunchProblem ex)
         {
@@ -108,6 +112,10 @@ public sealed partial class LaunchViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(Commands), nameof(ShownPath), nameof(HasDescription), nameof(Facts), nameof(IsEmpty), nameof(ShowProject),
         nameof(IsTerminal), nameof(IsCommand), nameof(IsEditor), nameof(IsFolder), nameof(CommandLabel))]
     public partial Project? Selected { get; private set; }
+    partial void OnSelectedChanging(Project? oldValue, Project? newValue)
+    {
+        if (oldValue is null || newValue is null || oldValue.Id != newValue.Id || !oldValue.Commands.SequenceEqual(newValue.Commands)) missing = [];
+    }
     partial void OnSelectedChanged(Project? value)
     {
         foreach (var row in Rows.OfType<ProjectRow>()) row.IsSelected = row.Project.Id == value?.Id;
@@ -116,7 +124,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     public bool ShowProject => !HasProblem && Selected is not null && Editor is null;
     public string ShownPath => ProjectPath.Show(Selected?.Path ?? "");
     public bool HasDescription => Selected?.Description.Length > 0;
-    public IReadOnlyList<CommandRow> Commands => [.. (Selected?.Commands ?? []).Select(command => new CommandRow(command, command == Selected!.Default))];
+    public IReadOnlyList<CommandRow> Commands => [.. (Selected?.Commands ?? []).Select(command => new CommandRow(command, command == Selected!.Default, missing.Contains(command.Id)))];
     public string CommandLabel => "Chạy " + (Selected?.Default?.Label ?? "lệnh");
     public string Facts => string.Join("  ·  ", new[]
     {
@@ -148,7 +156,7 @@ public sealed partial class LaunchViewModel : ObservableObject
 
     /// <summary>Việc đang chạy, để nút không bị bấm hai lần khi WSL còn khởi động.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(RunCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(RunCommand), nameof(TestCommand), nameof(StoreCommand))]
     public partial string? Working { get; private set; }
     bool IsIdle => Working is null;
     internal TimeSpan Pause { get; set; } = TimeSpan.FromSeconds(1);
@@ -197,6 +205,56 @@ public sealed partial class LaunchViewModel : ObservableObject
         Working = null;
     }
 
+    /// <summary>Xem thư mục còn đó và chương trình của từng lệnh đã cài chưa. Không chạy lệnh nào.</summary>
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    public async Task TestAsync()
+    {
+        if (Selected is not { } project) return;
+        Working = "Đang kiểm tra " + project.Name + "…";
+        try
+        {
+            var found = await launcher.MissingAsync(project);
+            string[] names = [.. project.Commands.Where(command => found.Contains(command.Id)).Select(command => command.Label)];
+            toast(names.Length == 0 ? "Thư mục và mọi lệnh đều sẵn sàng." : "Chưa cài trong Linux: " + string.Join(", ", names) + ".", null, null);
+            if (Selected?.Id != project.Id) return;
+            missing = found;
+            OnPropertyChanged(nameof(Commands));
+        }
+        catch (LaunchProblem ex) { toast(ex.Message, null, null); }
+        finally { Working = null; }
+    }
+
+    [RelayCommand]
+    public void MakeShortcut(ProjectCommand command)
+    {
+        if (Selected is not { } project) return;
+        try { launcher.CreateShortcut(project, command); toast("Đã tạo lối tắt “" + project.Name + " - " + command.Label + "” ngoài Desktop.", null, null); }
+        catch (LaunchProblem ex) { toast(ex.Message, null, null); }
+    }
+
+    // ---- Cài đặt ----
+
+    static readonly string[] Terminals = ["auto", "windows-terminal", "console"];
+
+    public int TerminalIndex
+    {
+        get => Math.Max(0, Array.IndexOf(Terminals, options.Terminal));
+        set { if (value >= 0 && value != TerminalIndex) Save(options with { Terminal = Terminals[value] }); }
+    }
+
+    public bool KeepOpen
+    {
+        get => options.KeepOpen;
+        set { if (value != options.KeepOpen) Save(options with { KeepOpen = value }); }
+    }
+
+    void Save(LaunchOptions changed)
+    {
+        try { book.Save(changed); }
+        catch (LaunchProblem ex) { toast(ex.Message, null, null); }
+        Reload();
+    }
+
     // ---- Sửa danh sách ----
 
     [RelayCommand]
@@ -239,22 +297,37 @@ public sealed partial class LaunchViewModel : ObservableObject
     public bool ShowEditor => IsEditing && !HasProblem;
 
     [RelayCommand]
-    public void Edit() { if (Selected is { } project) Editor = new ProjectEditor(project); }
+    public void Edit() { if (Selected is { } project) Editor = new ProjectEditor(project, parent); }
 
     [RelayCommand]
     public void Add()
     {
         if (HasProblem) return;
         Cancel();
-        Editor = new ProjectEditor(null);
+        Editor = new ProjectEditor(null, parent);
     }
 
-    [RelayCommand]
-    public void Store()
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    public async Task StoreAsync()
     {
-        if (Editor is not { } editor) return;
+        if (Editor is not { } editor || !IsIdle) return;
         var project = editor.Read();
-        if (Try(() => { if (editor.IsNew) book.Add(project); else book.Update(editor.Start, project); }, project.Id)) Editor = null;
+        if (editor.IsNew && editor.Url.Trim() is { Length: > 0 } url)
+        {
+            try
+            {
+                ProjectBook.Check(project);
+                RepoClone.Check(url, project.Path);
+                Working = "Đang tải " + project.Name + " về. Kho lớn có thể mất vài phút…";
+                await launcher.CloneAsync(project, url);
+            }
+            catch (LaunchProblem ex) { toast(ex.Message, null, null); return; }
+            finally { Working = null; }
+            // Đã tải xong. Nếu bước ghi danh sách hỏng thì lần Lưu sau không tải lại.
+            editor.Url = "";
+            toast("Đã tải xong " + project.Name + ".", null, null);
+        }
+        if (Try(() => { if (editor.IsNew) book.Add(project); else book.Update(editor.Start, project); }, project.Id) && Editor == editor) Editor = null;
     }
 
     /// <summary>Đóng phần sửa. Có thay đổi thì vẫn lấy lại được.</summary>
@@ -282,10 +355,12 @@ public sealed partial class CommandDraft : ObservableObject
 public sealed partial class ProjectEditor : ObservableObject
 {
     readonly Project start, untouched;
+    readonly string parent;
     internal Project Start => start;
 
-    internal ProjectEditor(Project? project)
+    internal ProjectEditor(Project? project, string parent)
     {
+        this.parent = parent;
         IsNew = project is null;
         start = project ?? new Project(NewId(), "", "", "", "", false, OpenMode.Terminal,
             [new("codex", "Codex", "codex"), new("claude", "Claude Code", "claude")], "codex", null);
@@ -304,6 +379,15 @@ public sealed partial class ProjectEditor : ObservableObject
     public bool IsNew { get; }
     public string Heading => IsNew ? "Thêm dự án" : "Sửa " + start.Name;
     public ObservableCollection<CommandDraft> Commands { get; } = [];
+
+    /// <summary>Địa chỉ kho mã cần tải về trước khi thêm. Để trống khi thư mục đã có sẵn.</summary>
+    [ObservableProperty]
+    public partial string Url { get; set; } = "";
+    partial void OnUrlChanged(string oldValue, string newValue)
+    {
+        // Chỉ điền hộ khi người dùng chưa tự gõ đường dẫn khác.
+        if (Path.Length == 0 || Path == RepoClone.Suggest(oldValue ?? "", parent)) Path = RepoClone.Suggest(newValue, parent);
+    }
 
     [ObservableProperty]
     public partial string Name { get; set; }
@@ -326,7 +410,7 @@ public sealed partial class ProjectEditor : ObservableObject
         if (command.IsDefault && Commands.Count > 0) Commands[0].IsDefault = true;
     }
 
-    internal bool IsChanged => !Read().Same(untouched);
+    internal bool IsChanged => Url.Trim().Length > 0 || !Read().Same(untouched);
 
     internal Project Read()
     {

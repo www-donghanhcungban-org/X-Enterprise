@@ -460,6 +460,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsSettingsOpen { get; set; }
+    partial void OnIsSettingsOpenChanged(bool value) { if (value) Launch.Reload(); }
 
     [ObservableProperty]
     public partial bool IsHelpOpen { get; set; }

@@ -26,7 +26,8 @@ public sealed record Project(string Id, string Name, string Path, string Distro,
 /// <summary>Cách mở terminal, đặt trong bản X-Launch riêng: auto, windows-terminal hoặc console.</summary>
 public sealed record LaunchOptions(string Terminal = "auto", bool KeepOpen = true);
 
-public sealed record LaunchBook(IReadOnlyList<Project> Projects, LaunchOptions Options);
+/// <param name="Parent">Nơi đặt kho mã mới tải về.</param>
+public sealed record LaunchBook(IReadOnlyList<Project> Projects, LaunchOptions Options, string Parent);
 
 /// <summary>
 /// Danh sách dự án của X-Launch. Dùng chung config.json với bản X-Launch riêng, nên chỉ sửa đúng phần mình biết
@@ -53,7 +54,8 @@ public sealed partial class ProjectBook(string folder)
         {
             var options = root["settings"] as JsonObject;
             return new([.. Projects(root).OfType<JsonObject>().Select(Parse)],
-                new(Text(options, "terminal") is { Length: > 0 } terminal ? terminal : "auto", options?["keepOpen"]?.GetValue<bool>() ?? true));
+                new(Text(options, "terminal") is { Length: > 0 } terminal ? terminal : "auto", options?["keepOpen"]?.GetValue<bool>() ?? true),
+                Text(options, "defaultProjectPath") is { Length: > 0 } parent ? parent : "~");
         }
         catch (Exception ex) when (IsBadShape(ex)) { throw Broken(ex); }
     }
@@ -121,6 +123,13 @@ public sealed partial class ProjectBook(string folder)
         });
     }
 
+    public void Save(LaunchOptions options) => ChangeRoot(root =>
+    {
+        if (root["settings"] is not JsonObject settings) root["settings"] = settings = new JsonObject { ["theme"] = "dark", ["defaultProjectPath"] = "~" };
+        settings["terminal"] = options.Terminal;
+        settings["keepOpen"] = options.KeepOpen;
+    });
+
     public void MarkOpened(string id, DateTimeOffset now) => Change(projects =>
     {
         if (Find(projects, id) is { } found) found["lastOpened"] = now.UtcDateTime.ToString("o", CultureInfo.InvariantCulture);
@@ -180,7 +189,9 @@ public sealed partial class ProjectBook(string folder)
     }
 
     /// <summary>Bản X-Launch riêng giữ cấu hình trong bộ nhớ và ghi đè cả tệp, nên lúc nó mở thì không ghi từ đây.</summary>
-    void Change(Action<JsonArray> change, bool backup = true)
+    void Change(Action<JsonArray> change, bool backup = true) => ChangeRoot(root => change(Projects(root)), backup);
+
+    void ChangeRoot(Action<JsonObject> change, bool backup = true)
     {
         LocalFiles.Writable(folder);
         using var single = Hold();
@@ -189,7 +200,7 @@ public sealed partial class ProjectBook(string folder)
         try
         {
             int before = Projects(root).Count;
-            change(Projects(root));
+            change(root);
             if (Projects(root).Count is var after && after > before && after > MostProjects) throw new LaunchProblem("Danh sách chỉ chứa được " + MostProjects + " dự án. Bỏ bớt để thêm.");
         }
         catch (Exception ex) when (IsBadShape(ex)) { throw Broken(ex); }

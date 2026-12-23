@@ -100,20 +100,28 @@
         </StackPanel>
 
         <StackPanel Spacing="4">
-          <TextBlock Classes="heading" Text="Lệnh" Margin="0,0,0,4" />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="heading" Text="Lệnh" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="flat" Content="Kiểm tra" Command="{Binding TestCommand}" ToolTip.Tip="Xem thư mục còn đó và các lệnh đã được cài chưa" />
+          </Grid>
           <ItemsControl ItemsSource="{Binding Commands}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="l:CommandRow">
                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,9">
-                  <Grid ColumnDefinitions="*,Auto">
+                  <Grid ColumnDefinitions="*,Auto,Auto">
                     <StackPanel Spacing="3" VerticalAlignment="Center">
                       <StackPanel Orientation="Horizontal" Spacing="10">
                         <TextBlock Text="{Binding Command.Label}" FontWeight="Medium" />
+                        <TextBlock Text="Chưa cài" FontSize="12.5" Foreground="{DynamicResource Warn}" VerticalAlignment="Center" IsVisible="{Binding IsMissing}" />
                         <TextBlock Text="Mặc định" FontSize="12.5" Foreground="{DynamicResource Mint}" VerticalAlignment="Center" IsVisible="{Binding IsDefault}" />
                       </StackPanel>
                       <TextBlock Classes="faint" Text="{Binding Command.Command}" FontFamily="{StaticResource MonoFont}" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <Button Grid.Column="1" Classes="pill" Content="Chạy" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.HelpText="{Binding Command.Label}"
+                    <Button Grid.Column="1" Classes="square" Margin="16,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Tạo lối tắt ngoài Desktop" AutomationProperties.Name="Tạo lối tắt ngoài Desktop"
+                            Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).MakeShortcutCommand}" CommandParameter="{Binding Command}">
+                      <c:Icon Data="{StaticResource IconShortcut}" />
+                    </Button>
+                    <Button Grid.Column="2" Classes="pill" Content="Chạy" Margin="6,0,0,0" VerticalAlignment="Center" AutomationProperties.HelpText="{Binding Command.Label}"
                             Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).RunCommand}" CommandParameter="{Binding Command}" />
                   </Grid>
                 </Border>
@@ -129,6 +137,11 @@
           <DataTemplate DataType="l:ProjectEditor">
             <StackPanel Spacing="16">
               <TextBlock Text="{Binding Heading}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <StackPanel Spacing="6" IsVisible="{Binding IsNew}">
+                <TextBlock Text="Tải từ Git" />
+                <TextBox x:Name="EditUrl" Classes="field" Text="{Binding Url}" MaxLength="2048" PlaceholderText="https://github.com/ten/kho.git" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Địa chỉ kho mã" />
+                <TextBlock Classes="faint" TextWrapping="Wrap" Text="Để trống nếu thư mục đã có sẵn trên máy." />
+              </StackPanel>
               <StackPanel Spacing="6">
                 <TextBlock Text="Thư mục" />
                 <TextBox x:Name="EditPath" Classes="field" Text="{Binding Path}" MaxLength="2048" PlaceholderText="C:\X-Enterprise hoặc ~/du-an" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Thư mục" />
@@ -180,6 +193,7 @@
               <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
                 <Button Classes="main" Content="Lưu" Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).StoreCommand}" />
                 <Button Classes="flat" Content="Huỷ" Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).CancelCommand}" ToolTip.Tip="Esc" />
+                <TextBlock Classes="faint" Text="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).Working}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
             </StackPanel>
           </DataTemplate>

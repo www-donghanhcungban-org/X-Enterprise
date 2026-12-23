@@ -13,6 +13,11 @@ public interface ILauncher
     Task EditorAsync(Project project);
     /// <summary>Đường dẫn Windows của thư mục dự án, để mở trong trang Tệp.</summary>
     Task<string> FolderAsync(Project project);
+    /// <summary>Mã các lệnh mà chương trình của nó chưa có trong Linux. Không chạy lệnh nào. Ném lỗi khi không vào được thư mục.</summary>
+    Task<IReadOnlyList<string>> MissingAsync(Project project);
+    /// <summary>Tải kho mã về đúng thư mục của dự án.</summary>
+    Task CloneAsync(Project project, string url);
+    void CreateShortcut(Project project, ProjectCommand command);
 }
 
 /// <summary>Đường dẫn dự án được lưu theo kiểu Linux. Ổ đĩa Windows nằm dưới /mnt, nên nhập kiểu nào cũng lưu được.</summary>
@@ -179,6 +184,36 @@ public sealed partial class SystemLauncher : ILauncher
         if (code == 44) throw Missing(project);
         return code == 0 && output.Trim() is { Length: > 0 } path ? path : throw new LaunchProblem("Chưa mở được thư mục. " + error);
     }
+
+    [GeneratedRegex(@"\A\s*([A-Za-z0-9_./+][A-Za-z0-9_./+-]*)(?:\s|\z)")]
+    private static partial Regex Program { get; }
+
+    /// <summary>In ra mã lệnh có chương trình chưa cài. Lệnh mở đầu bằng cú pháp shell thì bỏ qua, vì không đoán chắc được.</summary>
+    internal static string Probe(Project project) => Enter(project.Path, hold: false) + string.Concat(project.Commands
+        .Select(command => (command.Id, Name: Program.Match(command.Command).Groups[1].Value)).Where(command => command.Name.Length > 0)
+        .Select(command => "command -v -- " + Quote(command.Name) + " >/dev/null 2>&1 || printf '\\n" + Mark + "%s\\n' " + Quote(command.Id) + "\n")) + "exit 0\n";
+
+    const string Mark = "xe-thieu:";
+
+    public async Task<IReadOnlyList<string>> MissingAsync(Project project)
+    {
+        var (code, output, error) = await HiddenAsync(Arguments(await DistroAsync(project), Probe(project)), 20);
+        if (code == 44) throw Missing(project);
+        if (code != 0) throw new LaunchProblem("Chưa kiểm tra được. " + error);
+        return [.. output.Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith(Mark, StringComparison.Ordinal)).Select(line => line[Mark.Length..])];
+    }
+
+    public async Task CloneAsync(Project project, string url)
+    {
+        RepoClone.Check(url, project.Path);
+        string[] arguments = Arguments(await DistroAsync(project), RepoClone.Script(url, project.Path));
+        int bash = Array.IndexOf(arguments, "bash");
+        // Môi trường sạch: không nạp .bashrc, và tự dừng khi quá lâu.
+        var (code, _, _) = await HiddenAsync([.. arguments[..bash], "/usr/bin/env", "-u", "BASH_ENV", "-u", "ENV", "/usr/bin/timeout", "--kill-after=5s", "600s", "/bin/bash", "--noprofile", "--norc", "-c", arguments[^1]], 615);
+        if (code != 0) throw new LaunchProblem(RepoClone.Explain(code));
+    }
+
+    public void CreateShortcut(Project project, ProjectCommand command) => Shortcut.Create(project, command);
 
     static LaunchProblem Missing(Project project) => new("Không thấy thư mục " + ProjectPath.Show(project.Path) + ". Kiểm tra lại đường dẫn của dự án.");
 
