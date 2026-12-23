@@ -41,6 +41,10 @@
 - Tra cứu trực tiếp khi xác định được tệp hoặc ô duy nhất. Bộ chọn thử nghiệm chỉ chạy khi gọi `/lora`.
 - Hồ sơ dùng `workspaces/projects/`. Sao lưu và đối chiếu trước khi chuyển thủ công từ `projects/`.
 
+### Removed
+
+- Bản X-Launch riêng dùng cửa sổ Edge, vì ứng dụng desktop đã làm đủ việc của nó. Danh sách dự án và lối tắt cũ giữ nguyên. Bộ cài thay tệp chạy cũ bằng một tệp nhỏ mở thẳng ứng dụng, và nhắc đóng bản cũ nếu nó đang chạy.
+
 ### Fixed
 
 - `prime` luôn chừa chỗ cho claim, git và PROGRESS khi có tin hoặc bàn giao dài.
