@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -47,6 +48,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     CancellationTokenSource? loading, searching;
     FileSystemWatcher? watcher;
     DispatcherTimer? settle;
+    TimeSpan took;
     bool showHidden;
 
     internal FolderTab(IFiles files, string path, bool showHidden)
@@ -94,7 +96,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     public partial bool IsSearching { get; private set; }
 
     public string FilterHint => Deep ? "Tìm cả thư mục con" : "Lọc theo tên";
-    bool Searches => Deep && !IsHome && Filter.Trim().Length > 0;
+    internal bool Searches => Deep && !IsHome && Filter.Trim().Length > 0;
 
     [ObservableProperty]
     public partial SortKey Sort { get; private set; }
@@ -194,6 +196,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         var mine = loading = new CancellationTokenSource();
         string path = Path;
         IsLoading = true;
+        var clock = Stopwatch.StartNew();
         try
         {
             var found = path == Home ? await Task.Run(files.Drives) : await files.ListAsync(path, mine.Token);
@@ -210,6 +213,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
             Problem = problem.Message;
         }
         IsLoading = false;
+        took = clock.Elapsed;
         if (Searches && Problem is null) await SearchAsync(fresh: false);
         else Arrange();
         // Mục cần chọn không có trong danh sách (tệp ẩn, vừa bị xoá) thì thôi, để lần đọc sau không bất ngờ nhảy tới nó.
@@ -236,6 +240,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         searching?.Cancel();
         var mine = searching = new CancellationTokenSource();
         var next = new List<FileItem>();
+        var clock = Stopwatch.StartNew();
         if (fresh) found = [];
         IsSearching = true;
         Arrange();
@@ -254,6 +259,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         catch (FileProblem problem) { if (mine == searching) Problem = problem.Message; }
         if (mine != searching) return;
         found = next;
+        took = clock.Elapsed;
         IsSearching = false;
         Arrange();
     }
@@ -312,16 +318,23 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or PlatformNotSupportedException) { }
     }
 
+    static readonly TimeSpan Calm = TimeSpan.FromMilliseconds(500);
+
     void OnDiskChanged(object sender, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() =>
     {
         if (sender != watcher) return;
         // Chép nhiều tệp phát ra hàng nghìn sự kiện; đọc lại nhiều nhất hai lần mỗi giây.
-        settle ??= new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (timer, tick) =>
+        settle ??= new DispatcherTimer(Calm, DispatcherPriority.Background, (_, _) =>
         {
-            ((DispatcherTimer)timer!).Stop();
+            // Lượt đang chạy phải được xong. Cắt ngang thì thư mục bị ghi liên tục không bao giờ hiện kết quả.
+            if (IsLoading || IsSearching) return;
+            settle!.Stop();
             _ = RefreshAsync();
         });
-        if (!settle.IsEnabled) settle.Start();
+        if (settle.IsEnabled) return;
+        // Lượt trước lâu bao nhiêu thì nghỉ bấy nhiêu, để cây thư mục lớn không bị quét liên tục.
+        settle.Interval = took > Calm ? took : Calm;
+        settle.Start();
     });
 
     public void Dispose()
@@ -637,17 +650,17 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         if (move && paths.All(p => string.Equals(Path.GetDirectoryName(p), folder, StringComparison.OrdinalIgnoreCase))) return false;
         bool done = false;
         string[] targets = [.. paths.Select(path => Path.Combine(folder, Path.GetFileName(path)))];
-        string?[] homes = [.. paths.Select(Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase)];
         await Try(async () =>
         {
             // Trùng tên thì người dùng có thể chọn ghi đè; lúc đó chuyển ngược lại không trả được tệp đã bị đè.
-            bool simple = move && homes is [not null] && !await Task.Run(() => targets.Any(Exists));
+            // Hai tệp trùng tên từ hai thư mục cũng vậy.
+            bool simple = move && targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() == targets.Length && !await Task.Run(() => targets.Any(Exists));
             done = await files.TransferAsync(paths, folder, move, Owner);
             if (!done || !(tell || move)) return;
             string what = paths.Count == 1 ? "“" + Path.GetFileName(paths[0]) + "”" : paths.Count + " mục";
             string text = (move ? "Đã chuyển " : "Đã chép ") + what + " vào “" + (Path.GetFileName(folder) is { Length: > 0 } name ? name : folder) + "”.";
             bool undoable = simple && await Task.Run(() => targets.All(Exists) && !paths.Any(Exists));
-            toast(text, undoable ? "Hoàn tác" : null, undoable ? () => _ = UndoMoveAsync(targets, homes[0]!) : null);
+            toast(text, undoable ? "Hoàn tác" : null, undoable ? () => _ = UndoMoveAsync(targets, paths) : null);
         });
         await Current.RefreshAsync();
         return done;
@@ -655,9 +668,17 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         bool Exists(string path) => files.FileExists(path) || files.FolderExists(path);
     }
 
-    async Task UndoMoveAsync(string[] paths, string folder)
+    /// <summary>Trả từng tệp về đúng thư mục cũ của nó.</summary>
+    async Task UndoMoveAsync(IReadOnlyList<string> moved, IReadOnlyList<string> before)
     {
-        await Try(async () => { if (await files.TransferAsync(paths, folder, move: true, Owner)) Say("Đã trả về chỗ cũ."); });
+        bool all = true;
+        foreach (var home in moved.Zip(before).GroupBy(pair => Path.GetDirectoryName(pair.Second)!, StringComparer.OrdinalIgnoreCase))
+        {
+            bool back = false;
+            await Try(async () => back = await files.TransferAsync([.. home.Select(pair => pair.First)], home.Key, move: true, Owner));
+            all &= back;
+        }
+        if (all) Say("Đã trả về chỗ cũ.");
         await Current.RefreshAsync();
     }
 

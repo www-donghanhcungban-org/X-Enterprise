@@ -203,11 +203,14 @@ public sealed partial class LocalFiles : IFiles
 
     public Task<bool> RecycleAsync(IReadOnlyList<string> paths, nint owner) => Shell(Delete, paths, null, owner);
 
-    public Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, nint owner)
+    public async Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, nint owner)
     {
         foreach (string path in paths)
             if (Inside(folder, path)) throw new FileProblem("Không thể đưa “" + Path.GetFileName(path) + "” vào chính nó.");
-        return Shell(move ? Move : Copy, paths, folder, owner);
+        // Thư mục đích không còn thì Windows lặng lẽ đổi tên tệp thành tên thư mục đó.
+        if (!await Task.Run(() => Directory.Exists(folder)))
+            throw new FileProblem("Không còn thấy thư mục “" + folder + "”, nên chưa " + (move ? "chuyển" : "chép") + " gì.");
+        return await Shell(move ? Move : Copy, paths, folder, owner);
     }
 
     /// <summary>Thư mục đích nằm trong (hoặc chính là) mục đang chuyển.</summary>
