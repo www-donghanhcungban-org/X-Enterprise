@@ -9,7 +9,7 @@ public sealed partial class CleanRow(Leftover item, Action changed) : Observable
 {
     public Leftover Item { get; } = item;
     public string Name => Item.Branch ?? "Không có nhánh";
-    public string Detail => Item.Why + (Item.Folder is { } folder ? "  ·  " + Item.Host.Show(folder) : "");
+    public string Detail => Item.Why + (Item.Folder is { } folder ? "  ·  " + Item.Host.Show(folder) : "") + (Item.Along.Length > 0 ? "  ·  xoá kèm " + Item.Along : "");
     public bool CanChoose => Item.Fate != Fate.Keep;
     public bool HasNote => Note.Length > 0;
     public long Size => Item.Files?.Size ?? 0;
@@ -174,7 +174,11 @@ public sealed partial class CleanupViewModel : ObservableObject
 
     /// <summary>Dừng sau mục đang xoá, không cắt ngang nó.</summary>
     [RelayCommand(CanExecute = nameof(IsDeleting))]
-    public void Stop() => stopping = true;
+    public void Stop()
+    {
+        stopping = true;
+        Working = "Sẽ dừng sau mục đang xoá…";
+    }
 
     [RelayCommand]
     public async Task DeleteAsync()
@@ -195,7 +199,7 @@ public sealed partial class CleanupViewModel : ObservableObject
                 results[row] = result;
                 if (result.BranchGone) Lost = [.. Lost, row.Item];
                 if (result.Problem is null) continue;
-                row.Note = result.Problem;
+                row.Note = (result.FolderGone ? "Đã xoá thư mục. " : "") + result.Problem;
                 row.IsChosen = false;
             }
         }

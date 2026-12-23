@@ -19,13 +19,15 @@ sealed class Twist(IGitHost inner) : IGitHost
     public Task<IReadOnlyList<string>> FindAsync() => inner.FindAsync();
     public async Task<GitResult> GitAsync(string folder, IReadOnlyList<string> arguments, int seconds)
     {
-        string command = arguments[0].StartsWith('-') ? arguments[1] : arguments[0] is "worktree" or "branch" ? arguments[0] + " " + arguments[1] : arguments[0];
+        string command = arguments[0] is "worktree" or "branch" ? arguments[0] + " " + arguments[1] : arguments[0];
         await Before(command);
         return Answer(command) ?? await inner.GitAsync(folder, arguments, seconds);
     }
     public Task<Walk?> WalkAsync(string folder) => inner.WalkAsync(folder);
     public Task<bool> HasAnyAsync(string folder, IReadOnlyList<string> names) => inner.HasAnyAsync(folder, names);
-    public Task<bool> InUseAsync(string folder) => inner.InUseAsync(folder);
+    public List<string> Asked { get; } = [];
+    public bool? InUse { get; set; }
+    public Task<bool> InUseAsync(string folder) { Asked.Add(folder); return InUse is { } said ? Task.FromResult(said) : inner.InUseAsync(folder); }
     public async Task<bool> GoneAsync(string folder) => await inner.GoneAsync(folder) && Gone != false;
     public Task<string?> DiskAsync() => inner.DiskAsync();
 }
@@ -215,6 +217,9 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
     [InlineData("build/.env", Fate.Look, "Có tệp ngoài Git, xoá là mất: build/.env.")]
     [InlineData("phu/build/a.o", Fate.Look, "Có tệp ngoài Git, xoá là mất: phu/build/.")]
     [InlineData("phu/a.pyc", Fate.Ready, "")]
+    [InlineData("build/hồ sơ.zip", Fate.Look, "Có tệp ngoài Git, xoá là mất: build/hồ sơ.zip.")]
+    [InlineData("node_modules/ban-ve.dwg", Fate.Look, "Có tệp ngoài Git, xoá là mất: node_modules/ban-ve.dwg.")]
+    [InlineData("node_modules/goi/README.md", Fate.Ready, "")]
     [InlineData("node_modules/a/b.js", Fate.Ready, "")]
     public async Task Files_in_the_folder_decide_what_happens(string file, Fate fate, string note)
     {
@@ -344,7 +349,10 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
     {
         string repo = await Seed();
         Write("khoá", "kho-squash", ".env");
-        Assert.Null((await Work.DeleteAsync((await Find(repo, "gop-squash"))!)).Problem);
+        Write("1", "kho-squash", "node_modules", "a", "b.js");
+        var item = (await Find(repo, "gop-squash"))!;
+        Assert.Equal("node_modules/", item.Along);
+        Assert.Null((await Work.DeleteAsync(item)).Problem);
         Assert.False(Directory.Exists(At("kho-squash")));
     }
 
@@ -436,6 +444,52 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         Assert.False(result.BranchGone);
         Assert.StartsWith("Mới xoá được một phần, còn sót tệp ở", result.Problem);
         Assert.NotNull(await Find(repo, "gop-squash"));
+    }
+
+    [Fact]
+    public async Task A_refusal_is_not_called_a_deletion()
+    {
+        string repo = await Seed();
+        var twist = new Twist(host);
+        var item = (await Find(repo, "gop-squash", twist))!;
+        // Tệp mới hiện ra đúng lúc xoá: Git thật từ chối, mọi thứ còn nguyên.
+        twist.Before = command => { if (command == "worktree remove") Write("vừa viết", "kho-squash", "moi.txt"); return Task.CompletedTask; };
+        var result = await Work.DeleteAsync(item);
+        Assert.Equal((false, false), (result.BranchGone, result.FolderGone));
+        Assert.StartsWith("Git không xoá thư mục.", result.Problem);
+        Assert.True(File.Exists(At("kho-squash", "squash.txt")));
+    }
+
+    [Fact]
+    public async Task A_loose_folder_with_unknown_history_is_not_offered()
+    {
+        string repo = await Seed();
+        await Run(At("kho-squash"), "switch", "-q", "--detach");
+        pulls = [];
+        var twist = new Twist(host) { Answer = command => command == "merge-base" ? new(-1, "", "hỏng") : null };
+        Assert.Null(await Find(repo, null, twist));
+    }
+
+    [Fact]
+    public async Task Ubuntu_is_asked_about_a_windows_folder()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Đường dẫn Windows");
+        string repo = await Seed();
+        var linux = new Twist(host) { InUse = true };
+        var both = new LocalGit(Git, root) { Linux = linux };
+        var item = (await Find(repo, "gop-squash", both))!;
+        Assert.Contains("đang dùng", (await Work.DeleteAsync(item)).Problem);
+        Assert.Equal("/mnt/c" + At("kho-squash")[2..].Replace('\\', '/'), Assert.Single(linux.Asked), ignoreCase: true);
+        Assert.True(File.Exists(At("kho-squash", "squash.txt")));
+    }
+
+    [Fact]
+    public async Task Output_held_by_a_child_is_an_error()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Dùng cmd");
+        string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        Assert.False((await GitHosts.RunAsync(cmd, ["/c", "start", "/b", "ping", "-n", "6", "127.0.0.1"])).Ok);
+        Assert.True((await GitHosts.RunAsync(cmd, ["/c", "echo", "a"])).Ok);
     }
 
     [Fact]
@@ -569,6 +623,16 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         Assert.Contains("còn sót tệp", clean.Groups.Single().Rows.Single(row => row.Name == "gop-squash").Note);
         Assert.NotNull(await Find(repo, "gop-squash"));
         Assert.StartsWith("Chưa xoá trọn mục nào.", window.Model.Toast);
+
+        // Thư mục đã mất mà nhánh còn thì phải nói cả hai.
+        twist.Gone = null;
+        await Run(repo, "worktree", "add", "-q", At("kho-squash"), "gop-squash");
+        await clean.ScanAsync();
+        twist.Answer = command => command == "branch -D" ? new(-1, "", "packed-refs.lock") : null;
+        foreach (var row in clean.Groups.Single().Rows) row.IsChosen = row.Name == "gop-squash";
+        clean.Ask();
+        await clean.DeleteAsync();
+        Assert.StartsWith("Đã xoá thư mục. Git không xoá nhánh.", clean.Groups.Single().Rows.Single(row => row.Name == "gop-squash").Note);
 
         twist.Answer = _ => throw new InvalidOperationException("nổ");
         await clean.ScanAsync();

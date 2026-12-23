@@ -84,7 +84,7 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
   - Không chọn sẵn, phải tự đánh dấu: thư mục có tệp ngoài Git như `.env` hay bản vẽ để nhờ trong `build`, thư mục vừa dùng trong ngày.
   - Ngay trước khi xoá, ứng dụng kiểm lại từng thư mục. Có tệp nào đổi so với lúc quét thì dừng.
   - Nhánh vừa xoá nằm trên trang kèm mã commit, bấm **Lấy lại nhánh** để dựng lại, tới lần quét sau. Thư mục thì không lấy lại được.
-  - Chỗ xoá trong Ubuntu chỉ về lại Windows sau khi thu gọn ổ ảo của WSL. Trang có ghi ổ ảo đang chiếm bao nhiêu.
+  - Chỗ xoá trong Ubuntu có thể chưa về lại Windows ngay, vì nó nằm trong ổ ảo của WSL. Trang có ghi ổ ảo đang chiếm bao nhiêu. Ứng dụng không tự thu gọn ổ ảo, vì việc đó có báo cáo làm hỏng đĩa ([WSL #42545](https://github.com/microsoft/WSL/issues/42545)). Sao lưu trước khi tự làm.
 - Khi bản X-Launch riêng đang mở, trang này vẫn mở được dự án nhưng không lưu thay đổi, để hai bên không ghi đè nhau.
 
 Nhập và xuất cấu hình, sao chép lệnh khởi chạy, đổi thư mục mặc định cho dự án mới vẫn ở bản riêng.

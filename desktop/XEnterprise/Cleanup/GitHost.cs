@@ -13,8 +13,9 @@ public sealed record GitResult(int Code, string Output, string Error)
 }
 
 /// <summary>Dấu vết của mọi tệp trong một thư mục, để biết có gì đổi giữa lúc quét và lúc xoá.</summary>
+/// <param name="Count">Số tệp.</param>
 /// <param name="Nested">Một kho Git khác nằm bên trong, nếu có.</param>
-public sealed record Walk(long Size, string Print, string? Nested);
+public sealed record Walk(long Size, long Count, string Print, string? Nested);
 
 /// <summary>Một nơi có kho mã: Windows, hoặc một bản Linux trong WSL.</summary>
 public interface IGitHost
@@ -47,7 +48,9 @@ static class GitHosts
     public static async Task<IReadOnlyList<IGitHost>> FindAsync()
     {
         var hosts = new List<IGitHost>();
-        var linux = OperatingSystem.IsWindows() && await SystemLauncher.UbuntuAsync() is { Length: > 0 } distro ? new WslGit(distro) : null;
+        // WSL bận thì không trả lời kịp. Vẫn lấy tên từ đăng ký, để lượt quét báo lỗi thay vì lặng lẽ bỏ qua Ubuntu.
+        string distro = await SystemLauncher.UbuntuAsync() is { Length: > 0 } name ? name : WslDisks.Find().Select(one => one.Name).FirstOrDefault(one => one.StartsWith("Ubuntu", StringComparison.OrdinalIgnoreCase)) ?? "";
+        var linux = distro.Length > 0 ? new WslGit(distro) : null;
         if (Git is { } git) hosts.Add(new LocalGit(git) { Linux = linux });
         if (linux is not null) hosts.Add(linux);
         return hosts;
@@ -72,8 +75,8 @@ static class GitHosts
         try
         {
             var (code, output, error) = await HiddenProcess.RunAsync(start, seconds);
-            // Thiếu đầu ra thì coi là hỏng: “git status” không in gì nghĩa là sạch, không được đoán.
-            return output is null ? new(-1, "", "Không đọc được kết quả.") : new(code, Encoding.UTF8.GetString(output), Encoding.UTF8.GetString(error ?? []).Trim());
+            // Thiếu đầu ra hoặc thiếu lời cảnh báo thì coi là hỏng: “git status” không in gì nghĩa là sạch, không được đoán.
+            return output is null || error is null ? new(-1, "", "Không đọc được kết quả.") : new(code, Encoding.UTF8.GetString(output), Encoding.UTF8.GetString(error).Trim());
         }
         catch (TimeoutException) { return new(-1, "", "Quá lâu không trả lời."); }
         catch (Win32Exception ex) { return new(-1, "", ex.Message); }
@@ -87,7 +90,7 @@ sealed class LocalGit(string git, params string[] roots) : IGitHost
 
     public string Name => "Windows";
     /// <summary>Terminal Ubuntu có thể đang đứng trong một thư mục Windows mà Windows không hay biết.</summary>
-    public WslGit? Linux { get; init; }
+    public IGitHost? Linux { get; init; }
     public string Show(string path) => OperatingSystem.IsWindows() ? path.Replace('/', '\\') : path;
 
     public Task<GitResult> GitAsync(string folder, IReadOnlyList<string> arguments, int seconds) =>
@@ -130,7 +133,7 @@ sealed class LocalGit(string git, params string[] roots) : IGitHost
                 if (!entry.Folder) (print, count) = (unchecked(print + HashCode.Combine(entry.Path, entry.Size, entry.Time) * 31L), count + 1);
                 if (Path.GetFileName(entry.Path) is var name && (name == ".git" ? Path.GetDirectoryName(entry.Path) != root : entry.Folder && name.EndsWith(".git", StringComparison.OrdinalIgnoreCase))) nested ??= entry.Path[(root.Length + 1)..];
             }
-            return new Walk(size, count + ":" + print, nested);
+            return new Walk(size, count, print.ToString("x"), nested);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     });
@@ -220,10 +223,11 @@ sealed class WslGit(string distro, string start = "~") : IGitHost
         var said = await BashAsync("set -o pipefail\ncd -- " + SystemLauncher.Quote(folder) + " || exit 3\n" + """
             find . ! -type d -printf '%s %T@ %P\0' | sort -z | sha256sum || exit 4
             du -s -B1 . | cut -f1 || exit 5
+            find . ! -type d -printf x | wc -c || exit 5
             find . -mindepth 1 \( -path ./.git -prune -o \( -name .git -o -type d -name '*.git' \) -printf '%P' -quit \) || exit 6
             """);
-        string[] lines = said.Output.Split('\n', 3);
-        return said.Ok && lines.Length == 3 && long.TryParse(lines[1], out long size) ? new(size, lines[0], lines[2].Length > 0 ? lines[2] : null) : null;
+        string[] lines = said.Output.Split('\n', 4);
+        return said.Ok && lines.Length == 4 && long.TryParse(lines[1], out long size) && long.TryParse(lines[2], out long count) ? new(size, count, lines[0], lines[3].Length > 0 ? lines[3] : null) : null;
     }
 
     public async Task<bool> HasAnyAsync(string folder, IReadOnlyList<string> names) =>
@@ -247,8 +251,8 @@ sealed class WslGit(string distro, string start = "~") : IGitHost
 
     public async Task<string?> DiskAsync()
     {
-        if (WslDisks.Find().FirstOrDefault(one => one.Name == distro).Disk is not { Exists: true, Length: var file }) return null;
+        if (WslDisks.Find().FirstOrDefault(one => one.Name == distro).Disk is not { Exists: true } disk || WslDisks.SizeOnDisk(disk.FullName) is not { } file) return null;
         if (await BashAsync("df -B1 --output=used / | tail -1") is not { Ok: true } said || !long.TryParse(said.Output.Trim(), out long used)) return null;
-        return distro + " chiếm " + FileText.Bytes(file) + " trên Windows, bên trong đang dùng " + FileText.Bytes(used) + ". Chỗ xoá trong " + distro + " chỉ về lại Windows sau khi thu gọn ổ ảo.";
+        return distro + " chiếm " + FileText.Bytes(file) + " trên Windows, bên trong đang dùng " + FileText.Bytes(used) + ". Chỗ xoá trong " + distro + " có thể chưa về lại Windows ngay.";
     }
 }

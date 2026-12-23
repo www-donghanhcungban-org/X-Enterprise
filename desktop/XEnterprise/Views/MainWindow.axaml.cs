@@ -86,15 +86,20 @@ public sealed partial class MainWindow : Window
         { if (model is not null) model.Toast = "Chưa sao chép được, clipboard đang bận. Thử lại."; }
     }
 
-    bool warned;
+    /// <summary>Lời cảnh báo gần nhất khi đóng. Việc đang chạy khác đi thì phải cảnh báo lại.</summary>
+    string? warned;
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         // Git chạy trong Linux vẫn tải tiếp sau khi ứng dụng đóng, nhưng kho sẽ không tự vào danh sách.
-        if (!warned && e.CloseReason != WindowCloseReason.OSShutdown && model is { Launch: { } launch } && (launch.IsDownloading || launch.Cleanup.IsDeleting))
+        if (e.CloseReason != WindowCloseReason.OSShutdown && model is { Launch: { } launch } && (launch.IsDownloading || launch.Cleanup.IsDeleting))
         {
-            warned = e.Cancel = true;
-            model.Toast = (launch.Cleanup.IsDeleting ? "Đang xoá nhánh, thoát lúc này thì có thể xoá dở dang." : "Đang tải kho mã.") + " Đóng lần nữa nếu vẫn muốn thoát.";
+            string warning = (launch.Cleanup.IsDeleting ? "Đang xoá nhánh, thoát lúc này thì có thể xoá dở dang." : "Đang tải kho mã.") + " Đóng lần nữa nếu vẫn muốn thoát.";
+            if (warned != warning)
+            {
+                e.Cancel = true;
+                model.Toast = warned = warning;
+            }
         }
         base.OnClosing(e);
     }
