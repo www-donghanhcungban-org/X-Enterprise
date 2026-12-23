@@ -41,8 +41,11 @@ Source: "{#Stage}\chay_hub.pyw"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\dang-ky-tac-vu.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\addin\XmcpBridge.bundle\*"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\XmcpBridge.bundle"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: TouchSystem
 
+[InstallDelete]
+Type: files; Name: "{userprograms}\X-MCP AI-Launch.lnk"; Check: TouchSystem
+
 [Icons]
-Name: "{userprograms}\X-MCP AI-Launch"; Filename: "{app}\launcher\AI-Launch.exe"; WorkingDir: "{app}\launcher"; Check: TouchSystem
+Name: "{userprograms}\X-Launch"; Filename: "{app}\launcher\X-Launch.exe"; WorkingDir: "{app}\launcher"; Check: TouchSystem
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\dang-ky-tac-vu.ps1"" -App ""{app}"""; Flags: runhidden waituntilterminated; Check: TouchSystem; StatusMsg: "Đăng ký hub chạy nền..."

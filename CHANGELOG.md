@@ -21,6 +21,7 @@
 
 ### Changed
 
+- AI-Launch đổi tên thành X-Launch, cả tệp chạy, cửa sổ và lối tắt trong Start. Dự án, thiết lập và lối tắt cũ giữ nguyên.
 - Ứng dụng desktop đổi tên thành Explorer, tệp chạy là `X-Explorer.exe`. Dữ liệu cũ giữ nguyên chỗ.
 - `xmcp serve` và `xmcp stdio` kiểm biến môi trường lúc khởi động và thoát mã 2 nếu `XMCP_CAD_BRIDGE`, `XMCP_ALLOW_SNAPSHOTS`, `XMCP_HOME`
   hoặc `XMCP_DXF_DIR` sai; thông báo chỉ nêu tên biến. `XMCP_HOME` tương đối trước đây được nhận, nay bị từ chối.

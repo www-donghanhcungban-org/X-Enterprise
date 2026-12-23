@@ -76,13 +76,13 @@
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.ok === false && result.error) {
         let message = typeof result.error === 'string' ? result.error : result.error?.message || result.message;
-        if (!message) message = response.status === 401 || response.status === 403 ? 'Phiên kết nối đã hết hiệu lực. Hãy đóng cửa sổ và mở lại X-Enterprise.' : `Không thể hoàn tất thao tác (${response.status}).`;
+        if (!message) message = response.status === 401 || response.status === 403 ? 'Phiên kết nối đã hết hiệu lực. Hãy đóng cửa sổ và mở lại X-Launch.' : `Không thể hoàn tất thao tác (${response.status}).`;
         throw new Error(message);
       }
       return result;
     } catch (error) {
       if (error.name === 'AbortError') throw new Error('Thao tác mất nhiều thời gian hơn dự kiến. Hãy kiểm tra WSL rồi thử lại.');
-      if (error instanceof TypeError) throw new Error('Mất kết nối với X-Enterprise. Hãy kiểm tra ứng dụng đang mở rồi thử lại.');
+      if (error instanceof TypeError) throw new Error('Mất kết nối với X-Launch. Hãy kiểm tra ứng dụng đang mở rồi thử lại.');
       throw error;
     } finally { clearTimeout(timeout); }
   }
@@ -193,7 +193,7 @@
       if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    $('#app-version').textContent = `X-Enterprise · ${state.version}`;
+    $('#app-version').textContent = `X-Launch · ${state.version}`;
     renderLauncher();
     launcherHome.hidden = state.view !== 'home';
     $('#project-panel').hidden = state.view === 'vps' || !launcherHome.hidden;
@@ -216,7 +216,7 @@
       let iconName = 'plus';
       if (query) { title = 'Chưa tìm thấy dự án phù hợp'; description = `Thử tìm bằng tên, đường dẫn hoặc một phần của lệnh khác.`; iconName = 'search'; }
       else if (state.view === 'favorites') { title = 'Những dự án bạn muốn giữ gần bên'; description = 'Bấm ngôi sao trên thẻ dự án để thêm vào yêu thích.'; iconName = 'star'; }
-      else if (state.view === 'recent') { title = 'Mỗi lần bắt đầu đều được ghi nhớ'; description = 'Dự án sẽ xuất hiện ở đây sau khi bạn khởi chạy từ X-Enterprise.'; iconName = 'clock'; }
+      else if (state.view === 'recent') { title = 'Mỗi lần bắt đầu đều được ghi nhớ'; description = 'Dự án sẽ xuất hiện ở đây sau khi bạn khởi chạy từ X-Launch.'; iconName = 'clock'; }
       grid.innerHTML = `<div class="empty-state">${svg(iconName)}<h3>${esc(title)}</h3><p>${esc(description)}</p>${state.view === 'all' && !query ? `<button class="button primary small" data-empty-add>${svg('plus')}Thêm dự án đầu tiên</button>` : ''}</div>`;
       $('[data-empty-add]', grid)?.addEventListener('click', () => openEditor());
       return;
@@ -301,7 +301,7 @@
     };
     setDot($('#wsl-dot'), state.system.wslAvailable, 'WSL');
     setDot($('#terminal-dot'), state.system.terminalAvailable, 'Windows Terminal');
-    $('#config-path').textContent = state.configPath || 'Cấu hình cục bộ của X-Enterprise';
+    $('#config-path').textContent = state.configPath || 'Cấu hình cục bộ của X-Launch';
     const items = [
       ['Hệ điều hành', isWindows ? 'Windows' : state.system.platform || 'Đang kiểm tra'],
       ['WSL', state.system.wslAvailable ? 'Đã phát hiện' : 'Chưa phát hiện'],
@@ -598,12 +598,12 @@
   function deleteProject(id) {
     const project = state.config.projects.find(p => p.id === id);
     if (!project) return;
-    confirmAction({title: `Xóa ${project.name}?`, description: 'Thao tác này xóa thẻ dự án và các lệnh đã lưu trong X-Enterprise. Thư mục và mã nguồn của dự án vẫn được giữ nguyên.', action: 'Xóa dự án', danger: true, callback: async () => {
+    confirmAction({title: `Xóa ${project.name}?`, description: 'Thao tác này xóa thẻ dự án và các lệnh đã lưu trong X-Launch. Thư mục và mã nguồn của dự án vẫn được giữ nguyên.', action: 'Xóa dự án', danger: true, callback: async () => {
       const config = clone(state.config);
       config.projects = config.projects.filter(p => p.id !== id);
       await saveConfig(config);
       if ($('#project-dialog').open) $('#project-dialog').close();
-      toast(`Đã xóa ${project.name} khỏi X-Enterprise.`);
+      toast(`Đã xóa ${project.name} khỏi X-Launch.`);
     }});
   }
 
@@ -663,7 +663,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `AI-Launch-config-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `X-Launch-config-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.append(a);
       a.click();
       a.remove();
@@ -677,9 +677,9 @@
     try {
       if (file.size > 2 * 1024 * 1024) throw new Error('File cấu hình quá lớn. Hãy chọn file JSON dưới 2 MB.');
       let parsed;
-      try { parsed = JSON.parse(await file.text()); } catch (_) { throw new Error('File chưa đúng định dạng JSON. Hãy chọn file cấu hình đã xuất từ X-Enterprise.'); }
+      try { parsed = JSON.parse(await file.text()); } catch (_) { throw new Error('File chưa đúng định dạng JSON. Hãy chọn file cấu hình đã xuất từ X-Launch.'); }
       const config = parsed?.config || parsed;
-      if (!config || !Array.isArray(config.projects) || config.projects.length > 200 || config.projects.some(p => !p || typeof p.name !== 'string' || typeof p.path !== 'string' || !Array.isArray(p.commands))) throw new Error('File không có cấu trúc cấu hình X-Enterprise hợp lệ.');
+      if (!config || !Array.isArray(config.projects) || config.projects.length > 200 || config.projects.some(p => !p || typeof p.name !== 'string' || typeof p.path !== 'string' || !Array.isArray(p.commands))) throw new Error('File không có cấu trúc cấu hình X-Launch hợp lệ.');
       const countCommands = config.projects.reduce((sum, p) => sum + p.commands.length, 0);
       const extra = `<div class="confirm-summary"><div><strong>${config.projects.length}</strong><span>dự án</span></div><div><strong>${countCommands}</strong><span>lệnh đã lưu</span></div></div><div class="confirm-project-list">${config.projects.slice(0, 20).map(p => esc(p.name)).join(' · ')}${config.projects.length > 20 ? '…' : ''}</div>`;
       confirmAction({title: 'Nhập không gian của bạn?', description: `File: ${file.name}\nCấu hình này sẽ thay thế danh sách dự án hiện tại. Bạn có thể xuất cấu hình hiện tại trước khi nhập. Các lệnh chỉ chạy khi bạn bấm Khởi chạy.`, action: 'Nhập cấu hình', extra, callback: async () => {
@@ -734,12 +734,12 @@
     try { await api('heartbeat', {}, {timeout: 8000}); heartbeatFailures = 0; }
     catch (_) {
       heartbeatFailures += 1;
-      if (heartbeatFailures === 3 && state.config) toast('Kết nối với X-Enterprise đang bị gián đoạn. Hãy mở lại ứng dụng nếu thao tác không phản hồi.', 'error', 7000);
+      if (heartbeatFailures === 3 && state.config) toast('Kết nối với X-Launch đang bị gián đoạn. Hãy mở lại ứng dụng nếu thao tác không phản hồi.', 'error', 7000);
     }
   }
 
   function showConnectionError(message) {
-    $('#connection-title').textContent = 'Chưa kết nối được X-Enterprise';
+    $('#connection-title').textContent = 'Chưa kết nối được X-Launch';
     $('#connection-message').textContent = message;
     $('#retry-connection').hidden = false;
     $('#connection-overlay').hidden = false;
@@ -945,12 +945,12 @@
   ['#export-button', '#settings-export'].forEach(id => $(id).addEventListener('click', exportConfig));
   ['#import-button', '#settings-import'].forEach(id => $(id).addEventListener('click', () => $('#import-file').click()));
   $('#import-file').addEventListener('change', event => importConfig(event.target.files?.[0]));
-  $('#quit-button').addEventListener('click', () => confirmAction({title: 'Kết thúc phiên X-Enterprise?', description: 'Các terminal đã mở sẽ tiếp tục hoạt động. Cấu hình của bạn đã được lưu trên máy.', action: 'Thoát X-Enterprise', callback: async () => {
+  $('#quit-button').addEventListener('click', () => confirmAction({title: 'Kết thúc phiên X-Launch?', description: 'Các terminal đã mở sẽ tiếp tục hoạt động. Cấu hình của bạn đã được lưu trên máy.', action: 'Thoát X-Launch', callback: async () => {
     await api('quit', {});
     state.quitting = true;
     clearInterval(heartbeatTimer);
     $('#connection-title').textContent = 'Hẹn gặp ở ý tưởng tiếp theo.';
-    $('#connection-message').textContent = 'X-Enterprise đã đóng. Bạn có thể đóng cửa sổ này.';
+    $('#connection-message').textContent = 'X-Launch đã đóng. Bạn có thể đóng cửa sổ này.';
     $('#retry-connection').hidden = true;
     $('#connection-overlay').hidden = false;
     setTimeout(() => window.close(), 300);

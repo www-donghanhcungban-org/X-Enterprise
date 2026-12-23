@@ -1,6 +1,6 @@
-"""Sổ repo (T-012): thêm thủ công, nhập từ AI-Launch, ánh xạ đường dẫn WSL ↔ Windows.
+"""Sổ repo (T-012): thêm thủ công, nhập từ X-Launch, ánh xạ đường dẫn WSL ↔ Windows.
 
-Chỉ đọc `config.json` của AI-Launch và chỉ lấy `name`, `path`, `distro`; bỏ qua `commands` và mọi trường khác.
+Chỉ đọc `config.json` của X-Launch và chỉ lấy `name`, `path`, `distro`; bỏ qua `commands` và mọi trường khác.
 Hub không ghi vào repo nào: `has_xt` chỉ là phép dò sự tồn tại của thư mục `.xtemplates`.
 """
 
@@ -27,7 +27,7 @@ def _valid_distro(distro: str) -> bool:
 
 
 _SLUG_BAD = re.compile(r"[^a-z0-9._/-]+")
-_MAX_IMPORT = 200  # AI-Launch giới hạn 200 dự án; chặn file bất thường
+_MAX_IMPORT = 200  # X-Launch giới hạn 200 dự án; chặn file bất thường
 
 
 class RepoError(ValueError):
@@ -182,7 +182,7 @@ def launcher_checkout(path: str, distro: str | None) -> str:
 def import_ai_launch(
     store: Store, config_path: str | Path, *, homes: dict[str, str] | None = None
 ) -> dict[str, int]:
-    """Nhập dự án từ `config.json` của AI-Launch. Chạy lại an toàn: dự án đã nhập (cùng path+distro) bị bỏ qua.
+    """Nhập dự án từ `config.json` của X-Launch. Chạy lại an toàn: dự án đã nhập (cùng path+distro) bị bỏ qua.
 
     Trả `{"added": n, "skipped": n, "invalid": n}`.
     """
