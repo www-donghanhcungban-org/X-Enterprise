@@ -26,7 +26,10 @@ Máy nghe lại là Whisper large-v3-turbo (MIT). MMS_FA bị loại vì giấy 
 | Nghe lại | Đỉnh 4.812 MiB bộ nhớ GPU |
 | Đọc và nghe lại 2.815 ký tự, bốn đoạn | 166 giây âm thanh trong 90 giây, lệch 2,2%, cả máy dùng tới 5.831 MiB bộ nhớ GPU |
 | Dựng video 52 giây, 1080p, 30 khung/giây | 99 giây từ đầu đến cuối |
+| Dựng hình một cảnh 8 giây, giữ khung khi cảnh đứng yên | 6,0 giây, trước đó 10,9 giây, mọi khung giống hệt |
 | Âm lượng sáu video mẫu | −15,9 đến −16,2 LUFS, mục tiêu −16 |
+
+**Mã hoá bằng GPU: không dùng.** Vẽ một khung mất khoảng 50 ms, `libx264` mất 29 ms và chạy song song với việc vẽ, nên chuyển mã hoá sang GPU không rút ngắn được bao nhiêu. Bản FFmpeg đang ghim còn đòi driver NVIDIA 610 trở lên, máy phát triển đang có 596.71. Muốn nhanh hơn nữa thì giảm việc vẽ ở đoạn máy quay chuyển động.
 
 Tỷ lệ lệch là số từ máy nghe khác với văn bản. Máy nghe cũng nhầm từ đồng âm, ví dụ “dấu” thành “giấu”, nên đây là chỉ dấu để đọc lại, không phải điểm chất lượng.
 
