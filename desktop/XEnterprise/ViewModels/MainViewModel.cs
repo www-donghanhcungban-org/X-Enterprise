@@ -24,7 +24,7 @@ public sealed partial class MainViewModel : ObservableObject
     StoredChat? deleted;
     int toastNumber, refreshing;
 
-    internal MainViewModel(IChatClient client, Storage storage, Settings settings, TypingService typing, IFiles files)
+    internal MainViewModel(IChatClient client, Storage storage, Settings settings, TypingService typing, IFiles files, IStudio studio)
     {
         this.client = client;
         this.storage = storage;
@@ -58,6 +58,15 @@ public sealed partial class MainViewModel : ObservableObject
         IsSidebarOpen = settings.SidebarOpen;
         Page = settings.Page;
         Files = new FilesViewModel(files, settings, () => Save(storage.Save(settings)), ShowToast);
+        Studio = new StudioViewModel(studio, files, settings, () => Save(storage.Save(settings)), ShowToast);
+        Studio.CopyRequested += text => CopyRequested?.Invoke(text);
+        Studio.ShowInFiles += path =>
+        {
+            // Mở ở tab riêng để không mất thư mục đang xem.
+            Files.NewTab();
+            ShowPage(AppPage.Files);
+            _ = Files.GoToTextAsync(path);
+        };
         foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
         Current = Fresh();
         Rebuild();
@@ -70,12 +79,14 @@ public sealed partial class MainViewModel : ObservableObject
     // ---- Trang ----
 
     public FilesViewModel Files { get; }
+    public StudioViewModel Studio { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFiles), nameof(IsChat))]
+    [NotifyPropertyChangedFor(nameof(IsFiles), nameof(IsChat), nameof(IsStudio))]
     public partial AppPage Page { get; private set; }
     public bool IsFiles => Page == AppPage.Files;
     public bool IsChat => Page == AppPage.Chat;
+    public bool IsStudio => Page == AppPage.Studio;
 
     [RelayCommand]
     public void ShowPage(AppPage page)
@@ -514,6 +525,7 @@ public sealed partial class MainViewModel : ObservableObject
     public void Shutdown()
     {
         Files.Dispose();
+        Studio.Dispose();
         foreach (var chat in chats.Where(c => c.IsBusy).ToArray())
         {
             chat.Stop();

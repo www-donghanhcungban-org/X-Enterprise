@@ -1,0 +1,7 @@
+# Bộ đọc giọng cục bộ (launcher/voice.py). Môi trường riêng, không thuộc hub.
+# torch 2.8.0 bản CUDA 12.8 là phiên bản vieneu[cuda] yêu cầu.
+vieneu==3.9.0
+transformers>=5.25.0
+safetensors
+torch==2.8.0+cu128
+torchaudio==2.8.0+cu128

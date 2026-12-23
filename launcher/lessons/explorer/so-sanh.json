@@ -1,0 +1,28 @@
+{
+  "title": "Thanh trên cùng: trước và sau",
+  "lang": "vi",
+  "kind": "so-sanh",
+  "size": [
+    1180,
+    780
+  ],
+  "scenes": [
+    {
+      "title": "Thanh trên cùng, trước và sau",
+      "tip": "Explorer",
+      "say": "Hãy xem thanh trên cùng của Explorer đã thay đổi thế nào."
+    },
+    {
+      "image": "ban-cu.webp",
+      "after": "tro-chuyen.webp",
+      "title": "Một thanh thay cho hai",
+      "tip": "Kéo để so sánh",
+      "say": "Trước đây, thanh trên chỉ có tên ứng dụng và nút chọn mô hình. Giờ bạn chuyển trang và đổi mô hình ngay tại đó. Ở trang Tệp, các tab cũng nằm trên thanh này."
+    },
+    {
+      "title": "Chuyển trang bằng một cú bấm",
+      "tip": "Ctrl+Shift+E và Ctrl+Shift+A",
+      "say": "Chuyển trang giờ chỉ còn một cú bấm, hoặc một tổ hợp phím."
+    }
+  ]
+}

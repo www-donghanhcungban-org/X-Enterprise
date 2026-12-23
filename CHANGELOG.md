@@ -4,6 +4,8 @@
 
 ### Added
 
+- Explorer có trang Studio: đọc văn bản tiếng Việt và tiếng Anh, nhân bản giọng khi chủ giọng đồng ý, dựng video hướng dẫn với năm thể loại. Chạy trên máy bằng GPU, tự chuyển sang CPU khi GPU bận.
+- Lệnh `python -m launcher.voice` và `python -m launcher.tutorial`, cùng sáu bài mẫu về Explorer.
 - Explorer có trang Tệp: trình duyệt tệp nhiều tab trên thanh tiêu đề, lọc không dấu, ghim thư mục, khôi phục tab khi mở lại.
 - Bản mẫu ứng dụng desktop bằng Avalonia ở `desktop/`, trò chuyện qua LM Studio và gõ tiếng Việt bằng lõi X-Typing.
 - Tra cứu tệp và trích nguồn Office theo quyền dự án. Bộ nhớ theo phạm vi có bước duyệt.
@@ -22,6 +24,7 @@
 
 ### Fixed
 
+- Nhảy tới một tệp trong trang Tệp giữ đúng tệp được chọn khi danh sách đọc lại ngay sau đó.
 - Shift+Enter trong ô câu hỏi trên Windows chèn đúng một ký tự xuống dòng. Tên ứng dụng không còn đè lên nút ở góc trái.
 - Giữ dữ liệu khi gỡ bản mới. Trước khi nâng cấp, dừng hub và sao lưu toàn bộ thư mục dữ liệu. Tránh chạy trình gỡ 0.4.0 trên thư mục chứa dữ liệu.
 - Giữ hiệu lực bản sao lưu khi phát lại yêu cầu không đổi. So khớp chủ đề Unicode và mã kỹ thuật đầy đủ.

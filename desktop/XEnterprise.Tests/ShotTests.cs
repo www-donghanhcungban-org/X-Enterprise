@@ -108,7 +108,8 @@ public class ShotTests
     /// <summary>Cây thư mục giống một dự án thật: tên dài, nhiều loại tệp, số tầng để thấy cách sắp xếp.</summary>
     static string Project()
     {
-        string root = Path.Combine(Directory.CreateTempSubdirectory("xe-shot-").FullName, "DA01 Nhà máy Bình Dương");
+        // Hai cấp thư mục ở giữa đẩy tên thư mục tạm ra khỏi thanh đường dẫn, để ảnh dùng được trong video hướng dẫn.
+        string root = Path.Combine(Directory.CreateTempSubdirectory("xe-shot-").FullName, "Công trình 2026", "Khu công nghiệp Sóng Thần", "DA01 Nhà máy Bình Dương");
         foreach (string folder in new[] { "01 Bản vẽ", "02 Khối lượng", "03 Hồ sơ trình duyệt", "04 Ảnh công trường" })
             Directory.CreateDirectory(Path.Combine(root, folder));
         (string, int)[] files = [("Tầng 2 - Thông gió.dwg", 4_812_000), ("Tầng 10 - Thông gió.dwg", 6_204_000), ("Bảng khối lượng ống gió.xlsx", 218_000),
@@ -139,7 +140,7 @@ public class ShotTests
         finally
         {
             host.Model.Files.Dispose();
-            Directory.Delete(Path.GetDirectoryName(root)!, true);
+            Directory.Delete(Path.GetFullPath(Path.Combine(root, "..", "..", "..")), true);
         }
     }
 
@@ -157,11 +158,18 @@ public class ShotTests
         list.SelectedItems!.Add(host.Model.Files.Current.Items[6]);
         host.Shot(name + "-files-2-selected");
         host.Press(Key.L, RawInputModifiers.Control);
+        // Đường dẫn thật chứa tên tài khoản Windows của người chụp, không được lọt vào ảnh.
+        var box = host.Find<Avalonia.Controls.TextBox>("PathBox");
+        box.Text = @"C:\Công trình 2026\Khu công nghiệp Sóng Thần\DA01 Nhà máy Bình Dương";
+        box.SelectAll();
         host.Shot(name + "-files-3-path");
         host.Press(Key.Escape);
         host.Press(Key.F, RawInputModifiers.Control);
         host.Type("khong co");
         host.Shot(name + "-files-4-nothing");
+        host.Press(Key.Escape);
+        host.Type("tang");
+        host.Shot(name + "-files-7-filter");
         host.Press(Key.Escape);
         await host.Model.Files.GoAsync(Path.Combine(root, "Đã xoá"));
         host.Shot(name + "-files-5-missing");
@@ -178,4 +186,61 @@ public class ShotTests
         await Task.Delay(400, TestContext.Current.CancellationToken);
         host.Shot("narrow-files-2-sidebar");
     }), width: 600, height: 720, page: AppPage.Files);
+
+    static void SeedStudio(Host host)
+    {
+        host.Studio.Folder = Path.Combine(host.Folder, "Video");
+        Directory.CreateDirectory(host.Studio.Folder);
+        string[] made = ["Explorer duyệt tệp bằng nhiều tab.mp4", "Thông báo họp giao ban tuần 52.mp3", "Mẹo tìm tệp không cần dấu.mp4"];
+        for (int i = 0; i < made.Length; i++)
+        {
+            string path = Path.Combine(host.Studio.Folder, made[i]);
+            File.WriteAllText(path, "");
+            File.SetLastWriteTime(path, DateTime.Now.AddHours(-i * 20));
+        }
+    }
+
+    static async Task ShowStudio(Host host, string name)
+    {
+        var studio = host.Model.Studio;
+        await Host.Until(() => studio.IsReady);
+        studio.Script = "Kính gửi các anh chị,\n\nHọp giao ban tuần 52 bắt đầu lúc 8 giờ sáng thứ Sáu tại phòng họp tầng 3. Mỗi tổ chuẩn bị báo cáo tiến độ lắp đặt ống gió và danh sách vật tư còn thiếu.";
+        host.Shot(name + "-studio-1-read");
+        studio.ReadCommand.Execute(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        host.Studio.Say("""{"progress": 0.42, "note": "Đọc câu 1/2"}""");
+        await Host.Until(() => studio.Progress > 40);
+        host.Shot(name + "-studio-2-busy");
+        host.Studio.Say(System.Text.Json.JsonSerializer.Serialize(new { file = Path.Combine(host.Studio.Folder, "Thông báo họp giao ban tuần 52.mp3"), duration = 14.0, errors = 0.0 }));
+        host.Studio.End();
+        await Host.Until(() => !studio.IsBusy);
+        host.Shot(name + "-studio-3-result");
+        studio.DismissResult();
+        studio.Show(StudioSection.Video);
+        await Host.Until(() => studio.Picture is not null);
+        host.Shot(name + "-studio-4-video");
+        studio.Show(StudioSection.Voices);
+        studio.ToggleAdding();
+        studio.VoiceOwner = "Nguyễn Lan";
+        host.Shot(name + "-studio-5-voices");
+    }
+
+    [Theory]
+    [InlineData(ThemeChoice.Dark)]
+    [InlineData(ThemeChoice.Light)]
+    public Task Studio_page_renders(ThemeChoice theme) => Host.Run(async host =>
+    {
+        host.Model.Options.ThemeIndex = (int)theme;
+        await ShowStudio(host, theme.ToString().ToLowerInvariant());
+    }, prepare: SeedStudio, page: AppPage.Studio);
+
+    [Fact]
+    public Task Studio_fits_a_narrow_window_and_explains_setup() => Host.Run(async host =>
+    {
+        await Host.Until(() => host.Model.Studio.NeedsSetup);
+        host.Shot("narrow-studio-0-setup");
+        host.Studio.Installed = true;
+        await host.Model.Studio.Reload();
+        await ShowStudio(host, "narrow");
+    }, width: 600, height: 720, prepare: host => { SeedStudio(host); host.Studio.Installed = false; }, page: AppPage.Studio);
 }

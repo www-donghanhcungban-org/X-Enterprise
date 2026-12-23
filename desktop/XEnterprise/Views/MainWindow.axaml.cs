@@ -60,6 +60,11 @@ public sealed partial class MainWindow : Window
     void FocusPage()
     {
         if (model!.IsFiles) FilesPage.FocusList();
+        else if (model.IsStudio)
+        {
+            _ = model.Studio.LoadAsync();
+            StudioPage.FocusFirst();
+        }
         else Dispatcher.UIThread.Post(Chat.FocusComposer);
     }
 
@@ -75,7 +80,7 @@ public sealed partial class MainWindow : Window
     {
         base.OnOpened(e);
         if (model is null) return;
-        model.Files.Owner = TryGetPlatformHandle()?.Handle ?? 0;
+        model.Files.Owner = model.Studio.Owner = TryGetPlatformHandle()?.Handle ?? 0;
         FocusPage();
         _ = model.RefreshModelsAsync();
     }
@@ -93,9 +98,9 @@ public sealed partial class MainWindow : Window
     {
         if (model is null) return;
         bool control = e.KeyModifiers == KeyModifiers.Control, controlShift = e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift);
-        if (controlShift && e.Key is Key.E or Key.A)
+        if (controlShift && e.Key is Key.E or Key.A or Key.G)
         {
-            model.ShowPage(e.Key == Key.E ? AppPage.Files : AppPage.Chat);
+            model.ShowPage(e.Key switch { Key.E => AppPage.Files, Key.A => AppPage.Chat, _ => AppPage.Studio });
             e.Handled = true;
             return;
         }
@@ -103,9 +108,9 @@ public sealed partial class MainWindow : Window
         if (model.IsFiles && !covered)
         {
             if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && FilesPage.Escape() || FilesPage.Shortcut(e)) { e.Handled = true; return; }
-            // Phím của trang Trò chuyện không được chạy ngầm khi đang xem tệp.
-            if (control && e.Key is Key.M or Key.K) return;
         }
+        // Phím của trang Trò chuyện không được chạy ngầm khi đang ở trang khác.
+        if (!model.IsChat && control && e.Key is Key.M or Key.K or Key.R) return;
         switch (e.Key)
         {
             case Key.Escape when model.Current.IsRenaming || Renaming() is not null: return;
@@ -189,6 +194,13 @@ public sealed partial class MainWindow : Window
 
     void OnPlaceTabClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.OpenTab(place.Path); }
     void OnUnpinClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.TogglePin(place.Path); }
+
+    // ---- Thanh bên của Studio ----
+
+    static StudioOutput? OutputOf(object? sender) => (sender as StyledElement)?.DataContext as StudioOutput;
+    void OnOutputOpen(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) model?.Studio.Open(output); }
+    void OnOutputReveal(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) model?.Studio.Reveal(output); }
+    void OnOutputRemove(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) _ = model?.Studio.RemoveAsync(output); }
 
     ChatViewModel? Renaming() => model?.Sidebar.OfType<ChatViewModel>().FirstOrDefault(chat => chat.IsRenaming);
 

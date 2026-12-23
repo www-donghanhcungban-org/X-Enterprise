@@ -1,0 +1,89 @@
+{
+  "title": "Explorer: browse files in tabs",
+  "lang": "en",
+  "kind": "huong-dan",
+  "size": [
+    1180,
+    780
+  ],
+  "scenes": [
+    {
+      "title": "Browse files in tabs",
+      "tip": "Explorer · Files page",
+      "say": "Hello. In about a minute, you will know your way around folders and tabs in Explorer."
+    },
+    {
+      "image": "thu-muc.webp",
+      "focus": [
+        252,
+        8,
+        915,
+        48
+      ],
+      "click": [
+        901,
+        28
+      ],
+      "title": "Everything on one bar",
+      "tip": "Ctrl+T opens a tab, Ctrl+W closes it",
+      "say": "Every folder lives in its own tab, right on the title bar. Click the plus button, or press Ctrl+T, to open a new one."
+    },
+    {
+      "image": "thu-muc.webp",
+      "focus": [
+        8,
+        55,
+        240,
+        308
+      ],
+      "title": "Your folders on the left",
+      "tip": "Right-click a folder to pin it to the sidebar",
+      "say": "The sidebar holds the folders you use most. Project folders that you pin appear at the bottom of the list."
+    },
+    {
+      "image": "loc.webp",
+      "focus": [
+        938,
+        56,
+        1168,
+        90
+      ],
+      "title": "Just type to filter",
+      "tip": "Start typing while the list is active",
+      "say": "To find a file quickly, just start typing. Vietnamese names match even without accent marks."
+    },
+    {
+      "image": "duong-dan.webp",
+      "focus": [
+        398,
+        56,
+        930,
+        90
+      ],
+      "click": [
+        700,
+        73
+      ],
+      "title": "Paste a path and go",
+      "tip": "Ctrl+L, paste, then press Enter",
+      "say": "Already have a path? Press Ctrl+L, paste it, and press Enter."
+    },
+    {
+      "image": "chon.webp",
+      "focus": [
+        918,
+        744,
+        1168,
+        778
+      ],
+      "title": "Actions close at hand",
+      "tip": "Delete moves to the Recycle Bin, F2 renames",
+      "say": "Select one file or many. Cut, copy, rename and delete appear on the bar at the bottom."
+    },
+    {
+      "title": "Your tabs come back next time",
+      "tip": "Press F1 to see every shortcut",
+      "say": "The next time you open Explorer, your tabs are right where you left them. Enjoy."
+    }
+  ]
+}

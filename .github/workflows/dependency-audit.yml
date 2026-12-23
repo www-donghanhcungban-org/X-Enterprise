@@ -43,6 +43,9 @@ jobs:
           mapfile -t IGNORES < <(.venv-audit/bin/python scripts/supply_chain.py exceptions)
           wait "$!" # process substitution nuốt mã thoát: ngoại lệ quá hạn/sai định dạng phải làm đỏ bước này
           .venv-audit/bin/pip-audit --skip-editable "${IGNORES[@]}" # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
+      - name: pip-audit (môi trường riêng của giọng đọc)
+        # Chỉ đọc tệp khoá, không cài. torch bản CUDA không có trên PyPI nên bị bỏ qua, xem ADR-0007.
+        run: .venv-audit/bin/pip-audit -r requirements/voice.txt --require-hashes --disable-pip
       - name: NuGet có lỗ hổng (test add-in)
         run: |
           set -euo pipefail

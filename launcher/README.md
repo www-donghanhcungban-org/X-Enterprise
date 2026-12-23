@@ -124,6 +124,71 @@ Hai lệnh cuối chạy riêng các kiểm tra của khung. Trên Windows, trì
 
 Đo riêng bằng `python -m launcher.eval_tables` sau khi dựng trọng số D-014. Trong 12 ca bảng giả lập, Qwen gốc đúng 11 và LoRA đúng 9 khi gọi trực tiếp qua Vulkan. Cả hai chọn sai một dòng màu khi được hỏi về nét layer. Giữ LoRA theo yêu cầu. Bài đo này không chấm luồng tra Excel trực tiếp.
 
+## Giọng đọc và video hướng dẫn
+
+Dùng trong trang **Studio** của [Explorer](../desktop/README.md#trang-studio), hoặc bằng lệnh. Tất cả chạy trên máy. Lý do chọn ở [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md).
+
+Cài một lần trên Windows, cần [uv](https://docs.astral.sh/uv/) và khoảng 11 GB trống. Có GPU NVIDIA thì chạy bằng GPU, không có hoặc GPU đang bận thì chạy bằng CPU.
+
+```powershell
+python launcher\setup_voice.py
+python -m launcher.voice status
+```
+
+### Đọc văn bản
+
+```powershell
+Get-Content loi-doc.txt -Raw -Encoding utf8 | python -m launcher.voice read --voice "Ngọc Huyền" --check vi --out loi-doc.mp3
+```
+
+`--check` cho máy nghe lại và đọc lại đoạn sai. Tệp ra là `.mp3`, `.wav` hoặc `.m4a`, kèm một tệp `.json` ghi rõ giọng do AI đọc. Chèn `[cười]`, `[thở dài]` hoặc `[hắng giọng]` vào văn bản để thêm sắc thái. Đọc tiếng Anh thì giọng `Adam` rõ nhất trong 12 giọng đã đo. Sửa cách đọc từ viết tắt trong `%LOCALAPPDATA%\XMCP\voice\words.json`, cùng dạng với [voice_words.json](voice_words.json).
+
+### Nhân bản giọng
+
+Chỉ nhân bản khi chủ giọng đồng ý. Mẫu dài 3 đến 60 giây, một người nói, ít tiếng ồn.
+
+```powershell
+python -m launcher.voice enroll giong-toi --sample mau.wav --owner "Họ tên" --self
+python -m launcher.voice enroll chi-lan --sample lan.m4a --owner "Nguyễn Lan" --consent dong-y.m4a
+python -m launcher.voice forget chi-lan
+```
+
+`forget` xoá mẫu, hồ sơ đồng ý và bản nghe thử. Những tệp đã tạo bằng giọng đó vẫn còn, cần tự xoá.
+
+### Dựng video
+
+Cần thêm [X-Studio](https://github.com/www-donghanhcungban-org/X-Studio) ở `C:\X-Studio\X-Studio` đã chạy `uv sync --no-dev`. Để ở nơi khác thì đặt biến `XSTUDIO_HOME`.
+
+```powershell
+python -m launcher.tutorial list
+python -m launcher.tutorial preview launcher\lessons\explorer\vi.json --scene 2 --at 3 --out thu.png
+python -m launcher.tutorial build launcher\lessons\explorer\vi.json --voice "Ngọc Huyền"
+python -m launcher.tutorial build launcher\lessons\explorer\vi.json --kind meo --music nhac.mp3
+```
+
+Video, phụ đề `.srt`, ảnh bìa và hồ sơ `.mp4.json` nằm trong thư mục `Video` cạnh clone chính. Dựng lại chỉ ghi đè tệp do lần trước tạo ra và chưa ai sửa, nên phụ đề bạn đã chỉnh tay luôn còn. `preview` vẽ một khung hình trong khoảng một giây, tiện khi soạn bài.
+
+| Thể loại | Dùng khi |
+|---|---|
+| `huong-dan` | Chỉ từng bước. Chữ bên trái, máy quay phóng tới chỗ đang nói |
+| `gioi-thieu` | Giới thiệu nhanh. Ảnh lớn ở giữa, nền mờ theo ảnh |
+| `meo` | Một mẹo ngắn cho điện thoại. Khung dọc 9:16, phụ đề lớn |
+| `co-gi-moi` | Thông báo phiên bản mới. Từng ý hiện ra theo lời đọc |
+| `so-sanh` | Trước và sau. Thanh trượt giữa hai ảnh |
+
+Một bài là tệp JSON nằm cạnh ảnh của nó. Đặt bài của bạn trong `Video\bai-hoc\<chủ đề>\`, trang Studio thấy bài mới khi mở mục Video.
+
+| Trường của cảnh | Ý nghĩa |
+|---|---|
+| `title`, `tip`, `say` | Tiêu đề, việc cần làm, lời đọc (tối đa 18,5 giây mỗi cảnh) |
+| `image`, `after` | Ảnh chụp, ảnh sau khi đổi, cùng tỷ lệ với `size` của bài. Bỏ `image` thì cảnh chỉ có chữ lớn |
+| `focus` | Vùng cần nhấn `[trái, trên, phải, dưới]`, tính theo `size` của bài |
+| `click` | Điểm con trỏ bấm `[ngang, dọc]` |
+| `points` | Các ý hiện dần, tối đa 5 |
+| `transition` | `slide`, `push`, `zoom`, `wipe`, `fade` hoặc `none`, thay cho kiểu mặc định của thể loại |
+
+Ảnh của các bài mẫu chụp bằng `XE_SHOTS_SCALE=2 python scripts/test_desktop.py --shots THƯ_MỤC`, dùng dữ liệu giả nên không lộ hồ sơ thật.
+
 ## Máy chủ VPS
 
 Mở **Cài đặt → Máy chủ VPS**. Chọn **SSH** để mở terminal hoặc **Mở AI + SSH** để mở thêm trợ lý cục bộ. Kiểm tra đúng máy và dấu vân tay trong terminal. AI không tự đọc kết quả SSH, gửi lệnh hay tải hồ sơ lên VPS. Phiên SSH cần mạng và gửi những lệnh bạn nhập. Trạng thái có hồ sơ chỉ phản ánh tệp trên máy.

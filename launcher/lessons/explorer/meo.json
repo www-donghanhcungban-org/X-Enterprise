@@ -1,0 +1,40 @@
+{
+  "title": "Mẹo: tìm tệp không cần dấu",
+  "lang": "vi",
+  "kind": "meo",
+  "size": [
+    1180,
+    780
+  ],
+  "scenes": [
+    {
+      "image": "loc.webp",
+      "focus": [
+        938,
+        56,
+        1168,
+        90
+      ],
+      "title": "Tìm tệp không cần dấu",
+      "tip": "Gõ ngay trong danh sách",
+      "say": "Mẹo nhanh! Trong Explorer, bạn cứ gõ tên tệp, không cần dấu."
+    },
+    {
+      "image": "loc.webp",
+      "focus": [
+        256,
+        122,
+        1168,
+        226
+      ],
+      "title": "Chỉ còn đúng tệp cần tìm",
+      "tip": "Esc để xoá bộ lọc",
+      "say": "Danh sách rút gọn còn đúng các tệp khớp."
+    },
+    {
+      "title": "Enter hai lần là mở",
+      "tip": "Esc để bỏ lọc",
+      "say": "Nhấn Enter hai lần là tệp đầu tiên mở ra. Quá nhanh!"
+    }
+  ]
+}

@@ -40,6 +40,13 @@
                 <TextBlock Text="Trò chuyện" IsVisible="{Binding !IsNarrow}" />
               </StackPanel>
             </Button>
+            <Button Classes="page" Classes.current="{Binding IsStudio}" Command="{Binding ShowPageCommand}" CommandParameter="{x:Static s:AppPage.Studio}"
+                    ToolTip.Tip="Studio: giọng đọc và video (Ctrl+Shift+G)" AutomationProperties.Name="Studio">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <c:Icon Data="{StaticResource IconStudio}" Size="16" />
+                <TextBlock Text="Studio" IsVisible="{Binding !IsNarrow}" />
+              </StackPanel>
+            </Button>
           </StackPanel>
         </Border>
 
@@ -69,6 +76,15 @@
             <c:Icon Data="{StaticResource IconNew}" Size="16" />
           </Button>
         </c:TrailingPanel>
+
+        <!-- Ba mục của Studio -->
+        <Border Grid.Column="2" Classes="pages" HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{Binding IsStudio}">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="page" Classes.current="{Binding Studio.IsRead}" Command="{Binding Studio.ShowCommand}" CommandParameter="{x:Static vm:StudioSection.Read}" Content="Đọc" />
+            <Button Classes="page" Classes.current="{Binding Studio.IsVideo}" Command="{Binding Studio.ShowCommand}" CommandParameter="{x:Static vm:StudioSection.Video}" Content="Video" />
+            <Button Classes="page" Classes.current="{Binding Studio.IsVoices}" Command="{Binding Studio.ShowCommand}" CommandParameter="{x:Static vm:StudioSection.Voices}" Content="Giọng" />
+          </StackPanel>
+        </Border>
 
         <!-- Chọn model cho trò chuyện -->
         <Button Grid.Column="2" x:Name="ModelButton" Classes="pill" HorizontalAlignment="Left" IsVisible="{Binding IsChat}" VerticalAlignment="Center"
@@ -137,6 +153,38 @@
                   </DataTemplate>
                 </ItemsControl.DataTemplates>
               </ItemsControl>
+            </ScrollViewer>
+
+            <!-- Tệp Studio đã tạo -->
+            <ScrollViewer IsVisible="{Binding IsStudio}" HorizontalScrollBarVisibility="Disabled">
+              <Panel>
+                <ItemsControl x:Name="OutputList" ItemsSource="{Binding Studio.Outputs}" Margin="8,0,8,12">
+                  <ItemsControl.DataTemplates>
+                    <DataTemplate DataType="vm:GroupHeader">
+                      <TextBlock Classes="faint" Text="{Binding Title}" Margin="10,14,0,6" FontWeight="Medium" />
+                    </DataTemplate>
+                    <DataTemplate DataType="vm:StudioOutput">
+                      <Button Classes="row" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Studio.OpenCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding Path}">
+                        <Button.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="Mở" Click="OnOutputOpen" />
+                            <MenuItem Header="Xem trong trang Tệp" Click="OnOutputReveal" />
+                            <MenuItem Header="Đưa vào Thùng rác" Click="OnOutputRemove" />
+                          </ContextMenu>
+                        </Button.ContextMenu>
+                        <Grid ColumnDefinitions="Auto,*">
+                          <Panel>
+                            <c:Icon Data="{StaticResource IconMedia}" Size="17" TextElement.Foreground="{DynamicResource Mint}" IsVisible="{Binding IsVideo}" />
+                            <c:Icon Data="{StaticResource IconStudio}" Size="17" TextElement.Foreground="{DynamicResource Mint}" IsVisible="{Binding !IsVideo}" />
+                          </Panel>
+                          <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.DataTemplates>
+                </ItemsControl>
+                <TextBlock Classes="faint" Margin="18,14" TextWrapping="Wrap" IsVisible="{Binding Studio.NoOutputs}" Text="Bản đọc và video bạn tạo sẽ nằm ở đây." />
+              </Panel>
             </ScrollViewer>
 
             <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsChat}">
@@ -230,6 +278,7 @@
         <Panel>
           <v:FilesView x:Name="FilesPage" DataContext="{Binding Files}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsFiles}" />
           <v:ChatView x:Name="Chat" IsVisible="{Binding IsChat}" />
+          <v:StudioView x:Name="StudioPage" DataContext="{Binding Studio}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsStudio}" />
         </Panel>
       </SplitView>
     </Grid>

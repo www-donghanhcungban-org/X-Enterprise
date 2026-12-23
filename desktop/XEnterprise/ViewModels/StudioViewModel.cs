@@ -1,0 +1,573 @@
+using System.Collections.ObjectModel;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using XEnterprise.Services;
+
+namespace XEnterprise.ViewModels;
+
+public enum StudioSection { Read, Video, Voices }
+
+/// <summary>Thể loại video: tên ngắn để chọn, một câu nói rõ nó trông thế nào.</summary>
+public sealed partial class VideoKind(string id, string about) : ObservableObject
+{
+    public string Id { get; } = id;
+    public string Name { get; } = about.Split(": ")[0];
+    public string About { get; } = about.Contains(": ") ? char.ToUpper(about.Split(": ", 2)[1][0]) + about.Split(": ", 2)[1][1..] : "";
+    [ObservableProperty] public partial bool IsPicked { get; set; }
+}
+
+/// <summary>Một tệp âm thanh hoặc video đã tạo.</summary>
+public sealed record StudioOutput(string Path, DateTime Made)
+{
+    public string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
+    public bool IsVideo => Path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase);
+    public FileKind Kind => IsVideo ? FileKind.Media : FileKind.Other;
+}
+
+public sealed partial class StudioViewModel : ObservableObject, IDisposable
+{
+    static readonly string[] Endings = [".mp4", ".mp3", ".wav", ".m4a"];
+    // Đo trên bài mẫu: 3,5 từ mỗi giây.
+    const double WordsPerSecond = 3.5;
+
+    readonly IStudio studio;
+    readonly IFiles files;
+    readonly Settings settings;
+    readonly Action save;
+    readonly Action<string, string?, Action?> toast;
+    CancellationTokenSource? job, preview;
+    string folder = "";
+    bool loaded;
+
+    internal StudioViewModel(IStudio studio, IFiles files, Settings settings, Action save, Action<string, string?, Action?> toast)
+    {
+        this.studio = studio;
+        this.files = files;
+        this.settings = settings;
+        this.save = save;
+        this.toast = toast;
+    }
+
+    /// <summary>Mở một đường dẫn ở trang Tệp.</summary>
+    public event Action<string>? ShowInFiles;
+    public event Action<string>? CopyRequested;
+    public nint Owner { get; set; }
+
+    // ---- Mục ----
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRead), nameof(IsVideo), nameof(IsVoices), nameof(ShowBuild))]
+    public partial StudioSection Section { get; set; }
+    public bool IsRead => Section == StudioSection.Read;
+    public bool IsVideo => Section == StudioSection.Video;
+    public bool IsVoices => Section == StudioSection.Voices;
+    public bool ShowBuild => IsVideo && !IsBusy;
+
+    [RelayCommand]
+    public void Show(StudioSection section)
+    {
+        Section = section;
+        if (!IsVideo) return;
+        if (Picture is null) _ = PreviewAsync();
+        if (IsReady) _ = RefreshAsync(lessons: true);
+    }
+
+    /// <summary>Đọc lại danh sách bài hoặc giọng. Bài người dùng vừa thêm hiện ra mà không cần mở lại ứng dụng.</summary>
+    async Task RefreshAsync(bool lessons)
+    {
+        try
+        {
+            if (lessons)
+            {
+                var found = (await AllAsync("tutorial", ["list"])).Select(ToLesson).ToArray();
+                if (found.SequenceEqual(Lessons)) return;
+                var (before, picked) = (Lesson, Kind);
+                Fill(Lessons, found);
+                Lesson = Lessons.FirstOrDefault(l => l.Path == before?.Path) ?? Lessons.FirstOrDefault();
+                // Chọn lại bài thì thể loại về mặc định của bài; giữ thể loại người dùng đã tự đổi.
+                if (picked is not null && picked.Id != before?.Kind && Lesson?.Path == before?.Path) PickKind(picked);
+            }
+            else
+            {
+                var found = (await AllAsync("voice", ["voices"])).Select(ToVoice).ToArray();
+                if (found.SequenceEqual(Voices)) return;
+                string? id = Voice?.Id;
+                Fill(Voices, found);
+                Voice = Voices.FirstOrDefault(v => v.Id == id) ?? Voices.FirstOrDefault(v => !v.Cloned);
+            }
+        }
+        // Danh sách cũ vẫn dùng được.
+        catch (StudioProblem) { }
+    }
+
+    static VoiceInfo ToVoice(JsonElement line) => new(Text(line, "id"), Text(line, "about"), line.GetProperty("cloned").GetBoolean());
+    static Lesson ToLesson(JsonElement line) => new(Text(line, "path"), Text(line, "title"), Text(line, "lang"), Text(line, "kind"));
+
+    // ---- Trạng thái máy ----
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsReady), nameof(HasProblem), nameof(CanWork))]
+    [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(BuildCommand), nameof(EnrollCommand), nameof(TryVoiceCommand))]
+    public partial string? Problem { get; private set; } = "Đang kiểm tra giọng đọc…";
+    public bool HasProblem => Problem is not null;
+    public bool IsReady => Problem is null;
+    [ObservableProperty] public partial bool NeedsSetup { get; private set; }
+    [ObservableProperty] public partial string Device { get; private set; } = "";
+    public string SetupCommand => @"python launcher\setup_voice.py";
+
+    public ObservableCollection<VoiceInfo> Voices { get; } = [];
+    public ObservableCollection<Lesson> Lessons { get; } = [];
+    public ObservableCollection<VideoKind> Kinds { get; } = [];
+    /// <summary>Tiêu đề nhóm và tệp đã tạo, mới nhất trước.</summary>
+    public ObservableCollection<object> Outputs { get; } = [];
+    public bool NoOutputs => Outputs.Count == 0;
+
+    public async Task LoadAsync()
+    {
+        if (loaded) { ReadOutputs(); return; }
+        loaded = true;
+        try
+        {
+            var status = (await AllAsync("voice", ["status"]))[0];
+            folder = Text(status, "folder");
+            Device = Text(status, "reason");
+            ReadOutputs();
+            NeedsSetup = !status.GetProperty("installed").GetBoolean();
+            if (NeedsSetup)
+            {
+                Problem = "Máy chưa cài giọng đọc, hoặc bản cài đã cũ.";
+                loaded = false;
+                return;
+            }
+            var found = await Task.WhenAll(AllAsync("voice", ["voices"]), AllAsync("tutorial", ["list"]), AllAsync("tutorial", ["kinds"]));
+            Fill(Voices, found[0].Select(ToVoice));
+            Fill(Lessons, found[1].Select(ToLesson));
+            Fill(Kinds, found[2].Select(k => new VideoKind(Text(k, "id"), Text(k, "about"))));
+            Voice = Voices.FirstOrDefault(v => v.Id == settings.StudioVoice) ?? Voices.FirstOrDefault(v => !v.Cloned);
+            Lesson ??= Lessons.FirstOrDefault();
+            Problem = null;
+        }
+        catch (StudioProblem ex)
+        {
+            Problem = ex.Message;
+            loaded = false;
+        }
+    }
+
+    [RelayCommand]
+    public Task Reload() => LoadAsync();
+
+    [RelayCommand]
+    public void CopySetup()
+    {
+        CopyRequested?.Invoke(SetupCommand);
+        toast("Đã sao chép lệnh. Dán vào PowerShell ở thư mục X-Enterprise.", null, null);
+    }
+
+    async Task<List<JsonElement>> AllAsync(string tool, string[] arguments)
+    {
+        var lines = new List<JsonElement>();
+        await foreach (var line in studio.RunAsync(tool, arguments, null, CancellationToken.None)) lines.Add(line);
+        return lines;
+    }
+
+    static string Text(JsonElement line, string name) =>
+        line.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
+
+    static void Fill<T>(ObservableCollection<T> target, IEnumerable<T> items)
+    {
+        target.Clear();
+        foreach (var item in items) target.Add(item);
+    }
+
+    // ---- Đọc văn bản ----
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Length))]
+    [NotifyCanExecuteChangedFor(nameof(ReadCommand))]
+    public partial string Script { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(BuildCommand), nameof(TryVoiceCommand))]
+    public partial VoiceInfo? Voice { get; set; }
+    partial void OnVoiceChanged(VoiceInfo? value)
+    {
+        if (value is null || value.Id == settings.StudioVoice) return;
+        settings.StudioVoice = value.Id;
+        save();
+    }
+
+    public bool Check
+    {
+        get => settings.StudioCheck;
+        set { if (SetProperty(settings.StudioCheck, value, v => settings.StudioCheck = v)) save(); }
+    }
+
+    public string Length
+    {
+        get
+        {
+            int words = Script.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+            if (words == 0) return "";
+            double seconds = Math.Max(1, words / WordsPerSecond);
+            return words + " từ, khoảng " + (seconds < 90 ? Math.Round(seconds) + " giây" : Math.Round(seconds / 60) + " phút");
+        }
+    }
+
+    public bool CanWork => IsReady && !IsBusy;
+    bool CanRead => CanWork && Voice is not null && Script.Trim().Length > 0;
+
+    [RelayCommand(CanExecute = nameof(CanRead))]
+    public async Task ReadAsync()
+    {
+        string text = Script.Trim();
+        string output = FreePath(Slug(text), ".mp3");
+        List<string> arguments = ["read", "--voice", Voice!.Id, "--out", output];
+        if (Check) arguments.AddRange(["--check", IsVietnamese(text) ? "vi" : "en"]);
+        await WorkAsync("Đang đọc", "voice", arguments, text, output: output);
+    }
+
+    /// <summary>Có dấu tiếng Việt thì nghe lại bằng tiếng Việt.</summary>
+    internal static bool IsVietnamese(string text) => Vietnamese.Fold(text) != text.ToLowerInvariant();
+
+    /// <summary>Tên tệp từ mấy chữ đầu, để nhìn danh sách là nhận ra.</summary>
+    internal static string Slug(string text)
+    {
+        string plain = Regex.Replace(string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Take(8)), @"[^\p{L}\p{Nd} -]", "").Trim();
+        return plain.Length == 0 ? "Lời đọc" : plain.Length > 60 ? plain[..60].Trim() : plain;
+    }
+
+    string FreePath(string name, string ending)
+    {
+        string path = Path.Combine(folder, name + ending);
+        for (int number = 2; files.FileExists(path) || Beside(path).Any(files.FileExists); number++)
+            path = Path.Combine(folder, name + " (" + number + ")" + ending);
+        return path;
+    }
+
+    /// <summary>Hồ sơ giọng AI, và với video thì thêm phụ đề cùng ảnh bìa.</summary>
+    static string[] Beside(string path) => path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
+        ? [path + ".json", Path.ChangeExtension(path, ".srt"), Path.ChangeExtension(path, ".jpg")] : [path + ".json"];
+
+    // ---- Dựng video ----
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(BuildCommand))]
+    public partial Lesson? Lesson { get; set; }
+    partial void OnLessonChanged(Lesson? value)
+    {
+        foreach (var kind in Kinds) kind.IsPicked = kind.Id == value?.Kind;
+        _ = PreviewAsync();
+    }
+
+    VideoKind? Kind => Kinds.FirstOrDefault(kind => kind.IsPicked);
+
+    [RelayCommand]
+    public void PickKind(VideoKind picked)
+    {
+        foreach (var kind in Kinds) kind.IsPicked = kind == picked;
+        _ = PreviewAsync();
+    }
+
+    public bool Effects
+    {
+        get => settings.StudioEffects;
+        set { if (SetProperty(settings.StudioEffects, value, v => settings.StudioEffects = v)) save(); }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MusicName), nameof(HasMusic))]
+    public partial string? Music { get; set; }
+    public bool HasMusic => Music is not null;
+    public string MusicName => Music is null ? "Không dùng" : Path.GetFileName(Music);
+
+    [RelayCommand] public void ClearMusic() => Music = null;
+
+    [ObservableProperty] public partial Bitmap? Picture { get; private set; }
+    const string Drawing = "Đang vẽ khung hình thử…";
+    [ObservableProperty] public partial string PictureNote { get; private set; } = Drawing;
+
+    /// <summary>Khung hình thử của bài và thể loại đang chọn. Lần chọn sau cùng thắng.</summary>
+    async Task PreviewAsync()
+    {
+        preview?.Cancel();
+        if (!IsVideo || Lesson is not { } lesson || Kind is not { } kind) return;
+        var turn = preview = new CancellationTokenSource();
+        PictureNote = Drawing;
+        string picture = Path.Combine(Path.GetTempPath(), "xe-khung-" + Guid.NewGuid().ToString("N") + ".png");
+        try
+        {
+            await foreach (var _ in studio.RunAsync("tutorial", ["preview", lesson.Path, "--kind", kind.Id, "--scene", "2", "--at", "3.2", "--out", picture], null, turn.Token)) { }
+            if (turn.IsCancellationRequested) return;
+            using var stream = new MemoryStream(await File.ReadAllBytesAsync(picture, turn.Token));
+            Picture = new Bitmap(stream);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is StudioProblem or IOException)
+        {
+            if (turn != preview) return;
+            Picture = null;
+            PictureNote = ex is StudioProblem ? ex.Message : "Chưa vẽ được khung hình thử: " + ex.Message;
+        }
+        finally { try { File.Delete(picture); } catch (IOException) { } }
+    }
+
+    bool CanBuild => CanWork && Voice is not null && Lesson is not null;
+
+    [RelayCommand(CanExecute = nameof(CanBuild))]
+    public async Task BuildAsync()
+    {
+        string name = Slug(Lesson!.Title) + (Kind is { } kind && kind.Id != Lesson.Kind ? " - " + kind.Name.ToLowerInvariant() : "");
+        string output = FreePath(name, ".mp4");
+        List<string> arguments = ["build", Lesson.Path, "--voice", Voice!.Id, "--out", output];
+        if (Kind is { } picked) arguments.AddRange(["--kind", picked.Id]);
+        if (Music is not null) arguments.AddRange(["--music", Music]);
+        if (!Effects) arguments.Add("--no-effects");
+        await WorkAsync("Đang dựng video", "tutorial", arguments, null, output: output);
+    }
+
+    [RelayCommand]
+    public void OpenLessonFolder() { if (Lesson is not null) ShowInFiles?.Invoke(Lesson.Path); }
+
+    // ---- Giọng nhân bản ----
+
+    [ObservableProperty] public partial bool IsAdding { get; set; }
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(EnrollCommand))]
+    public partial string VoiceOwner { get; set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SampleName))]
+    [NotifyCanExecuteChangedFor(nameof(EnrollCommand))]
+    public partial string? Sample { get; set; }
+    public string SampleName => Sample is null ? "Chưa chọn" : Path.GetFileName(Sample);
+    /// <summary>Người đang ngồi máy là chủ giọng.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(EnrollCommand))]
+    public partial bool IsMine { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ConsentName))]
+    [NotifyCanExecuteChangedFor(nameof(EnrollCommand))]
+    public partial string? Consent { get; set; }
+    public string ConsentName => Consent is null ? "Chưa chọn" : Path.GetFileName(Consent);
+
+    [RelayCommand] public void ToggleAdding() => IsAdding = !IsAdding;
+
+    bool CanEnroll => CanWork && Sample is not null && VoiceOwner.Trim().Length > 0 && (IsMine || Consent is not null);
+
+    [RelayCommand(CanExecute = nameof(CanEnroll))]
+    public async Task EnrollAsync()
+    {
+        string id = VoiceId(VoiceOwner), wanted = id;
+        for (int number = 2; Voices.Any(v => v.Id == id); number++) id = wanted + "-" + number;
+        List<string> arguments = ["enroll", id, "--sample", Sample!, "--owner", VoiceOwner.Trim()];
+        arguments.AddRange(IsMine ? ["--self"] : ["--consent", Consent!]);
+        if (!await WorkAsync("Đang tạo giọng", "voice", arguments, null))
+        {
+            // Bấm Dừng đúng lúc giọng vừa tạo xong: giọng đã có trong máy thì phải thấy để còn xoá được.
+            await RefreshAsync(lessons: false);
+            return;
+        }
+        var made = new VoiceInfo(id, "Nhân bản · " + VoiceOwner.Trim(), true);
+        Voices.Insert(0, made);
+        Voice = made;
+        IsAdding = IsMine = false;
+        VoiceOwner = "";
+        Sample = Consent = null;
+        toast("Đã tạo giọng " + id + ".", "Nghe thử", () => TryVoiceCommand.Execute(made));
+    }
+
+    internal static string VoiceId(string owner)
+    {
+        string plain = Regex.Replace(Vietnamese.Fold(owner), "[^a-z0-9]+", "-").Trim('-');
+        plain = plain.Length > 32 ? plain[..32].Trim('-') : plain;
+        return plain.Length == 0 ? "giong" : plain;
+    }
+
+    [RelayCommand]
+    public async Task ForgetAsync(VoiceInfo voice)
+    {
+        if (!voice.Cloned || IsBusy) return;
+        if (!await WorkAsync("Đang xoá giọng", "voice", ["forget", voice.Id], null)) return;
+        Voices.Remove(voice);
+        if (Voice == voice || Voice is null) Voice = Voices.FirstOrDefault(v => !v.Cloned);
+        toast("Đã xoá mẫu và hồ sơ của giọng " + voice.Id + ".", null, null);
+    }
+
+    bool CanTry(VoiceInfo? voice) => CanWork && (voice ?? Voice) is not null;
+
+    [RelayCommand(CanExecute = nameof(CanTry))]
+    public async Task TryVoiceAsync(VoiceInfo? voice)
+    {
+        await WorkAsync("Đang chuẩn bị giọng", "voice", ["try", (voice ?? Voice)!.Id], null, keep: false);
+        if (lastFile is { } made) PlayFile(made);
+    }
+
+    // ---- Việc đang chạy ----
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanWork), nameof(ShowBuild))]
+    [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(BuildCommand), nameof(EnrollCommand), nameof(TryVoiceCommand))]
+    public partial bool IsBusy { get; private set; }
+    [ObservableProperty] public partial string Note { get; private set; } = "";
+    [ObservableProperty] public partial double Progress { get; private set; }
+    [ObservableProperty] public partial bool IsWaiting { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFailure))]
+    public partial string? Failure { get; private set; }
+    public bool HasFailure => Failure is not null;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasResult))]
+    public partial StudioOutput? Result { get; private set; }
+    public bool HasResult => Result is not null;
+    [ObservableProperty] public partial string ResultDetail { get; private set; } = "";
+    string? lastFile;
+
+    /// <summary>Chạy một việc, cập nhật tiến độ. Trả true khi xong.</summary>
+    async Task<bool> WorkAsync(string title, string tool, IReadOnlyList<string> arguments, string? input, bool keep = true, string? output = null)
+    {
+        if (IsBusy) return false;
+        using var turn = job = new CancellationTokenSource();
+        IsBusy = IsWaiting = true;
+        Progress = 0;
+        Note = title;
+        Failure = null;
+        if (keep) Result = null;
+        lastFile = null;
+        try
+        {
+            await foreach (var line in studio.RunAsync(tool, arguments, input, turn.Token))
+            {
+                if (line.TryGetProperty("reason", out _)) Device = Text(line, "reason");
+                if (line.TryGetProperty("progress", out var share) && share.TryGetDouble(out double done))
+                {
+                    IsWaiting = false;
+                    Progress = Math.Max(Progress, done * 100);
+                    Note = Text(line, "note");
+                }
+                string made = Text(line, "video") is { Length: > 0 } video ? video : Text(line, "file");
+                if (made.Length == 0) continue;
+                lastFile = made;
+                if (keep) Describe(made, line);
+            }
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            if (output is not null) Discard(output);
+            toast("Đã dừng. Phần dở dang được xoá.", null, null);
+        }
+        catch (StudioProblem ex) { Failure = ex.Message; }
+        finally
+        {
+            IsBusy = IsWaiting = false;
+            job = null;
+            ReadOutputs();
+        }
+        return false;
+    }
+
+    /// <summary>Bộ máy bị dừng đúng lúc đang chép tệp ra thì bản chép dở mang tên .xmcp-… nằm cạnh tệp đích.</summary>
+    static void Discard(string output)
+    {
+        foreach (string path in (string[])[output, .. Beside(output)])
+        {
+            try { File.Delete(Path.Combine(Path.GetDirectoryName(path)!, ".xmcp-" + Path.GetFileName(path))); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    void Describe(string made, JsonElement line)
+    {
+        Result = new StudioOutput(made, DateTime.Now);
+        var detail = new StringBuilder();
+        if (line.TryGetProperty("duration", out var length) && length.TryGetDouble(out double seconds))
+            detail.Append(TimeSpan.FromSeconds(Math.Round(seconds)).ToString(@"m\:ss"));
+        // Máy nghe cũng có thể nhầm, nên chỉ nói số đo, không kết luận bản đọc sai.
+        if (line.TryGetProperty("errors", out var errors) && errors.TryGetDouble(out double wrong))
+        {
+            if (wrong == 0) detail.Append(" · máy nghe lại khớp hoàn toàn");
+            else
+            {
+                detail.Append(" · máy nghe lại lệch " + Percent(wrong) + "% số từ");
+                // Bản đọc dài: tỷ lệ chung nhỏ vẫn có thể giấu một đoạn hỏng hẳn.
+                if (line.TryGetProperty("worst", out var worst))
+                    detail.Append(", nhiều nhất ở đoạn từ " + TimeSpan.FromSeconds(Math.Round(worst.GetProperty("start").GetDouble())).ToString(@"m\:ss") +
+                        " (" + Percent(worst.GetProperty("errors").GetDouble()) + "%)");
+                detail.Append(", nên nghe thử");
+            }
+        }
+        ResultDetail = detail.ToString();
+    }
+
+    /// <summary>Làm tròn lên, để sai ít cũng không thành 0%. Bỏ phần đuôi của số thực trước, vì 0,07 × 100 ra 7,0000001.</summary>
+    internal static double Percent(double share) => Math.Ceiling(Math.Round(share * 100, 6));
+
+    [RelayCommand] public void Cancel() => job?.Cancel();
+    [RelayCommand] public void DismissFailure() => Failure = null;
+    [RelayCommand] public void DismissResult() { studio.StopPlaying(); Result = null; }
+
+    // ---- Tệp đã tạo ----
+
+    void ReadOutputs()
+    {
+        List<object> rows = [];
+        try
+        {
+            string? group = null;
+            var now = DateTimeOffset.Now;
+            var found = folder.Length > 0 && Directory.Exists(folder) ? new DirectoryInfo(folder).EnumerateFiles() : [];
+            foreach (var file in found.Where(f => Endings.Contains(f.Extension.ToLowerInvariant())).OrderByDescending(f => f.LastWriteTimeUtc).Take(200))
+            {
+                string day = Vietnamese.DayGroup(file.LastWriteTime, now);
+                if (day != group) rows.Add(new GroupHeader(group = day));
+                rows.Add(new StudioOutput(file.FullName, file.LastWriteTime));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (!rows.SequenceEqual(Outputs)) Fill(Outputs, rows);
+        OnPropertyChanged(nameof(NoOutputs));
+    }
+
+    [RelayCommand]
+    public void Open(StudioOutput output)
+    {
+        if (output.IsVideo) OpenOutside(output.Path);
+        else PlayFile(output.Path);
+    }
+
+    void PlayFile(string path) { if (!studio.Play(path)) OpenOutside(path); }
+
+    void OpenOutside(string path)
+    {
+        try { files.Open(path); }
+        catch (FileProblem ex) { toast(ex.Message, null, null); ReadOutputs(); }
+    }
+
+    [RelayCommand] public void StopSound() => studio.StopPlaying();
+    [RelayCommand] public void Reveal(StudioOutput output) => ShowInFiles?.Invoke(output.Path);
+
+    [RelayCommand]
+    public async Task RemoveAsync(StudioOutput output)
+    {
+        studio.StopPlaying();
+        try
+        {
+            if (!await files.RecycleAsync([output.Path, .. Beside(output.Path).Where(files.FileExists)], Owner)) return;
+            if (Result?.Path == output.Path) Result = null;
+            toast("Đã đưa “" + output.Name + "” vào Thùng rác.", null, null);
+        }
+        catch (FileProblem ex) { toast(ex.Message, null, null); }
+        ReadOutputs();
+    }
+
+    public void Dispose()
+    {
+        job?.Cancel();
+        preview?.Cancel();
+        studio.StopPlaying();
+    }
+}
