@@ -31,6 +31,7 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 - Gõ chữ trong danh sách để lọc ngay, gõ không dấu cũng khớp (`tang 2` ra `Tầng 2.dwg`).
 - Tên có số xếp theo giá trị: Tầng 2 đứng trước Tầng 10.
 - Ctrl+Shift+F tìm trong mọi thư mục con. Kết quả hiện dần trong lúc tìm, tối đa 5.000 mục. Bấm chuột phải để mở thư mục chứa tệp.
+- Ctrl+\ hiện hai thư mục cạnh nhau. Bấm vào khung nào thì đường dẫn, bộ lọc, xem trước và phím tắt theo khung đó. Mở lại ứng dụng thì vẫn còn hai khung. Cửa sổ hẹp chỉ hiện khung đang dùng.
 - Ctrl+Shift+2 đổi giữa danh sách và lưới ảnh: hình của bản vẽ DWG, trang đầu PDF, ảnh, Word và video, cỡ vừa đủ để nhận ra tệp. Tên dài bỏ phần giữa để còn thấy số tầng và đuôi tệp. Ảnh nào cuộn tới mới đọc.
 - Alt+P mở khung xem trước: ảnh, bản vẽ DWG, trang đầu PDF kèm khổ giấy, 60 dòng đầu của trang tính Excel đang mở sẵn, video, văn bản, và thông tin tệp. PDF và Excel không cần cài Acrobat hay Office. Các loại khác lấy hình từ bộ tạo ảnh thu nhỏ của Windows, máy chưa có thì chỉ hiện thông tin. Tệp còn nằm trên OneDrive không bị tải về để xem trước.
 - Kéo tệp bằng chuột vào thư mục, tab hoặc thanh bên, cả từ và sang File Explorer. Cùng ổ đĩa thì chuyển, khác ổ thì chép. Giữ Ctrl để chép, giữ Shift để chuyển. Dừng chuột trên một tab thì tab đó mở ra. Chuyển nhầm thì bấm Hoàn tác, trừ khi nơi đến đã có tệp trùng tên. Đang xem kết quả tìm sâu thì chỉ thả được lên một thư mục.
@@ -46,6 +47,7 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 | Ctrl+L, Ctrl+F | Nhập đường dẫn, lọc |
 | Ctrl+Shift+F, Alt+P | Tìm trong thư mục con, khung xem trước |
 | Ctrl+Shift+2, Ctrl+Shift+6 | Lưới ảnh, danh sách |
+| Ctrl+\, F6 | Hai khung cạnh nhau, sang khung kia |
 | Enter, Ctrl+Enter | Mở, mở trong tab mới |
 | F2, Delete, Ctrl+Shift+N | Đổi tên, đưa vào Thùng rác, thư mục mới |
 | Ctrl+Shift+E, Ctrl+Shift+A, Ctrl+Shift+G | Sang trang Tệp, Trò chuyện, Studio |

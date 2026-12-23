@@ -63,6 +63,9 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsCurrent { get; set; }
 
+    /// <summary>Đang hiện ở một trong hai khung.</summary>
+    internal bool IsShown { get; set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial bool IsLoading { get; private set; }
@@ -296,12 +299,12 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Status));
     }
 
-    /// <summary>Theo dõi thay đổi từ ứng dụng khác. Chỉ tab đang xem mới theo dõi.</summary>
+    /// <summary>Theo dõi thay đổi từ ứng dụng khác. Chỉ tab đang hiện mới theo dõi.</summary>
     internal void Watch()
     {
         watcher?.Dispose();
         watcher = null;
-        if (!IsCurrent || IsHome) return;
+        if (!IsShown || IsHome) return;
         try
         {
             var next = new FileSystemWatcher(Path)
@@ -370,7 +373,10 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         Thumbs = new ThumbShelf(files.ThumbAsync) { Most = settings.Tiles ? MostThumbs : 0 };
         foreach (string path in settings.Tabs.Take(MostTabs)) Tabs.Add(new FolderTab(files, path, settings.ShowHidden));
         if (Tabs.Count == 0) Tabs.Add(new FolderTab(files, FolderTab.Home, settings.ShowHidden));
-        Current = Tabs[Math.Clamp(settings.Tab, 0, Tabs.Count - 1)];
+        int at = Math.Clamp(settings.Tab, 0, Tabs.Count - 1);
+        if (settings.Beside >= 0 && settings.Beside < Tabs.Count && settings.Beside != at) (Other, otherIsLeft) = (Tabs[settings.Beside], settings.BesideIsLeft);
+        Current = Tabs[at];
+        if (Other is { } beside) _ = beside.RefreshAsync();
         BuildPlaces();
     }
 
@@ -378,18 +384,80 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     public ObservableCollection<object> Places { get; } = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Left), nameof(Right))]
     public partial FolderTab Current { get; private set; }
     partial void OnCurrentChanged(FolderTab oldValue, FolderTab newValue)
     {
-        if (oldValue is not null) { oldValue.IsCurrent = false; oldValue.Watch(); oldValue.PropertyChanged -= OnCurrentTabChanged; }
+        if (oldValue is not null) { oldValue.IsCurrent = false; oldValue.PropertyChanged -= OnCurrentTabChanged; }
+        if (oldValue != Other) previous = oldValue;
         newValue.IsCurrent = true;
+        bool fresh = !newValue.IsShown;
+        MarkShown();
         newValue.PropertyChanged += OnCurrentTabChanged;
         _ = ShowPreviewAsync();
         lastBehind = null;
         IsEditingPath = false;
-        OnPropertyChanged(nameof(ShowsTiles));
-        _ = newValue.RefreshAsync();
+        // Đổi qua lại giữa hai khung thì cả hai đều đang được theo dõi, không cần đọc lại.
+        if (fresh) _ = newValue.RefreshAsync();
     }
+
+    // ---- Hai khung ----
+
+    bool otherIsLeft;
+    /// <summary>Tab xem ngay trước tab hiện tại, để mở khung thứ hai là thấy lại nó.</summary>
+    FolderTab? previous;
+
+    /// <summary>Tab ở khung bên cạnh. Null khi chỉ có một khung.</summary>
+    public FolderTab? Other { get; private set; }
+    public FolderTab Left => Other is not null && otherIsLeft ? Other : Current;
+    public FolderTab? Right => Other is null ? null : otherIsLeft ? Current : Other;
+
+    public bool IsSplit
+    {
+        get => Other is not null;
+        set
+        {
+            if (value == IsSplit) return;
+            if (!value) { Pair(null); Remember(); return; }
+            var beside = previous is not null && previous != Current && Tabs.Contains(previous) ? previous : null;
+            if (beside is null && Tabs.Count >= MostTabs) beside = Tabs.First(tab => tab != Current);
+            if (beside is null)
+            {
+                beside = new FolderTab(files, Current.Path, settings.ShowHidden);
+                Tabs.Insert(Tabs.IndexOf(Current) + 1, beside);
+            }
+            otherIsLeft = false;
+            Pair(beside);
+            Remember();
+        }
+    }
+
+    void Pair(FolderTab? tab)
+    {
+        Other = tab;
+        bool fresh = tab is { IsShown: false };
+        MarkShown();
+        OnPropertyChanged(nameof(Left));
+        OnPropertyChanged(nameof(Right));
+        OnPropertyChanged(nameof(Other));
+        OnPropertyChanged(nameof(IsSplit));
+        if (fresh) _ = tab!.RefreshAsync();
+    }
+
+    void MarkShown()
+    {
+        foreach (var tab in Tabs)
+        {
+            bool shown = tab == Current || tab == Other;
+            if (shown == tab.IsShown) continue;
+            tab.IsShown = shown;
+            // Tab vừa hiện ra tự theo dõi thư mục khi đọc xong.
+            if (!shown) tab.Watch();
+        }
+    }
+
+    /// <summary>Chép, chuyển hay xoá có thể đổi cả hai khung.</summary>
+    Task RefreshShownAsync() => Other is { } other ? Task.WhenAll(Current.RefreshAsync(), other.RefreshAsync()) : Current.RefreshAsync();
 
     /// <summary>Cửa sổ chủ của hộp thoại Windows khi chép, chuyển, xoá.</summary>
     public nint Owner { get; set; }
@@ -421,13 +489,9 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             // Tắt lưới thì trả lại bộ nhớ của ảnh.
             Thumbs.Most = value ? MostThumbs : 0;
             OnPropertyChanged();
-            OnPropertyChanged(nameof(ShowsTiles));
             save();
         }
     }
-
-    /// <summary>Trang “Máy này” luôn là danh sách, vì ổ đĩa cần thấy dung lượng còn trống.</summary>
-    public bool ShowsTiles => settings.Tiles && !Current.IsHome;
 
     // ---- Xem trước ----
 
@@ -469,7 +533,6 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     void OnCurrentTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(FolderTab.Selected) or nameof(FolderTab.Path)) _ = ShowPreviewAsync();
-        if (e.PropertyName == nameof(FolderTab.Path)) OnPropertyChanged(nameof(ShowsTiles));
     }
 
     /// <summary>Tệp đang được đọc để xem trước.</summary>
@@ -550,12 +613,16 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     {
         settings.Tabs = [.. Tabs.Select(tab => tab.Path)];
         settings.Tab = Tabs.IndexOf(Current);
+        settings.Beside = Other is null ? -1 : Tabs.IndexOf(Other);
+        settings.BesideIsLeft = otherIsLeft;
         save();
     }
 
     public void Activate(FolderTab tab)
     {
         if (tab == Current) return;
+        // Tab đang ở khung bên cạnh: hai khung đứng yên, chỉ đổi khung đang dùng.
+        if (tab == Other) (Other, otherIsLeft) = (Current, !otherIsLeft);
         Current = tab;
         Remember();
     }
@@ -582,6 +649,12 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         if (index < 0) return;
         closed.Push(tab.Path);
         if (Tabs.Count == 1) Tabs.Add(new FolderTab(files, FolderTab.Home, settings.ShowHidden));
+        // Đóng một trong hai khung thì khung kia chiếm cả trang.
+        if (IsSplit && (tab == Current || tab == Other))
+        {
+            if (tab == Current) Activate(Other!);
+            Pair(null);
+        }
         if (tab == Current) Current = Tabs[index + 1 < Tabs.Count ? index + 1 : index - 1];
         Tabs.Remove(tab);
         tab.Dispose();
@@ -708,7 +781,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             bool undoable = simple && await Task.Run(() => targets.All(Exists) && !paths.Any(Exists));
             toast(text, undoable ? "Hoàn tác" : null, undoable ? () => _ = UndoMoveAsync(targets, paths) : null);
         });
-        await Current.RefreshAsync();
+        await RefreshShownAsync();
         return done;
 
         bool Exists(string path) => files.FileExists(path) || files.FolderExists(path);
@@ -725,7 +798,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             all &= back;
         }
         if (all) Say("Đã trả về chỗ cũ.");
-        await Current.RefreshAsync();
+        await RefreshShownAsync();
     }
 
     /// <summary>Mở thư mục chứa một kết quả tìm và chọn đúng tệp đó.</summary>
@@ -740,7 +813,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         {
             if (await files.RecycleAsync(paths, Owner))
                 toast("Đã đưa " + (paths.Length == 1 ? "“" + Path.GetFileName(paths[0]) + "”" : paths.Length + " mục") + " vào Thùng rác.", null, null);
-            await Current.RefreshAsync();
+            await RefreshShownAsync();
         });
     }
 

@@ -3,45 +3,11 @@
              xmlns:c="using:XEnterprise.Controls"
              xmlns:s="using:XEnterprise.Services"
              xmlns:t="using:XEnterprise.Typing"
+             xmlns:v="using:XEnterprise.Views"
              xmlns:vm="using:XEnterprise.ViewModels"
              x:Class="XEnterprise.Views.FilesView"
              x:DataType="vm:FilesViewModel">
-  <UserControl.Styles>
-    <Style Selector="ListBox.files">
-      <Setter Property="ItemTemplate">
-        <DataTemplate DataType="s:FileItem">
-          <Grid Classes="columns" ColumnDefinitions="*,Auto,Auto,Auto" Opacity="{Binding Hidden, Converter={x:Static c:FileIcons.Faded}}">
-            <c:Icon Data="{Binding Kind, Converter={x:Static c:FileIcons.Shape}}" Classes.folder="{Binding IsFolder}" Classes="file"
-                    HorizontalAlignment="Left" VerticalAlignment="Center" />
-            <TextBlock Margin="30,0,12,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                       ><Run Text="{Binding Name}" /><Run Text="{Binding PlaceText}" FontSize="12.5" Foreground="{DynamicResource InkFaint}" /></TextBlock>
-            <TextBlock Grid.Column="1" Classes="cell date" Text="{Binding ModifiedText}" />
-            <TextBlock Grid.Column="2" Classes="cell kind" Text="{Binding Type}" />
-            <TextBlock Grid.Column="3" Classes="cell size" Text="{Binding SizeText}" />
-          </Grid>
-        </DataTemplate>
-      </Setter>
-    </Style>
-    <!-- Trình đọc màn hình đọc tên tệp, không đọc cả bản ghi. -->
-    <Style Selector="ListBox.files ListBoxItem" x:DataType="s:FileItem">
-      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
-    </Style>
-    <Style Selector="ListBox.files.tiles">
-      <Setter Property="ItemsPanel">
-        <ItemsPanelTemplate><c:TilePanel /></ItemsPanelTemplate>
-      </Setter>
-      <Setter Property="ItemTemplate">
-        <DataTemplate DataType="s:FileItem">
-          <Grid RowDefinitions="*,Auto" Background="Transparent" Opacity="{Binding Hidden, Converter={x:Static c:FileIcons.Faded}}"
-                ToolTip.Tip="{Binding Path}" ToolTip.ShowDelay="900">
-            <c:Thumb Item="{Binding}" Shelf="{Binding $parent[ListBox].((vm:FilesViewModel)DataContext).Thumbs}" Classes.folder="{Binding IsFolder}" />
-            <c:TileName Grid.Row="1" Text="{Binding Name}" Margin="0,8,0,0" AutomationProperties.Name="{Binding Name}" />
-          </Grid>
-        </DataTemplate>
-      </Setter>
-    </Style>
-  </UserControl.Styles>
-  <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="*,Auto">
+  <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,Auto">
 
     <!-- Đi lại, đường dẫn, lọc -->
     <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Margin="8,8,12,6">
@@ -106,57 +72,22 @@
       </Border>
     </Grid>
 
-    <!-- Tiêu đề cột: bấm để sắp xếp -->
-    <Grid Grid.Row="1" x:Name="Header" Classes="columns" Margin="12,0,24,2" ColumnDefinitions="*,Auto,Auto,Auto">
-      <Button Classes="column" CommandParameter="{x:Static vm:SortKey.Name}" Command="{Binding SortByCommand}" Tag="Tên" />
-      <Button Grid.Column="1" Classes="column date" CommandParameter="{x:Static vm:SortKey.Modified}" Command="{Binding SortByCommand}" Tag="Sửa lúc" />
-      <Button Grid.Column="2" Classes="column kind" CommandParameter="{x:Static vm:SortKey.Type}" Command="{Binding SortByCommand}" Tag="Loại" />
-      <Button Grid.Column="3" Classes="column size" CommandParameter="{x:Static vm:SortKey.Size}" Command="{Binding SortByCommand}" Tag="Kích thước" />
+    <!-- Một hoặc hai thư mục cạnh nhau -->
+    <Grid Grid.Row="1" x:Name="Halves" ColumnDefinitions="*,0,0">
+      <v:FolderPane x:Name="LeftPane" Tab="{Binding Left}" />
+      <GridSplitter Grid.Column="1" x:Name="Middle" Width="9" ResizeDirection="Columns" Background="Transparent" IsVisible="False"
+                    AutomationProperties.Name="Chỉnh bề rộng hai khung">
+        <GridSplitter.Template>
+          <ControlTemplate>
+            <Border Background="Transparent"><Border Width="1" Background="{DynamicResource Line}" HorizontalAlignment="Center" /></Border>
+          </ControlTemplate>
+        </GridSplitter.Template>
+      </GridSplitter>
+      <v:FolderPane Grid.Column="2" x:Name="RightPane" Tab="{Binding Right}" IsVisible="False" />
     </Grid>
 
-    <Panel Grid.Row="2" x:Name="Body" Background="Transparent" DragDrop.AllowDrop="True">
-      <ListBox x:Name="List" Classes="files" Classes.tiles="{Binding ShowsTiles}" ItemsSource="{Binding Current.Items}" SelectionMode="Multiple" Focusable="True"
-               SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTapped"
-               AutomationProperties.Name="Danh sách tệp">
-        <ListBox.ContextMenu>
-          <ContextMenu x:Name="Menu" Opening="OnMenuOpening">
-            <MenuItem x:Name="MenuOpen" Header="Mở" InputGesture="Enter" Click="OnOpenClick" />
-            <MenuItem x:Name="MenuOpenTab" Header="Mở trong tab mới" InputGesture="Ctrl+Enter" Click="OnOpenTabClick" />
-            <MenuItem x:Name="MenuPlace" Header="Mở thư mục chứa" Click="OnPlaceClick" />
-            <MenuItem x:Name="MenuPin" Header="Ghim vào thanh bên" Click="OnPinClick" />
-            <MenuItem x:Name="MenuCopyPath" Header="Sao chép đường dẫn" InputGesture="Ctrl+Shift+C" Click="OnCopyPathClick" />
-            <Separator />
-            <MenuItem x:Name="MenuCut" Header="Cắt" InputGesture="Ctrl+X" Click="OnCutClick" />
-            <MenuItem x:Name="MenuCopy" Header="Sao chép" InputGesture="Ctrl+C" Click="OnCopyClick" />
-            <MenuItem x:Name="MenuPaste" Header="Dán" InputGesture="Ctrl+V" Click="OnPasteClick" />
-            <Separator />
-            <MenuItem x:Name="MenuNew" Header="Thư mục mới" InputGesture="Ctrl+Shift+N" Click="OnNewFolderClick" />
-            <MenuItem x:Name="MenuRename" Header="Đổi tên" InputGesture="F2" Click="OnRenameClick" />
-            <MenuItem x:Name="MenuDelete" Header="Đưa vào Thùng rác" InputGesture="Delete" Click="OnDeleteClick" />
-          </ContextMenu>
-        </ListBox.ContextMenu>
-      </ListBox>
-
-      <TextBlock Classes="faint" Text="{Binding Current.EmptyText}" IsVisible="{Binding Current.IsEmpty}" IsHitTestVisible="False"
-                 HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24,72,24,0" TextWrapping="Wrap" />
-      <StackPanel IsVisible="{Binding Current.Problem, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="12"
-                  HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24,64,24,0" MaxWidth="460">
-        <TextBlock Classes="soft" Text="{Binding Current.Problem}" TextWrapping="Wrap" TextAlignment="Center"
-                   AutomationProperties.LiveSetting="Polite" />
-        <Button Classes="main" Content="Thử lại" Command="{Binding RefreshCommand}" HorizontalAlignment="Center" />
-      </StackPanel>
-
-      <Popup x:Name="RenamePopup" Placement="AnchorAndGravity" PlacementAnchor="TopLeft" PlacementGravity="BottomRight"
-             IsLightDismissEnabled="True">
-        <Border Classes="sheet" Padding="4">
-          <TextBox x:Name="RenameBox" Classes="field" Width="340" Padding="9,6" MaxLength="255" t:TelexInput.Enabled="True"
-                   AutomationProperties.Name="Tên mới" KeyDown="OnRenameKey" />
-        </Border>
-      </Popup>
-    </Panel>
-
     <!-- Xem trước mục đang chọn -->
-    <Grid Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" x:Name="PreviewPane" ColumnDefinitions="Auto,*" IsVisible="{Binding ShowPreview}"
+    <Grid Grid.Row="1" Grid.Column="1" x:Name="PreviewPane" ColumnDefinitions="Auto,*" IsVisible="{Binding ShowPreview}"
           Width="{Binding PreviewWidth}">
       <Border x:Name="PreviewEdge" Width="9" Background="Transparent" Cursor="SizeWestEast" PointerPressed="OnEdgePressed" PointerMoved="OnEdgeMoved"
               PointerReleased="OnEdgeReleased">
@@ -196,7 +127,7 @@
     </Grid>
 
     <!-- Trạng thái và thao tác theo mục đang chọn -->
-    <Border Grid.Row="3" Grid.ColumnSpan="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="40">
+    <Border Grid.Row="2" Grid.ColumnSpan="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="40">
       <Grid ColumnDefinitions="*,Auto">
         <TextBlock Classes="faint" Text="{Binding Current.Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
@@ -211,6 +142,7 @@
           <Button Classes="square" Click="OnNewFolderClick" ToolTip.Tip="Thư mục mới (Ctrl+Shift+N)" AutomationProperties.Name="Thư mục mới" IsEnabled="{Binding !Current.IsHome}"><c:Icon Data="{StaticResource IconFolderNew}" /></Button>
           <ToggleButton Classes="square" IsChecked="{Binding ShowHidden}" ToolTip.Tip="Hiện tệp ẩn (Ctrl+H)" AutomationProperties.Name="Hiện tệp ẩn"><c:Icon Data="{StaticResource IconEye}" /></ToggleButton>
           <ToggleButton x:Name="TilesButton" Classes="square" IsChecked="{Binding Tiles}" ToolTip.Tip="Lưới ảnh (Ctrl+Shift+2)" AutomationProperties.Name="Lưới ảnh" IsEnabled="{Binding !Current.IsHome}"><c:Icon Data="{StaticResource IconTiles}" /></ToggleButton>
+          <ToggleButton x:Name="SplitButton" Classes="square" IsChecked="{Binding IsSplit}" ToolTip.Tip="Hai khung cạnh nhau (Ctrl+\)" AutomationProperties.Name="Hai khung cạnh nhau"><c:Icon Data="{StaticResource IconSplit}" /></ToggleButton>
           <ToggleButton x:Name="PreviewButton" Classes="square" IsChecked="{Binding ShowPreview}" ToolTip.Tip="Xem trước (Alt+P)" AutomationProperties.Name="Xem trước"><c:Icon Data="{StaticResource IconPreview}" /></ToggleButton>
         </StackPanel>
       </Grid>

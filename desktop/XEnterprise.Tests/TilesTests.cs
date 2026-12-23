@@ -158,7 +158,6 @@ public class TilesTests(ITestOutputHelper output)
         await files.GoAsync(FolderTab.Home);
         await Host.Until(() => !files.Current.IsLoading);
         Assert.True(files.Tiles);
-        Assert.False(files.ShowsTiles);
         Assert.Empty(host.Window.GetVisualDescendants().OfType<TilePanel>());
     }, files: 300);
 

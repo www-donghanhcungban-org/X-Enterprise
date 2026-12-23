@@ -282,7 +282,7 @@ public class FilesTests
     {
         await Pick(host, "ghi chú.txt");
         host.Press(Key.F2);
-        var popup = host.Window.FindControl<FilesView>("FilesPage")!.FindControl<Avalonia.Controls.Primitives.Popup>("RenamePopup")!;
+        var popup = host.Window.FindControl<FilesView>("FilesPage")!.FindControl<FolderPane>("LeftPane")!.FindControl<Avalonia.Controls.Primitives.Popup>("RenamePopup")!;
         var box = (TextBox)((Border)popup.Child!).Child!;
         Host.Settle();
         Assert.Equal("ghi chú", box.SelectedText);
