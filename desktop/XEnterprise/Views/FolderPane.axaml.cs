@@ -205,7 +205,7 @@ public sealed partial class FolderPane : UserControl
     /// <summary>Vào danh sách từ ô lọc: chưa chọn gì thì chọn mục đầu.</summary>
     public void Begin()
     {
-        if (List.SelectedItem is null && Tab?.Items.Count > 0) List.SelectedIndex = 0;
+        if (List.SelectedItem is null && Tab?.Items.Count > 0) { List.SelectedIndex = 0; List.ScrollIntoView(0); }
         FocusList();
     }
 

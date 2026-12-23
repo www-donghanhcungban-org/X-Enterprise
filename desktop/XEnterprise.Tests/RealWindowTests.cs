@@ -46,13 +46,15 @@ public class RealWindowTests(ITestOutputHelper output)
     {
         Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("XE_REAL_WINDOW") == "1", "Cần XE_REAL_WINDOW=1");
         Exception? problem = null;
+        bool finished = false;
+        string root = Directory.CreateTempSubdirectory("xe-that-").FullName, store = Directory.CreateTempSubdirectory("xe-that-").FullName;
         var thread = new Thread(() =>
         {
             AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             Dispatcher.UIThread.Post(async () =>
             {
-                try { await Try(); }
+                try { await Try(root, store); finished = true; }
                 catch (Exception ex) { problem = ex; }
                 finally { stop.Cancel(); }
             });
@@ -61,12 +63,14 @@ public class RealWindowTests(ITestOutputHelper output)
         if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();
+        Directory.Delete(root, true);
+        Directory.Delete(store, true);
         Assert.Null(problem);
+        Assert.True(finished, "Quá 45 giây mà chưa xong");
     }
 
-    async Task Try()
+    async Task Try(string root, string store)
     {
-        string root = Directory.CreateTempSubdirectory("xe-that-").FullName, store = Directory.CreateTempSubdirectory("xe-that-").FullName;
         var disk = new FakeFiles();
         var model = ((App)Application.Current!).Compose(new FakeChat(), new Storage(store), new FakeSystem(), disk, new FakeStudio());
         model.ShowPage(AppPage.Files);
@@ -111,7 +115,9 @@ public class RealWindowTests(ITestOutputHelper output)
             await Mouse(Row("LeftPane", 1), right: true);
             await Mouse(Row("RightPane", 4), right: true);
             Assert.Equal((false, true), (List("LeftPane").ContextMenu!.IsOpen, List("RightPane").ContextMenu!.IsOpen));
-            await Pick("MenuCopyPath");
+            // Không dùng các mục sao chép: chúng ghi đè clipboard thật của người dùng.
+            await Pick("MenuOpen");
+            Assert.Equal(["Phải 4.txt"], disk.Opened);
             Expect("chọn trong menu", "Phải", "Phải 4.txt");
             await Key(Delete);
             Expect("Delete", "Phải", "", "Phải 4.txt");
@@ -129,8 +135,6 @@ public class RealWindowTests(ITestOutputHelper output)
             window.Close();
             model.Shutdown();
             await Beat();
-            Directory.Delete(root, true);
-            Directory.Delete(store, true);
         }
     }
 }

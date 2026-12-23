@@ -383,6 +383,31 @@ public class TilesTests(ITestOutputHelper output)
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public Task A_change_on_disk_leaves_the_scroll_position_alone(bool tiles) => Run(async (host, root) =>
+    {
+        host.Model.Files.Tiles = tiles;
+        Host.Settle();
+        void Hit(int index, RawInputModifiers modifiers)
+        {
+            List(host).ScrollIntoView(index);
+            Host.Settle();
+            var at = List(host).ContainerFromIndex(index)!.TranslatePoint(new Point(40, 15), host.Window)!.Value;
+            host.Window.MouseDown(at, MouseButton.Left, modifiers);
+            host.Window.MouseUp(at, MouseButton.Left, modifiers);
+            Host.Settle();
+        }
+        Hit(1, RawInputModifiers.None);
+        Hit(150, RawInputModifiers.Shift);
+        double before = List(host).Scroll!.Offset.Y;
+        Assert.True(before > 500);
+        File.WriteAllText(Path.Combine(root, "zz mới.txt"), "");
+        await Host.Until(() => List(host).ItemCount == 203 && List(host).SelectedItems!.Count == 150);
+        Assert.Equal(before, List(host).Scroll!.Offset.Y, 1.0);
+    }, files: 200);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public Task Rereading_a_folder_with_everything_selected_stays_quick(bool tiles) => Run(async (host, root) =>
     {
         var files = host.Model.Files;
