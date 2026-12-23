@@ -363,6 +363,24 @@ public class FrameTests
         Assert.True(host.Find<TextBox>("SearchBox").IsFocused);
     });
 
+    [Theory]
+    [InlineData(Key.OemComma, RawInputModifiers.Control)]
+    [InlineData(Key.F1, RawInputModifiers.None)]
+    public Task Opening_a_layer_closes_the_model_list(Key open, RawInputModifiers with) => Host.Run(host =>
+    {
+        host.Press(Key.M, RawInputModifiers.Control);
+        Assert.True(host.Model.IsModelMenuOpen);
+        host.Press(open, with);
+        Assert.True(host.Model.IsSettingsOpen || host.Model.IsHelpOpen);
+        Assert.False(host.Model.IsModelMenuOpen);
+        host.Type("abc");
+        Assert.Equal("", host.Model.Current.Draft);
+        // Một lần Esc là về lại ô soạn.
+        host.Press(Key.Escape);
+        Assert.False(host.Model.IsSettingsOpen || host.Model.IsHelpOpen);
+        Assert.True(host.Composer.IsFocused);
+    });
+
     // ---- Cài đặt và phím tắt ----
 
     static string Section(Host host) => host.Find<SettingsView>("SettingsLayer").GetVisualDescendants().OfType<Button>()

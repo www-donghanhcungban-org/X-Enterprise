@@ -537,11 +537,17 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsToastOnTop))]
     public partial bool IsSettingsOpen { get; set; }
-    partial void OnIsSettingsOpenChanged(bool value) { if (value) Launch.Reload(); }
+    partial void OnIsSettingsOpenChanged(bool value)
+    {
+        if (!value) return;
+        IsModelMenuOpen = false;
+        Launch.Reload();
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsToastOnTop))]
     public partial bool IsHelpOpen { get; set; }
+    partial void OnIsHelpOpenChanged(bool value) { if (value) IsModelMenuOpen = false; }
 
     [RelayCommand]
     public void ToggleSidebar()
@@ -637,15 +643,7 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var chat in chats.Where(c => c.IsBusy).ToArray())
         {
             chat.Stop();
-            var saved = chat.Store();
-            // Đang tạo lại mà chưa có chữ mới thì câu trả lời cũ đã nằm trong bản ghi.
-            if (chat.Messages[^1] is { IsStreaming: true, HasText: true } partial && saved.Messages[^1].Role == "user")
-            {
-                var kept = partial.Store();
-                kept.Notice = "Ứng dụng đóng khi đang trả lời.";
-                saved.Messages.Add(kept);
-            }
-            if (settings.SaveHistory) storage.Save(saved);
+            if (settings.SaveHistory) storage.Save(chat.Store());
         }
     }
 }

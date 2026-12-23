@@ -287,7 +287,7 @@ public class ChatTests
         Assert.False(host.Model.HasToast);
     });
 
-    static async Task Retry(Host host, string answer, bool stop)
+    static async Task Retry(Host host, string answer, bool stop, string finish = "stop")
     {
         int before = host.Chat.Requests.Count;
         host.Press(Key.R, RawInputModifiers.Control);
@@ -295,7 +295,7 @@ public class ChatTests
         host.Chat.Say(answer);
         if (answer.Length > 0) await Host.Until(() => host.Model.Current.Messages[^1].HasText);
         if (stop) host.Press(Key.Escape);
-        else host.Chat.End();
+        else host.Chat.End(finish: finish);
         await Host.Until(() => !host.Model.Current.IsBusy);
     }
 
@@ -304,12 +304,16 @@ public class ChatTests
     {
         await Ask(host, "mootj", "Câu cũ");
         await Retry(host, "Dở một", stop: true);
-        await Retry(host, "Dở hai", stop: true);
+        await Retry(host, "Dở hai", stop: false, finish: "length");
         await Retry(host, "Dở ba", stop: true);
         Assert.Equal(["Một", "Dở ba"], Saved(host));
-        Undo(host);
-        Assert.Equal(["Một", "Câu cũ"], host.Model.Current.Messages.Select(m => m.Answer));
-        Assert.Equal(["Một", "Câu cũ"], Saved(host));
+        // Từng câu đã hiện đều trở lại, câu trọn vẹn ở cuối.
+        foreach (string back in new[] { "Dở hai", "Dở một", "Câu cũ" })
+        {
+            Undo(host);
+            Assert.Equal(["Một", back], host.Model.Current.Messages.Select(m => m.Answer));
+            Assert.Equal(["Một", back], Saved(host));
+        }
         Assert.False(host.Model.HasToast);
         // Lượt mới đã trọn vẹn thì nút của lần dở dang trước không được gỡ nó.
         await Retry(host, "Dở bốn", stop: true);
@@ -321,18 +325,68 @@ public class ChatTests
         await Retry(host, "Dở năm", stop: true);
         await Retry(host, "Dở sáu", stop: true);
         Undo(host);
+        Undo(host);
         Assert.Equal(["Một", "Trọn vẹn"], Saved(host));
+        Assert.False(host.Model.HasToast);
+    });
+
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("length")]
+    public Task A_retry_without_words_after_a_cut_one_keeps_the_full_answer(string finish) => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "Câu cũ");
+        await Retry(host, "Câu mới rất dài", stop: finish == "stop", finish);
+        await Retry(host, "", stop: true);
+        await Retry(host, "", stop: true);
+        Assert.StartsWith("Vẫn giữ câu trả lời cũ.", host.Model.Toast);
+        // Câu đang hiện ở nguyên chỗ, câu trọn vẹn trước nó còn lấy lại được.
+        Assert.Equal(["Một", "Câu mới rất dài"], host.Model.Current.Messages.Select(m => m.Answer));
+        Assert.Equal(["Một", "Câu mới rất dài"], Saved(host));
+        Undo(host);
+        Assert.Equal(["Một", "Câu cũ"], host.Model.Current.Messages.Select(m => m.Answer));
+        Assert.Equal(["Một", "Câu cũ"], Saved(host));
     });
 
     [Fact]
-    public Task A_retry_without_words_after_a_cut_one_keeps_the_full_answer() => Host.Run(async host =>
+    public Task Editing_changes_the_file_only_when_a_new_question_is_sent() => Host.Run(async host =>
     {
-        await Ask(host, "mootj", "Câu cũ");
-        await Retry(host, "Dở", stop: true);
-        await Retry(host, "", stop: true);
-        Assert.StartsWith("Vẫn giữ câu trả lời cũ.", host.Model.Toast);
-        Assert.Equal(["Một", "Câu cũ"], host.Model.Current.Messages.Select(m => m.Answer));
-        Assert.Equal(["Một", "Câu cũ"], Saved(host));
+        await Ask(host, "mootj", "A");
+        await Ask(host, "hai", "B");
+        host.Press(Key.Up);
+        Assert.Equal(2, host.Model.Current.Messages.Count);
+        Assert.Equal(["Một", "A", "Hai", "B"], Saved(host));
+        FrameTests.Click(host, FrameTests.Named(host, "Đổi tên"));
+        host.Type("teen");
+        host.Press(Key.Enter);
+        Assert.Equal(["Một", "A", "Hai", "B"], Saved(host));
+        // Gỡ thêm một lượt nữa vẫn giữ đúng thứ tự.
+        host.Press(Key.A, RawInputModifiers.Control);
+        host.Press(Key.Back);
+        host.Press(Key.Up);
+        Assert.True(host.Model.Current.IsEmpty);
+        host.Model.Shutdown();
+        Assert.Equal(["Một", "A", "Hai", "B"], Saved(host));
+        host.Press(Key.A, RawInputModifiers.Control);
+        host.Press(Key.Back);
+        await Ask(host, "ba", "C");
+        Assert.Equal(["Ba", "C"], Saved(host));
+    });
+
+    [Fact]
+    public Task Closing_during_a_retry_keeps_the_turn_taken_out_for_editing() => Host.Run(async host =>
+    {
+        await Ask(host, "mootj", "A");
+        await Ask(host, "hai", "B");
+        host.Press(Key.Up);
+        host.Press(Key.R, RawInputModifiers.Control);
+        await Host.Until(() => host.Chat.Requests.Count == 3);
+        Assert.Equal(["Một", "A", "Hai", "B"], Saved(host));
+        host.Chat.Say("Dở");
+        await Host.Until(() => host.Model.Current.Messages[^1].HasText);
+        host.Model.Shutdown();
+        Assert.Equal(["Một", "Dở", "Hai", "B"], Saved(host));
+        Assert.Equal("Ứng dụng đóng khi đang trả lời.", new Storage(host.Folder).LoadChats().Single().Messages[1].Notice);
     });
 
     [Fact]

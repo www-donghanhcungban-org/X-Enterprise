@@ -55,9 +55,9 @@ sealed class FakeChat : IChatClient
 
     public void Say(string text) => Answer.Writer.TryWrite(new ChatChunk(Text: text));
     public void Think(string text) => Answer.Writer.TryWrite(new ChatChunk(Reasoning: text));
-    public void End(int tokens = 100)
+    public void End(int tokens = 100, string finish = "stop")
     {
-        Answer.Writer.TryWrite(new ChatChunk(Finish: "stop", Tokens: tokens));
+        Answer.Writer.TryWrite(new ChatChunk(Finish: finish, Tokens: tokens));
         Answer.Writer.Complete();
     }
     public void Fail(string message) => Answer.Writer.Complete(new ChatException(message));
