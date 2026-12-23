@@ -176,7 +176,7 @@ Video, phụ đề `.srt`, ảnh bìa và hồ sơ `.mp4.json` nằm trong thư 
 | `co-gi-moi` | Thông báo phiên bản mới. Từng ý hiện ra theo lời đọc |
 | `so-sanh` | Trước và sau. Thanh trượt giữa hai ảnh |
 
-Một bài là tệp JSON nằm cạnh ảnh của nó. Đặt bài của bạn trong `Video\bai-hoc\<chủ đề>\`, trang Studio thấy bài mới khi mở mục Video.
+Một bài là tệp JSON nằm cạnh ảnh của nó. Cách nhanh nhất là bấm **Soạn bài mới** ở trang Studio: thêm hoặc dán ảnh chụp, khoanh chỗ cần nhấn, gõ lời đọc. Bài lưu thành tệp JSON trong `Video\bai-hoc\<tên bài>\`. Viết tay hoặc để AI viết tệp này cũng được, trang Studio thấy bài mới khi mở mục Video.
 
 | Trường của cảnh | Ý nghĩa |
 |---|---|

@@ -4,6 +4,7 @@
              xmlns:t="using:XEnterprise.Typing"
              xmlns:s="using:XEnterprise.Services"
              xmlns:vm="using:XEnterprise.ViewModels"
+             xmlns:v="using:XEnterprise.Views"
              x:Class="XEnterprise.Views.StudioView"
              x:DataType="vm:StudioViewModel">
   <UserControl.Styles>
@@ -99,7 +100,8 @@
         </StackPanel>
 
         <!-- Dựng video -->
-        <StackPanel IsVisible="{Binding IsVideo}" Spacing="6">
+        <v:LessonEditor x:Name="LessonEditor" DataContext="{Binding Editor}" IsVisible="{Binding $parent[UserControl].((vm:StudioViewModel)DataContext).ShowEditor, FallbackValue=False}" />
+        <StackPanel IsVisible="{Binding ShowLesson}" Spacing="6">
           <Border Background="{DynamicResource Side}" CornerRadius="12" BorderBrush="{DynamicResource Line}" BorderThickness="1" Height="320" ClipToBounds="True" Margin="0,0,0,10">
             <Panel>
               <TextBlock x:Name="PictureNote" Classes="faint" Text="{Binding PictureNote}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="32,0"
@@ -121,12 +123,16 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <Grid Classes="option" ColumnDefinitions="*,Auto,Auto">
+          <Grid Classes="option" ColumnDefinitions="*,Auto,Auto,Auto">
             <StackPanel VerticalAlignment="Center" Spacing="3">
               <TextBlock Text="Bài" />
-              <TextBlock Classes="faint" TextWrapping="Wrap" Text="Mỗi bài là một tệp gồm ảnh chụp và lời đọc." />
+              <TextBlock Classes="faint" TextWrapping="Wrap" Text="Mỗi bài gồm ảnh chụp và lời đọc." />
             </StackPanel>
-            <Button Grid.Column="1" Classes="flat" Content="Mở thư mục bài" Command="{Binding OpenLessonFolderCommand}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Classes="square" Command="{Binding EditLessonCommand}" ToolTip.Tip="Sửa bài này" AutomationProperties.Name="Sửa bài này"><c:Icon Data="{StaticResource IconEdit}" /></Button>
+              <Button Classes="square" Command="{Binding OpenLessonFolderCommand}" ToolTip.Tip="Mở thư mục bài" AutomationProperties.Name="Mở thư mục bài"><c:Icon Data="{StaticResource IconFolder}" /></Button>
+            </StackPanel>
+            <Button Grid.Column="3" Classes="pill" Content="Soạn bài mới" Command="{Binding NewLessonCommand}" VerticalAlignment="Center" />
             <ComboBox Grid.Column="2" ItemsSource="{Binding Lessons}" SelectedItem="{Binding Lesson}" VerticalAlignment="Center" MaxWidth="300" AutomationProperties.Name="Bài" />
           </Grid>
           <Grid Classes="option" ColumnDefinitions="*,Auto,Auto">
@@ -213,6 +219,12 @@
     <!-- Việc đang chạy, lỗi và kết quả luôn ở cùng một chỗ dưới trang. -->
     <StackPanel Grid.Row="1" MaxWidth="760" Margin="28,8,28,16" Spacing="8">
       <Button Classes="main" Content="Dựng video" Command="{Binding BuildCommand}" HorizontalAlignment="Right" IsVisible="{Binding ShowBuild}" />
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" DataContext="{Binding Editor}" x:DataType="vm:LessonEditorViewModel"
+            IsVisible="{Binding $parent[UserControl].((vm:StudioViewModel)DataContext).ShowEditor, FallbackValue=False}">
+        <TextBlock x:Name="LessonProblem" Classes="faint" Text="{Binding Problem, FallbackValue=''}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        <Button Grid.Column="1" Classes="flat" Content="Đóng" Command="{Binding CloseCommand}" />
+        <Button Grid.Column="2" Classes="main" Content="Lưu bài" Command="{Binding SaveCommand}" />
+      </Grid>
       <Border Classes="sheet" Padding="16,10,10,10" BoxShadow="none" IsVisible="{Binding IsBusy}" AutomationProperties.LiveSetting="Polite">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
           <StackPanel Spacing="8" VerticalAlignment="Center">

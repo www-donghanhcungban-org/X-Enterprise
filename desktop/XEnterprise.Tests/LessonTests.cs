@@ -1,0 +1,311 @@
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
+using SkiaSharp;
+using XEnterprise.Controls;
+using XEnterprise.Services;
+using XEnterprise.ViewModels;
+
+namespace XEnterprise.Tests;
+
+/// <summary>Soạn bài hướng dẫn: đọc, ghi, khoanh vùng nhấn.</summary>
+[Collection("ui")]
+public sealed class LessonTests : IDisposable
+{
+    readonly string root = Directory.CreateTempSubdirectory("xe-bai-").FullName;
+    static string Shipped => Path.Combine(LocalStudio.FindRoot(AppContext.BaseDirectory)!, "launcher", "lessons", "explorer");
+
+    public void Dispose() => Directory.Delete(root, true);
+
+    string Picture(string name, int width, int height, SKColor? color = null)
+    {
+        using var bitmap = new SKBitmap(width, height);
+        bitmap.Erase(color ?? SKColors.Teal);
+        using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        string path = Path.Combine(root, name);
+        File.WriteAllBytes(path, data.ToArray());
+        return path;
+    }
+
+    static LessonScene Scene(string? image = null, Rect? focus = null) => new("Tiêu đề", "Gợi ý", "Lời đọc.", image, null, focus);
+    static JsonObject Json(string path) => JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+
+    // ---- Tệp bài ----
+
+    public static TheoryData<string> Lessons => [.. Directory.GetFiles(Shipped, "*.json").Select(path => Path.GetFileName(path))];
+
+    [Theory]
+    [MemberData(nameof(Lessons))]
+    public void Shipped_lessons_survive_a_round_trip(string name)
+    {
+        string copy = Path.Combine(root, "bản sao", "bai.json");
+        LessonFile.Save(LessonFile.Load(Path.Combine(Shipped, name)), copy);
+        JsonObject before = Json(Path.Combine(Shipped, name)), after = Json(copy);
+        Assert.Equal(before["title"]!.ToJsonString(), after["title"]!.ToJsonString());
+        Assert.Equal(before["size"]!.ToJsonString(), after["size"]!.ToJsonString());
+        Assert.Equal((string?)before["kind"] ?? "huong-dan", (string?)after["kind"]);
+        foreach (var (old, made) in before["scenes"]!.AsArray().Zip(after["scenes"]!.AsArray()))
+        {
+            Assert.Equal(old!.AsObject().Select(pair => pair.Key).Order(), made!.AsObject().Select(pair => pair.Key).Order());
+            foreach (string field in new[] { "title", "tip", "say", "points", "click", "transition" })
+                Assert.Equal(old[field]?.ToJsonString(), made[field]?.ToJsonString());
+            if (old["focus"] is { } focus)
+                Assert.All(focus.AsArray().Zip(made["focus"]!.AsArray()), pair => Assert.InRange((double)pair.Second!, (double)pair.First! - 1, (double)pair.First! + 1));
+            foreach (string field in new[] { "image", "after" })
+                if ((string?)old[field] is { } image)
+                    Assert.Equal(File.ReadAllBytes(Path.Combine(Shipped, image)), File.ReadAllBytes(Path.Combine(root, "bản sao", (string)made[field]!)));
+        }
+        // Ảnh dùng ở nhiều cảnh chỉ chép một lần.
+        int used = before["scenes"]!.AsArray().SelectMany(scene => new[] { (string?)scene!["image"], (string?)scene["after"] }).OfType<string>().Distinct().Count();
+        Assert.Equal(used + 1, Directory.GetFiles(Path.Combine(root, "bản sao")).Length);
+    }
+
+    [Fact]
+    public void A_picture_of_another_shape_is_centred_instead_of_stretched()
+    {
+        string wide = Picture("ngang.png", 1000, 500), tall = Picture("doc.png", 200, 400, SKColors.Red), path = Path.Combine(root, "bai", "bai.json");
+        LessonFile.Save(new LessonContent("Bài", "vi", "huong-dan", [Scene(wide), Scene(tall, new Rect(0, 0, 0.5, 0.5)), Scene()]), path);
+        var lesson = Json(path);
+        Assert.Equal("[1000,500]", lesson["size"]!.ToJsonString());
+        // Ảnh 200×400 vào khung 1000×500 còn 250×500, bắt đầu từ cột 375.
+        Assert.Equal("[375,0,500,250]", lesson["scenes"]![1]!["focus"]!.ToJsonString());
+        using var made = SKBitmap.Decode(Path.Combine(root, "bai", (string)lesson["scenes"]![1]!["image"]!));
+        Assert.Equal((1000, 500), (made.Width, made.Height));
+        Assert.Equal(SKColors.Red, made.GetPixel(500, 250));
+        Assert.NotEqual(SKColors.Red, made.GetPixel(300, 250));
+        Assert.Null(lesson["scenes"]![2]!["image"]);
+    }
+
+    [Fact]
+    public void Saving_again_in_place_copies_nothing_and_a_new_picture_drops_the_old_click()
+    {
+        string path = Path.Combine(root, "bai", "bai.json");
+        LessonFile.Save(new LessonContent("Bài", "vi", "meo", [Scene(Picture("a.png", 400, 200)), Scene(Picture("b.png", 400, 200)), Scene()]), path);
+        var file = Json(path);
+        file["scenes"]![0]!["click"] = new JsonArray(10, 20);
+        file["scenes"]![1]!["click"] = new JsonArray(30, 40);
+        File.WriteAllText(path, file.ToJsonString());
+        string[] before = Directory.GetFiles(Path.Combine(root, "bai"));
+
+        LessonFile.Save(LessonFile.Load(path), path);
+        Assert.Equal(before, Directory.GetFiles(Path.Combine(root, "bai")));
+
+        var lesson = LessonFile.Load(path);
+        LessonFile.Save(lesson with { Scenes = [lesson.Scenes[0] with { Image = Picture("c.png", 800, 400) }, .. lesson.Scenes.Skip(1)] }, path);
+        file = Json(path);
+        Assert.Null(file["scenes"]![0]!["click"]);
+        Assert.Equal("[30,40]", file["scenes"]![1]!["click"]!.ToJsonString());
+        Assert.Equal("[400,200]", file["size"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void A_failed_save_keeps_the_old_lesson()
+    {
+        string path = Path.Combine(root, "bai", "bai.json"), broken = Path.Combine(root, "hong.png");
+        LessonFile.Save(new LessonContent("Bài", "vi", "meo", [Scene(Picture("a.png", 400, 200)), Scene(), Scene()]), path);
+        string before = File.ReadAllText(path);
+        File.WriteAllText(broken, "không phải ảnh");
+        Assert.Throws<InvalidDataException>(() => LessonFile.Save(new LessonContent("Khác", "vi", "meo", [Scene(broken), Scene(), Scene()]), path));
+        Assert.Equal(before, File.ReadAllText(path));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("""{"title": 7, "lang": ["vi"], "size": [1], "scenes": [null]}""")]
+    [InlineData("""{"title": "a", "lang": "vi", "size": [10, 10], "scenes": [{"title": null}]}""")]
+    public void A_damaged_lesson_is_a_message(string content)
+    {
+        string path = Path.Combine(root, "hong.json");
+        File.WriteAllText(path, content);
+        Assert.Contains("hong.json", Assert.Throws<InvalidDataException>(() => LessonFile.Load(path)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_renderer_accepts_what_the_editor_writes()
+    {
+        Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
+        string path = Path.Combine(root, "bai", "bai.json");
+        LessonFile.Save(new LessonContent("Ống gió tầng 6", "vi", "co-gi-moi",
+            [Scene(Picture("a.png", 1280, 720), new Rect(0.95, 0.95, 0.05, 0.05)), Scene(Picture("b.png", 300, 900), new Rect(0, 0, 1, 1)) with { Points = ["Một", "Hai"] }, Scene()]), path);
+        // Xin một cảnh không có: bài phải qua hết các bước kiểm rồi mới báo số cảnh.
+        var problem = await Assert.ThrowsAsync<StudioProblem>(async () =>
+        {
+            await foreach (var _ in new LocalStudio().RunAsync("tutorial", ["preview", path, "--scene", "99", "--out", Path.Combine(root, "a.png")], null, TestContext.Current.CancellationToken)) { }
+        });
+        Assert.Equal("Bài có 3 cảnh.", problem.Message);
+    }
+
+    [Fact]
+    public async Task The_real_engine_builds_a_lesson_from_the_editor()
+    {
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("XE_STUDIO_REAL") == "1", "Đặt XE_STUDIO_REAL=1 trên máy đã cài giọng đọc");
+        string path = Path.Combine(root, "Ống gió tầng 6", "bai.json"), video = Path.Combine(root, "Ống gió tầng 6.mp4");
+        LessonFile.Save(new LessonContent("Ống gió tầng 6", "vi", "huong-dan",
+        [
+            new("Bài do trình soạn ghi", "Ba cảnh ngắn", "Đây là cảnh mở đầu, chỉ có chữ."),
+            new("Khoanh vùng cần nhấn", "Kéo chuột trên ảnh", "Video phóng tới đúng chỗ đã khoanh.", Path.Combine(Shipped, "thu-muc.webp"), null, new Rect(0.22, 0.15, 0.7, 0.14)),
+            new("Ảnh khác tỷ lệ", "Ảnh dọc nằm giữa khung", "Ảnh dọc nằm giữa khung, không bị kéo méo.", Picture("doc.png", 300, 700, SKColors.Orange), null, new Rect(0, 0, 1, 0.5)),
+        ]), path);
+        string? done = null;
+        await foreach (var line in new LocalStudio().RunAsync("tutorial", ["build", path, "--out", video], null, TestContext.Current.CancellationToken))
+            done = line.GetRawText();
+        Assert.True(new FileInfo(video).Length > 100_000, done);
+        Assert.True(File.Exists(video + ".json"));
+        if (Environment.GetEnvironmentVariable("XE_SHOTS") is { Length: > 0 } shots) File.Copy(video, Path.Combine(shots, "trinh-soan.mp4"), overwrite: true);
+    }
+
+    // ---- Giao diện ----
+
+    static Task Run(Func<Host, StudioViewModel, Task> test, double height = 780) => Host.Run(async host =>
+    {
+        await Host.Until(() => host.Model.Studio.IsReady);
+        host.Model.Studio.Show(StudioSection.Video);
+        Host.Settle();
+        await test(host, host.Model.Studio);
+    }, height: height, prepare: host => { host.Studio.Folder = Path.Combine(host.Folder, "Video"); Directory.CreateDirectory(host.Studio.Folder); }, page: AppPage.Studio);
+
+    static void Fill(LessonEditorViewModel editor)
+    {
+        foreach (var scene in editor.Scenes) (scene.Title, scene.Tip, scene.Say) = ("Tiêu đề", "Gợi ý", "Lời đọc của cảnh này.");
+    }
+
+    [Fact]
+    public Task Pictures_become_a_lesson_ready_to_build() => Run(async (host, studio) =>
+    {
+        studio.NewLesson();
+        Host.Settle();
+        var editor = studio.Editor!;
+        Assert.False(studio.ShowBuild);
+        Assert.Equal("Đặt tên cho bài.", host.Find<TextBlock>("LessonProblem").Text);
+        // Ô tên bài nhận bàn phím ngay, gõ được tiếng Việt.
+        host.Type("Oongs gios taangf 6");
+        Assert.Equal("Ống gió tầng 6", editor.Title);
+        Assert.Equal("Cần ít nhất ba cảnh, hiện có 0.", editor.Problem);
+
+        editor.AddPictures([Picture("1.png", 1180, 780), Picture("2.png", 1180, 780)]);
+        editor.AddText();
+        Assert.Equal([1, 2, 3], editor.Scenes.Select(scene => scene.Number));
+        Assert.Equal("Cảnh 1 chưa có tiêu đề.", editor.Problem);
+        Fill(editor);
+        Assert.Null(editor.Problem);
+        editor.Scene = editor.Scenes[0];
+        await Host.Until(() => editor.Scene.Picture is not null);
+
+        // Kéo chuột trên ảnh để khoanh, bấm một cái để bỏ.
+        var box = host.Find<FocusBox>("FocusBox");
+        Point At(double x, double y) => box.TranslatePoint(new Point(box.Bounds.Width * x, box.Bounds.Height * y), host.Window)!.Value;
+        host.Window.MouseDown(At(0.25, 0.25), MouseButton.Left);
+        host.Window.MouseMove(At(0.6, 0.6));
+        host.Window.MouseUp(At(0.75, 0.5), MouseButton.Left);
+        Host.Settle();
+        var area = editor.Scene.Focus!.Value;
+        Assert.Equal((0.25, 0.25, 0.5, 0.25), (Math.Round(area.X, 2), Math.Round(area.Y, 2), Math.Round(area.Width, 2), Math.Round(area.Height, 2)));
+
+        string expected = Path.Combine(host.Studio.Folder, "bai-hoc", "Ống gió tầng 6", "bai.json");
+        host.Studio.MoreLessons.Add(new JsonObject { ["path"] = expected, ["title"] = "Ống gió tầng 6", ["lang"] = "vi", ["kind"] = "huong-dan" }.ToJsonString());
+        await editor.SaveCommand.ExecuteAsync(null);
+        await Host.Until(() => studio.Lesson?.Path == expected);
+        Assert.Null(studio.Editor);
+        Assert.True(studio.ShowBuild);
+        Assert.Equal(3, LessonFile.Load(expected).Scenes.Count);
+
+        // Sửa lại thì ghi vào đúng bài đó, không tạo bài thứ hai.
+        await studio.EditLessonAsync();
+        Assert.Equal(area.X, studio.Editor!.Scenes[0].Focus!.Value.X, 2);
+        studio.Editor.Scenes[0].Title = "Đã sửa";
+        await studio.Editor.SaveCommand.ExecuteAsync(null);
+        await Host.Until(() => studio.Editor is null);
+        Assert.Equal("Đã sửa", LessonFile.Load(expected).Scenes[0].Title);
+        Assert.Single(Directory.GetDirectories(Path.Combine(host.Studio.Folder, "bai-hoc")));
+    });
+
+    [Fact]
+    public Task Shipped_lessons_open_as_a_copy() => Run(async (host, studio) =>
+    {
+        string original = Path.Combine(Shipped, "meo.json"), before = File.ReadAllText(original);
+        host.Studio.MoreLessons.Add(new JsonObject { ["path"] = original, ["title"] = "Mẹo", ["lang"] = "vi", ["kind"] = "meo" }.ToJsonString());
+        studio.Show(StudioSection.Read);
+        studio.Show(StudioSection.Video);
+        await Host.Until(() => studio.Lessons.Count == 3);
+        studio.Lesson = studio.Lessons[2];
+        await studio.EditLessonAsync();
+        Assert.EndsWith("(bản sao)", studio.Editor!.Title, StringComparison.Ordinal);
+        Assert.Equal("meo", studio.Editor.Kind!.Id);
+        await studio.Editor.SaveCommand.ExecuteAsync(null);
+        await Host.Until(() => studio.Editor is null);
+        Assert.Equal(before, File.ReadAllText(original));
+        Assert.Single(Directory.GetFiles(host.Studio.Folder, "bai.json", SearchOption.AllDirectories));
+    });
+
+    [Fact]
+    public Task Closing_an_unsaved_lesson_can_be_undone() => Run((host, studio) =>
+    {
+        studio.NewLesson();
+        var editor = studio.Editor!;
+        editor.Close();
+        Assert.Null(studio.Editor);
+        Assert.False(host.Model.HasToast);
+
+        studio.NewLesson();
+        editor = studio.Editor!;
+        editor.Title = "Bài đang dở";
+        editor.Close();
+        Assert.Equal("Mở lại", host.Model.ToastAction);
+        host.Model.RunToast();
+        Assert.Same(editor, studio.Editor);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Scenes_move_and_leave_with_their_numbers() => Run((host, studio) =>
+    {
+        studio.NewLesson();
+        var editor = studio.Editor!;
+        for (int i = 0; i < 3; i++) { editor.AddText(); editor.Scene!.Title = "Cảnh " + (char)('A' + i); }
+        string Order() => string.Concat(editor.Scenes.Select(scene => scene.Number + scene.Title[^1..]));
+        Assert.Equal("1A2B3C", Order());
+        Assert.False(editor.LaterCommand.CanExecute(null));
+        editor.Earlier();
+        Host.Settle();
+        Assert.Equal(("1A2C3B", "Cảnh C"), (Order(), editor.Scene!.Title));
+        editor.Remove();
+        Host.Settle();
+        Assert.Equal(("1A2B", "Cảnh B"), (Order(), editor.Scene!.Title));
+        // Lời quá dài được báo ngay lúc gõ.
+        editor.Scene.Say = string.Join(' ', Enumerable.Repeat("từ", 70));
+        Assert.True(editor.Scene.IsLong);
+        Assert.Contains("Tách thành hai cảnh", editor.Scene.Length, StringComparison.Ordinal);
+        editor.AddPictures([Path.Combine(root, "khong-co.png")]);
+        Assert.Contains("Không mở được ảnh khong-co.png", host.Model.Toast, StringComparison.Ordinal);
+        return Task.CompletedTask;
+    });
+
+    [Theory]
+    [InlineData(ThemeChoice.Dark)]
+    [InlineData(ThemeChoice.Light)]
+    public Task The_editor_renders(ThemeChoice theme) => Run(async (host, studio) =>
+    {
+        string name = theme.ToString().ToLowerInvariant();
+        host.Model.Options.ThemeIndex = (int)theme;
+        studio.NewLesson();
+        Host.Settle();
+        host.Shot(name + "-40-editor-empty");
+        var editor = studio.Editor!;
+        editor.Title = "Làm quen với trang Tệp";
+        editor.AddPictures(new[] { "thu-muc", "chon", "loc" }.Select(picture => Path.Combine(Shipped, picture + ".webp")));
+        editor.AddText();
+        Fill(editor);
+        editor.Scenes[1].Title = "Chọn nhiều tệp một lúc";
+        editor.Scenes[1].Focus = new Rect(0.22, 0.15, 0.7, 0.14);
+        editor.Scene = editor.Scenes[1];
+        await Host.Until(() => editor.Scenes.Take(3).All(scene => scene.Picture is not null));
+        host.Shot(name + "-41-editor");
+        editor.Kind = editor.Kinds.Single(kind => kind.Id == "co-gi-moi");
+        host.Shot(name + "-42-editor-points");
+    }, height: 1240);
+}

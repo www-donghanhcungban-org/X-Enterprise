@@ -60,12 +60,14 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     // ---- Mục ----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsRead), nameof(IsVideo), nameof(IsVoices), nameof(ShowBuild))]
+    [NotifyPropertyChangedFor(nameof(IsRead), nameof(IsVideo), nameof(IsVoices), nameof(ShowBuild), nameof(ShowLesson), nameof(ShowEditor))]
     public partial StudioSection Section { get; set; }
     public bool IsRead => Section == StudioSection.Read;
     public bool IsVideo => Section == StudioSection.Video;
     public bool IsVoices => Section == StudioSection.Voices;
-    public bool ShowBuild => IsVideo && !IsBusy;
+    public bool ShowBuild => ShowLesson && !IsBusy;
+    public bool ShowLesson => IsVideo && Editor is null;
+    public bool ShowEditor => IsVideo && Editor is not null;
 
     [RelayCommand]
     public void Show(StudioSection section)
@@ -333,6 +335,58 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void OpenLessonFolder() { if (Lesson is not null) ShowInFiles?.Invoke(Lesson.Path); }
 
+    // ---- Soạn bài ----
+
+    /// <summary>Tiền tố thư mục tạm của ảnh dán từ clipboard, riêng cho mỗi cửa sổ đang chạy.</summary>
+    internal static readonly string Pasted = "xe-anh-" + Environment.ProcessId + "-";
+    string OwnLessons => Path.Combine(folder, "bai-hoc");
+
+    /// <summary>Bài đang soạn, hoặc null khi đang chọn bài để dựng.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowBuild), nameof(ShowLesson), nameof(ShowEditor))]
+    public partial LessonEditorViewModel? Editor { get; private set; }
+
+    [RelayCommand]
+    public void NewLesson() => Edit(new LessonEditorViewModel(OwnLessons, Kinds, Kind));
+
+    /// <summary>Sửa bài đang chọn. Bài mẫu đi kèm mã nguồn thì mở thành bản sao, không sửa bản gốc.</summary>
+    [RelayCommand]
+    public async Task EditLessonAsync()
+    {
+        if (Lesson is not { } lesson) return;
+        try
+        {
+            var content = await Task.Run(() => LessonFile.Load(lesson.Path));
+            bool own = LocalFiles.Inside(lesson.Path, OwnLessons);
+            Edit(new LessonEditorViewModel(OwnLessons, Kinds, Kind, own ? content : content with { Title = content.Title + " (bản sao)" }, own ? lesson.Path : null));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { toast(ex.Message, null, null); }
+    }
+
+    void Edit(LessonEditorViewModel editor)
+    {
+        editor.Failed += message => toast(message, null, null);
+        editor.Saved += path => _ = SavedAsync(path);
+        editor.Closed += () =>
+        {
+            Editor = null;
+            if (editor.IsChanged) toast("Đã đóng bài chưa lưu.", "Mở lại", () => { Show(StudioSection.Video); Editor = editor; });
+        };
+        Editor = editor;
+    }
+
+    async Task SavedAsync(string path)
+    {
+        Editor = null;
+        await RefreshAsync(lessons: true);
+        var saved = Lessons.FirstOrDefault(l => string.Equals(l.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (saved is null) { toast("Đã lưu bài, nhưng máy dựng chưa nhận. Mở lại bài để kiểm.", null, null); return; }
+        // Bài cũ vừa sửa vẫn bằng chính nó trong danh sách, nên phải tự vẽ lại khung hình thử.
+        if (Lesson == saved) OnLessonChanged(saved);
+        else Lesson = saved;
+        toast("Đã lưu bài “" + saved.Title + "”.", null, null);
+    }
+
     // ---- Giọng nhân bản ----
 
     [ObservableProperty] public partial bool IsAdding { get; set; }
@@ -569,5 +623,11 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         job?.Cancel();
         preview?.Cancel();
         studio.StopPlaying();
+        // Ảnh dán đã được chép vào bài khi lưu.
+        foreach (string left in Directory.EnumerateDirectories(Path.GetTempPath(), Pasted + "*"))
+        {
+            try { Directory.Delete(left, true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 }
