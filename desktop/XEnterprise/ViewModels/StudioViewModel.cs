@@ -424,17 +424,33 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     void Edit(LessonEditorViewModel editor)
     {
         opened.Add(editor);
-        editor.Failed += message => toast(message, null, null);
-        editor.Removed += (message, undo) => toast(message, "Hoàn tác", undo);
+        editor.Failed += message => Tell(message, null, null);
+        editor.Removed += (message, undo) => Tell(message, "Hoàn tác", undo);
         editor.Changed += () => _ = KeepDraftAsync();
         editor.Saved += path => _ = SavedAsync(editor, path);
         editor.Closed += () =>
         {
             Editor = null;
             storage.DeleteDraft();
-            if (editor.IsChanged) toast("Đã đóng bài chưa lưu.", "Mở lại", () => { Show(StudioSection.Video); Editor = editor; _ = KeepDraftAsync(); });
+            if (editor.IsChanged) toast("Đã đóng bài chưa lưu.", "Mở lại", Reopen);
         };
         Editor = editor;
+
+        // Bài đang ghi có thể vừa nhường chỗ cho bài khác. Khi đó điều cần làm là mở lại nó.
+        void Tell(string message, string? action, Action? run)
+        {
+            if (Editor == editor) toast(message, action, run);
+            else toast(message, "Mở lại", Reopen);
+        }
+
+        void Reopen()
+        {
+            Show(StudioSection.Video);
+            // Bài đang mở mà chưa lưu thì đổi chỗ: nó đóng lại và có lời mời Mở lại của chính nó.
+            Editor?.Close();
+            Editor = editor;
+            _ = KeepDraftAsync();
+        }
     }
 
     /// <summary>Ghi bản nháp khi người dùng ngừng sửa một lúc.</summary>
@@ -452,20 +468,24 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
 
     async Task SavedAsync(LessonEditorViewModel editor, string path)
     {
-        // Báo ngay, không đợi máy đọc lại danh sách: thông báo này thay lời mời Hoàn tác của bài vừa đóng.
-        if (editor.IsChanged) toast("Đã lưu bài, trừ phần vừa sửa trong lúc ghi. Bấm Lưu bài lần nữa.", null, null);
-        else
+        if (!editor.IsChanged)
         {
             if (Editor == editor)
             {
                 Editor = null;
                 storage.DeleteDraft();
             }
+            // Báo ngay, không đợi máy đọc lại danh sách: thông báo này thay lời mời Hoàn tác của bài vừa đóng.
             toast("Đã lưu bài “" + editor.Title.Trim() + "”.", null, null);
         }
         await RefreshAsync(lessons: true);
         var saved = Lessons.FirstOrDefault(l => string.Equals(l.Path, path, StringComparison.OrdinalIgnoreCase));
-        if (saved is null) { toast("Đã lưu bài, nhưng máy dựng chưa nhận. Mở lại bài để kiểm.", null, null); return; }
+        if (saved is null)
+        {
+            // Còn phần chưa lưu thì lần lưu sau sẽ kiểm lại, đừng thay thông báo đang có nút.
+            if (!editor.IsChanged) toast("Đã lưu bài, nhưng máy dựng chưa nhận. Mở lại bài để kiểm.", null, null);
+            return;
+        }
         // Bài cũ vừa sửa vẫn bằng chính nó trong danh sách, nên phải tự vẽ lại khung hình thử.
         if (Lesson == saved) OnLessonChanged(saved);
         else Lesson = saved;

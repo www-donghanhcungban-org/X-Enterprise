@@ -236,10 +236,13 @@
         <Button Classes="main" Content="Dựng video" Command="{Binding BuildCommand}" HorizontalAlignment="Right" IsVisible="{Binding ShowBuild}" />
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" DataContext="{Binding Editor}" x:DataType="vm:LessonEditorViewModel"
               IsVisible="{Binding $parent[UserControl].((vm:StudioViewModel)DataContext).ShowEditor, FallbackValue=False}">
-          <Button Classes="flat" Click="OnProblemClick" HorizontalAlignment="Left" Margin="-10,0,0,0" ToolTip.Tip="Tới chỗ cần điền" AutomationProperties.Name="{Binding Problem, FallbackValue=''}"
-                  IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
-            <TextBlock x:Name="LessonProblem" Text="{Binding Problem, FallbackValue=''}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-          </Button>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="SavingNote" Classes="soft" Text="Đang lưu bài…" IsVisible="{Binding SaveCommand.IsRunning, FallbackValue=False}" AutomationProperties.LiveSetting="Polite" />
+            <Button Classes="flat" Click="OnProblemClick" HorizontalAlignment="Left" Margin="-10,0,0,0" ToolTip.Tip="Tới chỗ cần điền" AutomationProperties.Name="{Binding Problem, FallbackValue=''}"
+                    IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}">
+              <TextBlock x:Name="LessonProblem" Text="{Binding Problem, FallbackValue=''}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </Button>
+          </StackPanel>
           <Button Grid.Column="1" Classes="flat" Content="Đóng" Command="{Binding CloseCommand}" />
           <Button Grid.Column="2" Classes="main" Content="Lưu bài" Command="{Binding SaveCommand}" />
         </Grid>

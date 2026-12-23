@@ -242,15 +242,24 @@ sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> p
         return new(true, gone, null);
     }
 
-    /// <summary>Dựng lại nhánh ở đúng commit cũ. Thư mục làm việc thì không dựng lại.</summary>
-    public static async Task RestoreAsync(Leftover item)
+    /// <exception cref="TimeoutException">Nơi đó không trả lời. Hỏi tiếp thì mỗi câu lại chờ hết hạn.</exception>
+    static async Task<GitResult> AskAsync(Leftover item, params string[] arguments)
     {
-        if (item.Branch is { } branch && await item.Host.GitAsync(item.Repo, "branch", "--", branch, item.Commit) is { Ok: false } refused)
-            throw new LaunchProblem(await CommitAsync(item, branch) != "" ? branch + " nay ở commit khác. Bản cũ là " + item.Commit[..10] + "." : "Chưa lấy lại được " + branch + ". " + refused.Error);
+        var said = await item.Host.GitAsync(item.Repo, arguments);
+        return said.Code >= 0 ? said : throw new TimeoutException(item.Host.Name + ": " + said.Error);
     }
 
-    /// <summary>Nhánh lại có trong kho và còn chứa commit cũ. Không hỏi được, hoặc tên ấy nay dùng cho việc khác, thì là chưa.</summary>
-    public static async Task<bool> IsBackAsync(Leftover item) => (await item.Host.GitAsync(item.Repo, "merge-base", "--is-ancestor", item.Commit, Heads + item.Branch)).Ok;
+    /// <summary>Dựng lại nhánh ở đúng commit cũ. Thư mục làm việc thì không dựng lại.</summary>
+    /// <exception cref="TimeoutException">Nơi đó không trả lời.</exception>
+    public static async Task RestoreAsync(Leftover item)
+    {
+        if (item.Branch is { } branch && await AskAsync(item, "branch", "--", branch, item.Commit) is { Ok: false } refused)
+            throw new LaunchProblem((await AskAsync(item, "rev-parse", "--verify", "--quiet", Heads + branch)).Ok ? branch + " nay ở commit khác. Bản cũ là " + item.Commit[..10] + "." : "Chưa lấy lại được " + branch + ". " + refused.Error);
+    }
+
+    /// <summary>Nhánh lại có trong kho và còn chứa commit cũ. Tên ấy nay dùng cho việc khác thì là chưa.</summary>
+    /// <exception cref="TimeoutException">Nơi đó không trả lời.</exception>
+    public static async Task<bool> IsBackAsync(Leftover item) => (await AskAsync(item, "merge-base", "--is-ancestor", item.Commit, Heads + item.Branch)).Ok;
 
     static async Task<string> CommitAsync(Leftover item, string branch) => (await item.Host.GitAsync(item.Repo, "rev-parse", "--verify", "--quiet", Heads + branch)).Output.Trim();
 

@@ -285,16 +285,21 @@ public sealed partial class LessonEditorViewModel : ObservableObject
         Renumber();
         Scene = Scenes.Count == 0 ? null : Scenes[Math.Min(at, Scenes.Count - 1)];
         Touch();
-        Removed?.Invoke("Đã bỏ cảnh " + (at + 1) + ".", () =>
+        removed = ("Đã bỏ cảnh " + (at + 1) + ".", () =>
         {
             if (IsFull()) return;
+            removed = null;
             // Không qua Add: cảnh này đã được theo dõi từ lần thêm đầu.
             Scenes.Insert(Math.Min(at, Scenes.Count), scene);
             Renumber();
             Scene = scene;
             Touch();
         });
+        Removed?.Invoke(removed.Value.Text, removed.Value.Undo);
     }
+
+    /// <summary>Cảnh vừa bỏ, kể từ lần bấm Lưu bài gần nhất.</summary>
+    (string Text, Action Undo)? removed;
 
     bool CanMoveEarlier => Scene is { } scene && Scenes.IndexOf(scene) > 0;
     bool CanMoveLater => Scene is { } scene && Scenes.IndexOf(scene) < Scenes.Count - 1;
@@ -315,22 +320,34 @@ public sealed partial class LessonEditorViewModel : ObservableObject
     // ---- Lưu ----
 
     bool CanSave => Problem is null;
+    readonly LessonFile.Copies copies = [];
 
-    /// <summary>Lệnh này tự khoá trong lúc chạy, nên hai lần ghi không chồng nhau.</summary>
-    [RelayCommand(CanExecute = nameof(CanSave))]
-    public async Task SaveAsync()
+    /// <summary>Đang ghi thì bấm nữa không ghi chồng. Nút không bị khoá, nếu không nó mất tiêu điểm bàn phím.</summary>
+    [RelayCommand(CanExecute = nameof(CanSave), AllowConcurrentExecutions = true)]
+    public Task SaveAsync() => SaveCommand is { IsRunning: true, ExecutionTask: { } running } ? running : WriteAsync();
+
+    async Task WriteAsync()
     {
+        removed = null;
         var lesson = new LessonContent(Title, IsEnglish ? "en" : "vi", Kind?.Id ?? "huong-dan", [.. Scenes.Select(scene => scene.Finish())]) { Size = size };
         int written = edits;
         try
         {
             // Giữ chỗ trước khi ghi: ghi hỏng hay thoát giữa chừng thì lần sau vẫn vào đúng thư mục này.
             string path = Path ??= System.IO.Path.Combine(NewFolder(), "bai.json");
-            await Task.Run(() => LessonFile.Save(lesson, path));
+            await Task.Run(() => LessonFile.Save(lesson, path, copies));
             saved = written;
+            if (IsChanged) Report("Đã lưu bài, trừ phần vừa sửa trong lúc ghi. Bấm Lưu bài lần nữa.");
             Saved?.Invoke(path);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) { Failed?.Invoke("Chưa lưu được bài: " + ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) { Report("Chưa lưu được bài: " + ex.Message); }
+    }
+
+    /// <summary>Báo việc ghi mà không lấy mất nút Hoàn tác của cảnh vừa bỏ trong lúc ghi.</summary>
+    void Report(string text)
+    {
+        if (removed is var (first, undo)) Removed?.Invoke(first + " " + text, undo);
+        else Failed?.Invoke(text);
     }
 
     string NewFolder()

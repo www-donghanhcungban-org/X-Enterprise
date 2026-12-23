@@ -134,8 +134,9 @@ public sealed partial class CleanupViewModel : ObservableObject
                 catch (Exception ex) { problems.Add(host.Name + ": " + ex.Message); }
             }));
             // Chỉ hỏi ở kho vừa đọc được nhánh. Nơi đang treo thì mỗi câu hỏi phải chờ hết hạn.
-            foreach (var item in Lost.Where(item => reports.Any(report => report.Items.Count + report.Unmerged > 0 && report.Repo == item.Repo && report.Host.Name == item.Host.Name)).ToArray())
-                if (await MergedWork.IsBackAsync(item)) Found(item);
+            foreach (var place in Lost.Where(item => reports.Any(report => report.Items.Count + report.Unmerged > 0 && report.Repo == item.Repo && report.Host.Name == item.Host.Name)).GroupBy(item => item.Host.Name))
+                try { foreach (var item in place) if (await MergedWork.IsBackAsync(item)) Found(item); }
+                catch (TimeoutException ex) { problems.Add(ex.Message); }
             Groups = Group(reports, fate => fate != Fate.Keep);
             Kept = Group(reports, fate => fate == Fate.Keep);
             foreach (var report in reports.Where(report => report.Problem is not null)) problems.Add(report.Host.Show(report.Repo) + ": " + report.Problem);
@@ -248,17 +249,23 @@ public sealed partial class CleanupViewModel : ObservableObject
         if (!IsIdle) return;
         Working = "Đang lấy lại nhánh…";
         int back = 0;
-        string? problem = null;
+        var problems = new Dictionary<string, string>();
         try
         {
-            foreach (var item in Lost.ToArray())
-            {
-                if (await MergedWork.IsBackAsync(item)) { Found(item); problem = item.Branch + " đã có sẵn trong kho."; continue; }
-                try { await MergedWork.RestoreAsync(item); Found(item); back++; }
-                catch (LaunchProblem ex) { problem = ex.Message; }
-            }
+            foreach (var place in Lost.GroupBy(item => item.Host.Name))
+                try
+                {
+                    foreach (var item in place)
+                    {
+                        if (await MergedWork.IsBackAsync(item)) { Found(item); problems[place.Key] = item.Branch + " đã có sẵn trong kho."; continue; }
+                        try { await MergedWork.RestoreAsync(item); Found(item); back++; }
+                        catch (LaunchProblem ex) { problems[place.Key] = ex.Message; }
+                    }
+                }
+                // Bỏ qua các nhánh còn lại của nơi này. Chúng vẫn ở trên trang để thử lại sau.
+                catch (TimeoutException ex) { problems[place.Key] = ex.Message; }
         }
         finally { Working = null; }
-        toast("Đã lấy lại " + back + " nhánh." + (problem is null ? " Bấm Quét để xem lại danh sách." : " " + problem), null, null);
+        toast("Đã lấy lại " + back + " nhánh." + (problems.Count == 0 ? " Bấm Quét để xem lại danh sách." : " " + string.Join(" ", problems.Values)), null, null);
     }
 }

@@ -714,6 +714,33 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         Assert.Equal((commands, 2), (asked, clean.Lost.Count));
     });
 
+    /// <summary>Một lệnh hết hạn là đủ biết. Các nhánh còn lại của nơi đó không hỏi nữa, và vẫn còn trên trang để thử lại.</summary>
+    [Theory]
+    [InlineData("merge-base", 1)]
+    [InlineData("branch --", 2)]
+    [InlineData("rev-parse", 3)]
+    public Task Getting_branches_back_stops_at_a_place_that_does_not_answer(string silent, int commands) => Page(async (window, clean, twist, repo) =>
+    {
+        foreach (var row in clean.Groups.Single().Rows) row.IsChosen = true;
+        clean.Ask();
+        await clean.DeleteAsync();
+        Assert.Equal(2, clean.Lost.Count);
+        int asked = 0;
+        twist.Answer = command => { asked++; return command == silent ? new(-1, "", "Quá lâu không trả lời.") : new(128, "", "hỏng"); };
+        Host.Settle();
+        async Task Press()
+        {
+            window.Click(window.Window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && button.Content as string == "Lấy lại nhánh"));
+            await Host.Until(() => !clean.IsBusy);
+        }
+        await Press();
+        Assert.Equal((commands, 2), (asked, clean.Lost.Count));
+        Assert.Equal("Đã lấy lại 0 nhánh. Windows: Quá lâu không trả lời.", window.Model.Toast);
+        twist.Answer = _ => null;
+        await Press();
+        Assert.False(clean.HasLost);
+    });
+
     [Fact]
     public Task The_question_repeats_the_warning_and_escape_answers_no() => Page(async (window, clean, twist, repo) =>
     {
