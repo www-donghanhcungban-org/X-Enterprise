@@ -111,7 +111,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="l:CommandRow">
                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,9">
-                  <Grid ColumnDefinitions="*,Auto,Auto">
+                  <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                     <StackPanel Spacing="3" VerticalAlignment="Center">
                       <StackPanel Orientation="Horizontal" Spacing="10">
                         <TextBlock Text="{Binding Command.Label}" FontWeight="Medium" />
@@ -120,11 +120,15 @@
                       </StackPanel>
                       <TextBlock Classes="faint" Text="{Binding Command.Command}" FontFamily="{StaticResource MonoFont}" MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <Button Grid.Column="1" Classes="square" Margin="16,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Tạo lối tắt ngoài Desktop" AutomationProperties.Name="Tạo lối tắt ngoài Desktop"
+                    <Button Grid.Column="1" Classes="square" Margin="16,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Sao chép để chạy trong PowerShell" AutomationProperties.Name="Sao chép để chạy trong PowerShell"
+                            Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).CopyLineCommand}" CommandParameter="{Binding Command}">
+                      <c:Icon Data="{StaticResource IconCopy}" />
+                    </Button>
+                    <Button Grid.Column="2" Classes="square" VerticalAlignment="Center" ToolTip.Tip="Tạo lối tắt ngoài Desktop" AutomationProperties.Name="Tạo lối tắt ngoài Desktop"
                             Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).MakeShortcutCommand}" CommandParameter="{Binding Command}">
                       <c:Icon Data="{StaticResource IconShortcut}" />
                     </Button>
-                    <Button Grid.Column="2" Classes="pill" Content="Chạy" Margin="6,0,0,0" VerticalAlignment="Center" AutomationProperties.HelpText="{Binding Command.Label}"
+                    <Button Grid.Column="3" Classes="pill" Content="Chạy" Margin="6,0,0,0" VerticalAlignment="Center" AutomationProperties.HelpText="{Binding Command.Label}"
                             Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).RunCommand}" CommandParameter="{Binding Command}" />
                   </Grid>
                 </Border>

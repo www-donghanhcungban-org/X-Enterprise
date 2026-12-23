@@ -39,7 +39,6 @@ public sealed partial class LaunchViewModel : ObservableObject
     IReadOnlyList<Project> projects = [];
     IReadOnlyList<LocalTool> tools = [];
     LaunchOptions options = new();
-    string parent = "~";
     IReadOnlyList<string> missing = [];
 
     internal LaunchViewModel(ProjectBook book, ILauncher launcher, Action<string> showFolder, Action<string, string?, Action?> toast)
@@ -93,10 +92,9 @@ public sealed partial class LaunchViewModel : ObservableObject
         tools = launcher.Tools();
         try
         {
-            (projects, options, parent) = book.Load();
+            (projects, options) = book.Load();
             Problem = null;
-            OnPropertyChanged(nameof(TerminalIndex));
-            OnPropertyChanged(nameof(KeepOpen));
+            ShowOptions();
         }
         catch (LaunchProblem ex)
         {
@@ -291,6 +289,16 @@ public sealed partial class LaunchViewModel : ObservableObject
         catch (LaunchProblem ex) { toast(ex.Message, null, null); }
     }
 
+    public event Action<string>? CopyRequested;
+
+    [RelayCommand]
+    public async Task CopyLineAsync(ProjectCommand command)
+    {
+        if (Selected is not { } project) return;
+        CopyRequested?.Invoke(await launcher.LineAsync(project, command));
+        toast("Đã sao chép lệnh " + command.Label + ". Dán vào PowerShell để chạy.", null, null);
+    }
+
     // ---- Cài đặt ----
 
     static readonly string[] Terminals = ["auto", "windows-terminal", "console"];
@@ -307,15 +315,56 @@ public sealed partial class LaunchViewModel : ObservableObject
         set { if (value != options.KeepOpen) Save(options with { KeepOpen = value }); }
     }
 
+    string? typed;
+
+    /// <summary>Thư mục điền sẵn khi tải kho mã mới. Nhập kiểu Windows hay Linux đều được.</summary>
+    public string Parent
+    {
+        get => typed ?? ProjectPath.Show(options.Parent);
+        set
+        {
+            if (value == Parent) return;
+            // Ô chỉ vẽ lại khi giá trị thật sự đổi, nên nhận nguyên văn trước rồi mới trả về bản gọn.
+            typed = value;
+            OnPropertyChanged();
+            typed = null;
+            Save(options with { Parent = ProjectPath.Parse(value).Path is { Length: > 0 } path ? path : "~" });
+        }
+    }
+
+    void ShowOptions()
+    {
+        OnPropertyChanged(nameof(TerminalIndex));
+        OnPropertyChanged(nameof(KeepOpen));
+        OnPropertyChanged(nameof(Parent));
+    }
+
     void Save(LaunchOptions changed)
     {
         // Công tắc chỉ vẽ lại khi giá trị thật sự đổi. Nhận giá trị mới trước, để khi không ghi được thì việc trả về có tác dụng.
         options = changed;
-        OnPropertyChanged(nameof(TerminalIndex));
-        OnPropertyChanged(nameof(KeepOpen));
+        ShowOptions();
         try { book.Save(changed); }
         catch (LaunchProblem ex) { toast(ex.Message, null, null); }
         Reload();
+    }
+
+    public void Export(string path)
+    {
+        try { book.Export(path); toast("Đã xuất danh sách ra " + System.IO.Path.GetFileName(path) + ". Tệp có cả nội dung các lệnh.", null, null); }
+        catch (LaunchProblem ex) { toast(ex.Message, null, null); }
+    }
+
+    public void Import(string path)
+    {
+        (int Added, int Changed, Action Undo) done;
+        try { done = book.Import(path); }
+        catch (LaunchProblem ex) { toast(ex.Message, null, null); return; }
+        string? id = Selected?.Id;
+        Reload();
+        if (done.Added + done.Changed == 0) { toast("Mọi dự án trong tệp đã có sẵn, không có gì thay đổi.", null, null); return; }
+        string[] parts = [.. done.Added > 0 ? ["thêm " + done.Added + " dự án"] : Array.Empty<string>(), .. done.Changed > 0 ? ["cập nhật " + done.Changed + " dự án"] : Array.Empty<string>()];
+        toast("Đã " + string.Join(", ", parts) + ".", "Hoàn tác", () => Restore(done.Undo, id));
     }
 
     // ---- Sửa danh sách ----
@@ -335,7 +384,7 @@ public sealed partial class LaunchViewModel : ObservableObject
             toast("Đã bỏ “" + project.Name + "” khỏi danh sách. Thư mục trên máy vẫn còn.", "Hoàn tác", () => Restore(restore!, project.Id));
     }
 
-    void Restore(Action restore, string id)
+    void Restore(Action restore, string? id)
     {
         try { restore(); }
         // Chưa đưa lại được thì vẫn còn nút để thử tiếp.
@@ -361,14 +410,14 @@ public sealed partial class LaunchViewModel : ObservableObject
     public bool ShowEditor => IsEditing && !HasProblem;
 
     [RelayCommand]
-    public void Edit() { if (Selected is { } project) Editor = new ProjectEditor(project, parent); }
+    public void Edit() { if (Selected is { } project) Editor = new ProjectEditor(project, options.Parent); }
 
     [RelayCommand]
     public void Add()
     {
         if (HasProblem) return;
         Cancel();
-        Editor = new ProjectEditor(null, parent);
+        Editor = new ProjectEditor(null, options.Parent);
     }
 
     [RelayCommand]
@@ -473,7 +522,8 @@ public sealed partial class ProjectEditor : ObservableObject
     partial void OnUrlChanged(string oldValue, string newValue)
     {
         // Chỉ điền hộ khi người dùng chưa tự gõ đường dẫn khác. Xoá địa chỉ thì giữ đường dẫn, vì thư mục đó có thể đã có sẵn.
-        if (newValue.Trim().Length > 0 && (Path.Length == 0 || Path == RepoClone.Suggest(oldValue, parent))) Path = RepoClone.Suggest(newValue, parent);
+        if (newValue.Trim().Length > 0 && (Path.Length == 0 || Path == Suggest(oldValue))) Path = Suggest(newValue);
+        string Suggest(string url) => ProjectPath.Show(RepoClone.Suggest(url, parent));
     }
 
     [ObservableProperty]

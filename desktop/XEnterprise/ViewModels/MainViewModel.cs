@@ -63,6 +63,7 @@ public sealed partial class MainViewModel : ObservableObject
         Studio.CopyRequested += text => CopyRequested?.Invoke(text);
         Studio.ShowInFiles += ShowInFiles;
         Launch = new LaunchViewModel(projects, launcher, ShowInFiles, ShowToast);
+        Launch.CopyRequested += text => CopyRequested?.Invoke(text);
         foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
         Current = Fresh();
         Rebuild();
