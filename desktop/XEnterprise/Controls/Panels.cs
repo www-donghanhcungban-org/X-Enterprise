@@ -1,25 +1,56 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Threading;
 
 namespace XEnterprise.Controls;
 
-/// <summary>Dãy tab chia đều bề ngang: đủ chỗ thì rộng tối đa, mở nhiều thì cùng co lại như trình duyệt web.</summary>
+/// <summary>
+/// Dãy tab chia đều bề ngang: đủ chỗ thì rộng tối đa, mở nhiều thì cùng co lại tới mức còn đọc được tên.
+/// Vẫn thừa thì cuộn bằng con lăn, và tab đang xem luôn được đưa vào tầm nhìn.
+/// </summary>
 public sealed class TabPanel : Panel
 {
-    const double Widest = 210, CurrentNarrowest = 132, Narrowest = 36;
+    const double Widest = 210, CurrentNarrowest = 132, Narrowest = 110, WheelStep = 60;
 
     /// <summary>Tab đang xem luôn đủ rộng để đọc tên và bấm nút đóng.</summary>
     public static readonly StyledProperty<object?> CurrentProperty = AvaloniaProperty.Register<TabPanel, object?>(nameof(Current));
     public object? Current { get => GetValue(CurrentProperty); set => SetValue(CurrentProperty, value); }
 
+    double offset;
+    (object? Current, double Width, int Count, int At) seen;
+
     static TabPanel() => AffectsMeasure<TabPanel>(CurrentProperty);
+
+    public TabPanel() => ClipToBounds = true;
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        Scroll(-(e.Delta.Y + e.Delta.X) * WheelStep);
+        e.Handled = true;
+    }
+
+    /// <summary>Kéo tệp tới gần mép thì dải cuộn, để thả được vào tab đang khuất.</summary>
+    public void ScrollNearEdge(double x)
+    {
+        const double Edge = 28;
+        if (x < Edge) Scroll(-Edge / 2);
+        else if (x > Bounds.Width - Edge) Scroll(Edge / 2);
+    }
+
+    void Scroll(double by)
+    {
+        offset += by;
+        InvalidateArrange();
+    }
 
     double[] Widths(double available)
     {
         double even = double.IsInfinity(available) ? Widest : Math.Min(Widest, available / Math.Max(1, Children.Count));
         double current = Math.Max(even, Math.Min(CurrentNarrowest, available));
         double other = Children.Count < 2 || double.IsInfinity(available) ? even
-            : Math.Clamp((available - current) / (Children.Count - 1), Math.Min(Narrowest, even), even);
+            : Math.Clamp((available - current) / (Children.Count - 1), Narrowest, Widest);
         return [.. Children.Select(child => child.DataContext == Current ? current : other)];
     }
 
@@ -38,7 +69,16 @@ public sealed class TabPanel : Panel
     protected override Size ArrangeOverride(Size final)
     {
         double[] widths = Widths(final.Width);
-        double x = 0;
+        var now = (Current, final.Width, widths.Length, At: Children.Select(child => child.DataContext).ToList().IndexOf(Current));
+        // Chỉ đi theo tab đang xem khi vừa đổi tab, kéo tab hoặc đổi cỡ. Đóng một tab nền lúc đang cuộn thì dải đứng yên.
+        if (now.At >= 0 && (now.Current != seen.Current || now.Width != seen.Width || now.Length == seen.Count && now.At != seen.At))
+        {
+            double left = widths.Take(now.At).Sum();
+            offset = Math.Clamp(offset, Math.Min(left, left + widths[now.At] - final.Width), left);
+        }
+        seen = now;
+        offset = Math.Clamp(offset, 0, Math.Max(0, widths.Sum() - final.Width));
+        double x = -offset;
         for (int i = 0; i < widths.Length; i++)
         {
             Children[i].Arrange(new Rect(x, 0, widths[i], final.Height));
@@ -82,6 +122,10 @@ public sealed class CrumbPanel : Panel
 {
     int first;
 
+    /// <summary>Số cấp đầu đang bị bỏ bớt, để trang mời xem chúng ở nút “…”.</summary>
+    public static readonly StyledProperty<int> HiddenProperty = AvaloniaProperty.Register<CrumbPanel, int>(nameof(Hidden));
+    public int Hidden { get => GetValue(HiddenProperty); set => SetValue(HiddenProperty, value); }
+
     public CrumbPanel() => ClipToBounds = true;
 
     protected override Size MeasureOverride(Size available)
@@ -112,6 +156,8 @@ public sealed class CrumbPanel : Panel
             Children[i].Arrange(new Rect(i < first ? -width - 1 : x, 0, width, final.Height));
             if (i >= first) x += width;
         }
+        // Nút “…” hiện ra là đổi bố cục, nên phải chờ lượt sắp xếp này xong.
+        if (first != Hidden) Dispatcher.UIThread.Post(() => SetCurrentValue(HiddenProperty, first));
         return final;
     }
 }

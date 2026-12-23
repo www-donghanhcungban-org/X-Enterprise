@@ -542,14 +542,21 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnIsSettingsOpenChanged(bool value)
     {
         if (!value) return;
-        IsModelMenuOpen = false;
+        Cover();
         Launch.Reload();
     }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsToastOnTop))]
     public partial bool IsHelpOpen { get; set; }
-    partial void OnIsHelpOpenChanged(bool value) { if (value) IsModelMenuOpen = false; }
+    partial void OnIsHelpOpenChanged(bool value) { if (value) Cover(); }
+
+    /// <summary>Lớp phủ vừa mở: câu báo của trang bên dưới không nổi theo, trừ khi còn nút để bấm.</summary>
+    void Cover()
+    {
+        IsModelMenuOpen = false;
+        if (toastPasses) Toast = null;
+    }
 
     [RelayCommand]
     public void ToggleSidebar()
@@ -603,11 +610,13 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial string? ToastAction { get; set; }
     Action? toastRun;
+    bool toastPasses;
     internal TimeSpan ToastTime { get; set; } = TimeSpan.FromSeconds(6);
 
     internal async void ShowToast(string text, string? action = null, Action? run = null)
     {
         int number = HoldToast(text, action, run);
+        toastPasses = action is null;
         // Có nút thì để lâu hơn, cho người dùng bàn phím và trình đọc màn hình kịp tới.
         await Task.Delay(action is null ? ToastTime : ToastTime * 2.5);
         if (number == toastNumber) Toast = null;
@@ -618,6 +627,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         ToastAction = action;
         toastRun = run;
+        toastPasses = false;
         Toast = text;
         return ++toastNumber;
     }

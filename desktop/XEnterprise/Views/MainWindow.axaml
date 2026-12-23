@@ -59,9 +59,9 @@
 
         <!-- Tab thư mục -->
         <c:TrailingPanel Grid.Column="2" x:Name="TabBar" IsVisible="{Binding IsFiles}" VerticalAlignment="Bottom" Height="40">
-          <ItemsControl x:Name="Tabs" ItemsSource="{Binding Files.Tabs}" PointerMoved="OnTabMoved" PointerReleased="OnTabReleased">
+          <ItemsControl x:Name="Tabs" ItemsSource="{Binding Files.Tabs}" DragDrop.AllowDrop="True" PointerMoved="OnTabMoved" PointerReleased="OnTabReleased">
             <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><c:TabPanel Current="{Binding Files.Current}" /></ItemsPanelTemplate>
+              <ItemsPanelTemplate><c:TabPanel Current="{Binding Files.Current}" Background="Transparent" /></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:FolderTab">
@@ -69,7 +69,7 @@
                         DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver" DragDrop.DragLeave="OnDragLeft" DragDrop.Drop="OnTabDrop"
                         ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Title}">
                   <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{Binding Title}" Margin="11,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
                     <Button Grid.Column="1" Classes="square close" Margin="0,0,6,0" Click="OnCloseTabClick" Focusable="False"
                             ToolTip.Tip="Đóng tab (Ctrl+W)" AutomationProperties.Name="Đóng tab">
                       <c:Icon Data="{StaticResource IconClose}" Size="12" />
@@ -135,7 +135,8 @@
                 </ItemsControl>
               </ScrollViewer>
               <StackPanel Margin="12" Spacing="10" IsVisible="{Binding !HasModel}">
-                <TextBlock TextWrapping="Wrap" Classes="soft" Text="{Binding LinkAdvice}" />
+                <!-- Lý do và cách sửa đã nằm sẵn trên trang Trò chuyện. -->
+                <TextBlock Classes="soft" Text="{Binding ModelLabel}" />
                 <Button Classes="main" Content="Thử lại" Command="{Binding RefreshModelsCommand}" />
               </StackPanel>
             </Panel>
@@ -158,7 +159,7 @@
               <ItemsControl x:Name="PlaceList" ItemsSource="{Binding Files.Places}" Margin="8,6,8,12">
                 <ItemsControl.DataTemplates>
                   <DataTemplate DataType="vm:Place">
-                    <Button Classes="row" Click="OnPlaceClick" PointerPressed="OnPlacePressed" ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Name}"
+                    <Button Classes="row" Classes.current="{Binding IsHere}" Click="OnPlaceClick" PointerPressed="OnPlacePressed" ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Name}"
                             DragDrop.AllowDrop="True" DragDrop.DragOver="OnPlaceDragOver" DragDrop.DragLeave="OnDragLeft" DragDrop.Drop="OnPlaceDrop">
                       <Button.ContextMenu>
                         <ContextMenu>
@@ -210,8 +211,8 @@
 
             <v:ChatList x:Name="Chats" IsVisible="{Binding IsChat}" Picked="OnChatPicked" />
 
-            <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="8,3">
-              <Grid ColumnDefinitions="*,Auto,Auto">
+            <Border Grid.Row="1" Classes="footer" Padding="8,0">
+              <Grid ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center">
                 <Button Classes="row" Command="{Binding RefreshModelsCommand}" ToolTip.Tip="{Binding LinkLabel, StringFormat='{}{0}. Bấm để thử kết nối lại.'}" AutomationProperties.Name="{Binding LinkLabel}" IsVisible="{Binding IsChat}">
                   <Grid ColumnDefinitions="Auto,*">
                     <Panel VerticalAlignment="Center">

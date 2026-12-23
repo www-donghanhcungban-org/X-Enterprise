@@ -18,7 +18,7 @@ public class RealWindowTests(ITestOutputHelper output)
 {
     [DllImport("user32")] static extern nint GetFocus();
     [DllImport("user32")] static extern bool PostMessageW(nint window, uint message, nint wide, nint lengthy);
-    const int Escape = 0x1B, Delete = 0x2E;
+    const int Enter = 0x0D, Escape = 0x1B, Delete = 0x2E, F2 = 0x71;
 
     static async Task Beat() { for (int i = 0; i < 3; i++) await Task.Delay(60); }
 
@@ -26,6 +26,12 @@ public class RealWindowTests(ITestOutputHelper output)
     {
         PostMessageW(GetFocus(), 0x100, code, 1);
         PostMessageW(GetFocus(), 0x101, code, unchecked((nint)0xC0000001));
+        await Beat();
+    }
+
+    static async Task Text(string text)
+    {
+        foreach (char c in text) PostMessageW(GetFocus(), 0x102, c, 1);
         await Beat();
     }
 
@@ -130,6 +136,61 @@ public class RealWindowTests(ITestOutputHelper output)
             Assert.Equal((false, true), (Pane("LeftPane").FindControl<Popup>("RenamePopup")!.IsOpen, Pane("RightPane").FindControl<Popup>("RenamePopup")!.IsOpen));
             await Key(Escape);
             Expect("Esc ở ô đổi tên", "Phải", "Phải 3.txt", "Phải 4.txt");
+
+            // Ổ đĩa đổi trong lúc gõ thì ô vẫn mở và vẫn nhận phím. Bấm sang khung kia thì tên được ghi.
+            var rename = Pane("RightPane").FindControl<Popup>("RenamePopup")!;
+            await Key(F2);
+            await Text("mo");
+            File.WriteAllText(Path.Combine(root, "Phải", "A.txt"), "");
+            for (int i = 0; i < 40 && files.Current.Items.All(item => item.Name != "A.txt"); i++) await Beat();
+            Assert.True(rename.IsOpen);
+            // Danh sách vừa thêm một dòng ở trên: ô là cửa sổ riêng, phải đi theo tệp.
+            await Beat();
+            var renamed = List("RightPane").GetRealizedContainers().First(row => (row.DataContext as FileItem)?.Name == "Phải 3.txt");
+            Assert.InRange(rename.Child!.PointToScreen(default).Y - renamed.PointToScreen(default).Y, -2, 2);
+            await Text("i");
+            await Mouse(Row("LeftPane", 2));
+            Assert.False(rename.IsOpen);
+            for (int i = 0; i < 40 && files.Right!.Items.All(item => item.Name != "moi.txt"); i++) await Beat();
+            Assert.Equal(["A.txt", "moi.txt", "Phải 0.txt", "Phải 1.txt", "Phải 2.txt", "Phải 5.txt"], files.Right!.Items.Select(item => item.Name));
+
+            // Phím nhấn ngay sau Enter vẫn vào đúng tệp vừa đổi tên.
+            await Mouse(Row("RightPane", 1));
+            await Key(F2);
+            await Text("hai");
+            await Key(Enter);
+            await Key(F2);
+            Assert.Equal((true, "hai.txt"), (rename.IsOpen, ((TextBox)((Border)rename.Child!).Child!).Text));
+            await Key(Escape);
+            await Key(Delete);
+            Assert.Equal(["Phải 4.txt", "hai.txt"], disk.Recycled);
+
+            // Rời ô bằng cách khác thì ô đóng và tên cũ giữ nguyên, kể cả sau cú bấm chuột kế tiếp.
+            nint main = window.TryGetPlatformHandle()!.Handle;
+            rename = Pane("LeftPane").FindControl<Popup>("RenamePopup")!;
+            foreach (var (how, leave, back) in new (string, Func<Task>, Func<Task>)[]
+            {
+                ("lên một cấp", files.UpAsync, files.BackAsync),
+                ("sang trang khác", () => { model.ShowPage(AppPage.Chat); return Task.CompletedTask; }, () => { model.ShowPage(AppPage.Files); return Task.CompletedTask; }),
+                ("mở Cài đặt", () => { model.IsSettingsOpen = true; return Task.CompletedTask; }, () => { model.IsSettingsOpen = false; return Task.CompletedTask; }),
+                // Gửi cho cửa sổ đúng lời báo Windows gửi khi người dùng sang chương trình khác, rồi quay lại.
+                ("cửa sổ mất kích hoạt", () => { PostMessageW(main, 0x6, 0, 0); return Task.CompletedTask; }, () => { PostMessageW(main, 0x6, 1, 0); return Task.CompletedTask; }),
+                ("bấm thanh tiêu đề", () => { PostMessageW(main, 0xA1, 0, 0); return Task.CompletedTask; }, () => Task.CompletedTask),
+            })
+            {
+                await Mouse(Row("LeftPane", 1));
+                await Key(F2);
+                await Text("nua");
+                Assert.True(rename.IsOpen, how);
+                await leave();
+                await Beat();
+                output.WriteLine(how + ": " + rename.IsOpen);
+                Assert.False(rename.IsOpen, how);
+                await Mouse(window);
+                await back();
+                await Beat();
+                Assert.Equal(6, Directory.GetFiles(Path.Combine(root, "Trái"), "Trái *.txt").Length);
+            }
         }
         finally
         {

@@ -12,7 +12,17 @@ public enum SortKey { Name, Modified, Type, Size }
 
 public sealed record Crumb(string Name, string Path);
 
-public sealed record Place(string Name, string Path, FileKind Kind, bool Pinned);
+public sealed partial class Place(string name, string path, FileKind kind, bool pinned) : ObservableObject
+{
+    public string Name => name;
+    public string Path => path;
+    public FileKind Kind => kind;
+    public bool Pinned => pinned;
+
+    /// <summary>Tab hiện tại đang mở đúng thư mục này.</summary>
+    [ObservableProperty]
+    public partial bool IsHere { get; set; }
+}
 
 /// <summary>Khung xem trước của mục đang chọn.</summary>
 public sealed record PreviewCard(FileItem? Item, string Title, FileKind Kind)
@@ -50,6 +60,8 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     readonly Dispatcher ui = Dispatcher.UIThread;
     TimeSpan took;
     bool showHidden;
+    /// <summary>Đã đọc xong thư mục này ít nhất một lần. Trước đó chưa biết có bao nhiêu mục.</summary>
+    bool known;
 
     internal FolderTab(IFiles files, string path, bool showHidden)
     {
@@ -77,7 +89,10 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     static bool IsIn(string path, string folder) => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) &&
         (path.Length == folder.Length || path[folder.Length] is '\\' or '/');
 
-    /// <summary>Một thư mục vừa đổi tên: nơi đang mở và những nơi đã qua đều đi theo tên mới.</summary>
+    /// <summary>
+    /// Một mục vừa đổi tên: nơi đang mở, những nơi đã qua và danh sách đều đi theo tên mới.
+    /// Thư mục đọc lại có thể lâu, và phím nhấn trong lúc đó phải dùng đúng đường dẫn.
+    /// </summary>
     internal void Renamed(string from, string to)
     {
         string Now(string path) => IsIn(path, from) ? to + path[from.Length..] : path;
@@ -87,15 +102,29 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
             trail.Clear();
             foreach (string place in places) trail.Push(place);
         }
-        if (IsIn(from)) _ = ShowAsync(Now(Path));
+        if (IsIn(from)) { _ = ShowAsync(Now(Path)); return; }
+        if (!Items.Any(item => IsIn(item.Path, from))) return;
+        IReadOnlyList<FileItem> Follow(IReadOnlyList<FileItem> items) => [.. items.Select(item =>
+        {
+            if (!IsIn(item.Path, from)) return item;
+            string path = Now(item.Path), name = NameOf(path);
+            var (kind, type) = item.IsFolder ? (item.Kind, item.Type) : FileText.Describe(name);
+            return item with { Path = path, Name = name, Kind = kind, Type = type };
+        })];
+        (all, found, Selected) = (Follow(all), Follow(found), Follow(Selected));
+        Arrange();
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial bool IsLoading { get; private set; }
 
+    /// <summary>Đọc đã lâu mà chưa có mục nào. Thư mục đọc nhanh không bao giờ tới đây, nên chữ không nháy.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(EmptyText), nameof(Status))]
+    public partial bool IsSlow { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(Status))]
     public partial string? Problem { get; private set; }
 
     [ObservableProperty]
@@ -103,7 +132,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     public partial IReadOnlyList<FileItem> Items { get; private set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Status))]
+    [NotifyPropertyChangedFor(nameof(Status), nameof(CanMove), nameof(CanRename))]
     public partial IReadOnlyList<FileItem> Selected { get; set; } = [];
 
     [ObservableProperty]
@@ -137,20 +166,36 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     public bool CanGoBack => back.Count > 0;
     public bool CanGoForward => forward.Count > 0;
     public bool CanGoUp => !IsHome;
-    public bool IsEmpty => Items.Count == 0 && !IsLoading && Problem is null;
-    public string EmptyText => IsSearching ? "Đang tìm trong các thư mục con…"
+
+    /// <summary>Mọi mục đang chọn đều cắt, chép và xoá được. Ổ đĩa thì không.</summary>
+    public bool CanMove => Selected.Count > 0 && Selected.All(item => item.Kind != FileKind.Drive);
+    public bool CanRename => CanMove && Selected.Count == 1;
+
+    bool Filters => Filter.Trim().Length > 0;
+    bool Allowed(FileItem item) => showHidden || !item.Hidden;
+
+    /// <summary>Không có mục nào để hiện, nên giữa trang phải có lời giải thích.</summary>
+    public bool IsEmpty => Items.Count == 0 && Problem is null && (known || IsSlow);
+    public string EmptyText => IsSlow ? "Đang đọc thư mục…"
+        : IsSearching ? "Đang tìm trong các thư mục con…"
         : Searches ? "Không có mục nào khớp, kể cả trong thư mục con."
         : all.Count == 0 ? "Thư mục này trống."
-        : Filter.Trim().Length > 0 ? "Không có mục nào khớp bộ lọc. Nhấn Ctrl+Shift+F để tìm cả thư mục con."
-        : "Chỉ có tệp ẩn. Bật Hiện tệp ẩn để xem.";
+        : Filters ? "Không có mục nào khớp bộ lọc."
+        : "Chỉ có tệp ẩn.";
+    /// <summary>Lọc không ra thì mời tìm sâu hơn. Trang “Máy này” không có thư mục con để tìm.</summary>
+    public bool CanSearchDeeper => IsEmpty && all.Count > 0 && Filters && !Searches && !IsHome;
+    public bool HasOnlyHidden => IsEmpty && all.Count > 0 && !Filters;
 
     public string Status
     {
         get
         {
+            if (Problem is not null && Items.Count == 0) return "Chưa đọc được";
+            if (IsSlow) return "Đang đọc…";
+            if (!known) return "";
             string count = Items.Count.ToString("N0", Vietnamese.Culture);
             if (Selected.Count == 0)
-                return !Searches ? count + " mục"
+                return !Searches ? Filters ? count + " / " + all.Count(Allowed).ToString("N0", Vietnamese.Culture) + " mục khớp" : count + " mục"
                     : IsSearching ? "Đang tìm…  ·  " + count + " kết quả"
                     : found.Count >= IFiles.MostFound ? "Hiện " + count + " kết quả đầu. Gõ thêm chữ để thu hẹp."
                     : count + " kết quả";
@@ -211,6 +256,8 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         took = default;
         Filter = "";
         all = [];
+        known = IsSlow = false;
+        Problem = null;
         Arrange();
         OnPropertyChanged(nameof(CanGoBack));
         OnPropertyChanged(nameof(CanGoForward));
@@ -225,6 +272,13 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         string path = Path;
         IsLoading = true;
         var clock = Stopwatch.StartNew();
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (mine != loading || !IsLoading || all.Count > 0) return;
+            // Thử lại sau khi lỗi mà vẫn chậm: lời báo lỗi nhường chỗ, để thấy là đang làm.
+            Problem = null;
+            IsSlow = true;
+        }, Patience);
         try
         {
             var found = path == Home ? await Task.Run(files.Drives) : await files.ListAsync(path, mine.Token);
@@ -240,10 +294,13 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
             all = [];
             Problem = problem.Message;
         }
+        known = true;
         IsLoading = false;
         took = clock.Elapsed;
+        // Danh sách phải vào chỗ trước khi thôi báo đang đọc, nếu không trình đọc màn hình kịp đọc “0 mục”.
+        Arrange();
+        IsSlow = false;
         if (Searches && Problem is null) await SearchAsync(fresh: false);
-        else Arrange();
         // Mục cần chọn không có trong danh sách (tệp ẩn, vừa bị xoá) thì thôi, để lần đọc sau không bất ngờ nhảy tới nó.
         if (!IsSearching && Reveal is { } wanted && !Items.Any(item => string.Equals(item.Path, wanted, StringComparison.OrdinalIgnoreCase)))
             Reveal = null;
@@ -303,7 +360,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     {
         string wanted = Vietnamese.Fold(Filter.Trim());
         // Kết quả tìm đã lọc sẵn khi đi qua cây thư mục.
-        var shown = Searches ? found : all.Where(item => (showHidden || !item.Hidden) &&
+        var shown = Searches ? found : all.Where(item => Allowed(item) &&
             (wanted.Length == 0 || Vietnamese.Fold(item.Name).Contains(wanted, StringComparison.Ordinal)));
         // Thư mục luôn đứng trước; trùng khoá thì theo tên để thứ tự không nhảy.
         var grouped = shown.OrderByDescending(item => item.IsFolder);
@@ -318,9 +375,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         if (!next.SequenceEqual(Items)) Items = next;
         // Danh sách y như cũ nhưng có mục cần chọn: vẫn phải báo để trang chọn nó.
         else if (Reveal is not null) OnPropertyChanged(nameof(Items));
-        OnPropertyChanged(nameof(IsEmpty));
-        OnPropertyChanged(nameof(EmptyText));
-        OnPropertyChanged(nameof(Status));
+        foreach (string name in (string[])[nameof(IsEmpty), nameof(EmptyText), nameof(CanSearchDeeper), nameof(HasOnlyHidden), nameof(Status)]) OnPropertyChanged(name);
     }
 
     /// <summary>Theo dõi thay đổi từ ứng dụng khác. Chỉ tab đang hiện mới theo dõi.</summary>
@@ -346,7 +401,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or PlatformNotSupportedException) { }
     }
 
-    static readonly TimeSpan Calm = TimeSpan.FromMilliseconds(500);
+    static readonly TimeSpan Calm = TimeSpan.FromMilliseconds(500), Patience = TimeSpan.FromMilliseconds(300);
 
     void OnDiskChanged(object sender, FileSystemEventArgs e) => ui.Post(() =>
     {
@@ -418,6 +473,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         bool fresh = !newValue.IsShown;
         MarkShown();
         newValue.PropertyChanged += OnCurrentTabChanged;
+        MarkHere();
         _ = ShowPreviewAsync();
         lastBehind = null;
         IsEditingPath = false;
@@ -557,6 +613,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     void OnCurrentTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(FolderTab.Selected) or nameof(FolderTab.Path)) _ = ShowPreviewAsync();
+        if (e.PropertyName == nameof(FolderTab.Path)) MarkHere();
     }
 
     /// <summary>Tệp đang được đọc để xem trước.</summary>
@@ -624,9 +681,9 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             if (mine == previewing) Card = next with { Note = problem.Message };
         }
         // Tệp lạ có thể làm bộ đọc lỗi theo cách không lường trước. Khung không được giữ nội dung của tệp trước.
-        catch (Exception ex)
+        catch (Exception)
         {
-            if (mine == previewing) Card = next with { Note = "Chưa xem trước được tệp này (" + ex.GetType().Name + ")." };
+            if (mine == previewing) Card = next with { Note = "Chưa xem trước được tệp này. Mở tệp để xem." };
         }
         finally { if (mine == previewing) awaited = null; }
     }
@@ -770,6 +827,26 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         await Try(() => { files.Open(item.Path); return Task.CompletedTask; });
     }
 
+    const int MostOpened = 15;
+
+    /// <summary>Mở mọi mục đang chọn. Nhiều mục thì thư mục mở ở tab nền, vì một tab chỉ hiện được một thư mục.</summary>
+    public async Task OpenSelectedAsync()
+    {
+        var chosen = Current.Selected;
+        if (chosen is [var only]) { await OpenAsync(only); return; }
+        if (chosen.Count(item => !item.IsFolder) > MostOpened) { Say("Đang chọn quá nhiều tệp. Mỗi lần mở được tối đa " + MostOpened + " tệp."); return; }
+        foreach (var item in chosen)
+            if (item.IsFolder) OpenTab(item.Path, activate: false); else await OpenAsync(item);
+    }
+
+    /// <summary>Mở các thư mục đang chọn ở tab nền.</summary>
+    public void OpenSelectedInTabs()
+    {
+        var chosen = Current.Selected;
+        if (chosen.Count > 0 && !chosen.Any(item => item.IsFolder)) Say("Chỉ thư mục mở được trong tab. Nhấn Enter để mở tệp.");
+        foreach (var item in chosen.Where(item => item.IsFolder)) OpenTab(item.Path, activate: false);
+    }
+
     // ---- Thao tác tệp ----
 
     /// <summary>Đường dẫn các mục đang chọn, trừ ổ đĩa và trừ những gì đã nằm trong một thư mục cũng đang chọn.</summary>
@@ -857,16 +934,16 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         return made;
     }
 
-    public async Task<bool> RenameAsync(FileItem item, string? name)
+    /// <param name="tab">Tab đang hiện mục này. Bấm ra ngoài ô đổi tên có thể đã sang khung kia.</param>
+    public async Task<bool> RenameAsync(FolderTab tab, FileItem item, string? name)
     {
         name = name?.Trim();
         if (string.IsNullOrEmpty(name) || name == item.Name || item.Kind == FileKind.Drive) return true;
         return await Try(async () =>
         {
-            var tab = Current;
             string renamed = files.Rename(item.Path, name);
             tab.Reveal = renamed;
-            // Tab đang mở thư mục này, hoặc thư mục con của nó, đi theo tên mới.
+            // Tab đang hiện mục này, đang mở nó hoặc thư mục con của nó, đi theo tên mới.
             foreach (var open in Tabs) open.Renamed(item.Path, renamed);
             Remember();
             await tab.RefreshAsync();
@@ -903,9 +980,18 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             rows.Add(new GroupHeader("Đã ghim"));
             rows.AddRange(settings.Pins.Select(path => new Place(Path.GetFileName(path) is { Length: > 0 } name ? name : path, path, FileKind.Folder, true)));
         }
-        if (rows.SequenceEqual(Places)) return;
+        // Không đổi gì thì giữ nguyên, để thanh bên không mất tiêu điểm bàn phím.
+        if (rows.Select(Key).SequenceEqual(Places.Select(Key))) return;
         Places.Clear();
         foreach (var row in rows) Places.Add(row);
+        MarkHere();
+
+        static object Key(object row) => row is Place place ? (place.Name, place.Path, place.Kind, place.Pinned) : row;
+    }
+
+    void MarkHere()
+    {
+        foreach (var place in Places.OfType<Place>()) place.IsHere = string.Equals(place.Path, Current.Path, StringComparison.OrdinalIgnoreCase);
     }
 
     public bool IsPinned(string path) => settings.Pins.Contains(path, StringComparer.OrdinalIgnoreCase);

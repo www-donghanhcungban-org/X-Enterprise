@@ -41,6 +41,12 @@
         </DataTemplate>
       </Setter>
     </Style>
+    <!-- Ô đổi tên trong lưới: gõ ngay chỗ ghi tên dưới ảnh, tên dài thì xuống dòng. -->
+    <Style Selector="TextBox.tile">
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,Auto,*">
     <!-- Có hai khung thì mỗi khung ghi tên thư mục của mình; khung đang dùng có màu. -->
@@ -78,20 +84,29 @@
         </ListBox.ContextMenu>
       </c:FileList>
 
-      <TextBlock Classes="faint" Text="{Binding #Root.Tab.EmptyText}" IsVisible="{Binding #Root.Tab.IsEmpty, FallbackValue=False}" IsHitTestVisible="False"
-                 HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24,72,24,0" TextWrapping="Wrap" />
+      <StackPanel IsVisible="{Binding #Root.Tab.IsEmpty, FallbackValue=False}" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24,72,24,0">
+        <TextBlock x:Name="EmptyNote" Classes="faint" Text="{Binding #Root.Tab.EmptyText}" IsHitTestVisible="False" TextWrapping="Wrap" TextAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite" />
+        <Button x:Name="DeeperButton" Classes="pill" Content="Tìm trong thư mục con" IsVisible="{Binding #Root.Tab.CanSearchDeeper, FallbackValue=False}" Click="OnDeeperClick"
+                HorizontalAlignment="Center" ToolTip.Tip="Ctrl+Shift+F" />
+        <Button x:Name="ShowHiddenButton" Classes="pill" Content="Hiện tệp ẩn" IsVisible="{Binding #Root.Tab.HasOnlyHidden, FallbackValue=False}" Click="OnShowHiddenClick"
+                HorizontalAlignment="Center" ToolTip.Tip="Ctrl+H" />
+      </StackPanel>
       <StackPanel IsVisible="{Binding #Root.Tab.Problem, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" Spacing="12"
                   HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24,64,24,0" MaxWidth="460">
         <TextBlock Classes="soft" Text="{Binding #Root.Tab.Problem}" TextWrapping="Wrap" TextAlignment="Center"
                    AutomationProperties.LiveSetting="Polite" />
-        <Button Classes="main" Content="Thử lại" Command="{Binding RefreshCommand}" HorizontalAlignment="Center" />
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+          <Button x:Name="UpButton" Classes="pill" Content="Lên một cấp" Command="{Binding UpCommand}" IsVisible="{Binding #Root.Tab.CanGoUp, FallbackValue=False}" ToolTip.Tip="Alt+↑" />
+          <Button Classes="main" Content="Thử lại" Command="{Binding RefreshCommand}" ToolTip.Tip="F5" />
+        </StackPanel>
       </StackPanel>
 
       <Popup x:Name="RenamePopup" Placement="AnchorAndGravity" PlacementAnchor="TopLeft" PlacementGravity="BottomRight"
-             IsLightDismissEnabled="True">
-        <Border Classes="sheet" Padding="4">
-          <TextBox x:Name="RenameBox" Classes="field" Width="340" Padding="9,6" MaxLength="255" t:TelexInput.Enabled="True"
-                   AutomationProperties.Name="Tên mới" KeyDown="OnRenameKey" />
+             IsLightDismissEnabled="True" Closed="OnRenameClosed">
+        <Border Classes="sheet" BorderThickness="0" CornerRadius="8">
+          <TextBox x:Name="RenameBox" Classes="field" MinHeight="34" Padding="9,6" VerticalContentAlignment="Center" MaxLength="255" t:TelexInput.Enabled="True"
+                   AutomationProperties.Name="Tên mới" KeyDown="OnRenameKey" LostFocus="OnRenameLostFocus" />
         </Border>
       </Popup>
     </Panel>

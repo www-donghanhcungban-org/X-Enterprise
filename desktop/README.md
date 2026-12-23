@@ -27,16 +27,19 @@ Tệp chạy là `X-Explorer.exe`, để không trùng tên với `explorer.exe`
 
 ## Trang Tệp
 
-Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để đóng. Mỗi tab có thư mục, lịch sử, cách sắp xếp và bộ lọc riêng. Lần mở sau khôi phục các tab cũ.
+Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để đóng. Mở nhiều hơn bề ngang thì lăn chuột trên dải tab để cuộn. Mỗi tab có thư mục, lịch sử, cách sắp xếp và bộ lọc riêng. Lần mở sau khôi phục các tab cũ. Kéo tệp tới mép dải tab thì dải tự cuộn.
 
-- Gõ chữ trong danh sách để lọc ngay, gõ không dấu cũng khớp (`tang 2` ra `Tầng 2.dwg`).
+- Gõ chữ trong danh sách để lọc ngay, gõ không dấu cũng khớp (`tang 2` ra `Tầng 2.dwg`). Thanh trạng thái ghi số mục khớp trên tổng số.
 - Tên có số xếp theo giá trị: Tầng 2 đứng trước Tầng 10.
 - Ctrl+Shift+F tìm trong mọi thư mục con. Kết quả hiện dần trong lúc tìm, tối đa 5.000 mục. Bấm chuột phải để mở thư mục chứa tệp.
-- Ctrl+\ hiện hai thư mục cạnh nhau. Bấm vào khung nào thì đường dẫn, bộ lọc, xem trước và phím tắt theo khung đó. Mở lại ứng dụng thì vẫn còn hai khung. Cửa sổ hẹp chỉ hiện khung đang dùng.
+- Ctrl+\ hiện hai thư mục cạnh nhau. Bấm vào khung nào thì đường dẫn, bộ lọc, xem trước và phím tắt theo khung đó. Mở lại ứng dụng thì vẫn còn hai khung. Mục chọn ở khung không dùng chỉ còn viền. Khung hẹp giữ cột Sửa lúc và bỏ cột Kích thước. Cửa sổ hẹp chỉ hiện khung đang dùng.
 - Ctrl+Shift+2 đổi giữa danh sách và lưới ảnh: hình của bản vẽ DWG, trang đầu PDF, ảnh, Word và video, cỡ vừa đủ để nhận ra tệp. Tên dài bỏ phần giữa để còn thấy số tầng và đuôi tệp. Ảnh nào cuộn tới mới đọc.
 - Alt+P mở khung xem trước: ảnh, bản vẽ DWG, trang đầu PDF kèm khổ giấy, 60 dòng đầu của trang tính Excel đang mở sẵn, video, văn bản, và thông tin tệp. PDF và Excel không cần cài Acrobat hay Office. Các loại khác lấy hình từ bộ tạo ảnh thu nhỏ của Windows, máy chưa có thì chỉ hiện thông tin. Tệp còn nằm trên OneDrive không bị tải về để xem trước.
 - Kéo tệp bằng chuột vào thư mục, tab hoặc thanh bên, cả từ và sang File Explorer. Cùng ổ đĩa thì chuyển, khác ổ thì chép. Giữ Ctrl để chép, giữ Shift để chuyển. Dừng chuột trên một tab thì tab đó mở ra. Chuyển nhầm thì bấm Hoàn tác, trừ khi nơi đến đã có tệp trùng tên. Đang xem kết quả tìm sâu thì chỉ thả được lên một thư mục.
 - Ubuntu và các bản Linux khác của WSL nằm cạnh các ổ đĩa. Xoá tệp trong đó là xoá hẳn, vì Linux không có Thùng rác của Windows.
+- Chọn nhiều tệp rồi nhấn Enter để mở cùng lúc, tối đa 15 tệp. Thư mục trong số đó mở ở tab nền.
+- Khi đổi tên, nhấn Enter hoặc bấm chuột vào chỗ khác trong cửa sổ là ghi, Esc là bỏ. Dùng phím tắt để sang thư mục, tab, trang khác, lọc hay đổi kiểu xem thì tên cũ giữ nguyên. Kéo thanh tiêu đề hoặc sang chương trình khác cũng vậy. Các dòng dịch chỗ thì ô đi theo tệp, tệp ra khỏi khung nhìn thì danh sách tự cuộn tới nó. Tệp bị xoá hoặc chuyển đi thì ô đóng. Ghi xong là tên mới hiện ngay, không chờ đọc lại thư mục.
+- Đường dẫn dài thì các cấp đầu nằm trong nút **…**. Thanh bên tô mục đang mở.
 - Bấm vào thanh đường dẫn để dán đường dẫn. Dán đường dẫn của một tệp thì mở thư mục chứa nó và chọn tệp đó.
 - Chép, chuyển và xoá do Windows thực hiện, nên có hộp tiến độ, hỏi khi trùng tên, và xoá luôn vào Thùng rác. Cắt và dán dùng chung clipboard với File Explorer.
 - Danh sách tự cập nhật khi thư mục thay đổi. Ổ mạng không báo thay đổi thì nhấn F5.
@@ -50,7 +53,7 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 | Ctrl+Shift+F, Alt+P | Tìm trong thư mục con, khung xem trước |
 | Ctrl+Shift+2, Ctrl+Shift+6 | Lưới ảnh, danh sách |
 | Ctrl+\, F6 | Hai khung cạnh nhau, sang khung kia |
-| Enter, Ctrl+Enter | Mở, mở trong tab mới |
+| Enter, Ctrl+Enter | Mở các mục đang chọn, mở thư mục trong tab mới |
 | F2, Delete, Ctrl+Shift+N | Đổi tên, đưa vào Thùng rác, thư mục mới |
 | Ctrl+Shift+E, A, G, L | Sang trang Tệp, Trò chuyện, Studio, X-Launch |
 

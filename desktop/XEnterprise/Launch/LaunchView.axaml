@@ -161,21 +161,21 @@
                 <TextBlock Text="Mô tả" />
                 <TextBox Classes="field" Text="{Binding Description}" MaxLength="400" PlaceholderText="Không bắt buộc" t:TelexInput.Enabled="True" AutomationProperties.Name="Mô tả" />
               </StackPanel>
-              <WrapPanel ItemSpacing="24" LineSpacing="16">
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                 <StackPanel Spacing="6">
                   <TextBlock Text="Cách mở mặc định" />
-                  <ComboBox SelectedIndex="{Binding ModeIndex}" AutomationProperties.Name="Cách mở mặc định">
+                  <ComboBox SelectedIndex="{Binding ModeIndex}" HorizontalAlignment="Stretch" AutomationProperties.Name="Cách mở mặc định">
                     <ComboBoxItem Content="Terminal" />
                     <ComboBoxItem Content="Lệnh mặc định" />
                     <ComboBoxItem Content="VS Code" />
                     <ComboBoxItem Content="Xem tệp" />
                   </ComboBox>
                 </StackPanel>
-                <StackPanel Spacing="6">
+                <StackPanel Grid.Column="1" Spacing="6">
                   <TextBlock Text="Bản Linux" />
-                  <TextBox Classes="field" Width="260" Text="{Binding Distro}" MaxLength="128" PlaceholderText="Để trống thì dùng Ubuntu" AutomationProperties.Name="Bản Linux" />
+                  <TextBox Classes="field" Text="{Binding Distro}" MaxLength="128" PlaceholderText="Để trống thì dùng Ubuntu" AutomationProperties.Name="Bản Linux" />
                 </StackPanel>
-              </WrapPanel>
+              </Grid>
               <StackPanel Spacing="8">
                 <TextBlock Classes="heading" Text="Lệnh" />
                 <TextBlock Classes="faint" Text="Chọn một lệnh làm mặc định." />

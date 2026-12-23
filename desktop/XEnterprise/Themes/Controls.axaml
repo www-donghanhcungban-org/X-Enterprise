@@ -72,6 +72,12 @@
     <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
     <Setter Property="FontSize" Value="12.5" />
   </Style>
+  <!-- Cảnh báo cỡ nhỏ nằm giữa các dòng faint: chữ đậm hơn để không lẫn với chúng ở chủ đề sáng. -->
+  <Style Selector="TextBlock.warn">
+    <Setter Property="Foreground" Value="{DynamicResource Warn}" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
   <Style Selector="TextBlock.key">
     <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
     <Setter Property="FontSize" Value="12" />
@@ -218,6 +224,15 @@
     </Setter>
   </Style>
 
+  <!-- Chữ đang bôi chọn. Fluent đổi nền sang màu nhấn mà giữ màu chữ cũ, nên không đọc được. -->
+  <Style Selector="TextBox">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Mint}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource OnMint}" />
+  </Style>
+  <Style Selector="SelectableTextBlock">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Mint}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource OnMint}" />
+  </Style>
   <!-- Ô nhập. Fluent làm mờ chữ gợi ý thêm một lần, khiến nó dưới mức đọc được;
        cần :empty vì giá trị đặt trong khuôn thắng một style thường. -->
   <Style Selector="TextBox:empty /template/ TextBlock#PART_Placeholder">
@@ -326,11 +341,13 @@
     <Setter Property="BorderThickness" Value="0,1,0,0" />
     <Setter Property="Padding" Value="0,8" />
   </Style>
-  <!-- Chân trang giữ nút chính, luôn thấy khi nội dung phía trên cuộn -->
+  <!-- Chân trang giữ nút chính, luôn thấy khi nội dung phía trên cuộn.
+       Chân thanh bên và thanh trạng thái cùng kiểu, để chân một hàng cao bằng nhau và đường kẻ liền một vệt. -->
   <Style Selector="Border.footer">
     <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
-    <Setter Property="Padding" Value="28,12" />
+    <Setter Property="Padding" Value="28,7" />
+    <Setter Property="MinHeight" Value="48" />
   </Style>
 
   <!-- Thẻ nổi trên trang: danh sách model, lệnh, cài đặt, thông báo -->
@@ -420,6 +437,10 @@
   <Style Selector="Border.tab:pointerover Button.close, Border.tab.current Button.close">
     <Setter Property="IsVisible" Value="True" />
   </Style>
+  <Style Selector="Border.tab TextBlock">
+    <Setter Property="Margin" Value="11,0,8,0" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+  </Style>
 
   <!-- Trang Tệp -->
   <Style Selector="Border.bar">
@@ -470,7 +491,7 @@
   <Style Selector="TextBlock.size"><Setter Property="TextAlignment" Value="Right" /></Style>
   <Style Selector="Button.size"><Setter Property="HorizontalContentAlignment" Value="Right" /></Style>
   <Style Selector=":is(UserControl).medium Grid.columns > :is(Control).kind"><Setter Property="IsVisible" Value="False" /></Style>
-  <Style Selector=":is(UserControl).narrow Grid.columns > :is(Control).date"><Setter Property="IsVisible" Value="False" /></Style>
+  <Style Selector=":is(UserControl).narrow Grid.columns > :is(Control).size, :is(UserControl).tiny Grid.columns > :is(Control).date"><Setter Property="IsVisible" Value="False" /></Style>
   <Style Selector="c|Icon.file">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource InkFaint}" />
   </Style>
@@ -490,8 +511,11 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Padding" Value="8,0,12,12" />
   </Style>
+  <!-- Viền luôn có sẵn nhưng trong suốt, để hiện viền thì chữ không xê dịch. -->
   <Style Selector="ListBox.files ListBoxItem">
-    <Setter Property="Padding" Value="11,0" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Padding" Value="10,0" />
     <Setter Property="Height" Value="34" />
     <Setter Property="CornerRadius" Value="7" />
     <Setter Property="FocusAdorner">
@@ -501,7 +525,7 @@
     </Setter>
   </Style>
   <Style Selector="ListBox.files.tiles ListBoxItem">
-    <Setter Property="Padding" Value="8,10,8,6" />
+    <Setter Property="Padding" Value="7,9,7,5" />
     <Setter Property="Margin" Value="3" />
     <Setter Property="Height" Value="167" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -521,6 +545,12 @@
   <Style Selector="ListBox.files ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.files ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter, ListBox.files ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Picked}" />
     <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+  </Style>
+  <!-- Khung không dùng: mục chọn chỉ còn viền, vì phím và nút lúc này không đụng tới nó. -->
+  <Style Selector=":is(UserControl).idle ListBox.files ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, :is(UserControl).idle ListBox.files ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
+    <Setter Property="Foreground" Value="{DynamicResource InkSoft}" />
   </Style>
   <!-- Nơi sẽ nhận tệp đang kéo -->
   <Style Selector="ListBox.files ListBoxItem.drop /template/ ContentPresenter#PART_ContentPresenter, Button.row.drop /template/ ContentPresenter#PART_ContentPresenter">

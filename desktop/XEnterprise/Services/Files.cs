@@ -159,12 +159,17 @@ public sealed partial class LocalFiles : IFiles
                 throw new InvalidOperationException("Bài kiểm định ghi ra ngoài thư mục tạm: " + path);
     }
 
-    static string Explain(Exception ex, string path) => ex switch
-    {
-        UnauthorizedAccessException => "Bạn chưa có quyền vào “" + path + "”.",
-        DirectoryNotFoundException or FileNotFoundException or DriveNotFoundException => "Không còn thấy “" + path + "”. Có thể đã bị đổi tên hoặc xoá.",
-        _ => "Chưa đọc được “" + path + "”: " + ex.Message,
-    };
+    /// <summary>Lỗi hay gặp thì nói cách xử lý. .NET không có lời báo tiếng Việt, nên câu gốc chỉ dùng cho lỗi lạ.</summary>
+    /// <param name="failed">Mở đầu câu khi gặp lỗi lạ. Bỏ trống là đọc không được.</param>
+    static string Explain(Exception ex, string path, string? failed = null) =>
+        (ex is System.ComponentModel.Win32Exception native ? native.NativeErrorCode : ex.HResult & 0xFFFF) switch
+        {
+            2 or 3 => "Không còn thấy “" + path + "”. Có thể đã bị đổi tên hoặc xoá.",
+            5 => "Bạn chưa có quyền vào “" + path + "”.",
+            // Bản vẽ đang mở trong AutoCAD, bảng tính đang mở trong Excel.
+            32 or 33 => "“" + path + "” đang mở trong chương trình khác. Đóng tệp đó rồi thử lại.",
+            _ => (failed ?? "Chưa đọc được “" + path + "”") + ": " + ex.Message,
+        };
 
     static bool Expected(Exception ex) =>
         ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.ComponentModel.Win32Exception;
@@ -222,7 +227,7 @@ public sealed partial class LocalFiles : IFiles
     {
         Writable(path);
         try { using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) ?? "" }); }
-        catch (Exception ex) when (Expected(ex) || ex is InvalidOperationException) { throw new FileProblem("Chưa mở được “" + Path.GetFileName(path) + "”: " + ex.Message); }
+        catch (Exception ex) when (Expected(ex) || ex is InvalidOperationException) { throw new FileProblem(Explain(ex, Path.GetFileName(path), "Chưa mở được “" + Path.GetFileName(path) + "”")); }
     }
 
     public string CreateFolder(string parent)
@@ -236,7 +241,7 @@ public sealed partial class LocalFiles : IFiles
             for (int i = 2; Path.Exists(Path.Combine(parent, name)); i++) name = "Thư mục mới (" + i + ")";
             return Directory.CreateDirectory(Path.Combine(parent, name)).FullName;
         }
-        catch (Exception ex) when (Expected(ex)) { throw new FileProblem("Chưa tạo được thư mục: " + ex.Message); }
+        catch (Exception ex) when (Expected(ex)) { throw new FileProblem(Explain(ex, parent, "Chưa tạo được thư mục")); }
     }
 
     public string Rename(string path, string name)
@@ -254,7 +259,10 @@ public sealed partial class LocalFiles : IFiles
             else File.Move(path, target);
             return target;
         }
-        catch (Exception ex) when (Expected(ex)) { throw new FileProblem("Chưa đổi được tên: " + ex.Message); }
+        // Tệp bên trong đang mở thì Windows báo thiếu quyền trên cả thư mục.
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) == 5 && Directory.Exists(path))
+        { throw new FileProblem("Chưa đổi được tên “" + Path.GetFileName(path) + "”. Có thể một tệp bên trong đang mở. Đóng tệp đó rồi thử lại."); }
+        catch (Exception ex) when (Expected(ex)) { throw new FileProblem(Explain(ex, Path.GetFileName(path), "Chưa đổi được tên")); }
     }
 
     public Task<bool> RecycleAsync(IReadOnlyList<string> paths, nint owner) => Shell(Delete, paths, null, owner);
