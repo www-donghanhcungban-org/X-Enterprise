@@ -148,6 +148,7 @@ public sealed partial class LocalFiles : IFiles
     /// </summary>
     internal static string? OnlyUnder { get; set; }
 
+    /// <summary>Gọi trước mọi việc có thể đổi máy: ghi, đổi tên, xoá, chép và mở tệp bằng ứng dụng khác.</summary>
     internal static void Writable(params IEnumerable<string> paths)
     {
         if (OnlyUnder is not { } start) return;
@@ -211,6 +212,7 @@ public sealed partial class LocalFiles : IFiles
 
     public void Open(string path)
     {
+        Writable(path);
         try { using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) ?? "" }); }
         catch (Exception ex) when (Expected(ex) || ex is InvalidOperationException) { throw new FileProblem("Chưa mở được “" + Path.GetFileName(path) + "”: " + ex.Message); }
     }

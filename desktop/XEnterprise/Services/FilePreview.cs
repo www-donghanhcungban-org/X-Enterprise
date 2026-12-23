@@ -136,7 +136,7 @@ public sealed partial class LocalFiles
             // Hình vẽ xong đúng lúc bị hủy thì không còn ai nhận.
             _ = drawing.ContinueWith(done => done.Result.Picture.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             if (cancel.IsCancellationRequested) throw;
-            return null;
+            return await PictureAsync(item, cancel) ?? new Preview(Note: "Trang đầu quá nặng nên chưa vẽ kịp. Mở tệp để xem.");
         }
         // Trang quá dẹt hoặc hỏng: thử tiếp bộ tạo ảnh thu nhỏ của máy.
         catch (Exception ex) when (ex is COMException or ArgumentException or DllNotFoundException or EntryPointNotFoundException) { return null; }

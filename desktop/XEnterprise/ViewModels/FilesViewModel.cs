@@ -447,10 +447,17 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         if (e.PropertyName is nameof(FolderTab.Selected) or nameof(FolderTab.Path)) _ = ShowPreviewAsync();
     }
 
+    /// <summary>Tệp đang được đọc để xem trước.</summary>
+    FileItem? awaited;
+
     async Task ShowPreviewAsync()
     {
+        // Thư mục đang có tệp tải về thì danh sách đọc lại liên tục. Lượt đọc của đúng tệp này, chưa đổi, thì để chạy tiếp,
+        // nếu không bản vẽ nặng bị vẽ lại từ đầu mãi mà không bao giờ hiện.
+        if (settings.Preview && awaited is not null && Current.Selected is [var reread] && reread == awaited) return;
         previewing?.Cancel();
         previewing = null;
+        awaited = null;
         if (!settings.Preview) { Card = null; return; }
         var mine = previewing = new CancellationTokenSource();
         var selected = Current.Selected;
@@ -466,10 +473,12 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             return;
         }
         var next = new PreviewCard(item, item.Name, item.Kind);
+        awaited = item;
         try
         {
             // Giữ phím mũi tên lướt qua hàng trăm tệp thì chỉ đọc tệp dừng lại.
             await Task.Delay(90, mine.Token);
+            if (mine != previewing) return;
             var facts = new List<PreviewFact> { new("Loại", item.Type) };
             if (item.Size is not null) facts.Add(new("Kích thước", item.SizeText));
             if (item.Modified is not null) facts.Add(new("Sửa lúc", item.ModifiedText));
@@ -503,10 +512,11 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             if (mine == previewing) Card = next with { Note = problem.Message };
         }
         // Tệp lạ có thể làm bộ đọc lỗi theo cách không lường trước. Khung không được giữ nội dung của tệp trước.
-        catch (Exception)
+        catch (Exception ex)
         {
-            if (mine == previewing) Card = next with { Note = "Chưa xem trước được tệp này." };
+            if (mine == previewing) Card = next with { Note = "Chưa xem trước được tệp này (" + ex.GetType().Name + ")." };
         }
+        finally { if (mine == previewing) awaited = null; }
     }
 
     // ---- Tab ----

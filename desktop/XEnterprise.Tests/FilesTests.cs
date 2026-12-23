@@ -455,6 +455,7 @@ public class FilesTests
                     await Assert.ThrowsAsync<InvalidOperationException>(() => files.TransferAsync([outside], root, true, 0));
                 }
             await Assert.ThrowsAsync<InvalidOperationException>(() => new LocalFiles().TransferAsync([inside], Path.GetTempPath(), false, 0));
+            Assert.Throws<InvalidOperationException>(() => new LocalFiles().Open(beside));
             Assert.True(File.Exists(inside));
         }
         finally { Directory.Delete(root, true); }

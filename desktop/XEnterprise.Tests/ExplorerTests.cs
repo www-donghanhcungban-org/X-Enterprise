@@ -377,7 +377,7 @@ public class ExplorerTests
 
     static (string Text, string Shown, string[] Sheets) ReadSheet(Stream book) => SheetPreview.Read(book, TestContext.Current.CancellationToken);
 
-    static MemoryStream Book(string sheet, string strings = "", string styles = "", string book = "", string sheets = "")
+    static MemoryStream Book(string sheet, string strings = "", string styles = "", string book = "", string sheets = "", string stringsName = "sharedStrings.xml")
     {
         const string main = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"";
         var made = new MemoryStream();
@@ -394,7 +394,7 @@ public class ExplorerTests
                 "<Relationship Id=\"rId1\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Target=\"/xl/worksheets/sheet2.xml\"/></Relationships>");
             Put("xl/worksheets/sheet1.xml", $"<worksheet {main}><sheetData>{sheet}</sheetData></worksheet>");
             Put("xl/worksheets/sheet2.xml", $"<worksheet {main}><sheetData><row><c t=\"str\"><v>trang hai</v></c></row></sheetData></worksheet>");
-            Put("xl/sharedStrings.xml", $"<sst {main}>{strings}</sst>");
+            Put("xl/" + stringsName, $"<sst {main}>{strings}</sst>");
             Put("xl/styles.xml", $"<styleSheet {main}>{styles}</styleSheet>");
         }
         made.Position = 0;
@@ -460,6 +460,26 @@ public class ExplorerTests
     [InlineData("[h]:mm:ss", "1.500011574", "36:00:01")]
     [InlineData("[mm]:ss", "1.5", "2160:00")]
     [InlineData("h:mm AM/PM", "1234.5", "12:00")]
+    // Chữ trong ngoặc kép trông giống mã tổng giờ, tổng phút.
+    [InlineData("0.00\" [m]\"", "12.5", "12,50")]
+    [InlineData("#,##0.0\" [s]\"", "12.5", "12,5")]
+    [InlineData("0.0\" [h]\"", "2.5", "2,5")]
+    // Không chắc hiện đúng thì hiện số đầy đủ.
+    [InlineData("[<1]0.0%;0.0", "12.5", "12,5")]
+    [InlineData("[>=1000000]0.0,,\"M\";[>=1000]0.0,\"K\";0", "500", "500")]
+    [InlineData("#,##0.0,,\"tr\"", "1234567", "1234567")]
+    [InlineData("0000 000 000", "912345678.5", "912345678,5")]
+    [InlineData("# ##0.00", "1234.56", "1.234,56")]
+    [InlineData("0000", "7", "0007")]
+    [InlineData(";;;", "7", "")]
+    [InlineData("[h]:mm", "0.0630208333333333", "1:30")]
+    [InlineData("d/m/yyyy", "0", "00/01/1900")]
+    [InlineData("d/m/yyyy", "1", "01/01/1900")]
+    [InlineData("d/m/yyyy", "59", "28/02/1900")]
+    [InlineData("d/m/yyyy", "60", "29/02/1900")]
+    [InlineData("d/m/yyyy", "61", "01/03/1900")]
+    [InlineData("d/m/yyyy", "2958465", "31/12/9999")]
+    [InlineData("d/m/yyyy", "2958466", "2958466")]
     public void Numbers_read_as_excel_shows_them(string code, string value, string shown) => Assert.Equal(shown, ReadSheet(Book($"<row><c s=\"0\"><v>{value}</v></c></row>",
         styles: $"<numFmts><numFmt numFmtId=\"170\" formatCode=\"{System.Security.SecurityElement.Escape(code)}\"/></numFmts><cellXfs><xf numFmtId=\"170\"/></cellXfs>")).Text);
 
@@ -493,6 +513,85 @@ public class ExplorerTests
         Assert.Equal("một  hai", ReadSheet(Book($"<row><c r=\"A1\" t=\"str\"><v>một</v></c><c r=\"{place}\" t=\"str\"><v>hai</v></c></row>")).Text);
 
     [Fact]
+    public void Dates_counted_from_1904_stay_inside_the_calendar()
+    {
+        const string styles = "<cellXfs><xf numFmtId=\"14\"/></cellXfs>", old = "<workbookPr date1904=\"1\"/>";
+        Assert.Equal("02/01/1904", ReadSheet(Book("<row><c><v>1</v></c></row>", styles: styles, book: old)).Text);
+        Assert.Equal("2958465", ReadSheet(Book("<row><c><v>2958465</v></c></row>", styles: styles, book: old)).Text);
+    }
+
+    [Fact]
+    public void Cells_that_repeat_an_address_and_endless_names_stay_small()
+    {
+        var (text, shown, _) = ReadSheet(Book("<row>" + string.Concat(Enumerable.Repeat("<c r=\"A1\" t=\"s\"><v>0</v></c>", 50_000)) + "</row>",
+            "<si><t>" + new string('x', 300) + "</t></si>", sheets: "<sheet name=\"" + new string('n', 500_000) + "\" r:id=\"rId1\"/>"));
+        Assert.Equal(120, text.Length);
+        Assert.Equal(31, shown.Length);
+    }
+
+    [Fact]
+    public void Hidden_columns_stay_hidden_and_formulas_without_a_result_are_said_so()
+    {
+        var (text, _, _) = ReadSheet(Book("<cols><col min=\"2\" max=\"3\" hidden=\"1\"/></cols><row><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>999</v></c><c r=\"C1\"><v>999</v></c><c r=\"D1\"><f>1+1</f></c><c r=\"E1\" t=\"str\"><f>\"\"</f><v></v></c></row>",
+            "<si><t>Tổng</t></si>", stringsName: "SharedStrings.xml"));
+        Assert.Equal("Tổng  (chưa tính)", text);
+    }
+
+    [Fact]
+    public void Hostile_sheets_are_refused_before_they_fill_the_memory()
+    {
+        string deep = string.Concat(Enumerable.Repeat("<a>", 200_000)), many = string.Concat(Enumerable.Range(0, 200_000).Select(i => " a" + i + "=\"\""));
+        foreach (var book in new[] { Book(deep), Book("<row><c><v" + many + ">1</v></c></row>"), Book("<row><c><v>1</v></c></row>", styles: "<x" + many + "/>") })
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Throws<InvalidDataException>(() => ReadSheet(book));
+            Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
+        }
+    }
+
+    [Fact]
+    public void Only_the_styles_in_use_are_read()
+    {
+        // Mã dài quá mức Excel cho phép thì bỏ qua, và kiểu không ô nào dùng thì không dịch.
+        string styles = "<numFmts><numFmt numFmtId=\"170\" formatCode=\"" + new string('0', 100_000) + "\"/><numFmt numFmtId=\"171\" formatCode=\"0.0\"/></numFmts><cellXfs>"
+            + string.Concat(Enumerable.Repeat("<xf numFmtId=\"170\"/>", 5000)) + "<xf numFmtId=\"171\"/></cellXfs>";
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal("1,5  1,5", ReadSheet(Book("<row><c s=\"0\"><v>1.5</v></c><c s=\"5000\"><v>1.5</v></c></row>", styles: styles)).Text);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 20_000_000);
+    }
+
+    [Fact]
+    public Task A_busy_folder_does_not_restart_a_slow_preview() => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        files.ShowPreview = true;
+        var slow = new TaskCompletionSource();
+        int reads = 0;
+        host.Files.BeforePreview = () => { reads++; return slow.Task; };
+        await Pick(host, "ảnh.png");
+        await Host.Until(() => files.Card is { IsReady: false, Item.Name: "ảnh.png" });
+        for (int i = 0; i < 4; i++)
+        {
+            File.WriteAllText(Path.Combine(root, "tải về " + i + ".part"), "x");
+            await files.Current.RefreshAsync();
+            await Host.Until(() => files.Current.Items.Count == 5 + i && files.Current.Selected is [{ Name: "ảnh.png" }]);
+            await Task.Delay(120, TestContext.Current.CancellationToken);
+            Host.Settle();
+        }
+        Assert.Equal(1, reads);
+        slow.SetResult();
+        await Host.Until(() => files.Card is { IsReady: true, Item.Name: "ảnh.png", Picture: not null });
+
+        // Chính tệp đó đổi thì phải đọc lại.
+        File.AppendAllText(Path.Combine(root, "ghi chú.txt"), "a");
+        await Pick(host, "ghi chú.txt");
+        await Host.Until(() => files.Card is { IsReady: true, Item.Name: "ghi chú.txt" });
+        File.AppendAllText(Path.Combine(root, "ghi chú.txt"), "bản mới");
+        await files.Current.RefreshAsync();
+        await Host.Until(() => files.Card is { IsReady: true, Text: { } text } && text.Contains("bản mới", StringComparison.Ordinal));
+    });
+
+    [Fact]
     public void Reading_a_sheet_stops_when_cancelled()
     {
         using var stop = new CancellationTokenSource();
@@ -518,7 +617,7 @@ public class ExplorerTests
 
         host.Files.BeforePreview = () => throw new IndexOutOfRangeException();
         await Pick(host, "ghi chú.txt");
-        await Host.Until(() => files.Card is { Item.Name: "ghi chú.txt", Note: "Chưa xem trước được tệp này.", Picture: null });
+        await Host.Until(() => files.Card is { Item.Name: "ghi chú.txt", Note: "Chưa xem trước được tệp này (IndexOutOfRangeException).", Picture: null });
     });
 
     [Fact]
