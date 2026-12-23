@@ -92,7 +92,7 @@
           <Grid Classes="option" ColumnDefinitions="*,Auto">
             <StackPanel VerticalAlignment="Center" Spacing="3">
               <TextBlock Text="Nghe lại để tự sửa" />
-              <TextBlock Classes="faint" TextWrapping="Wrap" Text="Máy nghe lại bản đọc và đọc lại chỗ sai. Lâu hơn khoảng 15 giây." />
+              <TextBlock Classes="faint" TextWrapping="Wrap" Text="Máy nghe lại bản đọc và đọc lại đoạn sai. Lâu hơn khoảng 15 giây." />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding Check}" AutomationProperties.Name="Nghe lại để tự sửa" />
           </Grid>
@@ -102,7 +102,8 @@
         <StackPanel IsVisible="{Binding IsVideo}" Spacing="6">
           <Border Background="{DynamicResource Side}" CornerRadius="12" BorderBrush="{DynamicResource Line}" BorderThickness="1" Height="320" ClipToBounds="True" Margin="0,0,0,10">
             <Panel>
-              <TextBlock Classes="faint" Text="Đang vẽ khung hình thử…" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNull}}" />
+              <TextBlock x:Name="PictureNote" Classes="faint" Text="{Binding PictureNote}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="32,0"
+                         TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNull}}" />
               <Image Source="{Binding Picture}" Stretch="Uniform" AutomationProperties.Name="Khung hình thử" />
             </Panel>
           </Border>

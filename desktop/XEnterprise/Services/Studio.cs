@@ -37,6 +37,7 @@ public sealed partial class LocalStudio : IStudio
 
     /// <summary>Ứng dụng nằm trong bản làm việc của X-Enterprise, nên đi ngược lên là gặp bộ máy.</summary>
     static readonly string? Root = FindRoot(AppContext.BaseDirectory);
+    internal static bool HasPython => Root is not null && File.Exists(Path.Combine(Root, ".venv", "Scripts", "python.exe"));
 
     internal static string? FindRoot(string start)
     {
@@ -52,7 +53,9 @@ public sealed partial class LocalStudio : IStudio
         string python = Path.Combine(Root, ".venv", "Scripts", "python.exe");
         if (!File.Exists(python)) throw new StudioProblem("Dự án chưa có môi trường Python ở " + Path.GetDirectoryName(python) + ".");
         // Thư mục tạm riêng cho mỗi lượt: dừng giữa chừng thì xoá được trọn vẹn phần dở dang.
-        string scratch = Directory.CreateTempSubdirectory(Prefix).FullName;
+        string scratch;
+        try { scratch = Directory.CreateTempSubdirectory(Prefix).FullName; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new StudioProblem("Không tạo được thư mục tạm: " + ex.Message); }
         _ = Task.Run(Sweep, CancellationToken.None);
         var start = new ProcessStartInfo(python)
         {
@@ -67,12 +70,18 @@ public sealed partial class LocalStudio : IStudio
         using var stop = cancel.Register(() => Kill(process));
         try
         {
-            process.Start();
+            try { process.Start(); }
+            catch (System.ComponentModel.Win32Exception ex) { throw new StudioProblem("Chưa chạy được Python của dự án: " + ex.Message); }
             string lastError = "";
             process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) lastError = e.Data; };
             process.BeginErrorReadLine();
-            if (input is not null) await process.StandardInput.WriteAsync(input.AsMemory(), cancel);
-            process.StandardInput.Close();
+            try
+            {
+                if (input is not null) await process.StandardInput.WriteAsync(input.AsMemory(), cancel);
+                process.StandardInput.Close();
+            }
+            // Bộ máy thoát trước khi nhận hết văn bản. Lý do nằm ở những dòng nó đã kịp in, đọc ở dưới.
+            catch (IOException) { }
             while (await process.StandardOutput.ReadLineAsync(cancel) is { } line)
             {
                 JsonElement found;
