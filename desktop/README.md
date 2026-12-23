@@ -76,6 +76,9 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
 - Dán địa chỉ kho mã vào ô **Tải từ Git** thì ứng dụng tải về rồi mới thêm. Đường dẫn được điền sẵn theo kiểu hai thư mục cùng tên (`~/projects/kho/kho`). Chỉ nhận HTTPS và SSH, không chạy hook của kho vừa tải. Kho riêng tư cần đăng nhập Git trong Ubuntu trước. Tải chạy nền, vẫn dùng được các dự án khác trong lúc chờ.
 - **Kiểm tra** cho biết thư mục còn đó và lệnh nào chưa cài trong Linux, không chạy lệnh nào.
 - Nút lối tắt ở mỗi lệnh tạo biểu tượng ngoài Desktop, bấm vào là chạy thẳng lệnh đó. Giữ `X-Explorer.exe` nguyên chỗ để lối tắt còn dùng được.
+- Nút sao chép ở mỗi lệnh cho một dòng dán vào PowerShell là chạy, ở đúng thư mục dự án.
+- **Cài đặt › Danh sách dự án** xuất cả danh sách ra một tệp để chuyển sang máy khác. Tệp có nguyên nội dung các lệnh, nên đừng gửi đi nếu trong lệnh có mật khẩu hay token. Khi nhập, dự án mới được thêm vào, dự án trùng mã được cập nhật, dự án khác và cài đặt giữ nguyên. Mỗi dự án có một mã riêng từ lúc thêm, nên cùng một kho mà thêm tay ở hai máy thì nhập xong thành hai mục. Bấm Hoàn tác để trả lại như cũ. Không lệnh nào tự chạy khi nhập.
+- **Cài đặt › Nơi đặt kho mã mới** là thư mục điền sẵn khi tải kho từ Git.
 - Chọn Windows Terminal hay console, và có giữ cửa sổ khi lệnh xong không, ở **Cài đặt**.
 - Thanh bên có thêm máy chủ và công cụ trên máy: ba máy chủ có tập lệnh kết nối ở `C:\VPS`, các máy chủ trong `~/.ssh/config` (mỗi dòng `Host` một tên, không đọc `Include`), Qwen, trợ lý hồ sơ. Bấm là mở. Thứ thiếu tệp thì không hiện.
 - Bỏ nhầm dự án thì bấm Hoàn tác. Thư mục trên máy không bị xoá.
@@ -86,8 +89,6 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
   - Nhánh vừa xoá nằm trên trang kèm mã commit, bấm **Lấy lại nhánh** để dựng lại, tới lần quét sau. Thư mục thì không lấy lại được.
   - Chỗ xoá trong Ubuntu có thể chưa về lại Windows ngay, vì nó nằm trong ổ ảo của WSL. Trang có ghi ổ ảo đang chiếm bao nhiêu. Ứng dụng không tự thu gọn ổ ảo, vì việc đó có báo cáo làm hỏng đĩa ([WSL #42545](https://github.com/microsoft/WSL/issues/42545)). Sao lưu trước khi tự làm.
 - Khi bản X-Launch riêng đang mở, trang này vẫn mở được dự án nhưng không lưu thay đổi, để hai bên không ghi đè nhau.
-
-Nhập và xuất cấu hình, sao chép lệnh khởi chạy, đổi thư mục mặc định cho dự án mới vẫn ở bản riêng.
 
 | Phím | Việc |
 |---|---|

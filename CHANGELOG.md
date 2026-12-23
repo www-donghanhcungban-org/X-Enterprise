@@ -4,7 +4,7 @@
 
 ### Added
 
-- X-Launch thành một trang trong ứng dụng desktop: danh sách dự án, mở terminal, chạy lệnh, mở VS Code, xem tệp, thêm và sửa dự án, tải kho mã từ Git, kiểm tra lệnh đã cài, tạo lối tắt ngoài Desktop, mở máy chủ SSH và trợ lý trên máy. Dùng chung danh sách với bản X-Launch riêng.
+- X-Launch thành một trang trong ứng dụng desktop: danh sách dự án, mở terminal, chạy lệnh, mở VS Code, xem tệp, thêm và sửa dự án, tải kho mã từ Git, kiểm tra lệnh đã cài, tạo lối tắt ngoài Desktop, mở máy chủ SSH và trợ lý trên máy, nhập và xuất danh sách, sao chép lệnh để chạy trong PowerShell. Dùng chung danh sách với bản X-Launch riêng.
 - Trang X-Launch dọn được nhánh đã merge và thư mục làm việc của chúng, trên cả Windows và Ubuntu. Trang Tệp có thêm ổ Ubuntu.
 - Trang Tệp tìm được trong mọi thư mục con, có khung xem trước cho ảnh, bản vẽ, PDF, Excel, video và văn bản, kéo thả tệp giữa thư mục, tab và File Explorer, và hoàn tác khi chuyển nhầm.
 - Trang Tệp hiện được hai thư mục cạnh nhau (Ctrl+\), kéo tệp thẳng từ khung này sang khung kia.

@@ -40,6 +40,7 @@ sealed class FakeLauncher : ILauncher
     public Task<IReadOnlyList<MergedPull>?> PullsAsync(string repository) => Task.FromResult<IReadOnlyList<MergedPull>?>(Pulls);
     public async Task<IReadOnlyList<string>> MissingAsync(Project project) { await Note(project.Name + " kiểm"); return Missing; }
     public async Task<string> CloneAsync(Project project, string url) { await Note(url + " > " + project.Path); return "Ubuntu-24.04"; }
+    public Task<string> LineAsync(Project project, ProjectCommand command) => Task.FromResult(SystemLauncher.Line("Ubuntu", project.Path, command.Command));
     public void CreateShortcut(Project project, ProjectCommand command) => Opened.Add("lối tắt " + Shortcut.FileName(project, command) + " " + Shortcut.Arguments(project, command));
 }
 
@@ -360,6 +361,139 @@ public class LaunchTests
     });
 
     [Fact]
+    public Task Changing_one_option_keeps_what_the_old_app_just_changed() => Run((host, launch) =>
+    {
+        var config = Config(host);
+        config["settings"]!["defaultProjectPath"] = "~/vua-doi";
+        config["settings"]!["terminal"] = "windows-terminal";
+        File.WriteAllText(ConfigFile(host), config.ToJsonString());
+        bool keep = !launch.KeepOpen;
+        launch.KeepOpen = keep;
+        var settings = Config(host)["settings"]!;
+        Assert.Equal(("~/vua-doi", "windows-terminal", keep), ((string)settings["defaultProjectPath"]!, (string)settings["terminal"]!, (bool)settings["keepOpen"]!));
+        Assert.Equal(("~/vua-doi", 1), (launch.Parent, launch.TerminalIndex));
+    });
+
+    [Fact]
+    public Task The_folder_for_new_repositories_is_kept_the_linux_way() => Run((host, launch) =>
+    {
+        host.Model.IsSettingsOpen = true;
+        Host.Settle();
+        var box = host.Find<TextBox>("ParentFolder");
+        Assert.Equal("~/projects", box.Text);
+        // Rời ô thì mới lưu, và ô hiện lại đúng thứ đã lưu.
+        Type(@"C:\Du an\");
+        Assert.Equal("/mnt/c/Du an", (string)Config(host)["settings"]!["defaultProjectPath"]!);
+        Assert.Equal(@"C:\Du an", box.Text);
+        Type(@"C:\Du an\\");
+        Assert.Equal(@"C:\Du an", box.Text);
+        Type("du-an");
+        Assert.StartsWith("Nhập thư mục đầy đủ", host.Model.Toast);
+        Assert.Equal(@"C:\Du an", box.Text);
+        Assert.Equal("/mnt/c/Du an", (string)Config(host)["settings"]!["defaultProjectPath"]!);
+        launch.Add();
+        launch.Editor!.Url = "https://github.com/ten/kho.git";
+        Assert.Equal(@"C:\Du an\kho\kho", launch.Editor.Path);
+        Type("");
+        Assert.Equal("~", box.Text);
+        // Đóng Cài đặt khi con trỏ còn trong ô cũng tính là đã nhập.
+        box.Focus();
+        box.Text = "~/khac";
+        host.Model.IsSettingsOpen = false;
+        Host.Settle();
+        Assert.Equal("~/khac", (string)Config(host)["settings"]!["defaultProjectPath"]!);
+
+        void Type(string text)
+        {
+            box.Focus();
+            box.Text = text;
+            host.Find<ComboBox>("TerminalChoice").Focus();
+            Host.Settle();
+        }
+    });
+
+    [Fact]
+    public Task A_command_is_copied_as_one_line() => Run(async (host, launch) =>
+    {
+        List<string> copied = [];
+        host.Model.CopyRequested += copied.Add;
+        Click(host, host.Window.GetVisualDescendants().OfType<Button>().First(button => button.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(button) == "Sao chép để chạy trong PowerShell"));
+        await Host.Until(() => copied.Count == 1);
+        Assert.Equal("wsl.exe --distribution Ubuntu --exec bash -lic 'cd -- ''/home/ten/x-hub'' && eval -- ''codex'''", copied[0]);
+        Assert.Equal("Đã sao chép lệnh Codex. Dán vào PowerShell để chạy.", host.Model.Toast);
+        Assert.Empty(host.Launcher.Opened);
+    });
+
+    [Fact]
+    public Task A_list_moves_to_another_machine_and_back() => Run((host, launch) =>
+    {
+        string file = Path.Combine(host.Folder, "ra.json");
+        launch.Export(file);
+        Assert.StartsWith("Đã xuất danh sách ra ra.json.", host.Model.Toast);
+        // Xuất nguyên vẹn, kể cả trường trang này không hiện, để bản riêng nhập lại được.
+        Assert.True(JsonNode.DeepEquals(Config(host), JsonNode.Parse(File.ReadAllText(file))));
+        launch.Import(file);
+        Assert.StartsWith("Mọi dự án trong tệp đã có sẵn", host.Model.Toast);
+
+        launch.Remove();
+        launch.Select(launch.Rows.OfType<ProjectRow>().Single().Project);
+        launch.ToggleFavorite();
+        string before = Config(host).ToJsonString();
+        launch.Import(file);
+        Assert.Equal("Đã thêm 1 dự án, cập nhật 1 dự án.", host.Model.Toast);
+        Assert.Equal(["# Yêu thích", "Bản vẽ", "# Mở gần đây", "X-Hub"], Rows(launch));
+        Assert.Equal(("#adbcff", "cube", "2026-12-20T03:00:00.0000000Z"), ((string)Entry(host, "x-hub")["color"]!, (string)Entry(host, "x-hub")["icon"]!, (string)Entry(host, "x-hub")["lastOpened"]!));
+        host.Model.RunToast();
+        Assert.Equal(before, Config(host).ToJsonString());
+        Assert.Equal(["# Dự án khác", "Bản vẽ"], Rows(launch));
+    });
+
+    [Fact]
+    public Task Importing_keeps_what_the_file_does_not_mention() => Run((host, launch) =>
+    {
+        string file = Path.Combine(host.Folder, "vao.json");
+        File.WriteAllText(file, """{"config":{"version":1,"projects":[{"id":"moi","name":"Mới","path":"~/moi","color":"đỏ","icon":"","la":1,"showOnLauncher":false,"commands":[{"id":"c","label":"Lệnh","command":"true"}]}],"settings":{"terminal":"console","defaultProjectPath":"/khac"}}}""");
+        var settings = Config(host)["settings"]!.ToJsonString();
+        launch.Import(file);
+        Assert.Equal("Đã thêm 1 dự án.", host.Model.Toast);
+        Assert.Equal(3, Config(host)["projects"]!.AsArray().Count);
+        Assert.Equal(settings, Config(host)["settings"]!.ToJsonString());
+        var made = Entry(host, "moi");
+        Assert.Equal(("#8af0c2", "terminal", "terminal", "c"), ((string)made["color"]!, (string)made["icon"]!, (string)made["launcherMode"]!, (string)made["defaultCommandId"]!));
+        Assert.Null(made["la"]);
+        Assert.False((bool)made["showOnLauncher"]!);
+        // Bản riêng từ chối cả tệp nếu tên biểu tượng dài hơn 40 ký tự.
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"moi\"", "\"moi-2\"").Replace("\"icon\":\"\"", "\"icon\":\"" + new string('a', 41) + "\""));
+        launch.Import(file);
+        Assert.Equal("terminal", (string)Entry(host, "moi-2")["icon"]!);
+    });
+
+    [Theory]
+    [InlineData("không phải JSON", "không phải danh sách")]
+    [InlineData("[]", "không phải danh sách")]
+    [InlineData("""{"version":2,"projects":[{"id":"a"}]}""", "không phải danh sách")]
+    [InlineData("""{"version":1,"projects":[]}""", "đang trống")]
+    [InlineData("""{"version":1,"projects":[{"id":"a","name":"A","path":"/a","launcherMode":"1","commands":[{"id":"c","label":"L","command":"true"}]}]}""", "không phải danh sách")]
+    [InlineData("""{"version":1,"projects":[{"id":"a","name":"A","path":"/a","commands":[null,{"id":"c","label":"L","command":"true"}]}]}""", "không phải danh sách")]
+    [InlineData("QUA-NHIEU", "Tệp có 201 dự án")]
+    [InlineData("""{"version":1,"projects":[null]}""", "không phải danh sách")]
+    [InlineData("""{"version":1,"projects":[{"id":5}]}""", "không phải danh sách")]
+    [InlineData("""{"version":1,"projects":[{"id":"a","id":"b"}]}""", "không phải danh sách")]
+    [InlineData("""{"version":1,"projects":[TOT,{"id":"b","name":"Hỏng","path":"C:/x","commands":[{"id":"c","label":"L","command":"true"}]}]}""", "Dự án “Hỏng” trong tệp không hợp lệ")]
+    [InlineData("""{"version":1,"projects":[TOT,TOT]}""", "trùng mã")]
+    public Task A_bad_file_changes_nothing(string text, string said) => Run((host, launch) =>
+    {
+        string file = Path.Combine(host.Folder, "vao.json"), before = File.ReadAllText(ConfigFile(host));
+        if (text == "QUA-NHIEU") text = """{"version":1,"projects":[""" + string.Join(',', Enumerable.Repeat("TOT", 201)) + "]}";
+        File.WriteAllText(file, text.Replace("TOT", """{"id":"a","name":"Tốt","path":"/a","commands":[{"id":"c","label":"L","command":"true"}]}"""));
+        launch.Import(file);
+        Assert.Contains(said, host.Model.Toast);
+        launch.Import(file + ".khong-co");
+        Assert.StartsWith("Không đọc được tệp.", host.Model.Toast);
+        Assert.Equal(before, File.ReadAllText(ConfigFile(host)));
+    });
+
+    [Fact]
     public Task A_shortcut_opens_the_exact_command() => Run(async (host, launch) =>
     {
         launch.MakeShortcut(launch.Selected!.Commands[0]);
@@ -600,6 +734,10 @@ public class LaunchTests
         host.Launcher.Missing = ["codex"];
         await launch.TestAsync();
         host.Shot("launch-" + name + "-6-check");
+        host.Model.IsSettingsOpen = true;
+        Host.Settle();
+        host.Find<TextBox>("ParentFolder").BringIntoView();
+        host.Shot("launch-" + name + "-7-settings");
     }, width: width);
 
     // ---- Luật của tệp chung. Các con số lấy từ launcher/backend/App.cs, không lấy từ mã đang kiểm ----
@@ -956,6 +1094,49 @@ public class LaunchTests
         string output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
         return (process.ExitCode, output);
+    }
+
+    /// <summary>Lệnh thường thì đọc được. Chạy ở mọi máy, không cần PowerShell.</summary>
+    [Theory]
+    [InlineData("/a b", "ls -la", "'cd -- ''/a b'' && eval -- ''ls -la'''")]
+    [InlineData("~", "it's", @"'cd -- ~ && eval -- ''it''\''''s'''")]
+    [InlineData("~/x", "echo ’a‘", "'cd -- ~/''x'' && eval -- ''echo ’’a‘‘'''")]
+    public void The_copied_line_is_quoted_for_powershell(string path, string command, string end) =>
+        Assert.Equal("wsl.exe --distribution Ubuntu --exec bash -lic " + end, SystemLauncher.Line("Ubuntu", path, command));
+
+    /// <summary>Ô nhập lệnh nuốt tab, tách dòng ở ký tự xuống dòng, còn PowerShell 5 làm mất nháy kép.</summary>
+    [Theory]
+    [InlineData("printf \"a  b\"")]
+    [InlineData("printf 1\nprintf 2")]
+    [InlineData("cut -d'\t' -f1")]
+    [InlineData("echo 1; # ghi chu\recho 2")]
+    [InlineData("printf '\u001b'")]
+    public void What_a_prompt_would_break_is_copied_encoded(string command)
+    {
+        string line = SystemLauncher.Line("Ubuntu", "/a", command);
+        Assert.DoesNotContain(line, c => c == '"' || char.IsControl(c));
+        string packed = line.Split("printf %s ")[1].Split(' ')[0];
+        Assert.Equal("cd -- '/a' && eval -- '" + command.Replace("'", @"'\''") + "'", System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(packed)));
+    }
+
+    /// <summary>Chạy thật trong PowerShell: thứ bash nhận phải đúng từng ký tự.</summary>
+    [Theory]
+    [InlineData("/tmp", "printf '%s|' \"a  b\"", "a  b|")]
+    [InlineData("/tmp", "printf '%s|' 'a\tb'", "a\tb|")]
+    [InlineData("/usr/share", "printf '%s|' \"$PWD\" 'a  b'", "/usr/share|a  b|")]
+    [InlineData("~", "printf '%s|' ’cong‘ $((1+2)) %PATH% `echo x`", "’cong‘|3|%PATH%|x|")]
+    [InlineData("~/", "printf %s 'it'\\''s'; [ $PWD = $HOME ] && echo ' nha'", "it's nha\n")]
+    [InlineData("/tmp", "printf a\nprintf b", "ab")]
+    public void The_copied_line_really_runs_in_powershell(string path, string command, string expected)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("XE_REAL_WSL") == "1", "Cần XE_REAL_WSL=1");
+        string line = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + SystemLauncher.Line("Ubuntu", path, command);
+        using var process = Process.Start(new ProcessStartInfo("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(line))])
+        { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8 })!;
+        process.StandardInput.Close();
+        var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(expected, process.StandardOutput.ReadToEnd().ReplaceLineEndings("\n").TrimStart('\uFEFF'));
+        process.WaitForExit();
     }
 
     [Fact]

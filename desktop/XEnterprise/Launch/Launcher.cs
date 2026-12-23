@@ -19,6 +19,8 @@ public interface ILauncher
     /// <summary>Tải kho mã về đúng thư mục của dự án. Trả về tên bản Linux đã dùng.</summary>
     Task<string> CloneAsync(Project project, string url);
     void CreateShortcut(Project project, ProjectCommand command);
+    /// <summary>Một dòng, dán vào PowerShell là chạy lệnh ở đúng thư mục.</summary>
+    Task<string> LineAsync(Project project, ProjectCommand command);
     IReadOnlyList<LocalTool> Tools();
     void OpenTool(LocalTool tool, LaunchOptions options);
     /// <summary>Những nơi có kho mã: Windows và Ubuntu.</summary>
@@ -249,6 +251,26 @@ public sealed partial class SystemLauncher : ILauncher
     }
 
     public void CreateShortcut(Project project, ProjectCommand command) => Shortcut.Create(project, command);
+
+    public async Task<string> LineAsync(Project project, ProjectCommand command) => Line(await DistroAsync(project), project.Path, command.Command);
+
+    /// <summary>PowerShell coi cả nháy cong là nháy đơn.</summary>
+    [GeneratedRegex("['\u2018\u2019\u201A\u201B]")]
+    private static partial Regex PowerShellQuote { get; }
+    [GeneratedRegex(@"\A[A-Za-z0-9._-]+\z")]
+    private static partial Regex Plain { get; }
+
+    internal static string Line(string distro, string path, string command)
+    {
+        static string Single(string text) => "'" + text.Replace("'", @"'\''") + "'";
+        string folder = path == "~" ? path : path.StartsWith("~/", StringComparison.Ordinal) ? "~/" + Single(path[2..]) : Single(path);
+        string script = "cd -- " + folder + " && eval -- " + Single(command);
+        string[] arguments = Arguments(distro, script);
+        // Để người dùng đọc được lệnh. PowerShell 5 làm mất nháy kép, còn tab và ký tự xuống dòng bị ô nhập lệnh nuốt
+        // hoặc tách thành hai lệnh khi dán, nên các trường hợp đó giữ base64.
+        if (!script.Any(c => c == '"' || char.IsControl(c))) arguments[^1] = script;
+        return "wsl.exe " + string.Join(' ', arguments.Select(argument => Plain.IsMatch(argument) ? argument : "'" + PowerShellQuote.Replace(argument, "$0$0") + "'"));
+    }
 
     static LaunchProblem Missing(Project project) => new("Không thấy thư mục " + ProjectPath.Show(project.Path) + ". Kiểm tra lại đường dẫn của dự án.");
 

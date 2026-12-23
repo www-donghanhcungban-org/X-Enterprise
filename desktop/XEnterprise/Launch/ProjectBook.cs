@@ -23,11 +23,11 @@ public sealed record Project(string Id, string Name, string Path, string Distro,
     public bool Same(Project? other) => other is not null && this with { Commands = other.Commands } == other && Commands.SequenceEqual(other.Commands);
 }
 
-/// <summary>Cách mở terminal, đặt trong bản X-Launch riêng: auto, windows-terminal hoặc console.</summary>
-public sealed record LaunchOptions(string Terminal = "auto", bool KeepOpen = true);
-
+/// <param name="Terminal">auto, windows-terminal hoặc console, như bản X-Launch riêng.</param>
 /// <param name="Parent">Nơi đặt kho mã mới tải về.</param>
-public sealed record LaunchBook(IReadOnlyList<Project> Projects, LaunchOptions Options, string Parent);
+public sealed record LaunchOptions(string Terminal = "auto", bool KeepOpen = true, string Parent = "~");
+
+public sealed record LaunchBook(IReadOnlyList<Project> Projects, LaunchOptions Options);
 
 /// <summary>
 /// Danh sách dự án của X-Launch. Dùng chung config.json với bản X-Launch riêng, nên chỉ sửa đúng phần mình biết
@@ -46,6 +46,8 @@ public sealed partial class ProjectBook(string folder)
 
     [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,79}\z")]
     private static partial Regex Identifier { get; }
+    [GeneratedRegex(@"\A#[0-9A-Fa-f]{6}\z")]
+    private static partial Regex Color { get; }
 
     public LaunchBook Load()
     {
@@ -54,8 +56,8 @@ public sealed partial class ProjectBook(string folder)
         {
             var options = root["settings"] as JsonObject;
             return new([.. Projects(root).OfType<JsonObject>().Select(Parse)],
-                new(Text(options, "terminal") is { Length: > 0 } terminal ? terminal : "auto", options?["keepOpen"]?.GetValue<bool>() ?? true),
-                Text(options, "defaultProjectPath") is { Length: > 0 } parent ? parent : "~");
+                new(Text(options, "terminal") is { Length: > 0 } terminal ? terminal : "auto", options?["keepOpen"]?.GetValue<bool>() ?? true,
+                Text(options, "defaultProjectPath").Trim() is { Length: > 0 } parent ? parent : "~"));
         }
         catch (Exception ex) when (IsBadShape(ex)) { throw Broken(ex); }
     }
@@ -64,12 +66,92 @@ public sealed partial class ProjectBook(string folder)
     {
         project = Clean(project);
         Check(project);
+        Change(projects => projects.Add(Entry(project)));
+    }
+
+    static JsonObject Entry(Project project, string color = "", string icon = "")
+    {
+        var made = new JsonObject
+        {
+            ["id"] = project.Id, ["color"] = Color.IsMatch(color) ? color : "#8af0c2", ["icon"] = icon.Length is > 0 and <= 40 ? icon : "terminal",
+            ["lastOpened"] = project.Opened is { } opened ? Stamp(opened) : "",
+        };
+        foreach (var (name, value) in Fields(project)) made[name] = value;
+        return made;
+    }
+
+    static string Stamp(DateTimeOffset time) => time.UtcDateTime.ToString("o", CultureInfo.InvariantCulture);
+
+    // ---- Nhập và xuất ----
+
+    /// <summary>Ghi cả danh sách ra một tệp mà bản X-Launch riêng cũng nhập được.</summary>
+    public void Export(string path)
+    {
+        string text = Read().ToJsonString(new(Json) { WriteIndented = true });
+        LocalFiles.Writable(path);
+        try { File.WriteAllText(path, text); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new LaunchProblem("Chưa xuất được. " + ex.Message); }
+    }
+
+    /// <summary>
+    /// Thêm dự án chưa có và cập nhật dự án trùng mã. Dự án khác và mọi cài đặt giữ nguyên.
+    /// Chỉ lấy những trường đã biết, và một dự án sai thì không nhập gì, vì bản riêng từ chối cả tệp nếu có một chỗ sai.
+    /// </summary>
+    public (int Added, int Changed, Action Undo) Import(string path)
+    {
+        (Project Project, JsonObject Entry)[] incoming;
+        try
+        {
+            if (new FileInfo(path).Length > MostBytes) throw new LaunchProblem("Tệp vượt quá 2 MB nên không phải danh sách của X-Launch.");
+            var root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+            root = root?["config"] as JsonObject ?? root;
+            if (root?["projects"] is not JsonArray list || root["version"]?.GetValue<int>() != 1) throw new FormatException();
+            if (list.Count == 0) throw new LaunchProblem("Danh sách trong tệp đang trống.");
+            if (list.Count > MostProjects) throw new LaunchProblem("Chưa nhập gì. Tệp có " + list.Count + " dự án, danh sách chỉ chứa được " + MostProjects + ".");
+            incoming = [.. list.Select(Incoming)];
+        }
+        catch (Exception ex) when (ex is JsonException || IsBadShape(ex)) { throw new LaunchProblem("Tệp này không phải danh sách dự án xuất từ X-Launch."); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new LaunchProblem("Không đọc được tệp. " + ex.Message); }
+        foreach (var (project, _) in incoming)
+            try { Check(project); }
+            catch (LaunchProblem ex) { throw new LaunchProblem("Chưa nhập gì. Dự án “" + project.Name + "” trong tệp không hợp lệ: " + ex.Message); }
+        if (incoming.DistinctBy(item => item.Project.Id).Count() < incoming.Length) throw new LaunchProblem("Chưa nhập gì. Trong tệp có hai dự án trùng mã.");
+
+        List<string> added = [];
+        List<JsonNode> replaced = [];
         Change(projects =>
         {
-            var made = new JsonObject { ["id"] = project.Id, ["color"] = "#8af0c2", ["icon"] = "terminal", ["lastOpened"] = "" };
-            foreach (var (name, value) in Fields(project)) made[name] = value;
-            projects.Add(made);
+            foreach (var (project, entry) in incoming)
+            {
+                if (Find(projects, project.Id) is not { } saved)
+                {
+                    projects.Add(entry);
+                    added.Add(project.Id);
+                }
+                else if (!Parse(saved).Same(project with { Opened = Parse(saved).Opened }))
+                {
+                    replaced.Add(saved.DeepClone());
+                    foreach (var (name, value) in Fields(project)) saved[name] = value;
+                }
+            }
         });
+        return (added.Count, replaced.Count, () => Change(projects =>
+        {
+            foreach (string id in added) if (Find(projects, id) is { } found) projects.Remove(found);
+            foreach (var old in replaced) if (Find(projects, Text((JsonObject)old, "id")) is { } found) projects[projects.IndexOf(found)] = old.DeepClone();
+        }));
+    }
+
+    /// <summary>Đọc chặt hơn <see cref="Parse"/>: chỗ nào bản riêng sẽ từ chối thì cũng không đoán hộ.</summary>
+    static (Project, JsonObject) Incoming(JsonNode? node)
+    {
+        if (node is not JsonObject item || item["commands"] is not JsonArray commands || commands.Any(command => command is not JsonObject) ||
+            Text(item, "launcherMode") is not ("" or "terminal" or "command" or "editor" or "folder")) throw new FormatException();
+        var project = Parse(item);
+        var made = Entry(project, Text(item, "color"), Text(item, "icon"));
+        // Trang này không dùng, nhưng thiếu nó thì dự án đã ẩn sẽ hiện lại ở bản riêng.
+        if (item["showOnLauncher"] is { } shown) made["showOnLauncher"] = shown.GetValue<bool>();
+        return (project, made);
     }
 
     /// <summary>
@@ -123,16 +205,22 @@ public sealed partial class ProjectBook(string folder)
         });
     }
 
-    public void Save(LaunchOptions options) => ChangeRoot(root =>
+    /// <summary>Chỉ ghi cài đặt đã đổi so với <paramref name="before"/>, vì bản X-Launch riêng có thể vừa sửa cài đặt khác.</summary>
+    public void Save(LaunchOptions before, LaunchOptions after)
     {
-        if (root["settings"] is not JsonObject settings) root["settings"] = settings = new JsonObject { ["theme"] = "dark", ["defaultProjectPath"] = "~" };
-        settings["terminal"] = options.Terminal;
-        settings["keepOpen"] = options.KeepOpen;
-    });
+        if (after.Parent != before.Parent) CheckFolder(after.Parent);
+        ChangeRoot(root =>
+        {
+            if (root["settings"] is not JsonObject settings) root["settings"] = settings = new JsonObject { ["theme"] = "dark" };
+            if (after.Terminal != before.Terminal || settings["terminal"] is null) settings["terminal"] = after.Terminal;
+            if (after.KeepOpen != before.KeepOpen || settings["keepOpen"] is null) settings["keepOpen"] = after.KeepOpen;
+            if (after.Parent != before.Parent || settings["defaultProjectPath"] is null) settings["defaultProjectPath"] = after.Parent;
+        });
+    }
 
     public void MarkOpened(string id, DateTimeOffset now) => Change(projects =>
     {
-        if (Find(projects, id) is { } found) found["lastOpened"] = now.UtcDateTime.ToString("o", CultureInfo.InvariantCulture);
+        if (Find(projects, id) is { } found) found["lastOpened"] = Stamp(now);
     }, backup: false);
 
     // ---- Đọc và ghi tệp ----
@@ -153,7 +241,7 @@ public sealed partial class ProjectBook(string folder)
     static Project Parse(JsonObject saved) => Clean(new(
         Text(saved, "id"), Text(saved, "name"), Text(saved, "path"), Text(saved, "distro"), Text(saved, "description"),
         saved["favorite"]?.GetValue<bool>() ?? false,
-        Enum.TryParse<OpenMode>(Text(saved, "launcherMode"), ignoreCase: true, out var mode) ? mode : OpenMode.Terminal,
+        Enum.TryParse<OpenMode>(Text(saved, "launcherMode"), ignoreCase: true, out var mode) && Enum.IsDefined(mode) ? mode : OpenMode.Terminal,
         [.. (saved["commands"] as JsonArray ?? []).OfType<JsonObject>().Select(command => new ProjectCommand(Text(command, "id"), Text(command, "label"), Text(command, "command")))],
         Text(saved, "defaultCommandId"),
         DateTimeOffset.TryParse(Text(saved, "lastOpened"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var opened) ? opened : null));
@@ -244,13 +332,18 @@ public sealed partial class ProjectBook(string folder)
 
     static bool OneLine(string text) => text.IndexOfAny(['\0', '\r', '\n']) < 0;
 
+    static void CheckFolder(string path)
+    {
+        if (path.Length > 2048 || !OneLine(path) || path != "~" && path is not ['/', ..] and not ['~', '/', ..])
+            throw new LaunchProblem(@"Nhập thư mục đầy đủ, ví dụ C:\X-Enterprise, /home/ten/du-an hoặc ~/du-an.");
+    }
+
     internal static void Check(Project project)
     {
         if (!Identifier.IsMatch(project.Id)) throw new LaunchProblem("Mã dự án không hợp lệ.");
         if (project.Name.Length is 0 or > 80 || !OneLine(project.Name)) throw new LaunchProblem("Tên dự án cần có từ 1 đến 80 ký tự.");
         if (project.Description.Length > 400) throw new LaunchProblem("Mô tả dài tối đa 400 ký tự.");
-        if (project.Path.Length > 2048 || !OneLine(project.Path) || project.Path != "~" && project.Path is not ['/', ..] and not ['~', '/', ..])
-            throw new LaunchProblem(@"Nhập thư mục đầy đủ, ví dụ C:\X-Enterprise, /home/ten/du-an hoặc ~/du-an.");
+        CheckFolder(project.Path);
         if (project.Distro.Length > 128 || !OneLine(project.Distro) || project.Distro.IndexOfAny([';', '"', '/', '\\']) >= 0 || project.Distro.StartsWith('-'))
             throw new LaunchProblem("Tên bản Linux không hợp lệ.");
         if (project.Commands.Count is 0 or > MostCommands) throw new LaunchProblem("Mỗi dự án cần có từ 1 đến " + MostCommands + " lệnh.");
