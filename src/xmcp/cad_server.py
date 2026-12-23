@@ -17,7 +17,7 @@ from . import __version__, cad_tools, cad_write, kho_block
 from .auth import Agent
 from .cad_bridge import APP_PORTS, Bridge, BridgeError, pick_bridge
 from .dxf_bridge import DxfBridge
-from .server import ToolFailure, friendly, make_who
+from .server import ToolFailure, friendly, make_who, text_tool
 from .store import Store
 
 INSTRUCTIONS = (
@@ -53,6 +53,7 @@ def build_cad_server(
     bridge_factory: Callable[[str], Bridge] | None = None,
 ) -> MCPServer:
     server = MCPServer("xmcp-cad", version=__version__, instructions=INSTRUCTIONS)
+    tool = text_tool(server)
     who = make_who(store, fixed_agent, allow_reader=True)
 
     def default_factory(app: str) -> Bridge:
@@ -66,7 +67,7 @@ def build_cad_server(
 
     factory = bridge_factory or default_factory
 
-    @server.tool(description="Ứng dụng CAD nào đang mở (AutoCAD/Revit), phiên bản, bridge có sẵn sàng không.")
+    @tool(description="Ứng dụng CAD nào đang mở (AutoCAD/Revit), phiên bản, bridge có sẵn sàng không.")
     @friendly
     @_bridge_failure
     async def cad_status(ctx: Context, app: App | None = None) -> str:
@@ -74,7 +75,7 @@ def build_cad_server(
         apps = [app] if app else [*APP_PORTS, "dxf"]
         return await asyncio.to_thread(cad_tools.status, {a: factory(a) for a in apps})
 
-    @server.tool(
+    @tool(
         description="Tìm lệnh/truy vấn của bridge theo từ khoá; [GHI] = sửa mô hình (đi qua cad_preview/cad_commit)."
     )
     @friendly
@@ -102,7 +103,7 @@ def build_cad_server(
 
         return await asyncio.to_thread(build)
 
-    @server.tool(
+    @tool(
         description="Tra kho block MEP (ống gió OG, nước ngưng NN, ống đồng OD; phụ kiện/ống): mã, nhóm, cỡ, đơn vị tính. "
         "Chỉ đọc, không cần AutoCAD mở. he=OG|NN|OD; include_rules kèm quy tắc nhận diện."
     )
@@ -121,7 +122,7 @@ def build_cad_server(
             he=he, nhom=nhom, text=search, limit=limit, offset=offset, include_rules=include_rules
         )
 
-    @server.tool(
+    @tool(
         description="Chạy một truy vấn CHỈ ĐỌC trên tài liệu đang mở. limit (1-500) bắt buộc; kết quả bị cắt theo limit."
     )
     @friendly
@@ -137,7 +138,7 @@ def build_cad_server(
             )
         )
 
-    @server.tool(
+    @tool(
         description="Xem trước (dry-run) một lệnh GHI; chưa ghi gì. Trả tóm tắt, số phần tử ảnh hưởng và previewToken. "
         "Cần quyền cad_write."
     )
@@ -153,7 +154,7 @@ def build_cad_server(
         result = await asyncio.to_thread(cad_write.run_preview, client, name, cfg, document_id)
         return cad_write.record_preview(store, agent, app, name, cfg, result)
 
-    @server.tool(
+    @tool(
         description="GHI THẬT bằng previewToken của cad_preview (dùng một lần, 10 phút). Chỉ gọi khi người dùng đã duyệt "
         "bản xem trước. Cần quyền cad_write. Kết quả 'chưa rõ' thì KHÔNG gọi lại."
     )
@@ -176,7 +177,7 @@ def build_cad_server(
             raise
         return cad_write.record_commit(store, agent, app, pending, result, None)
 
-    @server.tool(
+    @tool(
         description="Tiến độ hoặc huỷ một job nền của bridge (id lấy từ kết quả 'chưa rõ'). Đối soát sổ khi job đã xong."
     )
     @friendly

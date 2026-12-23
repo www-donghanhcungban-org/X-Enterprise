@@ -6,6 +6,7 @@ Chỉ tiến trình hub ghi. Lõi dùng thư viện chuẩn; truy vấn luôn th
 from __future__ import annotations
 
 import sqlite3
+import unicodedata
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from itertools import count
@@ -269,13 +270,21 @@ class Store:
     def index_text(self, kind: str, ref: str, text: str) -> None:
         self.conn.execute("INSERT INTO search_index(kind, ref, text) VALUES (?, ?, ?)", (kind, ref, text))
 
-    def search(self, query: str, limit: int = 20) -> list[sqlite3.Row]:
-        """Tìm toàn văn. `query` là chuỗi người dùng: bọc thành cụm trích dẫn để không hiểu như cú pháp FTS."""
-        phrase = '"' + query.replace('"', '""') + '"'
+    def search(self, query: str, limit: int = 20, agent_id: int | None = None) -> list[sqlite3.Row]:
+        """Tìm toàn văn: phải có đủ các từ, không cần liền nhau. Có `agent_id` thì chỉ trả tin AI đó gửi hoặc nhận.
+
+        `query` là chuỗi người dùng: mỗi từ bọc trong trích dẫn để không bị hiểu như cú pháp FTS.
+        Bỏ từ trùng và chỉ lấy 16 từ đầu: thời gian tìm tăng theo bình phương số lần trúng, mà hub chạy một luồng."""
+        text = unicodedata.normalize("NFC", query).replace("\0", " ")
+        words = [w.replace('"', '""') for w in dict.fromkeys(text.split()) if any(map(str.isalnum, w))][:16]
+        if not words:
+            return []
         return self.conn.execute(
             "SELECT kind, ref, snippet(search_index, 2, '[', ']', '…', 12) AS snippet "
-            "FROM search_index WHERE search_index MATCH ? ORDER BY rank LIMIT ?",
-            (phrase, max(1, min(limit, 100))),
+            "FROM search_index WHERE search_index MATCH ? AND (? IS NULL OR kind != 'message' OR EXISTS ("
+            "SELECT 1 FROM message m WHERE m.id = search_index.ref AND (m.from_agent = ? OR EXISTS ("
+            "SELECT 1 FROM delivery d WHERE d.message_id = m.id AND d.to_agent = ?)))) ORDER BY rank LIMIT ?",
+            (" ".join(f'"{w}"' for w in words), agent_id, agent_id, agent_id, max(1, min(limit, 100))),
         ).fetchall()
 
     def append_event(self, actor: str, kind: str, ref: str | None, ts: str, body: str = "") -> int:

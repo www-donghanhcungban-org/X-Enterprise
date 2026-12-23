@@ -1,6 +1,7 @@
 """Integration boundary tests with synthetic files and stubbed bridge replies."""
 
 import asyncio
+import json
 import tempfile
 import unittest
 from contextlib import asynccontextmanager
@@ -138,7 +139,6 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(call.await_args_list[1].kwargs["document_id"], "Drawing1.dwg")
 
     def test_layers_not_just_first_page(self):
-        import json
 
         doc = '{"filename":"demo.dwg"}'
         first = json.dumps(
@@ -173,7 +173,17 @@ class ReaderTests(unittest.TestCase):
 
         with patch.object(reader, "session", client):
             self.assertIn("L1", asyncio.run(reader.drawing("revit", "tang")))
-        call.assert_awaited_with("cad_query", app="revit", query="levels", limit=30, max_chars=6000)
+        call.assert_awaited_with("cad_query", app="revit", query="levels", limit=30, max_chars=20000)
+
+    def test_long_results_stay_readable(self):
+        rows = {"items": [{"id": i, "name": "x" * 100} for i in range(100)]}
+        note = "\n[hub đã cắt: items còn 30/40]"
+        self.assertEqual(reader.pretty('{"a":1}' + note), '{\n "a": 1\n}' + note)
+        shown = reader.pretty(json.dumps(rows) + note)
+        self.assertGreater(shown.count("\n"), 100)
+        self.assertLess(len(shown), 6100)
+        self.assertTrue(shown.endswith(note))
+        self.assertEqual(reader.pretty("chữ thường"), "chữ thường")
         self.assertIsNone(reader.select_query("revit", "tang", "- levels [GHI]: dangerous"))
         self.assertIsNone(reader.select_query("autocad", "delete", "- delete: dangerous"))
         self.assertFalse(
