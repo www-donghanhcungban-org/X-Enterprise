@@ -8,7 +8,8 @@ from __future__ import annotations
 import sqlite3
 import unicodedata
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
+from itertools import count
 from pathlib import Path
 
 from .memory import Memory
@@ -171,19 +172,23 @@ class Store:
         self.conn = conn
 
     @classmethod
-    def open(cls, path: str | Path) -> Store:
+    def open(cls, path: str | Path, *, upgrade: bool = False) -> Store:
+        """Kho chưa có thì tạo. Kho lược đồ cũ chỉ được nâng khi `upgrade`, tức khi chính hub khởi động.
+
+        Nhiều worktree dùng chung một kho: lệnh lẻ từ bản mới mà tự nâng thì hub cũ đang chạy không mở lại được.
+        """
         target = str(path)
         if target != ":memory:":
             Path(target).parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(target, isolation_level=None, timeout=5)  # tự quản lý transaction
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA busy_timeout = 5000")
-        if target != ":memory:":
-            conn.execute("PRAGMA journal_mode = WAL")
         store = cls(conn)
         try:
-            store.migrate()
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("PRAGMA busy_timeout = 5000")
+            if target != ":memory:":
+                conn.execute("PRAGMA journal_mode = WAL")
+            store.migrate(upgrade=upgrade)
         except BaseException:
             conn.close()
             raise
@@ -203,18 +208,53 @@ class Store:
     def version(self) -> int:
         return int(self.conn.execute("PRAGMA user_version").fetchone()[0])
 
-    def migrate(self) -> None:
+    def migrate(self, *, upgrade: bool = False) -> None:
+        if self._ready(upgrade):
+            return
+        with self.transaction():  # một khoá ghi cho cả bản sao lẫn mọi bước: xong trọn hoặc không đổi gì
+            if self._ready(upgrade):  # xét lại trong khoá: tiến trình khác có thể vừa tạo hoặc nâng kho
+                return
+            current = self.version
+            if current:
+                self._keep_copy(current)
+            for script in _MIGRATIONS[current:]:
+                for statement in _split(script):
+                    self.conn.execute(statement)
+            # PRAGMA không tham số hoá được; SCHEMA_VERSION là số nguyên của ta.
+            self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    def _ready(self, upgrade: bool) -> bool:
+        """Kho đã đúng lược đồ chưa. Kho mới hơn, hoặc kho cũ mà không được nâng, thì từ chối."""
         current = self.version
         if current > SCHEMA_VERSION:
             raise StoreError(
                 f"kho ở phiên bản lược đồ {current}, mới hơn bản xmcp này ({SCHEMA_VERSION}); hãy nâng xmcp"
             )
-        for number in range(current, SCHEMA_VERSION):
-            with self.transaction():
-                for statement in _split(_MIGRATIONS[number]):
-                    self.conn.execute(statement)
-                # PRAGMA không tham số hoá được; `number` là số nguyên của ta.
-                self.conn.execute(f"PRAGMA user_version = {number + 1}")
+        if 0 < current < SCHEMA_VERSION and not upgrade:
+            raise StoreError(
+                f"kho ở lược đồ cũ {current}, bản xmcp này cần {SCHEMA_VERSION}; dừng hub đang chạy rồi khởi động lại"
+                " bằng bản này (`xmcp serve`) để nâng"
+            )
+        return current == SCHEMA_VERSION
+
+    def _keep_copy(self, version: int) -> None:
+        """Bản sao trước khi nâng, cạnh kho: `hub.db.v3.bak`, đã có thì `hub.db.v3-2.bak`… Không bao giờ ghi đè bản cũ.
+
+        Gọi khi đang giữ khoá ghi; không sao được thì không nâng."""
+        path = self.conn.execute("PRAGMA database_list").fetchone()[2]
+        if not path:
+            return
+        names = (Path(f"{path}.v{version}{f'-{n}' if n > 1 else ''}.bak") for n in count(1))
+        copy = next(name for name in names if not name.exists())
+        part = Path(f"{path}.bak.tmp")
+        part.unlink(missing_ok=True)
+        try:
+            # VACUUM không chạy được trong giao dịch, nên đọc bằng kết nối thứ hai.
+            with closing(sqlite3.connect(path, isolation_level=None, timeout=5)) as reader:
+                reader.execute("VACUUM INTO ?", (str(part),))
+            part.rename(copy)
+        finally:
+            part.unlink(missing_ok=True)
 
     @contextmanager
     def transaction(self) -> Iterator[None]:

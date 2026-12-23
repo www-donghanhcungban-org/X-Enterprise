@@ -291,13 +291,13 @@ namespace AILaunch
                 "    \"$_ailaunch_home$_ailaunch_home\"|\"$_ailaunch_home$_ailaunch_home/\"*)\n" +
                 "      _ailaunch_corrected=${_ailaunch_dir#\"$_ailaunch_home\"}\n" +
                 "      if [ -d \"$_ailaunch_corrected\" ]; then\n" +
-                "        printf '[AI-Launch] Duong dan bi lap HOME; dang dung: %s\\n' \"$_ailaunch_corrected\" >&2\n" +
+                "        printf '[X-Launch] Duong dan bi lap HOME; dang dung: %s\\n' \"$_ailaunch_corrected\" >&2\n" +
                 "        _ailaunch_dir=\"$_ailaunch_corrected\"\n" +
                 "      fi ;;\n" +
                 "  esac\n" +
                 "fi\n" +
                 "if ! builtin cd -- \"$_ailaunch_dir\"; then\n" +
-                "  printf '\\n[AI-Launch] Khong mo duoc thu muc: %s\\nKiem tra lai duong dan trong AI-Launch.\\n' \"$_ailaunch_dir\" >&2\n" +
+                "  printf '\\n[X-Launch] Khong mo duoc thu muc: %s\\nKiem tra lai duong dan trong X-Launch.\\n' \"$_ailaunch_dir\" >&2\n" +
                 pause + "  exit 44\nfi\n";
         }
 
@@ -305,7 +305,7 @@ namespace AILaunch
         {
             string encodedCommand = Convert.ToBase64String(Encoding.UTF8.GetBytes(c.command));
             string script = DirectoryScript(p.path, true) +
-                "printf '\\033[38;2;121;230;181m[AI-Launch] %s\\033[0m\\n\\n' " + ShellQuote(p.name + " / " + c.label) + "\n" +
+                "printf '\\033[38;2;121;230;181m[X-Launch] %s\\033[0m\\n\\n' " + ShellQuote(p.name + " / " + c.label) + "\n" +
                 "_ailaunch_command=$(printf '%s' " + ShellQuote(encodedCommand) + " | base64 --decode)\n" +
                 // Only the explicitly configured command is evaluated. The
                 // outer login shell has already initialized aliases and nvm.
@@ -315,12 +315,12 @@ namespace AILaunch
                 "_ailaunch_status=$?\n";
             if (settings.keepOpen)
             {
-                script += "printf '\\n[AI-Launch] Lenh da ket thuc (ma thoat: %s).\\n' \"$_ailaunch_status\"\nexec bash -i\n";
+                script += "printf '\\n[X-Launch] Lenh da ket thuc (ma thoat: %s).\\n' \"$_ailaunch_status\"\nexec bash -i\n";
             }
             else
             {
                 script += "if [ \"$_ailaunch_status\" -ne 0 ]; then\n" +
-                    "  printf '\\n[AI-Launch] Lenh ket thuc voi ma loi %s.\\n' \"$_ailaunch_status\" >&2\n" +
+                    "  printf '\\n[X-Launch] Lenh ket thuc voi ma loi %s.\\n' \"$_ailaunch_status\" >&2\n" +
                     "  if [ -t 0 ]; then read -r -p 'Nhan Enter de dong cua so... ' _ailaunch_reply; fi\nfi\n" +
                     "exit \"$_ailaunch_status\"\n";
             }
@@ -616,7 +616,7 @@ namespace AILaunch
                 string executable = ExecutableToCheck(c.command);
                 if (executable == "")
                 {
-                    checks.Add(new Check { name = "Lệnh", status = "warning", detail = "Lệnh có cú pháp shell tùy chỉnh. AI-Launch không thực thi lệnh trong bước kiểm tra." });
+                    checks.Add(new Check { name = "Lệnh", status = "warning", detail = "Lệnh có cú pháp shell tùy chỉnh. X-Launch không thực thi lệnh trong bước kiểm tra." });
                 }
                 else
                 {
@@ -641,12 +641,12 @@ namespace AILaunch
             foreach (char ch in name) clean.Append(ch < 32 || "<>:\"/\\|?*".IndexOf(ch) >= 0 ? '-' : ch);
             string value = clean.ToString().Trim(' ', '.');
             if (value.Length > 100) value = value.Substring(0, 100);
-            return "AI-Launch - " + value + ".lnk";
+            return "X-Launch - " + value + ".lnk";
         }
 
         public static LaunchResult CreateShortcut(Project p, LaunchCommand c, string exePath)
         {
-            if (!File.Exists(exePath)) throw new InvalidOperationException("Không tìm thấy file AI-Launch.exe gốc để tạo shortcut.");
+            if (!File.Exists(exePath)) throw new InvalidOperationException("Không tìm thấy file X-Launch.exe gốc để tạo shortcut.");
             string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             if (!Directory.Exists(desktop)) throw new InvalidOperationException("Không tìm thấy thư mục Desktop.");
             string filename = ShortcutFilename(p.name + " - " + c.label);
@@ -672,7 +672,7 @@ namespace AILaunch
                     new object[] { JoinArguments(new string[] { "--launch", p.id, "--command", c.id }) });
                 shortcutType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { Path.GetDirectoryName(exePath) });
                 shortcutType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { exePath + ",0" });
-                shortcutType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "Mở " + p.name + " với " + c.label + " qua AI-Launch" });
+                shortcutType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "Mở " + p.name + " với " + c.label + " qua X-Launch" });
                 shortcutType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, new object[0]);
             }
             finally
@@ -681,7 +681,7 @@ namespace AILaunch
                 if (shell != null && Marshal.IsComObject(shell)) Marshal.FinalReleaseComObject(shell);
             }
             return new LaunchResult { ok = true, path = path,
-                message = "Đã tạo shortcut trên Desktop. Giữ file AI-Launch.exe ở vị trí hiện tại để shortcut hoạt động." };
+                message = "Đã tạo shortcut trên Desktop. Giữ file X-Launch.exe ở vị trí hiện tại để shortcut hoạt động." };
         }
 
         public static void OpenAppWindow(string url, string configDir)
@@ -715,7 +715,7 @@ namespace AILaunch
 
         public static void ShowFatal(string message)
         {
-            MessageBoxW(IntPtr.Zero, message, "AI-Launch", 0x10);
+            MessageBoxW(IntPtr.Zero, message, "X-Launch", 0x10);
         }
     }
 }

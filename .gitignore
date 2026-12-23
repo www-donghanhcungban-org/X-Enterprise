@@ -10,9 +10,7 @@ dist/
 *.key
 *.pem
 *.pfx
-hub.db
-hub.db-shm
-hub.db-wal
+hub.db*
 *.log
 *.sqlite
 *.sqlite-wal

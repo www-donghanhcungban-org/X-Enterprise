@@ -13,7 +13,9 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] / ".build/launcher")
 parser.add_argument("--browser", action="store_true")
 args = parser.parse_args()
-app = args.output.resolve() / "AI-Launch.exe"
+app = args.output.resolve() / "X-Launch.exe"
+if app.read_bytes() != app.with_name("AI-Launch.exe").read_bytes():
+    raise SystemExit("AI-Launch.exe phải là bản sao của X-Launch.exe để lối tắt cũ còn chạy")
 with tempfile.TemporaryDirectory() as directory:
     session = Path(directory) / "session.json"
     proc = subprocess.Popen([str(app), "--no-open", "--config-dir", directory])  # noqa: S603 - local build
@@ -116,7 +118,7 @@ with tempfile.TemporaryDirectory() as directory:
                 browser.close()
                 print("Instabox click intercepted OK")
         for path, expected in [
-            ("/", b"X-Enterprise"),
+            ("/", b"X-Launch"),
             ("/app.js", b"updateClonePath"),
             ("/app.js", b"Qwen3.5"),
             ("/health", b"1.4.1"),

@@ -26,11 +26,11 @@ Trên Linux dùng `.venv/bin/python` thay cho `.venv/Scripts/python.exe`. Chạy
 Tham chiếu đầy đủ các lệnh và tham số: [docs/cli-reference.md](docs/cli-reference.md), sinh từ parser bằng `scripts/gen_cli_docs.py`.
 Tham chiếu các tool MCP (tên, tham số, kiểu, mặc định): [docs/mcp-reference.md](docs/mcp-reference.md), sinh từ `tools/list` đang chạy bằng `scripts/gen_mcp_docs.py`.
 
-## AI-Launch trên Windows
+## X-Launch trên Windows
 
 **Double Folder bắt buộc cho mọi dự án Git.** Clone chính ở `Repo/Repo/`, các worktree ở `Repo/Repo-nhanh/`. Lệnh sync kiểm thư mục Git của clone chính và nhận cả đường dẫn ngoài lẫn đường dẫn trong.
 
-Chạy `xmcp launcher open` hoặc chọn **X-MCP AI-Launch** trong Start sau khi cài đặt. Khi chạy từ mã nguồn, dựng giao diện trước bằng `python launcher/build.py`. Chọn dự án và lệnh trong giao diện. Xem [nguồn và cách tích hợp](launcher/README.md).
+Chạy `xmcp launcher open` hoặc chọn **X-Launch** trong Start sau khi cài đặt. Khi chạy từ mã nguồn, dựng giao diện trước bằng `python launcher/build.py`. Chọn dự án và lệnh trong giao diện. Xem [nguồn và cách tích hợp](launcher/README.md).
 
 Để đưa dự án vào sổ chung của hub, lấy HOME của từng distro bằng `wsl.exe -d Ubuntu -- printenv HOME`. Thay đường dẫn mẫu bằng kết quả thực.
 
@@ -39,7 +39,7 @@ xmcp launcher sync --home Ubuntu /home/user
 xmcp repo list
 ```
 
-Lặp lại `--home DISTRO HOME` cho từng distro dùng dấu ngã. Lệnh đọc tên, đường dẫn và distro từ `%APPDATA%\AI-Launch\config.json`. Chạy lại sau khi thêm dự án. Đường dẫn đã nhập được giữ nguyên, mục lỗi trả mã 2 và các mục hợp lệ vẫn được nhập. Không chạy lệnh trong cấu hình hoặc xóa repo cũ.
+Lặp lại `--home DISTRO HOME` cho từng distro dùng dấu ngã. Lệnh đọc tên, đường dẫn và distro từ `%APPDATA%\AI-Launch\config.json` (thư mục giữ tên cũ). Chạy lại sau khi thêm dự án. Đường dẫn đã nhập được giữ nguyên, mục lỗi trả mã 2 và các mục hợp lệ vẫn được nhập. Không chạy lệnh trong cấu hình hoặc xóa repo cũ.
 
 [Quản lý dự án MEP](workspaces/projects/README.md) · Khởi tạo nguồn, rà DWG, lọc nền Xref đã bind, in PDF và xuất hai bảng Excel theo lần chạy.
 

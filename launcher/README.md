@@ -1,8 +1,8 @@
-# X-Enterprise trên Windows
+# X-Launch trên Windows
 
 Mở **Trò chuyện với trợ lý AI** trên Trang chủ. Trên máy đã cấu hình AVIO, hỏi trực tiếp về vật tư hoặc dùng `/avio câu hỏi`. Dùng `/capnhat` để xem trước thay đổi. Chỉ nhập tệp sau khi kiểm tra danh sách và xác nhận mã. Việc nhập tài liệu không duyệt dữ kiện vào bộ nhớ dài hạn. Phần dự án có ba bộ lọc **Lối tắt**, **Gần đây**, **Yêu thích**. Nhấn Ctrl+K tại Trang chủ để tìm theo tên hoặc đường dẫn, có thể gõ không dấu. Nhấn N để thêm dự án. Bấm một dòng để thực hiện thao tác ghi bên phải. Chọn **Quản lý dự án** để chỉnh lối tắt, xem lệnh trước khi chạy hoặc nhập cấu hình. Mục **Máy chủ VPS** tách riêng các phiên SSH.
 
-Ứng dụng giữ tên tệp AI-Launch.exe và thư mục cấu hình cũ để các lối tắt và công cụ đã cài tiếp tục hoạt động.
+X-Launch là tên mới của AI-Launch. Bản dựng vẫn kèm `AI-Launch.exe` và dùng thư mục cấu hình cũ `%APPDATA%\AI-Launch`, nên lối tắt, dự án và thiết lập đã có tiếp tục hoạt động.
 
 ### Kiểm tra Trang chủ
 
@@ -10,7 +10,7 @@ Quyết định D-021 ngày 21/12/2026 dựa trên luồng mở dự án của �
 
 Chạy `python launcher/build.py` rồi `python launcher/smoke.py --browser` để kiểm tra bằng Edge với hồ sơ tạm. Bài thử dùng tên dự án giả lập, chặn các yêu cầu mở dự án, AI và SSH. Ảnh lưu ở `.build/launcher/home-*.png`. Kiểm màu bằng `python .xtemplates/scripts/xt.py contrast launcher/ui/app.css --pairs launcher/home-contrast.txt`.
 
-Nếu đang dùng AI-Launch, dựng và kiểm tra trong thư mục riêng để giữ nguyên phiên đang chạy. Ảnh kiểm thử sẽ nằm trong `.build/xe-check/`.
+Nếu đang dùng X-Launch, dựng và kiểm tra trong thư mục riêng để giữ nguyên phiên đang chạy. Ảnh kiểm thử sẽ nằm trong `.build/xe-check/`.
 
 ```powershell
 python launcher/build.py --output .build/xe-check
@@ -25,11 +25,11 @@ Trên Trang chủ, bấm **Trò chuyện với trợ lý AI** để trò chuyệ
 
 ### Qwen3.5 9B Q5_K_M trên máy đã cấu hình LM Studio
 
-Khi có tệp `%LOCALAPPDATA%\XMCP\offline-ai\lmstudio-9b.enabled`, AI-Launch, AI + SSH, Hỏi hồ sơ và delegate dùng bản 9B. Cấu hình máy nằm trong `%USERPROFILE%\LocalAI9B`, tách khỏi gói phát hành. Máy cần sẵn PowerShell 7, LM Studio, profile `AI.ps1`, `chat.py`, `bridge.py`, `cuda.ps1` và các tệp kèm theo trong thư mục này. Tệp đánh dấu không tự cài các thành phần đó.
+Khi có tệp `%LOCALAPPDATA%\XMCP\offline-ai\lmstudio-9b.enabled`, X-Launch, AI + SSH, Hỏi hồ sơ và delegate dùng bản 9B. Cấu hình máy nằm trong `%USERPROFILE%\LocalAI9B`, tách khỏi gói phát hành. Máy cần sẵn PowerShell 7, LM Studio, profile `AI.ps1`, `chat.py`, `bridge.py`, `cuda.ps1` và các tệp kèm theo trong thư mục này. Tệp đánh dấu không tự cài các thành phần đó.
 
 Trình đọc chuyển dữ liệu qua stdin cho bridge cục bộ, chỉ nhận phản hồi hoàn tất từ `xe-qwen35-9b`. Khi lỗi, không tự chuyển về 4B. Đọc ảnh dùng projector F16 của 9B. LoRA thử nghiệm bên dưới chỉ dùng với 4B. Đối chiếu hồ sơ gốc vì câu trả lời có thể sai. LM Studio có thể lưu log trên máy.
 
-Gõ `/exit` để thoát chat, model hết hạn sau 10 phút rảnh. Dùng `/stop` hoặc **STOP AI** để trả VRAM ngay khi rảnh. Muốn phục hồi cấu hình 4B trên máy còn giữ bộ cũ, dừng AI, đổi đuôi tệp đánh dấu thành `.disabled` rồi mở lại AI-Launch.
+Gõ `/exit` để thoát chat, model hết hạn sau 10 phút rảnh. Dùng `/stop` hoặc **STOP AI** để trả VRAM ngay khi rảnh. Muốn phục hồi cấu hình 4B trên máy còn giữ bộ cũ, dừng AI, đổi đuôi tệp đánh dấu thành `.disabled` rồi mở lại X-Launch.
 
 ## Bộ nhớ dài hạn
 
@@ -116,7 +116,7 @@ python scripts/check_project.py --framework doctor
 python scripts/check_project.py --framework gate-fast
 ```
 
-Lệnh đầu chạy kiểm thử launcher, Office và hai tình huống không cần GPU. Lệnh thứ hai chạy cả định dạng, lint, mypy, compileall, kiểm thử hub, độ bao phủ và dựng lại AI-Launch trên Windows. Bỏ `--desktop` khi chỉ kiểm Python. CI kiểm thêm logic thuần của add-in .NET.
+Lệnh đầu chạy kiểm thử launcher, Office và hai tình huống không cần GPU. Lệnh thứ hai chạy cả định dạng, lint, mypy, compileall, kiểm thử hub, độ bao phủ và dựng lại X-Launch trên Windows. Bỏ `--desktop` khi chỉ kiểm Python. CI kiểm thêm logic thuần của add-in .NET.
 
 Hai lệnh cuối chạy riêng các kiểm tra của khung. Trên Windows, trình gọi dùng Bash đi kèm Git for Windows trong tiến trình con để tránh chuyển nhầm đường dẫn hook Windows sang WSL. Không sửa PATH của máy, tệp hook hoặc ngưỡng của cổng.
 
@@ -247,4 +247,4 @@ Nguồn [AI-Launch 1.4.1](https://github.com/www-donghanhcungban-org/AI-Launch/t
 
 Chạy `python launcher/build.py` rồi `xmcp launcher open`. Bộ cài đóng gói thư mục launcher và tạo lối tắt Start. Nếu bản cũ đang mở, thoát từ giao diện trước khi dùng bản tích hợp vì hai bản dùng chung cấu hình và phiên.
 
-AI-Launch lưu đường dẫn, distro và lựa chọn lệnh ở `%APPDATA%\AI-Launch\config.json`. Lệnh sync chỉ nhập thông tin định vị vào sổ hub. Mã và phụ thuộc của từng dự án ở nguyên trong repo riêng. Chỉ kiểm tra hoặc sửa repo theo yêu cầu người dùng. Việc mở terminal do người dùng chọn trong ứng dụng Windows. Hub MCP không cung cấp công cụ chạy shell.
+X-Launch lưu đường dẫn, distro và lựa chọn lệnh ở `%APPDATA%\AI-Launch\config.json`. Lệnh sync chỉ nhập thông tin định vị vào sổ hub. Mã và phụ thuộc của từng dự án ở nguyên trong repo riêng. Chỉ kiểm tra hoặc sửa repo theo yêu cầu người dùng. Việc mở terminal do người dùng chọn trong ứng dụng Windows. Hub MCP không cung cấp công cụ chạy shell.

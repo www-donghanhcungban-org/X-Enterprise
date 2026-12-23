@@ -24,6 +24,7 @@
 - Các tool của hub trả mỗi câu trả lời một lần, không kèm bản JSON trùng và lược đồ đầu ra. `cad_query` trả JSON gọn.
 - `msg_inbox` và `handoff_read` có trần 6.000 ký tự, tăng bằng `max_chars`. Chỉ tin hiện trọn mới được đánh dấu đã đọc. Tin chưa đọc đứng trước.
 - `search` tìm đủ các từ, không cần liền nhau.
+- AI-Launch đổi tên thành X-Launch, cả tệp chạy, cửa sổ và lối tắt trong Start. Dự án, thiết lập và lối tắt cũ giữ nguyên.
 - Ứng dụng desktop đổi tên thành Explorer, tệp chạy là `X-Explorer.exe`. Dữ liệu cũ giữ nguyên chỗ.
 - `xmcp serve` và `xmcp stdio` kiểm biến môi trường lúc khởi động và thoát mã 2 nếu `XMCP_CAD_BRIDGE`, `XMCP_ALLOW_SNAPSHOTS`, `XMCP_HOME`
   hoặc `XMCP_DXF_DIR` sai; thông báo chỉ nêu tên biến. `XMCP_HOME` tương đối trước đây được nhận, nay bị từ chối.
@@ -33,6 +34,9 @@
 ### Fixed
 
 - `prime` luôn chừa chỗ cho claim, git và PROGRESS khi có tin hoặc bàn giao dài.
+- Kho dữ liệu của hub được sao lại trước khi nâng lược đồ, không ghi đè bản sao cũ. Chỉ `xmcp serve` mới nâng, sau khi đã giữ được cổng. Trước đây một lệnh lẻ từ bản mới cũng nâng kho, làm hub cũ đang chạy không khởi động lại được.
+- Hook commit không ở chế độ chặn thì không bao giờ làm hỏng `git commit`. Hook đã cài cần tạo lại bằng `xmcp precommit-hook`.
+- `xmcp doctor` kiểm add-in riêng ở cổng 8776 và báo khi tác vụ Windows chạy hub từ một bản khác.
 - `text_replace` giữ nguyên mã thụt lề, tab và mã ký tự như `\U+2205` trong MText. Trước đây số nằm trong mã cũng bị thay.
 - `block_quantity` và lệnh đọc DXF đếm đủ số block trong mảng MINSERT. Trước đây mỗi mảng chỉ tính là một. Cần cài lại add-in; kết quả không có `minsertArrays` là từ add-in cũ. Lệnh đọc DXF không còn đếm block nằm ở layout giấy.
 - Đơn vật tư ghi `1.110` dạng chữ, ở cột hay trong mô tả, được gắn cờ để kiểm, không còn đọc thành 1,11 hay 1. Thân ống có cạnh dưới 50 mm và dòng chỉ có kích thước mà một ô đọc không ra cũng được gắn cờ.
