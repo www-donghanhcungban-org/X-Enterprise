@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 import tempfile
+import time
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -96,6 +98,16 @@ class StoreTest(unittest.TestCase):
             self.store.search(q)
         self.assertEqual(len(self.store.search("tìm AND")), 1)
         self.assertEqual(len(self.store.search("tìm", limit=0)), 1)  # trần tối thiểu 1
+        self.store.index_text("message", "2", 'cỡ a"b nối')
+        for q in ("tìm\0thấy", 'a"b', "nối cỡ", unicodedata.normalize("NFD", "nối")):
+            self.assertEqual(len(self.store.search(q)), 1, q)
+
+    def test_a_pasted_table_row_does_not_hang_the_hub(self) -> None:
+        for i in range(10):
+            self.store.index_text("message", str(i), "0 1 " * 2000)
+        started = time.monotonic()
+        self.assertEqual(len(self.store.search("0 " * 100 + "1 0 1")), 10)
+        self.assertLess(time.monotonic() - started, 5)
 
 
 if __name__ == "__main__":

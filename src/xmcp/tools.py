@@ -43,7 +43,7 @@ def fit_messages(lines: list[tuple[int, str]], budget: int) -> tuple[str, list[i
     """Ghép (mã tin, chữ) cho vừa trần. Trả thêm mã các tin hiện trọn, để chỉ những tin đó thành đã đọc."""
     out: list[str] = []
     shown: list[int] = []
-    room = budget - 80  # chừa chỗ cho dòng báo còn tin
+    room = budget - 120  # chừa chỗ cho dòng báo còn tin
     for number, text in lines:
         if len(text) > room and out:
             break
@@ -53,7 +53,10 @@ def fit_messages(lines: list[tuple[int, str]], budget: int) -> tuple[str, list[i
         shown.append(number)
         room -= len(text) + 1
     if len(out) < len(lines):
-        out.append(f"… còn {len(lines) - len(out)} tin chưa hiện. Gọi msg_inbox với max_chars lớn hơn.")
+        out.append(
+            f"… còn {len(lines) - len(out)} tin chưa hiện. "
+            f"Xác nhận tin đã xử lý bằng msg_ack, hoặc tăng max_chars (tối đa {HARD_MAX_CHARS})."
+        )
     return "\n".join(out), shown
 
 
@@ -106,7 +109,7 @@ def prime(
     for m in inbox:
         cut = len(m.body) > PRIME_BODY_CHARS
         body = m.body[:PRIME_BODY_CHARS] + "… (đọc đủ bằng msg_inbox)" if cut else m.body
-        line = f"- #{m.id} từ {m.from_agent} [{m.kind}] {m.task_ref or ''}: {body}".replace("  ", " ")
+        line = f"- #{m.id} từ {m.from_agent} [{m.kind}]{' ' + m.task_ref if m.task_ref else ''}: {body}"
         lines.append((-m.id if cut else m.id, line))
     # Một phần ba trần: tin dài không được đẩy mất bàn giao, claim, git và PROGRESS.
     text, shown = fit_messages(lines, cap(max_chars) // 3)
@@ -123,6 +126,7 @@ def prime(
         parts = [
             f"## Bàn giao đang mở #{held.id} từ {held.from_agent}"
             + (f" cho {held.to_agent}" if held.to_agent else ""),
+            "⚠ CŨ: " + "; ".join(held.stale_reasons if held.stale else []),
             f"mục tiêu: {held.goal}",
             f"tình trạng: {held.state_summary}",
             "việc kế: " + "; ".join(held.next_steps),
@@ -130,9 +134,9 @@ def prime(
             f"nhánh {held.branch} @ {(held.head_sha or '')[:7]}, file bẩn lúc giao: {len(held.dirty)}",
         ]
         if held.stale:
-            parts.append("⚠ CŨ: " + "; ".join(held.stale_reasons))
             parts.extend(f"  chen giữa: {c}" for c in held.commits_since)
-        hand = "\n".join(p for p in parts if not p.endswith(": "))
+        # Bàn giao dài không được đẩy mất claim và git ở dưới.
+        hand = fit("\n".join(p for p in parts if not p.endswith(": ")), cap(max_chars) // 2)
 
     claims = active_claims(store, repo.id, now=now)
     claim_text = "## Đang giữ\n" + (

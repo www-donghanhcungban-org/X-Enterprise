@@ -87,7 +87,6 @@ def render_handoff(h: handoff.Handoff, max_chars: int | None = None) -> str:
         + f" [{h.status}] lúc {h.created_at}",
         f"task={h.task_ref or '-'} nhánh={h.branch} HEAD={(h.head_sha or '')[:7]} main={(h.main_sha or '')[:7]}",
         *(["⚠ CŨ: " + "; ".join(h.stale_reasons)] if h.stale else []),  # đứng đầu để không bị cắt mất
-        *(f"  chen giữa: {c}" for c in h.commits_since if h.stale),
         f"mục tiêu: {h.goal}",
         f"tình trạng: {h.state_summary}",
     ]  # fmt: skip
@@ -103,6 +102,7 @@ def render_handoff(h: handoff.Handoff, max_chars: int | None = None) -> str:
         lines.append("kiểm: " + "; ".join(f"{v['cmd']} → {v['exit_code']}" for v in h.verification))
     if h.snapshot_ref:
         lines.append(f"ảnh chụp việc dở: {h.snapshot_ref} (xem: git diff HEAD {h.snapshot_ref})")
+    lines += [f"chen giữa: {c}" for c in h.commits_since if h.stale]
     text = "\n".join(lines)
     if max_chars is not None:
         # Không có trần trên: một bàn giao dài vẫn phải có cách đọc trọn.
@@ -300,7 +300,7 @@ def build_server(
     @friendly
     async def handoff_accept(handoff_id: int, ctx: Context) -> str:
         got = handoff.accept(store, who(ctx).id, handoff_id)
-        return "đã nhận.\n" + render_handoff(got, tools.DEFAULT_MAX_CHARS)
+        return "đã nhận.\n" + render_handoff(got)  # chỉ nhận được một lần, nên không cắt
 
     @tool(
         description="Giữ/gia hạn/nhả/xem vùng việc và file có hạn (action=acquire|renew|release|list). Chỉ là lời hứa phối hợp, không khoá cứng."

@@ -6,6 +6,7 @@ Chỉ tiến trình hub ghi. Lõi dùng thư viện chuẩn; truy vấn luôn th
 from __future__ import annotations
 
 import sqlite3
+import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -232,8 +233,10 @@ class Store:
     def search(self, query: str, limit: int = 20, agent_id: int | None = None) -> list[sqlite3.Row]:
         """Tìm toàn văn: phải có đủ các từ, không cần liền nhau. Có `agent_id` thì chỉ trả tin AI đó gửi hoặc nhận.
 
-        `query` là chuỗi người dùng: mỗi từ bọc trong trích dẫn để không bị hiểu như cú pháp FTS."""
-        words = [w.replace('"', '""') for w in query.replace("\0", " ").split() if any(map(str.isalnum, w))]
+        `query` là chuỗi người dùng: mỗi từ bọc trong trích dẫn để không bị hiểu như cú pháp FTS.
+        Bỏ từ trùng và chỉ lấy 16 từ đầu: thời gian tìm tăng theo bình phương số lần trúng, mà hub chạy một luồng."""
+        text = unicodedata.normalize("NFC", query).replace("\0", " ")
+        words = [w.replace('"', '""') for w in dict.fromkeys(text.split()) if any(map(str.isalnum, w))][:16]
         if not words:
             return []
         return self.conn.execute(

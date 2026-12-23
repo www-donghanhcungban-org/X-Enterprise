@@ -141,11 +141,13 @@ async def layers(call):
 
 
 def pretty(raw):
-    """Hub trả JSON một dòng cho ít token; người đọc thì cần thụt dòng. JSON bị cắt giữa chừng thì để nguyên."""
+    """Hub trả JSON một dòng cho ít token; người đọc thì cần thụt dòng. Ghi chú sau JSON được giữ lại."""
     try:
-        return json.dumps(json.loads(raw), ensure_ascii=False, indent=1)
+        value, end = json.JSONDecoder().raw_decode(raw)
     except ValueError:
-        return raw
+        return raw[:6000]
+    text = json.dumps(value, ensure_ascii=False, indent=1)
+    return (text if len(text) <= 6000 else text[:6000] + "\n… (còn tiếp)") + raw[end:]
 
 
 async def drawing(app, question):
@@ -165,7 +167,7 @@ async def drawing(app, question):
             )
         if app == "autocad" and query == "layers" and re.search(r"^- drawing_info:", catalog, re.M):
             return await layers(call)
-        raw = await call("cad_query", app=app, query=query, limit=30, max_chars=6000)
+        raw = await call("cad_query", app=app, query=query, limit=30, max_chars=20000)
         return (
             f"Nguồn · {app} đang mở · cad_query({query}) · tối đa 30 mục. Kiểm tra đúng tài liệu trước khi áp dụng.\n"
             + pretty(raw)

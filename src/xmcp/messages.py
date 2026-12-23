@@ -166,7 +166,7 @@ def inbox(
     now: datetime | None = None,
     mark_read: bool = True,
 ) -> list[Message]:
-    """Tin chưa xác nhận (`ack`) gửi tới AI này, mới nhất sau cùng; đánh dấu đã đọc. Không đổi trạng thái ack."""
+    """Tin chưa xác nhận (`ack`) gửi tới AI này, chưa đọc đứng trước, mới nhất sau cùng; đánh dấu đã đọc. Không đổi trạng thái ack."""
     limit = max(1, min(limit, INBOX_MAX))
     sql = (
         "SELECT m.id, m.thread_id, a.name AS sender, r.slug AS repo, m.task_ref, m.kind, m.importance, m.body, "
@@ -181,7 +181,7 @@ def inbox(
     if thread_id is not None:
         sql += " AND m.thread_id = ?"
         params.append(thread_id)
-    sql += " ORDER BY m.importance DESC, m.id ASC LIMIT ?"
+    sql += " ORDER BY d.read_at IS NOT NULL, m.importance DESC, m.id ASC LIMIT ?"
     params.append(limit)
     stamp = _stamp(now or datetime.now(UTC))
     with store.transaction():

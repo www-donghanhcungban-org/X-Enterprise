@@ -175,6 +175,16 @@ class ToolsTest(unittest.TestCase):
         self.assertNotIn(long, read)  # mới thấy phần đầu thì chưa phải đã đọc
         self.assertEqual(len(read), len(re.findall(r": tin \d", text)))
 
+    def test_long_handoff_does_not_push_out_the_rest(self) -> None:
+        self._claim(self.a)
+        fields = {"goal": "g", "state_summary": "s" * 4000, "next_steps": ["việc kế " + "x" * 900] * 5}
+        handoff.write(self.store, self.a, "own/x", self.root, fields)
+        (self.root / "PROGRESS.md").write_text("## Đang làm\n- việc khác\n", encoding="utf-8")
+        text = prime(self.store, self.b, "own/x", root=self.root, now=T0)
+        self.assertLessEqual(len(text), 6000)
+        for part in ("⚠ CŨ: ", "- a T-1", "nhánh main @", "- việc khác"):
+            self.assertIn(part, text)
+
     def test_search_needs_every_word_but_not_the_phrase(self) -> None:
         messages.send(self.store, self.a, to=["b"], body="sửa đường dẫn cho repo WSL", now=T0)
         messages.send(self.store, self.a, to=["c"], body="đường khác tới WSL", now=T0)

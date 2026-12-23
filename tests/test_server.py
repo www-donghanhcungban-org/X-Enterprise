@@ -223,6 +223,26 @@ class ToolsOverMcpTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("c" * 7000, text)
         self.assertIn("[chưa đọc: 0]", text)
 
+    async def test_a_cut_message_stays_unread_and_new_ones_come_first(self) -> None:
+        await self._call(self.a, "msg_send", {"body": "d" * 7000, "to": ["b"]})
+        text = _text(await self._call(self.b, "msg_inbox"))
+        self.assertLessEqual(len(text), 6000)
+        self.assertIn("[chưa đọc: 1]", text)
+        self.assertIsNone(self.store.conn.execute("SELECT read_at FROM delivery").fetchone()[0])
+        await self._call(self.b, "msg_inbox", {"max_chars": 20000})
+        await self._call(self.a, "msg_send", {"body": "TIN-MỚI", "to": ["b"]})
+        text = _text(await self._call(self.b, "msg_inbox"))
+        self.assertIn("TIN-MỚI", text)
+        self.assertIn("[chưa đọc: 0]", text)
+
+    async def test_accepting_shows_the_whole_handoff(self) -> None:
+        steps = [f"bước {i} " + "x" * 900 for i in range(20)]
+        fields = {"repo": "own/x", "goal": "g", "state_summary": "s", "next_steps": steps}
+        await self._call(self.a, "handoff_write", fields)
+        # Bản mới hơn che bản cũ trong handoff_read, nên lúc nhận là cơ hội duy nhất đọc đủ.
+        await self._call(self.a, "handoff_write", {**fields, "task_ref": "T-5", "next_steps": []})
+        self.assertIn(steps[-1], _text(await self._call(self.b, "handoff_accept", {"handoff_id": 1})))
+
     async def test_long_handoff_is_cut_but_can_be_read_whole(self) -> None:
         steps = [f"bước {i} " + "x" * 900 for i in range(40)]
         fields = {"repo": "own/x", "goal": "g", "state_summary": "s", "next_steps": steps}
