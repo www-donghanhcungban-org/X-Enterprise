@@ -124,6 +124,13 @@
                 </StackPanel>
                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding KeepOpen}" AutomationProperties.Name="Giữ cửa sổ khi lệnh xong" />
               </Grid>
+              <Grid Classes="option" ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center" Spacing="3">
+                  <TextBlock Text="Máy chủ SSH" />
+                  <TextBlock Classes="faint" Text="Mỗi dòng Host trong tệp .ssh\config thành một máy chủ ở thanh bên của X-Launch." TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="pill" Content="Sửa tệp" Command="{Binding EditServersCommand}" VerticalAlignment="Center" />
+              </Grid>
             </StackPanel>
 
             <TextBlock Classes="section" Text="Riêng tư" />

@@ -18,6 +18,10 @@ public interface ILauncher
     /// <summary>Tải kho mã về đúng thư mục của dự án.</summary>
     Task CloneAsync(Project project, string url);
     void CreateShortcut(Project project, ProjectCommand command);
+    IReadOnlyList<LocalTool> Tools();
+    void OpenTool(LocalTool tool, LaunchOptions options);
+    /// <summary>Mở tệp khai báo máy chủ SSH để người dùng tự sửa.</summary>
+    void EditServers();
 }
 
 /// <summary>Đường dẫn dự án được lưu theo kiểu Linux. Ổ đĩa Windows nằm dưới /mnt, nên nhập kiểu nào cũng lưu được.</summary>
@@ -150,25 +154,43 @@ public sealed partial class SystemLauncher : ILauncher
     public async Task TerminalAsync(Project project, ProjectCommand? command, LaunchOptions options)
     {
         string script = command is null ? Shell(project) : Run(project, command, options.KeepOpen);
-        string[] arguments = Arguments(await DistroAsync(project), script);
-        string? terminal = options.Terminal == "console" || project.Distro.Contains(';') ? null : WindowsTerminal;
-        if (options.Terminal == "windows-terminal" && terminal is null) throw new LaunchProblem("Máy chưa có Windows Terminal.");
+        Show(options, project.Name + " · " + (command?.Label ?? "Terminal"), Wsl, Arguments(await DistroAsync(project), script), null);
+    }
+
+    public IReadOnlyList<LocalTool> Tools() => LocalTools.Find();
+
+    public void OpenTool(LocalTool tool, LaunchOptions options) => Show(options, tool.Name, tool.Program, tool.Arguments, tool.Folder);
+
+    public void EditServers()
+    {
         try
         {
-            if (terminal is not null) { Start(terminal, [.. TabArguments(project, command), Wsl, .. arguments]); return; }
+            LocalFiles.Writable(LocalTools.SshConfig);
+            Directory.CreateDirectory(Path.GetDirectoryName(LocalTools.SshConfig)!);
+            if (!File.Exists(LocalTools.SshConfig)) using (File.Open(LocalTools.SshConfig, FileMode.CreateNew)) { }
+            Start(Path.Combine(Environment.SystemDirectory, "notepad.exe"), [LocalTools.SshConfig]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception) { throw new LaunchProblem("Chưa mở được " + LocalTools.SshConfig + ". " + ex.Message); }
+    }
+
+    static void Show(LaunchOptions options, string title, string program, IReadOnlyList<string> arguments, string? folder)
+    {
+        // Windows Terminal coi dấu chấm phẩy là hết một lệnh, kể cả khi nằm trong nháy.
+        bool splits = arguments.Append(program).Append(folder ?? "").Any(text => text.Contains(';'));
+        string? terminal = options.Terminal == "console" || splits ? null : WindowsTerminal;
+        if (options.Terminal == "windows-terminal" && terminal is null && !splits) throw new LaunchProblem("Máy chưa có Windows Terminal.");
+        try
+        {
+            if (terminal is not null) { Start(terminal, [.. TabArguments(title, folder), program, .. arguments]); return; }
         }
         catch (Win32Exception) when (options.Terminal != "windows-terminal") { }
         catch (Win32Exception ex) { throw new LaunchProblem("Chưa mở được Windows Terminal. " + ex.Message); }
-        try { Start(Wsl, arguments); }
-        catch (Win32Exception ex) { throw new LaunchProblem("Chưa mở được WSL. " + ex.Message); }
+        try { Start(program, arguments, folder); }
+        catch (Win32Exception ex) { throw new LaunchProblem("Chưa mở được " + Path.GetFileName(program) + ". " + ex.Message); }
     }
 
-    internal static string[] TabArguments(Project project, ProjectCommand? command)
-    {
-        // Windows Terminal coi dấu chấm phẩy là hết một lệnh.
-        string title = string.Concat((project.Name + " · " + (command?.Label ?? "Terminal")).Where(c => !char.IsControl(c))).Replace(';', '·');
-        return ["-w", "new", "new-tab", "--title", title, "--suppressApplicationTitle"];
-    }
+    internal static string[] TabArguments(string title, string? folder) =>
+        ["-w", "new", "new-tab", "--title", string.Concat(title.Where(c => !char.IsControl(c))).Replace(';', '·'), "--suppressApplicationTitle", .. folder is null ? Array.Empty<string>() : ["-d", folder]];
 
     public async Task EditorAsync(Project project)
     {
@@ -217,10 +239,10 @@ public sealed partial class SystemLauncher : ILauncher
 
     static LaunchProblem Missing(Project project) => new("Không thấy thư mục " + ProjectPath.Show(project.Path) + ". Kiểm tra lại đường dẫn của dự án.");
 
-    static void Start(string program, IEnumerable<string> arguments)
+    static void Start(string program, IEnumerable<string> arguments, string? folder = null)
     {
         LocalFiles.Writable(program);
-        using var process = Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = false });
+        using var process = Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = false, WorkingDirectory = folder ?? "" });
     }
 
     static async Task<(int Code, string Output, string Error)> HiddenAsync(string[] arguments, int seconds)

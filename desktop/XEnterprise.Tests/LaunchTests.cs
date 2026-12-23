@@ -29,6 +29,10 @@ sealed class FakeLauncher : ILauncher
     public Task EditorAsync(Project project) => Note(project.Name + " editor");
     public async Task<string> FolderAsync(Project project) { await Note(project.Name + " folder"); return Folder; }
     public IReadOnlyList<string> Missing { get; set; } = [];
+    public List<LocalTool> Local { get; } = [];
+    public IReadOnlyList<LocalTool> Tools() => [.. Local];
+    public void OpenTool(LocalTool tool, LaunchOptions options) { if (Problem is not null) throw new LaunchProblem(Problem); Opened.Add("công cụ " + tool.Id); }
+    public void EditServers() => Opened.Add("sửa máy chủ");
     public async Task<IReadOnlyList<string>> MissingAsync(Project project) { await Note(project.Name + " kiểm"); return Missing; }
     public Task CloneAsync(Project project, string url) => Note(url + " > " + project.Path);
     public void CreateShortcut(Project project, ProjectCommand command) => Opened.Add("lối tắt " + Shortcut.FileName(project, command) + " " + Shortcut.Arguments(project, command));
@@ -312,6 +316,39 @@ public class LaunchTests
         Assert.False(Shortcut.Handle(["--launch"]));
     });
 
+    static LocalTool Server(string name) => new("ssh:" + name, "Máy chủ", name, "SSH", "ssh.exe", [name], "");
+
+    [Fact]
+    public Task Servers_and_tools_sit_below_the_projects_and_open_once() => Run(async (host, launch) =>
+    {
+        host.Launcher.Local.AddRange([Server("web"), new("qwen", "Công cụ trên máy", "Qwen trong terminal", "Nạp model", "pwsh.exe", [], "")]);
+        launch.Reload();
+        Assert.Equal(["Bản vẽ", "X-Hub", "web", "Qwen trong terminal"], launch.Rows.Where(row => row is not GroupHeader).Select(row => row is ToolRow tool ? tool.Name : ((ProjectRow)row).Name));
+        Host.Settle();
+        host.Shot("launch-wide-7-tools");
+        launch.Pause = TimeSpan.FromSeconds(1);
+        var button = host.Window.GetVisualDescendants().OfType<Button>().First(button => button.DataContext is ToolRow { Name: "web" });
+        Click(host, button);
+        Click(host, button);
+        await Host.Until(() => launch.Working is null);
+        Assert.Equal(["công cụ ssh:web"], host.Launcher.Opened);
+        Assert.Equal("X-Hub", launch.Selected!.Name);
+
+        launch.Search = "qwen";
+        Assert.Single(launch.Rows.OfType<ToolRow>());
+        host.Launcher.Problem = "Chưa mở được ssh.exe.";
+        await launch.OpenToolAsync(Server("web"));
+        Assert.Equal("Chưa mở được ssh.exe.", host.Model.Toast);
+        Assert.Null(launch.Working);
+    });
+
+    [Fact]
+    public Task Tools_show_even_without_projects() => Run((host, launch) =>
+    {
+        Assert.True(launch.IsEmpty);
+        Assert.Single(launch.Rows.OfType<ToolRow>());
+    }, host => host.Launcher.Local.Add(Server("web")));
+
     static void Outside(Host host, Action<JsonNode> change)
     {
         var config = Config(host);
@@ -574,6 +611,38 @@ public class LaunchTests
         Assert.Equal(@"Local\AILaunch-1EB1FA2D9EF11FB387529C76", ProjectBook.MutexName(@"C:\Users\Tên\AppData\Roaming\AI-Launch"));
     }
 
+    // ---- Máy chủ và công cụ ----
+
+    static readonly string[] SshLines = ["Host web", "  HostName 10.0.0.1", "host Kho-2 # ghi chú", "Host *", "Host a b", "Host -oProxyCommand=id", "Host DHCB", "Host web", "Match host x", "IdentityFile ~/.ssh/khoa"];
+
+    [Fact]
+    public void Only_plain_host_names_become_servers()
+    {
+        var found = LocalTools.Find(path => path.EndsWith("ssh.exe", StringComparison.Ordinal), SshLines, null);
+        Assert.Equal(["ssh:web", "ssh:Kho-2"], found.Select(tool => tool.Id));
+        Assert.Equal(["-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "web"], found[0].Arguments);
+        Assert.Empty(LocalTools.Find(_ => false, SshLines, null));
+    }
+
+    [Theory]
+    [InlineData("Connect-Vps.ps1", "instabox,qwen,ho-so")]
+    [InlineData("XAgent.ps1", "dhcb,vps-cu,qwen,ho-so")]
+    [InlineData(".env", "qwen,ho-so")]
+    [InlineData("AI.ps1", "dhcb,vps-cu,instabox,ho-so")]
+    [InlineData("chat.py", "dhcb,vps-cu,instabox,ho-so")]
+    [InlineData("python.exe", "dhcb,vps-cu,instabox,qwen")]
+    [InlineData("khong thieu gi", "dhcb,vps-cu,instabox,qwen,ho-so")]
+    public void A_tool_with_a_missing_file_is_not_offered(string gone, string left)
+    {
+        var found = LocalTools.Find(path => !path.EndsWith(gone, StringComparison.Ordinal), [], "goc");
+        Assert.Equal(left, string.Join(",", found.Select(tool => tool.Id)));
+        foreach (var tool in found.Where(tool => tool.Group == "Máy chủ"))
+            Assert.Equal(["-NoProfile", "-NoExit", "-File"], tool.Arguments.Take(3));
+        Assert.Equal(tool_argument(found, "instabox"), found.Any(tool => tool.Id == "instabox") ? "Shell" : null);
+
+        static string? tool_argument(IReadOnlyList<LocalTool> tools, string id) => tools.FirstOrDefault(tool => tool.Id == id)?.Arguments[^1];
+    }
+
     // ---- Tải kho mã ----
 
     [Theory]
@@ -696,7 +765,7 @@ public class LaunchTests
     public void Nothing_in_the_arguments_can_split_a_terminal_command()
     {
         var project = Sample("/tmp/a; b", "echo 1; echo \"2\"");
-        string[] all = [.. SystemLauncher.TabArguments(project, project.Default), .. SystemLauncher.Arguments(project.Distro, SystemLauncher.Run(project, project.Default!, false))];
+        string[] all = [.. SystemLauncher.TabArguments(project.Name, @"C:\a"), .. SystemLauncher.Arguments(project.Distro, SystemLauncher.Run(project, project.Default!, false))];
         Assert.DoesNotContain(all, argument => argument.Contains(';') || argument.Contains('\n') || argument.Contains('"'));
         Assert.Equal("new", all[1]);
     }

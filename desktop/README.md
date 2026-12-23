@@ -76,10 +76,11 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
 - **Kiểm tra** cho biết thư mục còn đó và lệnh nào chưa cài trong Linux, không chạy lệnh nào.
 - Nút lối tắt ở mỗi lệnh tạo biểu tượng ngoài Desktop, bấm vào là chạy thẳng lệnh đó. Giữ `X-Explorer.exe` nguyên chỗ để lối tắt còn dùng được.
 - Chọn Windows Terminal hay console, và có giữ cửa sổ khi lệnh xong không, ở **Cài đặt**.
+- Thanh bên có thêm máy chủ và công cụ trên máy: máy chủ trong `~/.ssh/config`, Qwen trong terminal, trợ lý hồ sơ. Bấm là mở. Thứ thiếu tệp thì không hiện.
 - Bỏ nhầm dự án thì bấm Hoàn tác. Thư mục trên máy không bị xoá.
 - Khi bản X-Launch riêng đang mở, trang này vẫn mở được dự án nhưng không lưu thay đổi, để hai bên không ghi đè nhau.
 
-VPS, trợ lý hồ sơ và trò chuyện với Qwen trong terminal vẫn ở bản riêng.
+Nhập và xuất cấu hình vẫn ở bản riêng.
 
 | Phím | Việc |
 |---|---|
