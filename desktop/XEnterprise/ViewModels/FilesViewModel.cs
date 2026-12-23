@@ -351,7 +351,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
 /// <summary>Trình duyệt tệp nhiều tab.</summary>
 public sealed partial class FilesViewModel : ObservableObject, IDisposable
 {
-    const int MostTabs = 50;
+    const int MostTabs = 50, MostThumbs = 240;
 
     readonly IFiles files;
     readonly Settings settings;
@@ -367,6 +367,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         this.settings = settings;
         this.save = save;
         this.toast = toast;
+        Thumbs = new ThumbShelf(files.ThumbAsync) { Most = settings.Tiles ? MostThumbs : 0 };
         foreach (string path in settings.Tabs.Take(MostTabs)) Tabs.Add(new FolderTab(files, path, settings.ShowHidden));
         if (Tabs.Count == 0) Tabs.Add(new FolderTab(files, FolderTab.Home, settings.ShowHidden));
         Current = Tabs[Math.Clamp(settings.Tab, 0, Tabs.Count - 1)];
@@ -386,6 +387,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         _ = ShowPreviewAsync();
         lastBehind = null;
         IsEditingPath = false;
+        OnPropertyChanged(nameof(ShowsTiles));
         _ = newValue.RefreshAsync();
     }
 
@@ -404,6 +406,28 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             save();
         }
     }
+
+    // ---- Lưới ảnh ----
+
+    internal ThumbShelf Thumbs { get; }
+
+    public bool Tiles
+    {
+        get => settings.Tiles;
+        set
+        {
+            if (value == settings.Tiles) return;
+            settings.Tiles = value;
+            // Tắt lưới thì trả lại bộ nhớ của ảnh.
+            Thumbs.Most = value ? MostThumbs : 0;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ShowsTiles));
+            save();
+        }
+    }
+
+    /// <summary>Trang “Máy này” luôn là danh sách, vì ổ đĩa cần thấy dung lượng còn trống.</summary>
+    public bool ShowsTiles => settings.Tiles && !Current.IsHome;
 
     // ---- Xem trước ----
 
@@ -445,6 +469,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     void OnCurrentTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(FolderTab.Selected) or nameof(FolderTab.Path)) _ = ShowPreviewAsync();
+        if (e.PropertyName == nameof(FolderTab.Path)) OnPropertyChanged(nameof(ShowsTiles));
     }
 
     /// <summary>Tệp đang được đọc để xem trước.</summary>
@@ -788,6 +813,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         previewing?.Cancel();
+        Thumbs.Most = 0;
         foreach (var tab in Tabs) tab.Dispose();
     }
 }

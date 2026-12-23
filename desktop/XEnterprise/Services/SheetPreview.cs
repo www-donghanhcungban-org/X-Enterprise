@@ -17,6 +17,8 @@ public static partial class SheetPreview
     const int MostParts = 20_000;
     /// <summary>Ngày sau 31/12/9999, ngày cuối mà Excel và .NET biết.</summary>
     const double LastDay = 2_958_466;
+    /// <summary>Số cột của một trang tính Excel.</summary>
+    const int SheetColumns = 16_384;
     const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     const string StrictMain = "http://purl.oclc.org/ooxml/spreadsheetml/main";
 
@@ -161,12 +163,23 @@ public static partial class SheetPreview
     {
         using var xml = Open(zip, path, guard) ?? throw new InvalidDataException("Thiếu trang tính.");
         List<List<Cell>> rows = [];
-        var hidden = new bool[MostColumns];
+        // Chỗ của từng cột trong bảng, không kể cột ẩn. -1 là cột ẩn.
+        var seats = new int[SheetColumns];
+        int seated = 0, seat = 0;
+        void Seat(int until, bool hidden)
+        {
+            for (; seated < Math.Min(until, SheetColumns); seated++) seats[seated] = hidden ? -1 : seat++;
+        }
         while (rows.Count < MostRows && guard.Next(xml))
         {
+            // Các dải cột xếp tăng dần, nên dải nào lùi lại thì không có tác dụng.
             if (Starts(xml, "col") && xml.GetAttribute("hidden") is "1" or "true")
-                for (int i = Math.Max(1, Whole(xml.GetAttribute("min"))); i <= Math.Min(MostColumns, Whole(xml.GetAttribute("max"))); i++) hidden[i - 1] = true;
+            {
+                Seat(Whole(xml.GetAttribute("min")) - 1, hidden: false);
+                Seat(Whole(xml.GetAttribute("max")), hidden: true);
+            }
             if (!Starts(xml, "row") || xml.GetAttribute("hidden") is "1" or "true") continue;
+            Seat(SheetColumns, hidden: false);
             var row = new List<Cell>();
             using var inside = xml.ReadSubtree();
             int column = 0, taken = -1;
@@ -176,16 +189,16 @@ public static partial class SheetPreview
                 // Địa chỉ ô hỏng thì coi như ô kế tiếp.
                 if (inside.GetAttribute("r") is { } place && Column(place) is >= 0 and var at) column = at;
                 // Địa chỉ phải tăng dần. Hàng nghìn ô cùng ghi A1 sẽ dồn hết vào một dòng nếu nhận tất.
-                if (column < MostColumns && column > taken && !hidden[column])
+                if (column < SheetColumns && column > taken && seats[column] is >= 0 and < MostColumns and var shown)
                 {
                     taken = column;
                     var (kind, style) = (inside.GetAttribute("t") ?? "n", Whole(inside.GetAttribute("s")));
                     using var cell = inside.ReadSubtree();
                     // Chữ nằm thẳng trong ô có thể chia nhiều đoạn định dạng; công thức <f> thì bỏ qua, chỉ lấy kết quả.
                     var (value, formula) = Collect(cell, kind == "inlineStr" ? "t" : "v", guard);
-                    if (value.Length > 0) row.Add(new Cell(column, kind, value, style));
+                    if (value.Length > 0) row.Add(new Cell(shown, kind, value, style));
                     // Tệp do chương trình tạo ra có thể chỉ ghi công thức. Để trống thì người xem tưởng ô không có gì.
-                    else if (formula && kind == "n") row.Add(new Cell(column, "str", "(chưa tính)", style));
+                    else if (formula && kind == "n") row.Add(new Cell(shown, "str", "(chưa tính)", style));
                 }
                 column++;
             }
@@ -312,11 +325,11 @@ public static partial class SheetPreview
         for (int i = 0; i < code.Length && code[i] != ';'; i++)
         {
             char letter = code[i];
-            if (letter is '\\' or '_' or '*') { words |= letter == '\\'; i++; }
+            if (letter is '\\' or '_' or '*') { words |= letter == '\\' && i + 1 < code.Length && char.IsLetter(code[i + 1]); i++; }
             else if (letter == '"')
             {
                 int end = code.IndexOf('"', i + 1);
-                words = true;
+                words |= code.AsSpan(i, (end < 0 ? code.Length : end) - i).ToString().Any(char.IsLetter);
                 i = end < 0 ? code.Length : end;
             }
             else if (letter == '[')
@@ -402,7 +415,7 @@ public static partial class SheetPreview
                 : (format.Kind == Kind.Minutes ? minutes.ToString(CultureInfo.InvariantCulture) : minutes / 60 + ":" + Two(minutes)) + (format.Clock ? ":" + Two(seconds) : ""));
         }
         double shift = from1904 ? 1462 : number < 60 ? 1 : 0;
-        if (format.Kind is Kind.Date or Kind.Time && number >= 0 && number + shift < LastDay)
+        if (format.Kind is Kind.Date or Kind.Time && number >= 0 && number + shift < LastDay - 1e-8)
         {
             var when = DateTime.FromOADate(number + shift);
             bool clock = Math.Abs(number - Math.Round(number)) > 1e-6;

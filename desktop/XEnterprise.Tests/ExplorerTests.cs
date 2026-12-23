@@ -468,6 +468,10 @@ public class ExplorerTests
     [InlineData("[<1]0.0%;0.0", "12.5", "12,5")]
     [InlineData("[>=1000000]0.0,,\"M\";[>=1000]0.0,\"K\";0", "500", "500")]
     [InlineData("#,##0.0,,\"tr\"", "1234567", "1234567")]
+    // Khoảng trắng và ký hiệu tiền không phải chữ đơn vị.
+    [InlineData("_-* #,##0,\\ _₫_-", "1234567.891", "1.235")]
+    [InlineData("#,##0,\" \"", "1234567.891", "1.235")]
+    [InlineData("#,##0,\\k", "1234567", "1234567")]
     [InlineData("0000 000 000", "912345678.5", "912345678,5")]
     [InlineData("# ##0.00", "1234.56", "1.234,56")]
     [InlineData("0000", "7", "0007")]
@@ -480,6 +484,8 @@ public class ExplorerTests
     [InlineData("d/m/yyyy", "61", "01/03/1900")]
     [InlineData("d/m/yyyy", "2958465", "31/12/9999")]
     [InlineData("d/m/yyyy", "2958466", "2958466")]
+    [InlineData("d/m/yyyy", "2958465.999999999", "2958466")]
+    [InlineData("h:mm", "2958465.999999999", "2958466")]
     public void Numbers_read_as_excel_shows_them(string code, string value, string shown) => Assert.Equal(shown, ReadSheet(Book($"<row><c s=\"0\"><v>{value}</v></c></row>",
         styles: $"<numFmts><numFmt numFmtId=\"170\" formatCode=\"{System.Security.SecurityElement.Escape(code)}\"/></numFmts><cellXfs><xf numFmtId=\"170\"/></cellXfs>")).Text);
 
@@ -535,6 +541,16 @@ public class ExplorerTests
         var (text, _, _) = ReadSheet(Book("<cols><col min=\"2\" max=\"3\" hidden=\"1\"/></cols><row><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>999</v></c><c r=\"C1\"><v>999</v></c><c r=\"D1\"><f>1+1</f></c><c r=\"E1\" t=\"str\"><f>\"\"</f><v></v></c></row>",
             "<si><t>Tổng</t></si>", stringsName: "SharedStrings.xml"));
         Assert.Equal("Tổng  (chưa tính)", text);
+    }
+
+    [Fact]
+    public void Hidden_columns_leave_their_place_to_the_ones_after_them()
+    {
+        const string row = "<row><c r=\"A1\"><v>999</v></c><c r=\"M1\"><v>1</v></c><c r=\"N1\"><v>999</v></c><c r=\"X1\"><v>2</v></c><c r=\"Y1\"><v>3</v></c><c r=\"XFD1\"><v>999</v></c><c r=\"XFE1\"><v>999</v></c></row>";
+        // Dải ghi lùi lại không có tác dụng, và hàng nghìn dải trùng nhau không tốn thêm việc.
+        string ranges = "<col min=\"1\" max=\"12\" hidden=\"1\"/><col min=\"14\" max=\"14\" hidden=\"1\"/>" + string.Concat(Enumerable.Repeat("<col min=\"1\" max=\"13\" hidden=\"1\"/>", 50_000));
+        // M là cột đầu còn thấy, Y là cột thứ mười hai.
+        Assert.Equal("1  2  3", ReadSheet(Book($"<cols>{ranges}</cols>{row}")).Text);
     }
 
     [Fact]

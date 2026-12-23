@@ -6,6 +6,41 @@
              xmlns:vm="using:XEnterprise.ViewModels"
              x:Class="XEnterprise.Views.FilesView"
              x:DataType="vm:FilesViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox.files">
+      <Setter Property="ItemTemplate">
+        <DataTemplate DataType="s:FileItem">
+          <Grid Classes="columns" ColumnDefinitions="*,Auto,Auto,Auto" Opacity="{Binding Hidden, Converter={x:Static c:FileIcons.Faded}}">
+            <c:Icon Data="{Binding Kind, Converter={x:Static c:FileIcons.Shape}}" Classes.folder="{Binding IsFolder}" Classes="file"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" />
+            <TextBlock Margin="30,0,12,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                       ><Run Text="{Binding Name}" /><Run Text="{Binding PlaceText}" FontSize="12.5" Foreground="{DynamicResource InkFaint}" /></TextBlock>
+            <TextBlock Grid.Column="1" Classes="cell date" Text="{Binding ModifiedText}" />
+            <TextBlock Grid.Column="2" Classes="cell kind" Text="{Binding Type}" />
+            <TextBlock Grid.Column="3" Classes="cell size" Text="{Binding SizeText}" />
+          </Grid>
+        </DataTemplate>
+      </Setter>
+    </Style>
+    <!-- Trình đọc màn hình đọc tên tệp, không đọc cả bản ghi. -->
+    <Style Selector="ListBox.files ListBoxItem" x:DataType="s:FileItem">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+    </Style>
+    <Style Selector="ListBox.files.tiles">
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate><c:TilePanel /></ItemsPanelTemplate>
+      </Setter>
+      <Setter Property="ItemTemplate">
+        <DataTemplate DataType="s:FileItem">
+          <Grid RowDefinitions="*,Auto" Background="Transparent" Opacity="{Binding Hidden, Converter={x:Static c:FileIcons.Faded}}"
+                ToolTip.Tip="{Binding Path}" ToolTip.ShowDelay="900">
+            <c:Thumb Item="{Binding}" Shelf="{Binding $parent[ListBox].((vm:FilesViewModel)DataContext).Thumbs}" Classes.folder="{Binding IsFolder}" />
+            <c:TileName Grid.Row="1" Text="{Binding Name}" Margin="0,8,0,0" AutomationProperties.Name="{Binding Name}" />
+          </Grid>
+        </DataTemplate>
+      </Setter>
+    </Style>
+  </UserControl.Styles>
   <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="*,Auto">
 
     <!-- Đi lại, đường dẫn, lọc -->
@@ -80,7 +115,7 @@
     </Grid>
 
     <Panel Grid.Row="2" x:Name="Body" Background="Transparent" DragDrop.AllowDrop="True">
-      <ListBox x:Name="List" Classes="files" ItemsSource="{Binding Current.Items}" SelectionMode="Multiple" Focusable="True"
+      <ListBox x:Name="List" Classes="files" Classes.tiles="{Binding ShowsTiles}" ItemsSource="{Binding Current.Items}" SelectionMode="Multiple" Focusable="True"
                SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTapped"
                AutomationProperties.Name="Danh sách tệp">
         <ListBox.ContextMenu>
@@ -100,19 +135,6 @@
             <MenuItem x:Name="MenuDelete" Header="Đưa vào Thùng rác" InputGesture="Delete" Click="OnDeleteClick" />
           </ContextMenu>
         </ListBox.ContextMenu>
-        <ListBox.ItemTemplate>
-          <DataTemplate DataType="s:FileItem">
-            <Grid Classes="columns" ColumnDefinitions="*,Auto,Auto,Auto" Opacity="{Binding Hidden, Converter={x:Static c:FileIcons.Faded}}">
-              <c:Icon Data="{Binding Kind, Converter={x:Static c:FileIcons.Shape}}" Classes.folder="{Binding IsFolder}" Classes="file"
-                      HorizontalAlignment="Left" VerticalAlignment="Center" />
-              <TextBlock Margin="30,0,12,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                         ><Run Text="{Binding Name}" /><Run Text="{Binding PlaceText}" FontSize="12.5" Foreground="{DynamicResource InkFaint}" /></TextBlock>
-              <TextBlock Grid.Column="1" Classes="cell date" Text="{Binding ModifiedText}" />
-              <TextBlock Grid.Column="2" Classes="cell kind" Text="{Binding Type}" />
-              <TextBlock Grid.Column="3" Classes="cell size" Text="{Binding SizeText}" />
-            </Grid>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
       </ListBox>
 
       <TextBlock Classes="faint" Text="{Binding Current.EmptyText}" IsVisible="{Binding Current.IsEmpty}" IsHitTestVisible="False"
@@ -188,6 +210,7 @@
           <Button Classes="square" Click="OnPasteClick" ToolTip.Tip="Dán (Ctrl+V)" AutomationProperties.Name="Dán" IsEnabled="{Binding !Current.IsHome}"><c:Icon Data="{StaticResource IconPaste}" /></Button>
           <Button Classes="square" Click="OnNewFolderClick" ToolTip.Tip="Thư mục mới (Ctrl+Shift+N)" AutomationProperties.Name="Thư mục mới" IsEnabled="{Binding !Current.IsHome}"><c:Icon Data="{StaticResource IconFolderNew}" /></Button>
           <ToggleButton Classes="square" IsChecked="{Binding ShowHidden}" ToolTip.Tip="Hiện tệp ẩn (Ctrl+H)" AutomationProperties.Name="Hiện tệp ẩn"><c:Icon Data="{StaticResource IconEye}" /></ToggleButton>
+          <ToggleButton x:Name="TilesButton" Classes="square" IsChecked="{Binding Tiles}" ToolTip.Tip="Lưới ảnh (Ctrl+Shift+2)" AutomationProperties.Name="Lưới ảnh" IsEnabled="{Binding !Current.IsHome}"><c:Icon Data="{StaticResource IconTiles}" /></ToggleButton>
           <ToggleButton x:Name="PreviewButton" Classes="square" IsChecked="{Binding ShowPreview}" ToolTip.Tip="Xem trước (Alt+P)" AutomationProperties.Name="Xem trước"><c:Icon Data="{StaticResource IconPreview}" /></ToggleButton>
         </StackPanel>
       </Grid>

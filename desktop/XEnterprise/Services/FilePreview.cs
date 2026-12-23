@@ -60,6 +60,8 @@ public sealed partial class LocalFiles
     const int PictureSize = 1024;
     // Chữ trên trang giấy nhỏ hơn nét ảnh chụp, nên vẽ lớn hơn để kéo rộng khung vẫn đọc được.
     const int PdfSize = 1600;
+    // Ô lưới cao 96 điểm, đủ nét tới màn hình phóng 200%.
+    const int ThumbSize = 256;
 
     // Tệp chỉ có trên mây (OneDrive, Google Drive): đọc nội dung là tải cả tệp về.
     const FileAttributes InCloud = FileAttributes.Offline | (FileAttributes)0x40000 | (FileAttributes)0x400000;
@@ -69,6 +71,38 @@ public sealed partial class LocalFiles
     // PDF có hàng riêng, để vài bản vẽ nặng không chặn ảnh thu nhỏ của tệp khác.
     internal static readonly SemaphoreSlim Papers = new(2);
     static readonly TimeSpan PdfPatience = TimeSpan.FromSeconds(20);
+    // Lưới có hàng riêng, để một thư mục đầy bản vẽ không làm khung xem trước phải chờ.
+    static readonly SemaphoreSlim Thumbs = new(3), PaperThumbs = new(1);
+    static readonly TimeSpan ThumbPatience = TimeSpan.FromSeconds(8);
+
+    public async Task<Bitmap?> ThumbAsync(FileItem item, CancellationToken cancel)
+    {
+        bool office = item.Type is "Word" or "Excel" or "PowerPoint", paper = item.Type == "PDF";
+        if (!OperatingSystem.IsWindows() && item.Kind != FileKind.Image) return null;
+        if (!office && !paper && item.Kind is not (FileKind.Image or FileKind.Cad or FileKind.Media)) return null;
+        try
+        {
+            if ((await Task.Run(() => File.GetAttributes(item.Path), cancel) & InCloud) != 0) return null;
+            var made = await ShellThumbAsync(item, cancel);
+            if (made is not null || !paper) return made;
+            return (await PageAsync(item.Path, ThumbSize, PaperThumbs, ThumbPatience, cancel)).Picture;
+        }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { return null; }
+        catch (Exception ex) when (Expected(ex) || Undrawable(ex)) { return null; }
+    }
+
+    static async Task<Bitmap?> ShellThumbAsync(FileItem item, CancellationToken cancel)
+    {
+        await Thumbs.WaitAsync(cancel);
+        try
+        {
+            var made = await OnThread(() => OperatingSystem.IsWindows() ? Thumbnail(item.Path, ThumbSize, trim: item.Kind == FileKind.Cad) : null, ApartmentState.STA);
+            if (made is null && item.Kind == FileKind.Image) made = await Task.Run(() => Decode(item.Path, null, ThumbSize).Item1, CancellationToken.None);
+            if (cancel.IsCancellationRequested) { made?.Dispose(); cancel.ThrowIfCancellationRequested(); }
+            return made;
+        }
+        finally { Thumbs.Release(); }
+    }
 
     public async Task<Preview> PreviewAsync(FileItem item, CancellationToken cancel)
     {
@@ -106,7 +140,7 @@ public sealed partial class LocalFiles
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var (text, shown, sheets) = SheetPreview.Read(stream, cancel);
             var fact = new PreviewFact("Trang tính", sheets.Length == 1 ? shown : "“" + shown + "”, trong " + sheets.Length.ToString("N0", Vietnamese.Culture) + " trang");
-            return text.Length > 0 ? new Preview(Text: text) { Facts = [fact] } : new Preview(Note: "Trang tính này trống.") { Facts = [fact] };
+            return text.Length > 0 ? new Preview(Text: text) { Facts = [fact] } : new Preview(Note: "Phần đầu trang tính này trống.") { Facts = [fact] };
         }
         catch (InvalidDataException) { return new Preview(Note: "Không đọc được tệp Excel này. Có thể tệp có mật khẩu, bị hỏng hoặc quá lớn."); }
     }
@@ -114,32 +148,47 @@ public sealed partial class LocalFiles
     /// <summary>Trang đầu của PDF. Null khi Windows không vẽ được, để thử tiếp bộ tạo ảnh thu nhỏ.</summary>
     static async Task<Preview?> PdfAsync(FileItem item, CancellationToken cancel)
     {
-        await Papers.WaitAsync(cancel);
-        var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        stop.CancelAfter(PdfPatience);
-        var halt = stop.Token;
-        var drawing = OnThread(() => PdfPreview.Draw(item.Path, PdfSize, halt), ApartmentState.MTA);
-        // Bị hủy rồi Windows vẫn vẽ nốt. Giữ chỗ tới lúc nó dừng hẳn, để lướt qua nhiều bản vẽ nặng không dồn thành chục lượt vẽ cùng lúc.
-        _ = drawing.ContinueWith(done => { _ = done.Exception; Papers.Release(); stop.Dispose(); }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         try
         {
-            var (picture, pages, width, height) = await drawing.WaitAsync(halt);
-            if (cancel.IsCancellationRequested) { picture.Dispose(); cancel.ThrowIfCancellationRequested(); }
+            var (picture, pages, width, height) = await PageAsync(item.Path, PdfSize, Papers, PdfPatience, cancel);
             return new Preview(Picture: picture)
             {
                 Facts = [new("Số trang", pages.ToString("N0", Vietnamese.Culture)), new("Khổ giấy", FileText.Paper(width, height))],
             };
         }
         catch (COMException ex) when (ex.HResult == PdfPreview.WrongPassword) { return new Preview(Note: "Tệp PDF này có mật khẩu."); }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            return await PictureAsync(item, cancel) ?? new Preview(Note: "Trang đầu quá nặng nên chưa vẽ kịp. Mở tệp để xem.");
+        }
+        // Trang quá dẹt hoặc hỏng: thử tiếp bộ tạo ảnh thu nhỏ của máy.
+        catch (Exception ex) when (Undrawable(ex)) { return null; }
+    }
+
+    static bool Undrawable(Exception ex) => ex is COMException or ArgumentException or DllNotFoundException or EntryPointNotFoundException;
+
+    /// <summary>Vẽ trang đầu PDF trong hàng chờ của nơi gọi. Bị hủy khi quá thời gian chờ hoặc khi nơi gọi thôi cần.</summary>
+    static async Task<(Bitmap Picture, int Pages, double Width, double Height)> PageAsync(string path, int size, SemaphoreSlim line, TimeSpan patience, CancellationToken cancel)
+    {
+        await line.WaitAsync(cancel);
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        stop.CancelAfter(patience);
+        var halt = stop.Token;
+        var drawing = OnThread(() => PdfPreview.Draw(path, size, halt), ApartmentState.MTA);
+        // Bị hủy rồi Windows vẫn vẽ nốt. Giữ chỗ tới lúc nó dừng hẳn, để lướt qua nhiều bản vẽ nặng không dồn thành chục lượt vẽ cùng lúc.
+        _ = drawing.ContinueWith(done => { _ = done.Exception; line.Release(); stop.Dispose(); }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        try
+        {
+            var made = await drawing.WaitAsync(halt);
+            if (cancel.IsCancellationRequested) { made.Picture.Dispose(); cancel.ThrowIfCancellationRequested(); }
+            return made;
+        }
         catch (OperationCanceledException)
         {
             // Hình vẽ xong đúng lúc bị hủy thì không còn ai nhận.
             _ = drawing.ContinueWith(done => done.Result.Picture.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
-            if (cancel.IsCancellationRequested) throw;
-            return await PictureAsync(item, cancel) ?? new Preview(Note: "Trang đầu quá nặng nên chưa vẽ kịp. Mở tệp để xem.");
+            throw;
         }
-        // Trang quá dẹt hoặc hỏng: thử tiếp bộ tạo ảnh thu nhỏ của máy.
-        catch (Exception ex) when (ex is COMException or ArgumentException or DllNotFoundException or EntryPointNotFoundException) { return null; }
     }
 
     static async Task<Preview?> PictureAsync(FileItem item, CancellationToken cancel)
@@ -148,9 +197,9 @@ public sealed partial class LocalFiles
         try
         {
             // Bộ tạo ảnh của AutoCAD và Office cần luồng STA.
-            var made = await OnThread(() => OperatingSystem.IsWindows() ? Thumbnail(item.Path, trim: item.Kind == FileKind.Cad) : null, ApartmentState.STA);
+            var made = await OnThread(() => OperatingSystem.IsWindows() ? Thumbnail(item.Path, PictureSize, trim: item.Kind == FileKind.Cad) : null, ApartmentState.STA);
             string? pixels = null;
-            if (item.Kind == FileKind.Image) (made, pixels) = await Task.Run(() => Decode(item.Path, made), CancellationToken.None);
+            if (item.Kind == FileKind.Image) (made, pixels) = await Task.Run(() => Decode(item.Path, made, PictureSize), CancellationToken.None);
             if (cancel.IsCancellationRequested) { made?.Dispose(); cancel.ThrowIfCancellationRequested(); }
             return made is null ? null : new Preview(Picture: made) { Facts = pixels is null ? [] : [new("Khổ ảnh", pixels)] };
         }
@@ -158,7 +207,7 @@ public sealed partial class LocalFiles
     }
 
     /// <summary>Kích thước thật của ảnh, và tự giải mã khi Windows không có ảnh thu nhỏ.</summary>
-    static (Bitmap?, string?) Decode(string path, Bitmap? made)
+    static (Bitmap?, string?) Decode(string path, Bitmap? made, int size)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var codec = SKCodec.Create(stream);
@@ -169,7 +218,7 @@ public sealed partial class LocalFiles
         if (made is null)
         {
             using var again = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            made = codec.Info.Width > PictureSize ? Bitmap.DecodeToWidth(again, PictureSize) : new Bitmap(again);
+            made = codec.Info.Width > size ? Bitmap.DecodeToWidth(again, size) : new Bitmap(again);
         }
         return (made, width.ToString("N0", Vietnamese.Culture) + " × " + height.ToString("N0", Vietnamese.Culture) + " px");
     }
@@ -216,11 +265,12 @@ public sealed partial class LocalFiles
         }
     }
 
-    static unsafe Bitmap? Thumbnail(string path, bool trim)
+    static unsafe Bitmap? Thumbnail(string path, int size, bool trim)
     {
         const int BiggerIsFine = 1, ThumbnailOnly = 8;
         if (SHCreateItemFromParsingName(path, 0, typeof(IShellItemImageFactory).GUID, out var factory) != 0) return null;
-        if (factory.GetImage(new Extent { Width = PictureSize, Height = PictureSize }, BiggerIsFine | ThumbnailOnly, out nint handle) != 0) return null;
+        // Khung xem trước nhận ảnh lớn hơn cỡ xin; lưới thì không, vì phải giữ hàng trăm ảnh.
+        if (factory.GetImage(new Extent { Width = size, Height = size }, (size == PictureSize ? BiggerIsFine : 0) | ThumbnailOnly, out nint handle) != 0) return null;
         nint screen = 0;
         try
         {

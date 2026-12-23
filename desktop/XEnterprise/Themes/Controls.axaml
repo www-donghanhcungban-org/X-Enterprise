@@ -366,6 +366,20 @@
       </FocusAdornerTemplate>
     </Setter>
   </Style>
+  <Style Selector="ListBox.files.tiles ListBoxItem">
+    <Setter Property="Padding" Value="8,10,8,6" />
+    <Setter Property="Margin" Value="3" />
+    <Setter Property="Height" Value="167" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="c|Thumb">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource InkFaint}" />
+    <Setter Property="Edge" Value="{DynamicResource Line}" />
+  </Style>
+  <Style Selector="c|Thumb.folder">
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Mint}" />
+  </Style>
   <Style Selector="ListBox.files ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Hover}" />
     <Setter Property="Foreground" Value="{DynamicResource Ink}" />

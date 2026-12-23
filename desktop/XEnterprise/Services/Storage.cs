@@ -72,6 +72,8 @@ public sealed class Settings
     public int Tab { get; set; }
     public List<string> Pins { get; set; } = [];
     public bool ShowHidden { get; set; }
+    /// <summary>Danh sách tệp hiện thành lưới ảnh.</summary>
+    public bool Tiles { get; set; }
     public bool Preview { get; set; }
     public double PreviewWidth { get; set; } = 340;
     public string? StudioVoice { get; set; }

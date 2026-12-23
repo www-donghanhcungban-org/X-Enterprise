@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using XEnterprise.Controls;
 using XEnterprise.Services;
 using XEnterprise.Typing;
 using XEnterprise.ViewModels;
@@ -47,6 +48,9 @@ public sealed partial class FilesView : UserControl
         model.PropertyChanged += (_, change) =>
         {
             if (change.PropertyName == nameof(FilesViewModel.Current)) Follow();
+            // Đổi giữa lưới và danh sách thì vẫn thấy mục đang chọn.
+            if (change.PropertyName == nameof(FilesViewModel.ShowsTiles))
+                Dispatcher.UIThread.Post(() => { if (List.SelectedIndex >= 0) { List.ScrollIntoView(List.SelectedIndex); FocusList(); } }, DispatcherPriority.Loaded);
             if (change.PropertyName == nameof(FilesViewModel.IsEditingPath) && model.IsEditingPath)
             {
                 PathBox.Text = model.Current.Path;
@@ -167,6 +171,9 @@ public sealed partial class FilesView : UserControl
                 break;
             case Key.P when alt: model.ShowPreview = !model.ShowPreview; break;
             case Key.H when control: model.ShowHidden = !model.ShowHidden; break;
+            // Hai phím quen thuộc của Windows: biểu tượng lớn và danh sách chi tiết.
+            case Key.D2 when controlShift: model.Tiles = !model.Tiles; break;
+            case Key.D6 when controlShift: model.Tiles = false; break;
             case Key.N when controlShift: _ = NewFolderAsync(); break;
             default: return false;
         }
@@ -201,15 +208,29 @@ public sealed partial class FilesView : UserControl
             case Key.X when control: _ = CopyAsync(move: true); break;
             case Key.V when control: _ = PasteAsync(); break;
             case Key.C when e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift): _ = CopyPathAsync(); break;
+            // Khung cuộn của Avalonia nhận hai phím này trước danh sách, nên chỉ cuộn mà không chuyển mục chọn.
+            case Key.PageDown or Key.PageUp when plain && List.SelectedIndex >= 0: Turn(e.Key == Key.PageDown); break;
             // Chưa chọn mục nào thì phím mũi tên bắt đầu từ đầu hoặc cuối danh sách.
-            case Key.Down or Key.Up or Key.Home or Key.End or Key.PageDown or Key.PageUp when plain && List.IsFocused && model.Current.Items.Count > 0:
-                if (List.SelectedIndex < 0) List.SelectedIndex = e.Key is Key.Up or Key.End ? model.Current.Items.Count - 1 : 0;
+            case Key.Down or Key.Up or Key.Left or Key.Right or Key.Home or Key.End or Key.PageDown or Key.PageUp when plain && List.IsFocused && model.Current.Items.Count > 0:
+                if (List.SelectedIndex < 0) List.SelectedIndex = e.Key is Key.Up or Key.Left or Key.End ? model.Current.Items.Count - 1 : 0;
                 List.ScrollIntoView(List.SelectedIndex);
                 FocusList();
                 break;
             default: return;
         }
         e.Handled = true;
+    }
+
+    const double RowHeight = 34;
+
+    void Turn(bool down)
+    {
+        int at = List.SelectedIndex, rows = Math.Max(1, (int)((List.Scroll?.Viewport.Height ?? 0) / RowHeight) - 1);
+        List.SelectedIndex = List.ItemsPanelRoot is TilePanel tiles
+            ? tiles.Next(down ? NavigationDirection.PageDown : NavigationDirection.PageUp, at)
+            : Math.Clamp(at + (down ? rows : -rows), 0, List.ItemCount - 1);
+        List.ScrollIntoView(List.SelectedIndex);
+        FocusList();
     }
 
     /// <summary>Gõ chữ khi đang ở danh sách thì lọc ngay, không cần Ctrl+F.</summary>
@@ -406,6 +427,8 @@ public sealed partial class FilesView : UserControl
         List.ScrollIntoView(item);
         renaming = item;
         RenamePopup.PlacementTarget = List.ContainerFromItem(item) ?? List;
+        // Trong lưới, tên nằm dưới ảnh.
+        RenamePopup.VerticalOffset = model.ShowsTiles ? TilePanel.NameTop : 0;
         RenamePopup.IsOpen = true;
         RenameBox.Text = item.Name;
         // Bôi đen phần tên, chừa đuôi tệp để không đổi nhầm loại.

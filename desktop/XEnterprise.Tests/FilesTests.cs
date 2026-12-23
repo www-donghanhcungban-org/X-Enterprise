@@ -33,6 +33,12 @@ sealed class FakeFiles : IFiles
         if (BeforeFind is { } wait) await wait().WaitAsync(cancel);
         await foreach (var batch in disk.FindAsync(folder, name, hidden, cancel)) yield return batch;
     }
+    public Func<FileItem, Task>? BeforeThumb { get; set; }
+    public async Task<Avalonia.Media.Imaging.Bitmap?> ThumbAsync(FileItem item, CancellationToken cancel)
+    {
+        if (BeforeThumb is { } wait) await wait(item).WaitAsync(cancel);
+        return await disk.ThumbAsync(item, cancel);
+    }
     public Func<Task>? BeforePreview { get; set; }
     public async Task<Preview> PreviewAsync(FileItem item, CancellationToken cancel)
     {
