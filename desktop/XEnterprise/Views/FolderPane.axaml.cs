@@ -119,8 +119,6 @@ public sealed partial class FolderPane : UserControl
         MarkActive();
         if (watched is null) return;
         watched.PropertyChanged += OnTabChanged;
-        // Mỗi tab nhớ mục đang chọn của mình.
-        chosen = Paths(watched.Selected);
         MarkTiles();
         MarkSort();
         Restore();
@@ -130,6 +128,8 @@ public sealed partial class FolderPane : UserControl
     {
         // Người dùng đã chuyển sang lọc hoặc xếp lại, kể cả khi tệp vẫn còn trong danh sách.
         if (e.PropertyName is nameof(FolderTab.Filter) or nameof(FolderTab.Sort) or nameof(FolderTab.Descending)) DropRename();
+        // Tệp không còn thì đóng ngay. Còn trong danh sách mà ra khỏi khung nhìn thì PlaceRename cuộn tới nó.
+        if (e.PropertyName == nameof(FolderTab.Items) && RenamingIndex < 0) DropRename();
         switch (e.PropertyName)
         {
             case nameof(FolderTab.Items): Restore(); break;
@@ -150,7 +150,6 @@ public sealed partial class FolderPane : UserControl
 
     // ---- Lựa chọn ----
 
-    HashSet<string> chosen = [];
     /// <summary>Mục đầu của dải chọn bằng Shift.</summary>
     string? anchor;
     /// <summary>Danh sách mà lựa chọn hiện tại thuộc về.</summary>
@@ -163,20 +162,20 @@ public sealed partial class FolderPane : UserControl
         // Danh sách vừa được thay, ví dụ ứng dụng khác vừa ghi vào tệp: ListBox bỏ cả nhóm rồi chỉ chọn lại những dòng y như cũ.
         // Đây không phải người dùng bỏ chọn; Restore sẽ chọn lại theo đường dẫn. Coi là bỏ chọn thì lệnh chép
         // hoặc xoá sau đó âm thầm thiếu tệp.
-        if (!ReferenceEquals(Tab.Items, restored) && e.AddedItems.OfType<FileItem>().All(item => chosen.Contains(item.Path))) return;
+        if (!ReferenceEquals(Tab.Items, restored) && Paths(e.AddedItems.OfType<FileItem>()).IsSubsetOf(Paths(Tab.Selected))) return;
         // Người dùng đã tự chọn thì thôi nhảy tới mục đang chờ, nếu không Delete xoá nhầm tệp khi thư mục đọc xong.
         Tab.Reveal = null;
         Tab.Selected = [.. List.SelectedItems!.OfType<FileItem>()];
-        chosen = Paths(Tab.Selected);
         anchor = List.Selection.AnchorIndex is >= 0 and var at && at < Tab.Items.Count ? Tab.Items[at].Path : null;
     }
 
     static HashSet<string> Paths(IEnumerable<FileItem> items) => items.Select(item => item.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Danh sách đọc lại thì giữ nguyên các mục đang chọn, theo đường dẫn.</summary>
+    /// <summary>Danh sách đọc lại, hoặc chuyển sang tab khác, thì giữ các mục tab đó đang chọn, theo đường dẫn.</summary>
     void Restore() => Dispatcher.UIThread.Post(() =>
     {
         if (watched is null) return;
+        var chosen = Paths(watched.Selected);
         var at = Enumerable.Range(0, watched.Items.Count).Where(i => watched.Reveal is { } reveal
             ? string.Equals(watched.Items[i].Path, reveal, StringComparison.OrdinalIgnoreCase) : chosen.Contains(watched.Items[i].Path)).ToArray();
         FileItem[] found = [.. at.Select(i => watched.Items[i])];
@@ -192,7 +191,6 @@ public sealed partial class FolderPane : UserControl
         }
         restoring = false;
         watched.Selected = found;
-        chosen = Paths(found);
         if (watched.Reveal is not null && found.Length > 0)
         {
             watched.Reveal = null;
@@ -404,9 +402,12 @@ public sealed partial class FolderPane : UserControl
         Dispatcher.UIThread.Post(() => { RenameBox.Focus(); RenameBox.SelectionStart = 0; RenameBox.SelectionEnd = end > 0 ? end : item.Name.Length; });
     }
 
+    /// <summary>Vị trí của tệp đang đổi tên. -1 khi tệp không còn trong danh sách hoặc ô không mở.</summary>
+    int RenamingIndex => renaming is { } item && Tab is { } tab ? tab.Items.Select(other => other.Path).ToList().IndexOf(item.Path) : -1;
+
     /// <summary>
     /// Đặt ô lên đúng tệp sau mỗi lần các dòng dịch chỗ: cuộn, đổi cỡ, danh sách thêm bớt tệp.
-    /// Tên không còn trong khung nhìn thì đóng ô, vì lúc đó ô đang đè lên tệp khác.
+    /// Tệp ra khỏi khung nhìn thì cuộn tới nó. Đóng ô lúc này thì phím đang gõ rơi vào danh sách, và Delete xoá chính tệp đó.
     /// </summary>
     void PlaceRename()
     {
@@ -419,9 +420,8 @@ public sealed partial class FolderPane : UserControl
             RenamePopup.PlacementRect = new Rect(corner, new Size(row.Bounds.Width, RowHeight));
             return;
         }
-        DropRename();
-        // Trả bàn phím cho danh sách chứ không cho dòng đang chọn, nếu không danh sách tự cuộn ngược về dòng đó.
-        List.Focus();
+        // Không cuộn được ngay giữa lượt xếp chỗ.
+        Dispatcher.UIThread.Post(() => { if (RenamingIndex is >= 0 and var at) List.ScrollIntoView(at); }, DispatcherPriority.Background);
     }
 
     /// <summary>True nếu ô đổi tên đang mở và vừa được đóng.</summary>

@@ -87,7 +87,10 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     static bool IsIn(string path, string folder) => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) &&
         (path.Length == folder.Length || path[folder.Length] is '\\' or '/');
 
-    /// <summary>Một thư mục vừa đổi tên: nơi đang mở và những nơi đã qua đều đi theo tên mới.</summary>
+    /// <summary>
+    /// Một mục vừa đổi tên: nơi đang mở, những nơi đã qua và danh sách đều đi theo tên mới.
+    /// Thư mục đọc lại có thể lâu, và phím nhấn trong lúc đó phải dùng đúng đường dẫn.
+    /// </summary>
     internal void Renamed(string from, string to)
     {
         string Now(string path) => IsIn(path, from) ? to + path[from.Length..] : path;
@@ -97,7 +100,17 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
             trail.Clear();
             foreach (string place in places) trail.Push(place);
         }
-        if (IsIn(from)) _ = ShowAsync(Now(Path));
+        if (IsIn(from)) { _ = ShowAsync(Now(Path)); return; }
+        if (!Items.Any(item => IsIn(item.Path, from))) return;
+        IReadOnlyList<FileItem> Follow(IReadOnlyList<FileItem> items) => [.. items.Select(item =>
+        {
+            if (!IsIn(item.Path, from)) return item;
+            string path = Now(item.Path), name = NameOf(path);
+            var (kind, type) = item.IsFolder ? (item.Kind, item.Type) : FileText.Describe(name);
+            return item with { Path = path, Name = name, Kind = kind, Type = type };
+        })];
+        (all, found, Selected) = (Follow(all), Follow(found), Follow(Selected));
+        Arrange();
     }
 
     [ObservableProperty]
@@ -928,7 +941,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         {
             string renamed = files.Rename(item.Path, name);
             tab.Reveal = renamed;
-            // Tab đang mở thư mục này, hoặc thư mục con của nó, đi theo tên mới.
+            // Tab đang hiện mục này, đang mở nó hoặc thư mục con của nó, đi theo tên mới.
             foreach (var open in Tabs) open.Renamed(item.Path, renamed);
             Remember();
             await tab.RefreshAsync();

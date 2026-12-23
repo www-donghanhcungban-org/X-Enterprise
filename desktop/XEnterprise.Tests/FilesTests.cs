@@ -886,11 +886,11 @@ public class FilesTests
         Assert.False(File.Exists(Path.Combine(root, name)));
     });
 
-    /// <summary>Tệp ra khỏi khung nhìn thì ô đóng, bỏ chữ, và không kéo danh sách quay lại.</summary>
+    /// <summary>Tệp ra khỏi khung nhìn thì danh sách cuộn lại tới nó. Đóng ô giữa lúc gõ thì phím kế tiếp thành lệnh của danh sách.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task The_name_box_closes_when_its_file_scrolls_out_of_view(bool tiles) => Run(async (host, root) =>
+    public Task The_name_box_stays_when_its_file_scrolls_out_of_view(bool tiles) => Run(async (host, root) =>
     {
         await Many(host, root, tiles);
         await BeginRename(host, "tep 07.txt");
@@ -900,24 +900,24 @@ public class FilesTests
         host.Window.MouseWheel(list.TranslatePoint(new Point(list.Bounds.Width * 0.9, 60), host.Window)!.Value, new Vector(0, -1));
         Host.Settle();
         AssertBoxOn(host, "tep 07.txt");
-        for (int i = 0; i < 60 && RenamePopup(host).IsOpen; i++)
+        for (int i = 0; i < 60; i++)
         {
-            AssertBoxOn(host, "tep 07.txt");
             Scroll(host, 15);
+            AssertBoxOn(host, "tep 07.txt");
         }
-        Assert.False(RenamePopup(host).IsOpen);
-        double left = list.Scroll!.Offset.Y;
-        Assert.True(list.IsKeyboardFocusWithin);
-        Click(host, list, 0.9);
-        Assert.Equal(left, list.Scroll.Offset.Y);
-        Assert.True(File.Exists(Path.Combine(root, "tep 07.txt")));
-        Assert.Empty(Directory.GetFiles(root, "nua*"));
+        // Nhảy xa tới mức dòng của tệp không còn được dựng.
+        Scroll(host, list.Scroll!.Extent.Height);
+        AssertBoxOn(host, "tep 07.txt");
+        host.Type(" xong");
+        host.Press(Key.Enter);
+        await Host.Until(() => Names(host).Contains("nua xong.txt"));
+        Assert.False(File.Exists(Path.Combine(root, "tep 07.txt")));
     });
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task The_name_box_closes_when_a_shorter_window_hides_its_file(bool tiles) => Run(async (host, root) =>
+    public Task The_name_box_stays_when_a_shorter_window_hides_its_file(bool tiles) => Run(async (host, root) =>
     {
         await Many(host, root, tiles);
         string name = tiles ? "tep 07.txt" : "tep 09.txt";
@@ -925,13 +925,52 @@ public class FilesTests
         host.Type("nua");
         host.Window.Height = host.Window.MinHeight;
         Host.Settle();
-        Assert.False(RenamePopup(host).IsOpen);
-        // Phím mũi tên đi tiếp từ tệp đang chọn, chữ gõ dở không thành tên.
-        host.Press(Key.Down);
+        AssertBoxOn(host, name);
+        host.Shot("tep-doi-ten-cua-so-thap-" + (tiles ? "luoi" : "danh-sach"));
+        host.Press(Key.Enter);
+        await Host.Until(() => Names(host).Contains("nua.txt"));
+    });
+
+    /// <summary>Tệp ở dòng cuối bị đẩy ra ngoài giữa lúc gõ: Delete và Backspace vẫn sửa chữ, không xoá tệp và không rời thư mục.</summary>
+    [Theory]
+    [InlineData("khung xem trước", true)] [InlineData("tệp mới", true)] [InlineData("tệp mới", false)]
+    public Task Keys_stay_in_the_name_box_when_its_file_is_pushed_out_of_view(string how, bool tiles) => Run(async (host, root) =>
+    {
+        await Many(host, root, tiles);
+        var list = host.Find<ListBox>("List");
+        string name = list.GetRealizedContainers().Where(row => row.TranslatePoint(new Point(0, row.Bounds.Height), list)!.Value.Y <= list.Bounds.Height)
+            .Select(row => ((FileItem)row.DataContext!).Name).Where(each => each.StartsWith("tep", StringComparison.Ordinal)).Max()!;
+        await BeginRename(host, name);
+        host.Type("nua");
+        if (how == "tệp mới")
+        {
+            File.WriteAllText(Path.Combine(root, "a.txt"), "");
+            await Host.Until(() => Names(host).Contains("a.txt"));
+        }
+        else host.Press(Key.P, RawInputModifiers.Alt);
+        // Con trỏ đứng trước đuôi tệp, nên Delete xoá dấu chấm.
+        host.Press(Key.Delete);
+        host.Press(Key.Back);
+        host.Type("oc.");
+        Assert.Empty(host.Files.Recycled);
+        Assert.Equal((root, ""), (host.Model.Files.Current.Path, host.Model.Files.Current.Filter));
+        AssertBoxOn(host, name);
+        host.Press(Key.Enter);
+        await Host.Until(() => Names(host).Contains("nuoc.txt"));
+        Assert.False(File.Exists(Path.Combine(root, name)));
+    });
+
+    /// <summary>Tệp không còn thì ô đóng cùng lúc với danh sách đổi, không chờ lượt vẽ kế.</summary>
+    [Fact]
+    public Task The_name_box_closes_together_with_its_file() => Run(async (host, root) =>
+    {
+        await BeginRename(host, "ghi chú.txt");
+        bool? open = null;
+        host.Model.Files.Current.PropertyChanged += (_, change) => { if (change.PropertyName == nameof(FolderTab.Items)) open ??= RenamePopup(host).IsOpen; };
+        File.Delete(Path.Combine(root, "ghi chú.txt"));
+        await Host.Until(() => open is not null);
+        Assert.False(open);
         Assert.True(host.Find<ListBox>("List").IsKeyboardFocusWithin);
-        Assert.NotNull(RowOf(host, host.Model.Files.Current.Selected.Single().Name));
-        Assert.True(File.Exists(Path.Combine(root, name)));
-        Assert.Empty(Directory.GetFiles(root, "nua*"));
     });
 
     [Fact]
@@ -958,6 +997,98 @@ public class FilesTests
         await Host.Until(() => Names(host).Contains("moi.txt"));
         Assert.Equal("moi.txt", host.Model.Files.Current.Selected.Single().Name);
         Assert.True(host.Find<ListBox>("List").IsKeyboardFocusWithin);
+    });
+
+    /// <summary>Thư mục đọc chậm: phím nhấn ngay sau khi ghi tên phải dùng tên mới, không phải đường dẫn đã mất.</summary>
+    [Fact]
+    public Task Keys_right_after_a_rename_use_the_new_path() => Run(async (host, root) =>
+    {
+        var gate = new TaskCompletionSource();
+        host.Files.BeforeList = folder => folder == root ? gate.Task : Task.CompletedTask;
+        var files = host.Model.Files;
+
+        await BeginRename(host, "ghi chú.txt");
+        host.Type("moi");
+        host.Press(Key.Enter);
+        host.Press(Key.Enter);
+        Assert.Equal(["moi.txt"], host.Files.Opened);
+        host.Press(Key.F2);
+        AssertBoxOn(host, "moi.txt");
+        host.Type("hai");
+        // Đọc xong giữa lúc gõ thì ô vẫn mở.
+        gate.SetResult();
+        await Loaded(host);
+        AssertBoxOn(host, "moi.txt");
+        gate = new TaskCompletionSource();
+        host.Press(Key.Enter);
+        Assert.True(File.Exists(Path.Combine(root, "hai.txt")));
+        Assert.Equal("hai.txt", files.Current.Selected.Single().Name);
+        Assert.Null(host.Model.Toast);
+
+        await BeginRename(host, "Bản vẽ");
+        host.Type("ban ve moi");
+        host.Press(Key.Enter);
+        host.Press(Key.Enter);
+        await Loaded(host);
+        Assert.Equal((Path.Combine(root, "ban ve moi"), null), (files.Current.Path, files.Current.Problem));
+        Assert.Equal(["Tầng 6"], Names(host));
+        gate.SetResult();
+    });
+
+    /// <summary>Tên mới vào đúng chỗ theo cách sắp ngay, ở cả hai khung, và lượt đọc lại sau đó không đổi gì thêm.</summary>
+    [Fact]
+    public Task A_new_name_shows_everywhere_before_the_folder_is_read_again() => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        files.ShowPreview = true;
+        files.IsSplit = true;
+        await Host.Until(() => !files.Right!.IsLoading);
+        var other = host.Find<FolderPane>("RightPane").FindControl<ListBox>("List")!;
+        other.SelectedItem = files.Right!.Items.First(item => item.Name == "ghi chú.txt");
+        await BeginRename(host, "ghi chú.txt");
+        await Host.Until(() => files.Card is { IsReady: true, Title: "ghi chú.txt" });
+        int previews = 0;
+        host.Files.BeforePreview = () => { previews++; return Task.CompletedTask; };
+        var gate = new TaskCompletionSource();
+        host.Files.BeforeList = _ => gate.Task;
+        host.Press(Key.A, RawInputModifiers.Control);
+        host.Type("a.csv");
+        host.Press(Key.Enter);
+        string[] sorted = ["Bản vẽ", "Hồ sơ", "a.csv", "ảnh.png", "Bảo ôn ống gió.xlsx", "Tầng 2.dwg", "Tầng 10.dwg"];
+        foreach (var tab in new[] { files.Current, files.Right! })
+        {
+            Assert.Equal(sorted, tab.Items.Select(item => item.Name));
+            var item = Assert.Single(tab.Selected);
+            Assert.Equal((Path.Combine(root, "a.csv"), FileKind.Sheet, "Bảng CSV"), (item.Path, item.Kind, item.Type));
+        }
+        await Host.Until(() => files.Card is { IsReady: true, Title: "a.csv" });
+        var before = files.Current.Items;
+        gate.SetResult();
+        await Loaded(host);
+        Assert.Same(before, files.Current.Items);
+        Assert.Equal(1, previews);
+    });
+
+    /// <summary>Kết quả tìm sâu nằm trong thư mục vừa đổi tên cũng đi theo tên mới.</summary>
+    [Fact]
+    public Task Found_files_follow_the_new_name_of_their_folder() => Run(async (host, root) =>
+    {
+        var tab = host.Model.Files.Current;
+        Directory.CreateDirectory(Path.Combine(root, "Bản vẽ", "vẽ con"));
+        tab.Deep = true;
+        tab.Filter = "ve";
+        await Host.Until(() => !tab.IsSearching && tab.Items.Count == 2);
+        await BeginRename(host, "Bản vẽ");
+        host.Type("ve moi");
+        var gate = new TaskCompletionSource();
+        host.Files.BeforeList = _ => gate.Task;
+        host.Press(Key.Enter);
+        string folder = Path.Combine(root, "ve moi");
+        Assert.Equal([folder, Path.Combine(folder, "vẽ con")], tab.Items.Select(item => item.Path).Order(StringComparer.Ordinal));
+        Assert.Equal(folder, tab.Selected.Single().Path);
+        gate.SetResult();
+        await Host.Until(() => !tab.IsLoading && !tab.IsSearching && tab.Items.Any(item => item.Place == "ve moi"));
+        Assert.Equal(folder, tab.Selected.Single().Path);
     });
 
     [Fact]

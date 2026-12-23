@@ -18,7 +18,7 @@ public class RealWindowTests(ITestOutputHelper output)
 {
     [DllImport("user32")] static extern nint GetFocus();
     [DllImport("user32")] static extern bool PostMessageW(nint window, uint message, nint wide, nint lengthy);
-    const int Escape = 0x1B, Delete = 0x2E, F2 = 0x71;
+    const int Enter = 0x0D, Escape = 0x1B, Delete = 0x2E, F2 = 0x71;
 
     static async Task Beat() { for (int i = 0; i < 3; i++) await Task.Delay(60); }
 
@@ -153,6 +153,17 @@ public class RealWindowTests(ITestOutputHelper output)
             Assert.False(rename.IsOpen);
             for (int i = 0; i < 40 && files.Right!.Items.All(item => item.Name != "moi.txt"); i++) await Beat();
             Assert.Equal(["A.txt", "moi.txt", "Phải 0.txt", "Phải 1.txt", "Phải 2.txt", "Phải 5.txt"], files.Right!.Items.Select(item => item.Name));
+
+            // Phím nhấn ngay sau Enter vẫn vào đúng tệp vừa đổi tên.
+            await Mouse(Row("RightPane", 1));
+            await Key(F2);
+            await Text("hai");
+            await Key(Enter);
+            await Key(F2);
+            Assert.Equal((true, "hai.txt"), (rename.IsOpen, ((TextBox)((Border)rename.Child!).Child!).Text));
+            await Key(Escape);
+            await Key(Delete);
+            Assert.Equal(["Phải 4.txt", "hai.txt"], disk.Recycled);
 
             // Rời ô bằng cách khác thì ô đóng và tên cũ giữ nguyên, kể cả sau cú bấm chuột kế tiếp.
             nint main = window.TryGetPlatformHandle()!.Handle;
