@@ -207,6 +207,7 @@ def run(project, revision, drawing, gap, clean, label, profile_name=None, order_
         raise ValueError("Tên tầng không hợp lệ")
     from project_excel import export
     from mep_audit import configuration, process
+    from mep_orders import load_order
 
     profile = {}
     if profile_name:
@@ -226,6 +227,8 @@ def run(project, revision, drawing, gap, clean, label, profile_name=None, order_
         ):
             raise ValueError("Chọn đơn XLSX hoặc CSV trong nguon")
         order = project / "nguon" / order_name
+        # Đơn sai cột thì báo ngay, không để AutoCAD chạy vài phút rồi mới dừng.
+        load_order(order, profile)
 
     sys.path.insert(0, str(REPO / "addin" / "MepClean"))
     from run import run as analyze

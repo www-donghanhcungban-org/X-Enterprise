@@ -15,7 +15,7 @@ def scope(layer):
     if re.search(r"^(8$|XREF[._-])|\$\d+\$", layer, re.I):
         return "BACKGROUND"
     if re.search(
-        r"(^|[._ -])(HVAC|MVAC|DUCT|PIPE|SEAD|TEAD|FAD|PAD|SAD|RAD|EAD|SPRN|SUPPORT|PCCC|ELV|ELEC|AC)([._ &-]|$)|^[MEP]-",
+        r"(^|[._ -])(HVAC|MVAC|DUCT|PIPE|SEAD|TEAD|FAD|PAD|SAD|RAD|EAD|PAF|FAF|EAF|SPRN|SUPPORT|PCCC|ELV|ELEC|AC)([._ &-]|$)|^[MEP]-",
         layer,
         re.I,
     ):

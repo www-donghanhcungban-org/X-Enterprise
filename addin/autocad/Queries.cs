@@ -23,7 +23,7 @@ public static class Queries
         ("blocks", "Tên các block đã định nghĩa"),
         ("text", "TEXT/MTEXT trong không gian mô hình kèm layer và vị trí"),
         ("stats", "Tổng số phần tử, theo loại và theo layer (không gian mô hình)"),
-        ("block_quantity", "Đếm block trong không gian mô hình theo tên (và theo giá trị thuộc tính groupByAttribute); lọc nameContains; excludeAnonymous=true bỏ block ẩn danh (*U…); dùng để bóc khối lượng"),
+        ("block_quantity", "Đếm block trong không gian mô hình, mảng MINSERT tính hàng × cột, theo tên (và theo giá trị thuộc tính groupByAttribute); lọc nameContains; excludeAnonymous=true bỏ block ẩn danh (*U…); dùng để bóc khối lượng"),
         ("xref_audit", "Mọi xref đã gắn: tên, đường dẫn đã lưu, trạng thái nạp (Resolved, FileNotFound, Unloaded…)"),
         ("layer_standard_check", "Kiểm tên layer theo mảng regex patterns (khớp ít nhất một là hợp lệ; mặc định chuẩn AIA); trả layer sai chuẩn"),
         ("block_attributes", "Từng tham chiếu block (handle, tên, layer, vị trí) kèm thuộc tính; lọc nameContains; phân trang"),
@@ -258,6 +258,7 @@ public static class Queries
         var skipAnonymous = args is not null && args["excludeAnonymous"] is JsonValue ea && ea.TryGetValue<bool>(out var flag) && flag;
         var counts = new Dictionary<(string Name, string Group), int>();
         var total = 0;
+        var arrays = 0;
         foreach (var id in ModelSpace(db, tr))
         {
             if (tr.GetObject(id, OpenMode.ForRead) is not BlockReference reference)
@@ -274,8 +275,16 @@ public static class Queries
 
             var group = groupBy is null ? "" : AttributeValue(reference, tr, groupBy) ?? "";
             var key = (name, group);
-            counts[key] = counts.GetValueOrDefault(key) + 1;
-            total++;
+            // Mảng MINSERT là một phần tử nhưng vẽ hàng × cột block; bóc khối lượng cần số block thật.
+            var copies = 1;
+            if (reference is MInsertBlock array)
+            {
+                copies = Math.Max(1, (int)array.Rows) * Math.Max(1, (int)array.Columns);
+                arrays++;
+            }
+
+            counts[key] = counts.GetValueOrDefault(key) + copies;
+            total += copies;
         }
 
         var rows = counts
@@ -285,6 +294,8 @@ public static class Queries
         var result = Page("groups", rows, limit, offset);
         result["totalBlocks"] = total;
         result["totalGroups"] = counts.Count;
+        // Luôn có, kể cả 0: thiếu trường này nghĩa là add-in cũ, đếm mỗi mảng là một.
+        result["minsertArrays"] = arrays;
         return result;
     }
 

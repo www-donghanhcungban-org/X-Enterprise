@@ -53,13 +53,34 @@ def number(v):
     return n if math.isfinite(n) and 0 < n <= 1000000 else None
 
 
+def ambiguous(v, top=math.inf):
+    """Chữ "1.110" là 1110 theo cách viết Việt Nam, hoặc 1,11 theo cách viết Anh. Cỡ quá `top` khi đọc kiểu Việt thì rõ là số lẻ."""
+    return (
+        isinstance(v, str)
+        and bool(re.fullmatch(r"\d{1,3}(?:\.\d{3})+", v.strip()))
+        and int(v.replace(".", "")) <= top
+    )
+
+
+# "1.200x300" hay "L1.110" trong mô tả: tách số nguyên ra là đọc sai thành 200 hoặc 1.
+SPLIT_NUMBER = re.compile(
+    r"\d[.,]\d{3}\s*[xX×*]|[xX×*]\s*\d{1,3}[.,]\d{3}(?!\d)|\b[Ll]\s*=?\s*\d{1,3}[.,]\d{3}(?!\d)"
+)
+
+
 def parse(row, cols, idx, profile):
     data = {k: row[i] if i < len(row) else None for k, i in cols.items()}
     text = str(data.get("text") or "").strip()
     code = str(data.get("code") or "")
     q = number(data["qty"])
-    dims = [number(data.get(k)) for k in ("width", "height", "length")]
-    explicit = all(dims)
+    sizes = [data.get(k) for k in ("width", "height", "length")]
+    unsure = [ambiguous(v, 10000) for v in sizes]
+    dims = [None if u else number(v) for u, v in zip(unsure, sizes, strict=True)]
+    cells = [s for v in sizes if (s := str(v or "").strip())]
+    # Dòng đơn vị "(mm)", dòng mẫu toàn 0, tiêu đề phụ và dòng tổng không phải hàng đặt.
+    heading = not q and len(cells) == 1 and not re.match(r"[\d#]", cells[0])
+    total = any(norm(s).startswith(("TONG", "CONG", "TOTAL")) for s in cells)
+    sized = not heading and not total and any(q or re.search(r"[1-9#]", s) for s in cells)
     d = norm(text)
     label = kind(d)
     straight = d.startswith(("ONG THANG ", "ONG TIEU AM ", "STRAIGHT DUCT ", "DUCT STRAIGHT ")) or d in (
@@ -68,9 +89,9 @@ def parse(row, cols, idx, profile):
         "DUCT",
         "ONG GIO",
     )
-    if not text and not code and not any(dims):
+    if not text and not code and not sized:
         return None
-    if data["qty"] in (None, "") and not straight and not any(dims):
+    if data["qty"] in (None, "") and not straight and not sized:
         return None
     m = re.search(r"(?<![\d.,])(\d+)\s*[xX×*]\s*(\d+)\s*[/ -]?\s*[Ll]\s*=?\s*(\d+)(?![\d.,])", text)
     issue = ""
@@ -79,7 +100,8 @@ def parse(row, cols, idx, profile):
         if any(x is not None and x != y for x, y in zip(dims, parsed, strict=True)):
             issue = "Cột và mô tả khác nhau"
         dims = parsed
-    if straight or (explicit and not text):
+    # Dòng chỉ có kích thước là thân ống, kể cả khi có ô đọc không ra: phải hiện cờ thay vì lặng lẽ bỏ qua.
+    if straight or (not text and (all(dims) or (sized and not code))):
         label = "Thân"
     elif d.startswith("CHAC BA"):
         label = "Nhánh"
@@ -94,6 +116,10 @@ def parse(row, cols, idx, profile):
     sys = aliases[0] if len(aliases) == 1 else system(route) if not aliases else ""
     if "scope" in profile and norm(data.get("scope") or "") != norm(profile["scope"]):
         issue = "Ngoài phạm vi"
+    elif (
+        ambiguous(data["qty"]) or SPLIT_NUMBER.search(text) or (any(unsure) and (label == "Thân" or not text))
+    ):
+        issue = "Kiểm dấu chấm trong số"
     elif not q or not q.is_integer():
         issue = "Kiểm SL hoặc công thức"
     elif label == "Thân":
@@ -102,8 +128,12 @@ def parse(row, cols, idx, profile):
             issue = "Kiểm đơn vị"
         elif not all(number(x) for x in dims):
             issue = "Thiếu kích thước"
+        elif min(dims) < 50:  # Excel kiểu Anh tự đổi "1.110" thành 1,11; đơn ghi theo mét cũng rơi vào đây
+            issue = "Kiểm đơn vị kích thước"
         elif not sys:
             issue = "Thiếu hệ"
+    elif sized and not text:
+        issue = "Thiếu mô tả"
     return dict(
         line=idx,
         code=code,
