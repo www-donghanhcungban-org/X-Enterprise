@@ -672,8 +672,9 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException)
         {
-            if (output is not null) Discard(output);
-            toast("Đã dừng. Phần dở dang được xoá.", null, null);
+            (Note, IsWaiting) = ("Đang xoá phần dở dang", true);
+            string? left = output is null ? null : await DiscardAsync(output);
+            toast(left is null ? "Đã dừng. Phần dở dang được xoá." : "Đã dừng nhưng chưa xoá được tệp dở dang “" + left + "”.", null, null);
         }
         catch (StudioProblem ex) { Failure = ex.Message; }
         finally
@@ -685,14 +686,28 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         return false;
     }
 
-    /// <summary>Bộ máy bị dừng đúng lúc đang chép tệp ra thì bản chép dở mang tên .xmcp-… nằm cạnh tệp đích.</summary>
-    static void Discard(string output)
+    /// <summary>Bộ máy bị dừng đúng lúc đang chép tệp ra thì bản chép dở mang tên .xmcp-… nằm cạnh tệp đích.
+    /// Tiến trình vừa bị dừng nhả tệp chậm một chốc nên thử lại, tối đa hai giây. Trả tên tệp còn sót.</summary>
+    static async Task<string?> DiscardAsync(string output)
     {
+        string? left = null;
+        int attempts = 40;
         foreach (string path in (string[])[output, .. Beside(output)])
         {
-            try { File.Delete(Path.Combine(Path.GetDirectoryName(path)!, ".xmcp-" + Path.GetFileName(path))); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            string half = Path.Combine(Path.GetDirectoryName(path)!, ".xmcp-" + Path.GetFileName(path));
+            while (true)
+            {
+                try { File.Delete(half); }
+                catch (DirectoryNotFoundException) { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    if (attempts-- > 0) { await Task.Delay(50); continue; }
+                    left ??= Path.GetFileName(half);
+                }
+                break;
+            }
         }
+        return left;
     }
 
     void Describe(string made, JsonElement line)

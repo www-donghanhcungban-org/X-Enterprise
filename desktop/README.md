@@ -125,7 +125,7 @@ Hỏi từng câu độc lập về một dự án trong `workspaces/projects`. 
 - Bấm tên nguồn để tới tệp đó trong trang Tệp. Luôn đối chiếu với bản gốc trước khi dùng số liệu.
 - **Chọn tệp…** để hỏi về một tài liệu hoặc ảnh trong dự án. Để trống câu hỏi thì đọc phần đầu tài liệu.
 - Dự án chưa sẵn sàng thì trang ghi lý do. **Đăng ký** ghi dự án vào bộ nhớ trên máy, không cấp quyền đọc cho trợ lý. Quyền đọc cấp bằng lệnh ghi trong lý do đó.
-- Bấm **Dừng**, sang trang khác, đổi dự án hoặc đóng ứng dụng thì lượt đang tra bị dừng, kể cả Qwen. Nếu chính lượt đó vừa khởi động LM Studio thì LM Studio cũng đóng theo. Lượt ghi bộ nhớ thì luôn chạy cho xong.
+- Bấm **Dừng**, sang trang khác, đổi dự án hoặc đóng ứng dụng thì lượt đang tra bị dừng, kể cả Qwen. Nếu lượt đó đang mở LM Studio hoặc nạp model thì việc ấy vẫn có thể chạy cho xong. Lượt ghi bộ nhớ thì luôn chạy cho xong.
 - **Bộ nhớ**: xem và lọc các mục, soạn nháp, để Qwen gợi ý nội dung từ câu trả lời vừa rồi. Duyệt và Thu hồi có hỏi lại. Mục đã đổi so với lúc bạn xem thì không duyệt được, danh sách tự đọc lại. **Soạn bản mới** điền sẵn mã bản nền.
 
 | Phím | Việc |

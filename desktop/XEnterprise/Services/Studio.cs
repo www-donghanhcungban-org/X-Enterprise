@@ -54,6 +54,24 @@ public sealed partial class LocalStudio : IStudio
 
     /// <summary>Nơi chạy các mô-đun launcher. Bài kiểm đổi chỗ này để chạy mô-đun giả bằng Python thật.</summary>
     internal string? Home { get; init; } = Root;
+    /// <summary>Chạy giữa lúc mở tiến trình và lúc gán nó vào nhóm. Bài kiểm chờ ở đây để thử lúc máy chậm.</summary>
+    internal Action? BeforeGrouping { get; init; }
+
+    // python.exe của .venv chỉ mở tiếp Python thật, và mở trước khi ứng dụng kịp gán nhóm. Nên mở thẳng Python thật, nói cho nó biết
+    // .venv qua biến này như multiprocessing của Python vẫn làm, rồi giữ nó ở cổng tới khi đã vào nhóm. Ống đóng khi cổng chưa mở thì nó tự thoát.
+    const string Venv = "__PYVENV_LAUNCHER__";
+    const string Gate = "import os, runpy, sys; os.read(0, 1) or sys.exit(); runpy.run_module(sys.argv.pop(1), run_name='__main__', alter_sys=True)";
+
+    /// <summary>Python thật mà .venv dựa vào, null khi .venv thiếu hoặc hỏng.</summary>
+    static string? RealPython(string venv)
+    {
+        try
+        {
+            return File.ReadLines(Path.Combine(venv, "pyvenv.cfg")).Select(line => line.Split('=', 2, StringSplitOptions.TrimEntries))
+                .Where(pair => pair is ["home", { Length: > 0 }]).Select(pair => Path.Combine(pair[1], "python.exe")).FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
 
     internal static string? FindRoot(string start)
     {
@@ -66,8 +84,8 @@ public sealed partial class LocalStudio : IStudio
         [EnumeratorCancellation] CancellationToken cancel)
     {
         if (Root is null) throw new StudioProblem("Không thấy bộ máy giọng và video. Mở Explorer từ thư mục X-Enterprise.");
-        string python = Path.Combine(Root, ".venv", "Scripts", "python.exe");
-        if (!File.Exists(python)) throw new StudioProblem("Dự án chưa có môi trường Python ở " + Path.GetDirectoryName(python) + ".");
+        string venv = Path.Combine(Root, ".venv");
+        if (!HasPython || RealPython(venv) is not { } python) throw new StudioProblem("Dự án chưa có môi trường Python ở " + venv + ".");
         // Thư mục tạm riêng cho mỗi lượt: dừng giữa chừng thì xoá được trọn vẹn phần dở dang.
         string scratch;
         try { scratch = Directory.CreateTempSubdirectory(Prefix).FullName; }
@@ -80,8 +98,9 @@ public sealed partial class LocalStudio : IStudio
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (string argument in new[] { "-X", "utf8", "-m", "launcher." + tool, "--json" }.Concat(arguments)) start.ArgumentList.Add(argument);
+        foreach (string argument in new[] { "-X", "utf8", "-c", Gate, "launcher." + tool, "--json" }.Concat(arguments)) start.ArgumentList.Add(argument);
         start.Environment["TEMP"] = start.Environment["TMP"] = scratch;
+        start.Environment[Venv] = Path.Combine(venv, "Scripts", "python.exe");
         using var process = new Process { StartInfo = start };
         using var job = new ProcessJob();
         void Kill()
@@ -99,13 +118,16 @@ public sealed partial class LocalStudio : IStudio
         using var stop = cancel.Register(Kill);
         try
         {
-            try { process.Start(); job.Add(process); }
+            try { process.Start(); BeforeGrouping?.Invoke(); job.Add(process); }
             catch (System.ComponentModel.Win32Exception ex) { throw new StudioProblem("Chưa chạy được Python của dự án: " + ex.Message); }
             string lastError = "";
             process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) lastError = e.Data; };
             process.BeginErrorReadLine();
+            // Dừng trước lúc này thì bộ máy chưa chạy gì. Dừng sau lúc này thì mọi thứ nó mở đều đã nằm trong nhóm.
+            cancel.ThrowIfCancellationRequested();
             try
             {
+                await process.StandardInput.WriteAsync("\n".AsMemory(), cancel);
                 if (input is not null) await process.StandardInput.WriteAsync(input.AsMemory(), cancel);
                 process.StandardInput.Close();
             }
@@ -143,7 +165,7 @@ public sealed partial class LocalStudio : IStudio
         }
     }
 
-    static readonly ConcurrentDictionary<string, byte> Scratches = new();
+    internal static readonly ConcurrentDictionary<string, byte> Scratches = new();
 
     static LocalStudio() => AppDomain.CurrentDomain.ProcessExit += (_, _) => RemoveAll();
 
