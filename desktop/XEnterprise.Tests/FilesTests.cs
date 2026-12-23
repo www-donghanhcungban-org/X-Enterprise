@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -709,6 +710,167 @@ public class FilesTests
         await Host.Until(() => Names(host).Contains("dang go.txt"));
     });
 
+    /// <summary>Chỉ bấm ra ngoài mới ghi tên. Mọi cách khác đưa người dùng rời ô đều đóng ô và bỏ chữ.</summary>
+    [Theory]
+    [InlineData("lên một cấp")] [InlineData("quay lại")] [InlineData("nhập đường dẫn")] [InlineData("tới ô đường dẫn")]
+    [InlineData("tới ô lọc")] [InlineData("lọc")] [InlineData("lọc mà tệp vẫn còn")] [InlineData("tìm sâu")] [InlineData("đổi cách sắp")]
+    [InlineData("lưới ảnh")] [InlineData("về danh sách")] [InlineData("tệp biến mất")] [InlineData("ẩn tệp ẩn")]
+    [InlineData("tab mới")] [InlineData("tab kế")] [InlineData("tab đổi mà bàn phím đứng yên")] [InlineData("đóng tab")] [InlineData("tab đang xem")] [InlineData("hai khung")]
+    [InlineData("Trò chuyện")] [InlineData("Studio")] [InlineData("X-Launch")] [InlineData("Cài đặt")] [InlineData("Trợ giúp")]
+    [InlineData("cửa sổ mất kích hoạt")] [InlineData("đóng cửa sổ")]
+    public Task Leaving_the_name_box_any_other_way_drops_the_name(string how) => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        string path = Path.Combine(root, "ghi chú.txt");
+        if (how is "tab kế" or "đóng tab" or "tab đổi mà bàn phím đứng yên") files.OpenTab(Path.Combine(root, "Hồ sơ"), activate: false);
+        if (how == "về danh sách") files.Tiles = true;
+        if (how == "ẩn tệp ẩn")
+        {
+            if (!OperatingSystem.IsWindows()) return;
+            files.ShowHidden = true;
+            File.SetAttributes(path, FileAttributes.Hidden);
+            await files.RefreshAsync();
+        }
+        Host.Settle();
+        await BeginRename(host, "ghi chú.txt");
+        host.Type("nua");
+        const RawInputModifiers control = RawInputModifiers.Control, controlShift = RawInputModifiers.Control | RawInputModifiers.Shift;
+        switch (how)
+        {
+            case "lên một cấp": host.Press(Key.Up, RawInputModifiers.Alt); break;
+            case "quay lại": host.Press(Key.Left, RawInputModifiers.Alt); break;
+            case "nhập đường dẫn":
+                host.Press(Key.L, control);
+                host.Find<TextBox>("PathBox").Text = Path.Combine(root, "Hồ sơ");
+                host.Press(Key.Enter);
+                await Host.Until(() => files.Current.Title == "Hồ sơ");
+                break;
+            case "tới ô đường dẫn": host.Press(Key.L, control); break;
+            case "tới ô lọc": host.Press(Key.F, control); break;
+            case "lọc": files.Current.Filter = "dwg"; break;
+            case "lọc mà tệp vẫn còn": files.Current.Filter = "ghi"; break;
+            case "tìm sâu": host.Press(Key.F, controlShift); break;
+            case "đổi cách sắp": files.SortBy(SortKey.Size); break;
+            case "lưới ảnh" or "về danh sách": host.Press(Key.D2, controlShift); break;
+            case "tệp biến mất":
+                File.Move(path, path + ".cu");
+                await Host.Until(() => Names(host).Contains("ghi chú.txt.cu"));
+                File.Move(path + ".cu", path);
+                await Host.Until(() => Names(host).Contains("ghi chú.txt"));
+                break;
+            case "ẩn tệp ẩn": host.Press(Key.H, control); break;
+            case "tab mới": host.Press(Key.T, control); break;
+            case "tab kế": host.Press(Key.Tab, control); break;
+            case "tab đổi mà bàn phím đứng yên": files.StepTab(1); break;
+            case "đóng tab": host.Press(Key.W, control); break;
+            case "tab đang xem": host.Press(Key.D1, control); break;
+            case "hai khung": host.Press(Key.OemPipe, control); break;
+            case "Trò chuyện": host.Press(Key.A, controlShift); break;
+            case "Studio": host.Press(Key.G, controlShift); break;
+            case "X-Launch": host.Press(Key.L, controlShift); break;
+            case "Cài đặt": host.Press(Key.OemComma, control); break;
+            case "Trợ giúp": host.Press(Key.F1); break;
+            case "cửa sổ mất kích hoạt": Deactivate(host.Window); break;
+            case "đóng cửa sổ": host.Window.Close(); break;
+        }
+        await Loaded(host);
+        Host.Settle();
+        Assert.False(RenamePopup(host).IsOpen);
+        if (how != "đóng cửa sổ") Click(host, host.Window, 0.6);
+        Assert.True(File.Exists(path));
+        Assert.Empty(Directory.GetFiles(root, "nua*"));
+    });
+
+    static void Deactivate(Window window)
+    {
+        object native = typeof(TopLevel).GetProperty("PlatformImpl", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(window)!;
+        ((Action)native.GetType().GetProperty("Deactivated")!.GetValue(native)!)();
+        Host.Settle();
+    }
+
+    /// <summary>Những phím không rời khỏi tệp đang đổi tên thì không được làm mất chữ.</summary>
+    [Fact]
+    public Task Keys_that_stay_with_the_file_keep_the_name_box() => Run(async (host, root) =>
+    {
+        await BeginRename(host, "ghi chú.txt");
+        host.Type("no");
+        host.Press(Key.F5);
+        await Loaded(host);
+        host.Press(Key.P, RawInputModifiers.Alt);
+        host.Press(Key.B, RawInputModifiers.Control);
+        host.Window.Width = 1000;
+        Host.Settle();
+        host.Type("i");
+        host.Press(Key.Enter);
+        await Host.Until(() => Names(host).Contains("noi.txt"));
+        Assert.True(host.Find<ListBox>("List").IsKeyboardFocusWithin);
+    });
+
+    [Fact]
+    public Task The_menu_of_the_name_box_does_not_save_or_drop_the_name() => Run(async (host, root) =>
+    {
+        await BeginRename(host, "ghi chú.txt");
+        host.Type("moi");
+        var box = (TextBox)((Border)RenamePopup(host).Child!).Child!;
+        var top = TopLevel.GetTopLevel(box)!;
+        var at = box.TranslatePoint(new Point(20, box.Bounds.Height / 2), top)!.Value;
+        top.MouseDown(at, MouseButton.Right);
+        top.MouseUp(at, MouseButton.Right);
+        Host.Settle();
+        var menu = Assert.IsType<MenuFlyout>(box.ContextFlyout, exactMatch: false);
+        Assert.True(menu.IsOpen);
+        var item = menu.Items.OfType<MenuItem>().First(item => item.IsEffectivelyEnabled);
+        var place = TopLevel.GetTopLevel(item)!;
+        at = item.TranslatePoint(new Point(20, item.Bounds.Height / 2), place)!.Value;
+        place.MouseMove(at);
+        place.MouseDown(at, MouseButton.Left);
+        place.MouseUp(at, MouseButton.Left);
+        Host.Settle();
+        Assert.True(RenamePopup(host).IsOpen);
+        Assert.True(File.Exists(Path.Combine(root, "ghi chú.txt")));
+        host.Press(Key.Home);
+        host.Type("a ");
+        host.Press(Key.Enter);
+        await Host.Until(() => Names(host).Contains("a moi.txt"));
+    });
+
+    [Fact]
+    public Task A_refused_name_can_be_corrected_and_saved() => Run(async (host, root) =>
+    {
+        await BeginRename(host, "ghi chú.txt");
+        host.Type("a?");
+        host.Press(Key.Enter);
+        Assert.True(RenamePopup(host).IsOpen);
+        host.Type("\bb");
+        host.Press(Key.Enter);
+        await Host.Until(() => Names(host).Contains("ab.txt"));
+        Assert.False(RenamePopup(host).IsOpen);
+    });
+
+    /// <summary>Thư mục đọc chậm: người dùng đã chọn tệp khác thì Delete phải xoá tệp đó, không phải tệp vừa đổi tên.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task A_file_chosen_while_the_name_is_being_saved_stays_chosen(bool enter) => Run(async (host, root) =>
+    {
+        var list = host.Find<ListBox>("List");
+        await BeginRename(host, "ghi chú.txt");
+        host.Type("moi");
+        var gate = new TaskCompletionSource();
+        host.Files.BeforeList = _ => gate.Task;
+        if (enter) host.Press(Key.Enter);
+        // Ô còn mở thì cú bấm đầu chỉ đóng ô.
+        Click(host, list, 0.9);
+        Click(host, list.ContainerFromIndex(Array.IndexOf(Names(host), "ảnh.png"))!, 0.1);
+        Assert.Equal("ảnh.png", host.Model.Files.Current.Selected.Single().Name);
+        gate.SetResult();
+        await Host.Until(() => Names(host).Contains("moi.txt"));
+        Assert.Equal("ảnh.png", host.Model.Files.Current.Selected.Single().Name);
+        host.Press(Key.Delete);
+        await Host.Until(() => host.Files.Recycled.Count > 0);
+        Assert.Equal(["ảnh.png"], host.Files.Recycled);
+    });
+
     [Fact]
     public void A_file_open_elsewhere_says_what_to_do()
     {
@@ -719,6 +881,11 @@ public class FilesTests
             using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
                 Assert.Equal("“Tầng 2.dwg” đang mở trong chương trình khác. Đóng tệp đó rồi thử lại.",
                     Assert.Throws<FileProblem>(() => new LocalFiles().Rename(path, "Tầng 3.dwg")).Message);
+            // Tệp bên trong đang mở thì Windows báo thiếu quyền trên cả thư mục.
+            File.WriteAllText(Path.Combine(root, "Bản vẽ", "đang mở.dwg"), "");
+            using (File.Open(Path.Combine(root, "Bản vẽ", "đang mở.dwg"), FileMode.Open, FileAccess.Read, FileShare.Read))
+                Assert.Equal("Chưa đổi được tên “Bản vẽ”. Có thể một tệp bên trong đang mở. Đóng tệp đó rồi thử lại.",
+                    Assert.Throws<FileProblem>(() => new LocalFiles().Rename(Path.Combine(root, "Bản vẽ"), "Bản vẽ cũ")).Message);
             Assert.StartsWith("Không còn thấy “mất.dwg”", Assert.Throws<FileProblem>(() => new LocalFiles().Rename(Path.Combine(root, "mất.dwg"), "a.dwg")).Message, StringComparison.Ordinal);
         }
         finally { Directory.Delete(root, true); }

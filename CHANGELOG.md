@@ -11,7 +11,7 @@
 - Trang X-Launch dọn được nhánh đã merge và thư mục làm việc của chúng, trên cả Windows và Ubuntu. Trang Tệp có thêm ổ Ubuntu.
 - Trang Tệp tìm được trong mọi thư mục con, có khung xem trước cho ảnh, bản vẽ, PDF, Excel, video và văn bản, kéo thả tệp giữa thư mục, tab và File Explorer, và hoàn tác khi chuyển nhầm.
 - Trang Tệp hiện được hai thư mục cạnh nhau (Ctrl+\), kéo tệp thẳng từ khung này sang khung kia.
-- Trang Tệp nói rõ đang đọc, đọc lỗi hay đang lọc, tô mục đang mở ở thanh bên, có nút “…” cho các cấp đầu của đường dẫn dài, mở nhiều tệp cùng lúc, ghi tên khi bấm ra ngoài ô đổi tên, và khoá nút không dùng được. Tab hẹp không còn bị đóng nhầm khi bấm để chuyển.
+- Trang Tệp nói rõ đang đọc, đọc lỗi hay đang lọc, tô mục đang mở ở thanh bên, có nút “…” cho các cấp đầu của đường dẫn dài, mở nhiều tệp cùng lúc, ghi tên khi bấm ra ngoài ô đổi tên, và khoá nút không dùng được. Rời ô đổi tên bằng cách khác thì tên cũ giữ nguyên. Đổi tên thư mục có tệp đang mở thì báo đúng nguyên nhân. Tab hẹp không còn bị đóng nhầm khi bấm để chuyển.
 - Trang Tệp có kiểu xem lưới ảnh: thấy ngay hình của bản vẽ, PDF, ảnh, Word và video trong thư mục.
 - Explorer có trang Studio: đọc văn bản tiếng Việt và tiếng Anh, nhân bản giọng khi chủ giọng đồng ý, dựng video hướng dẫn với năm thể loại. Chạy trên máy bằng GPU, tự chuyển sang CPU khi GPU bận.
 - Trang Studio soạn được bài hướng dẫn ngay trong ứng dụng: thêm nhiều ảnh một lúc hoặc dán ảnh vừa chụp, khoanh chỗ cần nhấn bằng chuột, gõ lời đọc, sắp xếp cảnh.

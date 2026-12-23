@@ -259,6 +259,9 @@ public sealed partial class LocalFiles : IFiles
             else File.Move(path, target);
             return target;
         }
+        // Tệp bên trong đang mở thì Windows báo thiếu quyền trên cả thư mục.
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) == 5 && Directory.Exists(path))
+        { throw new FileProblem("Chưa đổi được tên “" + Path.GetFileName(path) + "”. Có thể một tệp bên trong đang mở. Đóng tệp đó rồi thử lại."); }
         catch (Exception ex) when (Expected(ex)) { throw new FileProblem(Explain(ex, Path.GetFileName(path), "Chưa đổi được tên")); }
     }
 

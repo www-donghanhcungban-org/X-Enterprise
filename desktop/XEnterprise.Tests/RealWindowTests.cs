@@ -149,6 +149,33 @@ public class RealWindowTests(ITestOutputHelper output)
             Assert.False(rename.IsOpen);
             for (int i = 0; i < 40 && files.Right!.Items.All(item => item.Name != "moi.txt"); i++) await Beat();
             Assert.Equal(["A.txt", "moi.txt", "Phải 0.txt", "Phải 1.txt", "Phải 2.txt", "Phải 5.txt"], files.Right!.Items.Select(item => item.Name));
+
+            // Rời ô bằng cách khác thì ô đóng và tên cũ giữ nguyên, kể cả sau cú bấm chuột kế tiếp.
+            nint main = window.TryGetPlatformHandle()!.Handle;
+            rename = Pane("LeftPane").FindControl<Popup>("RenamePopup")!;
+            foreach (var (how, leave, back) in new (string, Func<Task>, Func<Task>)[]
+            {
+                ("lên một cấp", files.UpAsync, files.BackAsync),
+                ("sang trang khác", () => { model.ShowPage(AppPage.Chat); return Task.CompletedTask; }, () => { model.ShowPage(AppPage.Files); return Task.CompletedTask; }),
+                ("mở Cài đặt", () => { model.IsSettingsOpen = true; return Task.CompletedTask; }, () => { model.IsSettingsOpen = false; return Task.CompletedTask; }),
+                // Gửi cho cửa sổ đúng lời báo Windows gửi khi người dùng sang chương trình khác, rồi quay lại.
+                ("cửa sổ mất kích hoạt", () => { PostMessageW(main, 0x6, 0, 0); return Task.CompletedTask; }, () => { PostMessageW(main, 0x6, 1, 0); return Task.CompletedTask; }),
+                ("bấm thanh tiêu đề", () => { PostMessageW(main, 0xA1, 0, 0); return Task.CompletedTask; }, () => Task.CompletedTask),
+            })
+            {
+                await Mouse(Row("LeftPane", 1));
+                await Key(F2);
+                await Text("nua");
+                Assert.True(rename.IsOpen, how);
+                await leave();
+                await Beat();
+                output.WriteLine(how + ": " + rename.IsOpen);
+                Assert.False(rename.IsOpen, how);
+                await Mouse(window);
+                await back();
+                await Beat();
+                Assert.Equal(6, Directory.GetFiles(Path.Combine(root, "Trái"), "Trái *.txt").Length);
+            }
         }
         finally
         {

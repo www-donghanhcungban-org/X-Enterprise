@@ -21,6 +21,8 @@ public sealed partial class FilesView : UserControl
     {
         InitializeComponent();
         foreach (var pane in (FolderPane[])[LeftPane, RightPane]) pane.Typed += OnTyped;
+        // Sang trang khác thì ô đổi tên không được nằm lại trên trang đó.
+        PropertyChanged += (_, change) => { if (change.Property == IsVisibleProperty) Active.DropRename(); };
     }
 
     /// <summary>Khung đang dùng: phím tắt, thanh đường dẫn, bộ lọc và khung xem trước đều theo nó.</summary>

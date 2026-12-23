@@ -100,7 +100,7 @@
              IsLightDismissEnabled="True" Closed="OnRenameClosed">
         <Border Classes="sheet" Padding="4">
           <TextBox x:Name="RenameBox" Classes="field" Width="340" Padding="9,6" MaxLength="255" t:TelexInput.Enabled="True"
-                   AutomationProperties.Name="Tên mới" KeyDown="OnRenameKey" LosingFocus="OnRenameLosingFocus" />
+                   AutomationProperties.Name="Tên mới" KeyDown="OnRenameKey" LostFocus="OnRenameLostFocus" />
         </Border>
       </Popup>
     </Panel>

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Selection;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -30,7 +31,7 @@ public sealed partial class FolderPane : UserControl
 
     FilesViewModel? model;
     FolderTab? watched;
-    /// <summary>Mục chờ ghi tên mới khi ô đổi tên đóng. Đặt null trước khi đóng thì bỏ chữ đang gõ.</summary>
+    /// <summary>Mục đang gõ tên mới. Null khi ô đổi tên đóng, hoặc khi tên đã được gửi đi ghi.</summary>
     FileItem? renaming;
 
     static FolderPane() => TabProperty.Changed.AddClassHandler<FolderPane>((pane, _) => pane.Follow());
@@ -126,6 +127,9 @@ public sealed partial class FolderPane : UserControl
 
     void OnTabChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // Ô đổi tên nằm trên dòng của tệp. Danh sách lọc, xếp lại, sang thư mục khác hoặc mất tệp đó thì ô đang đè lên tệp khác.
+        if (e.PropertyName is nameof(FolderTab.Filter) or nameof(FolderTab.Sort) or nameof(FolderTab.Descending) ||
+            e.PropertyName == nameof(FolderTab.Items) && renaming is { } item && watched!.Items.All(other => other.Path != item.Path)) DropRename();
         switch (e.PropertyName)
         {
             case nameof(FolderTab.Items): Restore(); break;
@@ -160,6 +164,8 @@ public sealed partial class FolderPane : UserControl
         // Đây không phải người dùng bỏ chọn; Restore sẽ chọn lại theo đường dẫn. Coi là bỏ chọn thì lệnh chép
         // hoặc xoá sau đó âm thầm thiếu tệp.
         if (!ReferenceEquals(Tab.Items, restored) && e.AddedItems.OfType<FileItem>().All(item => chosen.Contains(item.Path))) return;
+        // Người dùng đã tự chọn thì thôi nhảy tới mục đang chờ, nếu không Delete xoá nhầm tệp khi thư mục đọc xong.
+        Tab.Reveal = null;
         Tab.Selected = [.. List.SelectedItems!.OfType<FileItem>()];
         chosen = Paths(Tab.Selected);
         anchor = List.Selection.AnchorIndex is >= 0 and var at && at < Tab.Items.Count ? Tab.Items[at].Path : null;
@@ -388,7 +394,7 @@ public sealed partial class FolderPane : UserControl
         if (Tab is not { CanRename: true, Selected: [var item] }) return;
         List.ScrollIntoView(item);
         renaming = item;
-        // Bám vào danh sách chứ không bám vào dòng. Dòng bị thay khi ổ đĩa đổi, ô sẽ tự đóng và ghi cái tên đang gõ dở.
+        // Bám vào danh sách chứ không bám vào dòng. Dòng bị thay khi ổ đĩa đổi, ô sẽ tự đóng và mất chữ đang gõ.
         RenamePopup.PlacementTarget = List;
         RenamePopup.PlacementRect = List.ContainerFromItem(item) is { } row && row.TranslatePoint(default, List) is { } corner ? new Rect(corner, row.Bounds.Size) : null;
         // Trong lưới, tên nằm dưới ảnh.
@@ -410,11 +416,7 @@ public sealed partial class FolderPane : UserControl
     }
 
     /// <summary>Đóng ô đổi tên mà không ghi tên.</summary>
-    void DropRename()
-    {
-        renaming = null;
-        RenamePopup.IsOpen = false;
-    }
+    internal void DropRename() => RenamePopup.IsOpen = false;
 
     async void OnRenameKey(object? sender, KeyEventArgs e)
     {
@@ -434,15 +436,49 @@ public sealed partial class FolderPane : UserControl
         if (model.Current == Tab && renaming is null) StopRename();
     }
 
-    /// <summary>Phải chốt từ đang gõ trước khi ô mất tiêu điểm, vì bộ gõ quên từ đó ngay sau.</summary>
-    void OnRenameLosingFocus(object? sender, FocusChangingEventArgs e) => TelexInput.Settle(RenameBox);
+    // Chỉ có hai cách ghi tên: Enter, và bấm chuột ra ngoài ô. Ô đóng vì bất cứ lý do nào khác đều bỏ chữ.
+    void OnRenameClosed(object? sender, EventArgs e) => renaming = null;
 
-    /// <summary>Bấm ra ngoài thì ghi tên, như File Explorer.</summary>
-    void OnRenameClosed(object? sender, EventArgs e)
+    /// <summary>Bấm ra ngoài thì ghi tên, như File Explorer. Hàm này chạy trước khi ô tự đóng vì cú bấm đó.</summary>
+    void OnWindowPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (model is null || Tab is null || renaming is not { } item) return;
-        renaming = null;
+        if (model is null || Tab is null || renaming is not { } item || InPopup(e.Source)) return;
+        // Phải chốt từ đang gõ trước khi ô mất tiêu điểm, vì bộ gõ quên từ đó ngay sau.
+        TelexInput.Settle(RenameBox);
+        DropRename();
         _ = model.RenameAsync(Tab, item, RenameBox.Text);
+    }
+
+    /// <summary>Phím tắt đưa bàn phím đi nơi khác thì đóng ô, để ô không nằm lại trên trang khác.</summary>
+    void OnRenameLostFocus(object? sender, FocusChangedEventArgs e)
+    {
+        if (e.NewFocusedElement is null) return;
+        if (!InPopup(e.NewFocusedElement)) DropRename();
+        // Đang mở menu Cắt, Dán của chính ô.
+        else if (RenameBox.ContextFlyout is { } menu) menu.Closed += OnRenameMenuClosed;
+    }
+
+    /// <summary>Menu đóng thì Avalonia trả bàn phím về danh sách ở dưới, và chữ gõ tiếp chạy vào ô lọc.</summary>
+    void OnRenameMenuClosed(object? sender, EventArgs e)
+    {
+        ((FlyoutBase)sender!).Closed -= OnRenameMenuClosed;
+        if (RenamePopup.IsOpen) RenameBox.Focus();
+    }
+
+    /// <summary>Ô đổi tên và menu là cửa sổ riêng trên Windows, còn bản không màn hình vẽ chúng ở một lớp trên cửa sổ.</summary>
+    static bool InPopup(object? source) => source is Visual visual &&
+        (TopLevel.GetTopLevel(visual) is PopupRoot || visual.FindAncestorOfType<OverlayPopupHost>(includeSelf: true) is not null);
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        TopLevel.GetTopLevel(this)!.AddHandler(PointerPressedEvent, OnWindowPressed, RoutingStrategies.Tunnel);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        (e.RootVisual as TopLevel)?.RemoveHandler(PointerPressedEvent, OnWindowPressed);
     }
 
     public async Task NewFolderAsync()

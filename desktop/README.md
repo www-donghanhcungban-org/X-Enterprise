@@ -38,7 +38,7 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 - Kéo tệp bằng chuột vào thư mục, tab hoặc thanh bên, cả từ và sang File Explorer. Cùng ổ đĩa thì chuyển, khác ổ thì chép. Giữ Ctrl để chép, giữ Shift để chuyển. Dừng chuột trên một tab thì tab đó mở ra. Chuyển nhầm thì bấm Hoàn tác, trừ khi nơi đến đã có tệp trùng tên. Đang xem kết quả tìm sâu thì chỉ thả được lên một thư mục.
 - Ubuntu và các bản Linux khác của WSL nằm cạnh các ổ đĩa. Xoá tệp trong đó là xoá hẳn, vì Linux không có Thùng rác của Windows.
 - Chọn nhiều tệp rồi nhấn Enter để mở cùng lúc, tối đa 15 tệp. Thư mục trong số đó mở ở tab nền.
-- Khi đổi tên, nhấn Enter hoặc bấm ra ngoài là ghi, Esc là bỏ.
+- Khi đổi tên, nhấn Enter hoặc bấm chuột vào chỗ khác trong cửa sổ là ghi, Esc là bỏ. Dùng phím tắt để sang thư mục, tab, trang khác, lọc hay đổi kiểu xem thì tên cũ giữ nguyên. Kéo thanh tiêu đề hoặc sang chương trình khác cũng vậy.
 - Đường dẫn dài thì các cấp đầu nằm trong nút **…**. Thanh bên tô mục đang mở.
 - Bấm vào thanh đường dẫn để dán đường dẫn. Dán đường dẫn của một tệp thì mở thư mục chứa nó và chọn tệp đó.
 - Chép, chuyển và xoá do Windows thực hiện, nên có hộp tiến độ, hỏi khi trùng tên, và xoá luôn vào Thùng rác. Cắt và dán dùng chung clipboard với File Explorer.
