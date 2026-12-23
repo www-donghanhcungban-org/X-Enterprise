@@ -59,6 +59,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="vm:FolderTab">
                 <Border Classes="tab" Classes.current="{Binding IsCurrent}" PointerPressed="OnTabPressed"
+                        DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver" DragDrop.DragLeave="OnDragLeft" DragDrop.Drop="OnTabDrop"
                         ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Title}">
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Text="{Binding Title}" Margin="11,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -138,7 +139,8 @@
                     <TextBlock Classes="faint" Text="{Binding Title}" Margin="10,14,0,6" FontWeight="Medium" />
                   </DataTemplate>
                   <DataTemplate DataType="vm:Place">
-                    <Button Classes="row" Click="OnPlaceClick" PointerPressed="OnPlacePressed" ToolTip.Tip="{Binding Path}">
+                    <Button Classes="row" Click="OnPlaceClick" PointerPressed="OnPlacePressed" ToolTip.Tip="{Binding Path}"
+                            DragDrop.AllowDrop="True" DragDrop.DragOver="OnPlaceDragOver" DragDrop.DragLeave="OnDragLeft" DragDrop.Drop="OnPlaceDrop">
                       <Button.ContextMenu>
                         <ContextMenu>
                           <MenuItem Header="Mở trong tab mới" Click="OnPlaceTabClick" />

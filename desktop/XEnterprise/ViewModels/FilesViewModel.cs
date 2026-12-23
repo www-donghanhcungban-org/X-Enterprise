@@ -13,6 +13,25 @@ public sealed record Crumb(string Name, string Path);
 
 public sealed record Place(string Name, string Path, FileKind Kind, bool Pinned);
 
+public sealed record PreviewFact(string Name, string Value);
+
+/// <summary>Khung xem trước của mục đang chọn.</summary>
+public sealed record PreviewCard(FileItem? Item, string Title, FileKind Kind)
+{
+    public Avalonia.Media.Imaging.Bitmap? Picture { get; init; }
+    public string? Text { get; init; }
+    public string? Note { get; init; }
+    public IReadOnlyList<PreviewFact> Facts { get; init; } = [];
+    /// <summary>Đã có nội dung cuối cùng, không còn gì đang đọc.</summary>
+    public bool IsReady { get; init; }
+    public bool HasNoContent => Picture is null && Text is null;
+    /// <summary>Mã nguồn và bảng giữ nguyên dòng, văn bản thường thì xuống dòng theo bề rộng khung.</summary>
+    bool KeepsLines => Kind is FileKind.Code or FileKind.Sheet;
+    public Avalonia.Media.TextWrapping Wrapping => KeepsLines ? Avalonia.Media.TextWrapping.NoWrap : Avalonia.Media.TextWrapping.Wrap;
+    public Avalonia.Controls.Primitives.ScrollBarVisibility Sideways =>
+        KeepsLines ? Avalonia.Controls.Primitives.ScrollBarVisibility.Auto : Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
+}
+
 /// <summary>Một tab: thư mục đang xem, lịch sử đi lại, cách sắp xếp và bộ lọc riêng.</summary>
 public sealed partial class FolderTab : ObservableObject, IDisposable
 {
@@ -24,8 +43,8 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
 
     readonly IFiles files;
     readonly Stack<string> back = new(), forward = new();
-    IReadOnlyList<FileItem> all = [];
-    CancellationTokenSource? loading;
+    IReadOnlyList<FileItem> all = [], found = [];
+    CancellationTokenSource? loading, searching;
     FileSystemWatcher? watcher;
     DispatcherTimer? settle;
     bool showHidden;
@@ -62,7 +81,20 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial string Filter { get; set; } = "";
-    partial void OnFilterChanged(string value) => Arrange();
+    partial void OnFilterChanged(string value) => Seek();
+
+    /// <summary>Bộ lọc tìm cả trong thư mục con.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FilterHint))]
+    public partial bool Deep { get; set; }
+    partial void OnDeepChanged(bool value) => Seek();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyText), nameof(Status))]
+    public partial bool IsSearching { get; private set; }
+
+    public string FilterHint => Deep ? "Tìm cả thư mục con" : "Lọc theo tên";
+    bool Searches => Deep && !IsHome && Filter.Trim().Length > 0;
 
     [ObservableProperty]
     public partial SortKey Sort { get; private set; }
@@ -79,15 +111,22 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     public bool CanGoForward => forward.Count > 0;
     public bool CanGoUp => !IsHome;
     public bool IsEmpty => Items.Count == 0 && !IsLoading && Problem is null;
-    public string EmptyText => all.Count == 0 ? "Thư mục này trống."
-        : Filter.Trim().Length > 0 ? "Không có mục nào khớp bộ lọc. Có thể gõ không dấu."
+    public string EmptyText => IsSearching ? "Đang tìm trong các thư mục con…"
+        : Searches ? "Không có mục nào khớp, kể cả trong thư mục con."
+        : all.Count == 0 ? "Thư mục này trống."
+        : Filter.Trim().Length > 0 ? "Không có mục nào khớp bộ lọc. Nhấn Ctrl+Shift+F để tìm cả thư mục con."
         : "Chỉ có tệp ẩn. Bật Hiện tệp ẩn để xem.";
 
     public string Status
     {
         get
         {
-            if (Selected.Count == 0) return Items.Count.ToString("N0", Vietnamese.Culture) + " mục";
+            string count = Items.Count.ToString("N0", Vietnamese.Culture);
+            if (Selected.Count == 0)
+                return !Searches ? count + " mục"
+                    : IsSearching ? "Đang tìm…  ·  " + count + " kết quả"
+                    : found.Count >= IFiles.MostFound ? "Hiện " + count + " kết quả đầu. Gõ thêm chữ để thu hẹp."
+                    : count + " kết quả";
             long size = Selected.Sum(item => item.Size ?? 0);
             return "Đã chọn " + Selected.Count.ToString("N0", Vietnamese.Culture) + " / " + Items.Count.ToString("N0", Vietnamese.Culture) +
                 " mục" + (Selected.All(item => item.Size is not null) ? "  ·  " + FileText.Bytes(size) : "");
@@ -171,10 +210,53 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
             Problem = problem.Message;
         }
         IsLoading = false;
+        if (Searches && Problem is null) await SearchAsync(fresh: false);
+        else Arrange();
+        // Mục cần chọn không có trong danh sách (tệp ẩn, vừa bị xoá) thì thôi, để lần đọc sau không bất ngờ nhảy tới nó.
+        if (!IsSearching && Reveal is { } wanted && !Items.Any(item => string.Equals(item.Path, wanted, StringComparison.OrdinalIgnoreCase)))
+            Reveal = null;
+    }
+
+    internal void SetHidden(bool show) { showHidden = show; Seek(); }
+
+    /// <summary>Bộ lọc đổi: lọc ngay danh sách đang có, hoặc tìm lại trong cây thư mục.</summary>
+    void Seek()
+    {
+        if (Searches) { _ = SearchAsync(fresh: true); return; }
+        searching?.Cancel();
+        searching = null;
+        found = [];
+        IsSearching = false;
         Arrange();
     }
 
-    internal void SetHidden(bool show) { showHidden = show; Arrange(); }
+    /// <param name="fresh">False khi chỉ đọc lại: giữ kết quả cũ trên màn hình tới lúc tìm xong để danh sách không nháy.</param>
+    async Task SearchAsync(bool fresh)
+    {
+        searching?.Cancel();
+        var mine = searching = new CancellationTokenSource();
+        var next = new List<FileItem>();
+        if (fresh) found = [];
+        IsSearching = true;
+        Arrange();
+        try
+        {
+            // Đang gõ dở thì chưa quét ổ đĩa.
+            if (fresh) await Task.Delay(180, mine.Token);
+            await foreach (var batch in files.FindAsync(Path, Filter.Trim(), showHidden, mine.Token))
+            {
+                if (mine != searching) return;
+                next.AddRange(batch);
+                if (fresh) { found = [.. next]; Arrange(); }
+            }
+        }
+        catch (OperationCanceledException) { return; }
+        catch (FileProblem problem) { if (mine == searching) Problem = problem.Message; }
+        if (mine != searching) return;
+        found = next;
+        IsSearching = false;
+        Arrange();
+    }
 
     public void SortBy(SortKey key)
     {
@@ -186,7 +268,8 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     void Arrange()
     {
         string wanted = Vietnamese.Fold(Filter.Trim());
-        var shown = all.Where(item => (showHidden || !item.Hidden) &&
+        // Kết quả tìm đã lọc sẵn khi đi qua cây thư mục.
+        var shown = Searches ? found : all.Where(item => (showHidden || !item.Hidden) &&
             (wanted.Length == 0 || Vietnamese.Fold(item.Name).Contains(wanted, StringComparison.Ordinal)));
         // Thư mục luôn đứng trước; trùng khoá thì theo tên để thứ tự không nhảy.
         var grouped = shown.OrderByDescending(item => item.IsFolder);
@@ -199,6 +282,8 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         };
         var next = sorted.ThenBy(i => i.Name, Natural).ToArray();
         if (!next.SequenceEqual(Items)) Items = next;
+        // Danh sách y như cũ nhưng có mục cần chọn: vẫn phải báo để trang chọn nó.
+        else if (Reveal is not null) OnPropertyChanged(nameof(Items));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(EmptyText));
         OnPropertyChanged(nameof(Status));
@@ -242,6 +327,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     public void Dispose()
     {
         loading?.Cancel();
+        searching?.Cancel();
         settle?.Stop();
         watcher?.Dispose();
         watcher = null;
@@ -280,8 +366,10 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     public partial FolderTab Current { get; private set; }
     partial void OnCurrentChanged(FolderTab oldValue, FolderTab newValue)
     {
-        if (oldValue is not null) { oldValue.IsCurrent = false; oldValue.Watch(); }
+        if (oldValue is not null) { oldValue.IsCurrent = false; oldValue.Watch(); oldValue.PropertyChanged -= OnCurrentTabChanged; }
         newValue.IsCurrent = true;
+        newValue.PropertyChanged += OnCurrentTabChanged;
+        _ = ShowPreviewAsync();
         lastBehind = null;
         IsEditingPath = false;
         _ = newValue.RefreshAsync();
@@ -300,6 +388,101 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             foreach (var tab in Tabs) tab.SetHidden(value);
             OnPropertyChanged();
             save();
+        }
+    }
+
+    // ---- Xem trước ----
+
+    CancellationTokenSource? previewing;
+    PreviewCard? card;
+
+    public bool ShowPreview
+    {
+        get => settings.Preview;
+        set
+        {
+            if (value == settings.Preview) return;
+            settings.Preview = value;
+            OnPropertyChanged();
+            save();
+            _ = ShowPreviewAsync();
+        }
+    }
+
+    public double PreviewWidth
+    {
+        get => settings.PreviewWidth;
+        set { settings.PreviewWidth = Math.Round(Math.Clamp(value, 240, 900)); OnPropertyChanged(); }
+    }
+
+    public void KeepPreviewWidth() => save();
+
+    public PreviewCard? Card
+    {
+        get => card;
+        private set
+        {
+            var old = card;
+            if (!SetProperty(ref card, value)) return;
+            if (old?.Picture != value?.Picture) old?.Picture?.Dispose();
+        }
+    }
+
+    void OnCurrentTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(FolderTab.Selected) or nameof(FolderTab.Path)) _ = ShowPreviewAsync();
+    }
+
+    async Task ShowPreviewAsync()
+    {
+        previewing?.Cancel();
+        previewing = null;
+        if (!settings.Preview) { Card = null; return; }
+        var mine = previewing = new CancellationTokenSource();
+        var selected = Current.Selected;
+        // Danh sách đọc lại nhưng vẫn chọn đúng tệp đó và tệp chưa đổi: giữ hình đang có.
+        if (selected is [var same] && Card is { IsReady: true } shown && shown.Item == same) return;
+        if (selected is not [var item])
+        {
+            long size = selected.Sum(i => i.Size ?? 0);
+            Card = selected.Count == 0
+                ? new PreviewCard(null, Current.Title, FileKind.Folder) { Note = "Chọn một tệp để xem trước.", IsReady = true }
+                : new PreviewCard(null, "Đã chọn " + selected.Count.ToString("N0", Vietnamese.Culture) + " mục", FileKind.Other)
+                { Facts = selected.All(i => i.Size is not null) ? [new("Tổng kích thước", FileText.Bytes(size))] : [], IsReady = true };
+            return;
+        }
+        try
+        {
+            // Giữ phím mũi tên lướt qua hàng trăm tệp thì chỉ đọc tệp dừng lại.
+            await Task.Delay(90, mine.Token);
+            var facts = new List<PreviewFact> { new("Loại", item.Type) };
+            if (item.Size is not null) facts.Add(new("Kích thước", item.SizeText));
+            if (item.Modified is not null) facts.Add(new("Sửa lúc", item.ModifiedText));
+            if (item.Place.Length > 0) facts.Add(new("Nằm trong", item.Place));
+            var next = new PreviewCard(item, item.Name, item.Kind) { Facts = [.. facts] };
+            if (item.Kind == FileKind.Drive) { Card = next with { IsReady = true }; return; }
+            if (item.IsFolder)
+            {
+                Card = next with { Note = "Đang tính dung lượng…" };
+                var inside = await files.MeasureAsync(item.Path, mine.Token);
+                if (mine != previewing) return;
+                Card = next with
+                {
+                    IsReady = true,
+                    Facts = [.. facts, new("Dung lượng", FileText.Bytes(inside.Bytes)),
+                        new("Bên trong", inside.Files.ToString("N0", Vietnamese.Culture) + " tệp, " + inside.Folders.ToString("N0", Vietnamese.Culture) + " thư mục")],
+                };
+                return;
+            }
+            var made = await files.PreviewAsync(item, mine.Token);
+            if (mine != previewing) { made.Picture?.Dispose(); return; }
+            if (made.Pixels is not null) facts.Add(new("Khổ ảnh", made.Pixels));
+            Card = next with { Picture = made.Picture, Text = made.Text, Note = made.Note, Facts = [.. facts], IsReady = true };
+        }
+        catch (OperationCanceledException) { }
+        catch (FileProblem problem)
+        {
+            if (mine == previewing) Card = new PreviewCard(item, item.Name, item.Kind) { Note = problem.Message };
         }
     }
 
@@ -407,10 +590,19 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         var (folder, file) = await Task.Run(() => (files.FolderExists(path), files.FileExists(path)));
         if (!folder && !file) { toast("Không thấy “" + path + "”.", null, null); return false; }
         IsEditingPath = false;
-        string? reveal = folder ? null : path;
-        var going = tab.GoAsync(folder ? path : Path.GetDirectoryName(path)!);
-        tab.Reveal = reveal;
-        await going;
+        if (!folder) return await GoToFileAsync(path);
+        await tab.GoAsync(path);
+        Remember();
+        return true;
+    }
+
+    async Task<bool> GoToFileAsync(string path)
+    {
+        var tab = Current;
+        // Bộ lọc đang bật có thể giấu chính tệp cần tới.
+        tab.Filter = "";
+        tab.Reveal = path;
+        await tab.GoAsync(Path.GetDirectoryName(path)!);
         Remember();
         return true;
     }
@@ -431,17 +623,46 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     public void Say(string text) => toast(text, null, null);
 
     /// <summary>True khi Windows đã làm xong, false khi người dùng hủy hoặc có lỗi.</summary>
-    public async Task<bool> PasteAsync(IReadOnlyList<string> paths, bool move)
+    public Task<bool> PasteAsync(IReadOnlyList<string> paths, bool move)
     {
-        if (Current.IsHome) { Say("Mở một thư mục rồi mới dán."); return false; }
-        string folder = Current.Path;
+        if (!Current.IsHome) return TransferAsync(paths, Current.Path, move, tell: false);
+        Say("Mở một thư mục rồi mới dán.");
+        return Task.FromResult(false);
+    }
+
+    /// <summary>Chép hoặc chuyển vào một thư mục bất kỳ. Chuyển xong thì cho hoàn tác, vì kéo thả dễ lỡ tay.</summary>
+    public async Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, bool tell = true)
+    {
         // Chuyển vào đúng chỗ cũ là không làm gì.
         if (move && paths.All(p => string.Equals(Path.GetDirectoryName(p), folder, StringComparison.OrdinalIgnoreCase))) return false;
         bool done = false;
-        await Try(async () => done = await files.TransferAsync(paths, folder, move, Owner));
+        string[] targets = [.. paths.Select(path => Path.Combine(folder, Path.GetFileName(path)))];
+        string?[] homes = [.. paths.Select(Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase)];
+        await Try(async () =>
+        {
+            // Trùng tên thì người dùng có thể chọn ghi đè; lúc đó chuyển ngược lại không trả được tệp đã bị đè.
+            bool simple = move && homes is [not null] && !await Task.Run(() => targets.Any(Exists));
+            done = await files.TransferAsync(paths, folder, move, Owner);
+            if (!done || !(tell || move)) return;
+            string what = paths.Count == 1 ? "“" + Path.GetFileName(paths[0]) + "”" : paths.Count + " mục";
+            string text = (move ? "Đã chuyển " : "Đã chép ") + what + " vào “" + (Path.GetFileName(folder) is { Length: > 0 } name ? name : folder) + "”.";
+            bool undoable = simple && await Task.Run(() => targets.All(Exists) && !paths.Any(Exists));
+            toast(text, undoable ? "Hoàn tác" : null, undoable ? () => _ = UndoMoveAsync(targets, homes[0]!) : null);
+        });
         await Current.RefreshAsync();
         return done;
+
+        bool Exists(string path) => files.FileExists(path) || files.FolderExists(path);
     }
+
+    async Task UndoMoveAsync(string[] paths, string folder)
+    {
+        await Try(async () => { if (await files.TransferAsync(paths, folder, move: true, Owner)) Say("Đã trả về chỗ cũ."); });
+        await Current.RefreshAsync();
+    }
+
+    /// <summary>Mở thư mục chứa một kết quả tìm và chọn đúng tệp đó.</summary>
+    public Task<bool> ShowPlaceAsync(FileItem item) => GoToFileAsync(item.Path);
 
     [RelayCommand]
     public Task RecycleAsync()
@@ -524,6 +745,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        previewing?.Cancel();
         foreach (var tab in Tabs) tab.Dispose();
     }
 }

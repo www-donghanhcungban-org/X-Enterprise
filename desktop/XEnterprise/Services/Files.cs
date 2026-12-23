@@ -6,13 +6,16 @@ namespace XEnterprise.Services;
 
 public enum FileKind { Folder, Drive, Document, Sheet, Image, Media, Cad, Archive, Code, Other }
 
-/// <summary>Một dòng trong danh sách tệp.</summary>
-public sealed record FileItem(string Name, string Path, FileKind Kind, string Type, long? Size, DateTime? Modified, bool Hidden = false)
+/// <summary>Một dòng trong danh sách tệp. Place là thư mục chứa, tính từ nơi bắt đầu tìm; trống khi xem thư mục bình thường.</summary>
+public sealed record FileItem(string Name, string Path, FileKind Kind, string Type, long? Size, DateTime? Modified, bool Hidden = false, string Place = "")
 {
     public bool IsFolder => Kind is FileKind.Folder or FileKind.Drive;
     public string SizeText => Size is { } size ? FileText.Bytes(size) : "";
+    public string PlaceText => Place.Length == 0 ? "" : "    " + Place;
     public string ModifiedText => Modified?.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) ?? "";
 }
+
+public sealed record FolderSize(int Files, int Folders, long Bytes);
 
 /// <summary>Lỗi tệp đã viết thành câu cho người dùng.</summary>
 public sealed class FileProblem(string message) : Exception(message);
@@ -20,7 +23,13 @@ public sealed class FileProblem(string message) : Exception(message);
 /// <summary>Mọi thao tác chạm ổ đĩa, tách riêng để bài test thay được phần của Windows.</summary>
 public interface IFiles
 {
+    /// <summary>Tìm trong cây thư mục dừng ở số này. Nhiều hơn thì gõ thêm chữ nhanh hơn là cuộn.</summary>
+    const int MostFound = 5000;
+
     Task<IReadOnlyList<FileItem>> ListAsync(string folder, CancellationToken cancel);
+    IAsyncEnumerable<IReadOnlyList<FileItem>> FindAsync(string folder, string name, bool hidden, CancellationToken cancel);
+    Task<Preview> PreviewAsync(FileItem item, CancellationToken cancel);
+    Task<FolderSize> MeasureAsync(string folder, CancellationToken cancel);
     IReadOnlyList<FileItem> Drives();
     bool FolderExists(string path);
     bool FileExists(string path);
@@ -77,6 +86,16 @@ public static class FileText
         if (path.Length == 2 && path[1] == ':') path += Path.DirectorySeparatorChar;
         try { return Path.IsPathFullyQualified(path) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) : null; }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
+
+    /// <summary>Thả tệp vào thư mục thì chuyển hay chép, theo đúng thói quen của Windows. Null khi không thả được vào đó.</summary>
+    public static bool? DropMoves(IReadOnlyList<string> paths, string folder, bool control, bool shift)
+    {
+        if (paths.Count == 0 || folder.Length == 0 || paths.Any(path => LocalFiles.Inside(folder, path))) return null;
+        // Cùng ổ đĩa thì chuyển, khác ổ thì chép. Ctrl ép chép, Shift ép chuyển.
+        bool move = !control && (shift || paths.All(path =>
+            string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(folder), StringComparison.OrdinalIgnoreCase)));
+        return move && paths.All(path => string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase)) ? null : move;
     }
 
     static readonly HashSet<string> Reserved = new(

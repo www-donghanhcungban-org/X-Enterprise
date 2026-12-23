@@ -4,6 +4,7 @@
 
 ### Added
 
+- Trang Tệp tìm được trong mọi thư mục con, có khung xem trước cho ảnh, bản vẽ, video và văn bản, kéo thả tệp giữa thư mục, tab và File Explorer, và hoàn tác khi chuyển nhầm.
 - Explorer có trang Studio: đọc văn bản tiếng Việt và tiếng Anh, nhân bản giọng khi chủ giọng đồng ý, dựng video hướng dẫn với năm thể loại. Chạy trên máy bằng GPU, tự chuyển sang CPU khi GPU bận.
 - Lệnh `python -m launcher.voice` và `python -m launcher.tutorial`, cùng sáu bài mẫu về Explorer.
 - Explorer có trang Tệp: trình duyệt tệp nhiều tab trên thanh tiêu đề, lọc không dấu, ghim thư mục, khôi phục tab khi mở lại.
@@ -24,7 +25,7 @@
 
 ### Fixed
 
-- Nhảy tới một tệp trong trang Tệp giữ đúng tệp được chọn khi danh sách đọc lại ngay sau đó.
+- Nhảy tới một tệp trong trang Tệp giữ đúng tệp được chọn khi danh sách đọc lại ngay sau đó, kể cả khi thư mục chứa tệp đang mở sẵn.
 - Shift+Enter trong ô câu hỏi trên Windows chèn đúng một ký tự xuống dòng. Tên ứng dụng không còn đè lên nút ở góc trái.
 - Giữ dữ liệu khi gỡ bản mới. Trước khi nâng cấp, dừng hub và sao lưu toàn bộ thư mục dữ liệu. Tránh chạy trình gỡ 0.4.0 trên thư mục chứa dữ liệu.
 - Giữ hiệu lực bản sao lưu khi phát lại yêu cầu không đổi. So khớp chủ đề Unicode và mã kỹ thuật đầy đủ.

@@ -6,10 +6,10 @@
              xmlns:vm="using:XEnterprise.ViewModels"
              x:Class="XEnterprise.Views.FilesView"
              x:DataType="vm:FilesViewModel">
-  <Grid RowDefinitions="Auto,Auto,*,Auto">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" ColumnDefinitions="*,Auto">
 
     <!-- Đi lại, đường dẫn, lọc -->
-    <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,8,12,6">
+    <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto" Margin="8,8,12,6">
       <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,8,0">
         <Button Classes="square" Command="{Binding BackCommand}" IsEnabled="{Binding Current.CanGoBack}"
                 ToolTip.Tip="Quay lại (Alt+←)" AutomationProperties.Name="Quay lại">
@@ -56,12 +56,17 @@
       </Border>
 
       <Border Grid.Column="2" Classes="bar" x:Name="FilterBar" Width="230" Margin="8,0,0,0">
-        <Grid ColumnDefinitions="Auto,*,Auto">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
           <c:Icon Data="{StaticResource IconSearch}" Size="16" Margin="10,0,0,0" TextElement.Foreground="{DynamicResource InkFaint}" />
           <TextBox Grid.Column="1" x:Name="FilterBox" Classes="quiet" Padding="8,7" VerticalAlignment="Center"
-                   Text="{Binding Current.Filter}" PlaceholderText="Lọc theo tên" t:TelexInput.Enabled="True"
-                   AutomationProperties.Name="Lọc trong thư mục" KeyDown="OnFilterKey" />
-          <TextBlock Grid.Column="2" Classes="key hint" Text="Ctrl+F" Margin="0,0,10,0" IsHitTestVisible="False" />
+                   Text="{Binding Current.Filter}" PlaceholderText="{Binding Current.FilterHint}" t:TelexInput.Enabled="True"
+                   AutomationProperties.Name="{Binding Current.FilterHint}" KeyDown="OnFilterKey" />
+          <TextBlock Grid.Column="2" Classes="key hint" Text="Ctrl+F" Margin="0,0,6,0" IsHitTestVisible="False" />
+          <ToggleButton Grid.Column="3" x:Name="DeepButton" Classes="square" Width="28" Height="26" Margin="0,0,4,0" VerticalAlignment="Center"
+                        IsChecked="{Binding Current.Deep}" IsEnabled="{Binding !Current.IsHome}"
+                        ToolTip.Tip="Tìm cả trong thư mục con (Ctrl+Shift+F)" AutomationProperties.Name="Tìm cả trong thư mục con">
+            <c:Icon Data="{StaticResource IconDeep}" Size="16" />
+          </ToggleButton>
         </Grid>
       </Border>
     </Grid>
@@ -74,7 +79,7 @@
       <Button Grid.Column="3" Classes="column size" CommandParameter="{x:Static vm:SortKey.Size}" Command="{Binding SortByCommand}" Tag="Kích thước" />
     </Grid>
 
-    <Panel Grid.Row="2" x:Name="Body" Background="Transparent">
+    <Panel Grid.Row="2" x:Name="Body" Background="Transparent" DragDrop.AllowDrop="True">
       <ListBox x:Name="List" Classes="files" ItemsSource="{Binding Current.Items}" SelectionMode="Multiple" Focusable="True"
                SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTapped"
                AutomationProperties.Name="Danh sách tệp">
@@ -82,6 +87,7 @@
           <ContextMenu x:Name="Menu" Opening="OnMenuOpening">
             <MenuItem x:Name="MenuOpen" Header="Mở" InputGesture="Enter" Click="OnOpenClick" />
             <MenuItem x:Name="MenuOpenTab" Header="Mở trong tab mới" InputGesture="Ctrl+Enter" Click="OnOpenTabClick" />
+            <MenuItem x:Name="MenuPlace" Header="Mở thư mục chứa" Click="OnPlaceClick" />
             <MenuItem x:Name="MenuPin" Header="Ghim vào thanh bên" Click="OnPinClick" />
             <MenuItem x:Name="MenuCopyPath" Header="Sao chép đường dẫn" InputGesture="Ctrl+Shift+C" Click="OnCopyPathClick" />
             <Separator />
@@ -99,7 +105,8 @@
             <Grid Classes="columns" ColumnDefinitions="*,Auto,Auto,Auto" Opacity="{Binding Hidden, Converter={x:Static c:FileIcons.Faded}}">
               <c:Icon Data="{Binding Kind, Converter={x:Static c:FileIcons.Shape}}" Classes.folder="{Binding IsFolder}" Classes="file"
                       HorizontalAlignment="Left" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding Name}" Margin="30,0,12,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBlock Margin="30,0,12,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                         ><Run Text="{Binding Name}" /><Run Text="{Binding PlaceText}" FontSize="12.5" Foreground="{DynamicResource InkFaint}" /></TextBlock>
               <TextBlock Grid.Column="1" Classes="cell date" Text="{Binding ModifiedText}" />
               <TextBlock Grid.Column="2" Classes="cell kind" Text="{Binding Type}" />
               <TextBlock Grid.Column="3" Classes="cell size" Text="{Binding SizeText}" />
@@ -126,8 +133,48 @@
       </Popup>
     </Panel>
 
+    <!-- Xem trước mục đang chọn -->
+    <Grid Grid.Row="1" Grid.RowSpan="2" Grid.Column="1" x:Name="PreviewPane" ColumnDefinitions="Auto,*" IsVisible="{Binding ShowPreview}"
+          Width="{Binding PreviewWidth}">
+      <Border x:Name="PreviewEdge" Width="9" Background="Transparent" Cursor="SizeWestEast" PointerPressed="OnEdgePressed" PointerMoved="OnEdgeMoved"
+              PointerReleased="OnEdgeReleased">
+        <Border Width="1" Background="{DynamicResource Line}" HorizontalAlignment="Left" />
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" DataContext="{Binding Card}" Margin="6,4,16,12">
+        <Panel Margin="0,4,0,12">
+          <TextBlock x:Name="PreviewTitle" Text="{Binding Title}" FontWeight="Medium" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+        </Panel>
+        <Border Grid.Row="1" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource Raised}" IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNotNull}}"
+                VerticalAlignment="Top">
+          <Image x:Name="PreviewPicture" Source="{Binding Picture}" StretchDirection="DownOnly" RenderOptions.BitmapInterpolationMode="HighQuality"
+                 AutomationProperties.Name="Hình xem trước" />
+        </Border>
+        <Border Grid.Row="1" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource Raised}" IsVisible="{Binding Text, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <ScrollViewer HorizontalScrollBarVisibility="{Binding Sideways, FallbackValue=Disabled}" Padding="12,10">
+            <SelectableTextBlock x:Name="PreviewText" Text="{Binding Text}" TextWrapping="{Binding Wrapping, FallbackValue=Wrap}"
+                                 FontFamily="{StaticResource MonoFont}" FontWeight="Normal" FontSize="12.5" LineHeight="18" TextElement.Foreground="{DynamicResource InkSoft}"
+                                 AutomationProperties.Name="Nội dung tệp" />
+          </ScrollViewer>
+        </Border>
+        <StackPanel Grid.Row="1" Spacing="14" Margin="0,36,0,0" HorizontalAlignment="Center" IsVisible="{Binding HasNoContent, FallbackValue=False}">
+          <c:Icon Data="{Binding Kind, Converter={x:Static c:FileIcons.Shape}}" Size="56" Weight="0.9" TextElement.Foreground="{DynamicResource InkFaint}" />
+          <TextBlock x:Name="PreviewNote" Classes="faint" Text="{Binding Note}" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+        <ItemsControl Grid.Row="2" ItemsSource="{Binding Facts}" Margin="0,12,0,0">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:PreviewFact">
+              <Grid ColumnDefinitions="96,*" Margin="0,3">
+                <TextBlock Classes="faint" Text="{Binding Name}" FontSize="13" />
+                <TextBlock Grid.Column="1" Classes="soft" Text="{Binding Value}" FontSize="13" TextWrapping="Wrap" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
+    </Grid>
+
     <!-- Trạng thái và thao tác theo mục đang chọn -->
-    <Border Grid.Row="3" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="40">
+    <Border Grid.Row="3" Grid.ColumnSpan="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="40">
       <Grid ColumnDefinitions="*,Auto">
         <TextBlock Classes="faint" Text="{Binding Current.Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
@@ -141,6 +188,7 @@
           <Button Classes="square" Click="OnPasteClick" ToolTip.Tip="Dán (Ctrl+V)" AutomationProperties.Name="Dán" IsEnabled="{Binding !Current.IsHome}"><c:Icon Data="{StaticResource IconPaste}" /></Button>
           <Button Classes="square" Click="OnNewFolderClick" ToolTip.Tip="Thư mục mới (Ctrl+Shift+N)" AutomationProperties.Name="Thư mục mới" IsEnabled="{Binding !Current.IsHome}"><c:Icon Data="{StaticResource IconFolderNew}" /></Button>
           <ToggleButton Classes="square" IsChecked="{Binding ShowHidden}" ToolTip.Tip="Hiện tệp ẩn (Ctrl+H)" AutomationProperties.Name="Hiện tệp ẩn"><c:Icon Data="{StaticResource IconEye}" /></ToggleButton>
+          <ToggleButton x:Name="PreviewButton" Classes="square" IsChecked="{Binding ShowPreview}" ToolTip.Tip="Xem trước (Alt+P)" AutomationProperties.Name="Xem trước"><c:Icon Data="{StaticResource IconPreview}" /></ToggleButton>
         </StackPanel>
       </Grid>
     </Border>
