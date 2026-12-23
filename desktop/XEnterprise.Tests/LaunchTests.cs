@@ -78,13 +78,9 @@ public class LaunchTests
 
     static string[] Rows(LaunchViewModel launch) => [.. launch.Rows.Select(row => row is GroupHeader header ? "# " + header.Title : ((ProjectRow)row).Name)];
     static Button Button(Host host, string content) => host.Window.GetVisualDescendants().OfType<Button>().First(button => button.IsEffectivelyVisible && (button.Content as string) == content);
-    static void Click(Host host, Control control)
-    {
-        var point = control.TranslatePoint(new(control.Bounds.Width / 2, control.Bounds.Height / 2), host.Window)!.Value;
-        Avalonia.Headless.HeadlessWindowExtensions.MouseDown(host.Window, point, MouseButton.Left);
-        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(host.Window, point, MouseButton.Left);
-        Host.Settle();
-    }
+    static void Click(Host host, Control control) => host.Click(control);
+    static string[] Marked(Host host) => [.. host.Find<ProjectList>("Projects").GetVisualDescendants().OfType<Button>()
+        .Where(button => button.IsEffectivelyVisible && button.Classes.Contains("current")).Select(button => Avalonia.Automation.AutomationProperties.GetName(button)!)];
 
     [Fact]
     public Task The_page_lists_the_saved_projects() => Run((host, launch) =>
@@ -206,15 +202,69 @@ public class LaunchTests
         launch.Editor!.Path = "du-an";
         launch.StoreCommand.Execute(null);
         Assert.True(launch.IsEditing);
-        Assert.StartsWith("Nhập thư mục đầy đủ", host.Model.Toast);
+        Assert.StartsWith("Nhập thư mục đầy đủ", launch.Editor.Problem);
         launch.Editor.Path = "~/du-an";
         launch.Editor.Commands[0].Command = " ";
         launch.StoreCommand.Execute(null);
-        Assert.Contains("Codex", host.Model.Toast);
+        Assert.Contains("Codex", launch.Editor.Problem);
         foreach (var command in launch.Editor.Commands.ToArray()) launch.Editor.RemoveCommand(command);
         launch.StoreCommand.Execute(null);
-        Assert.StartsWith("Mỗi dự án cần có", host.Model.Toast);
+        Assert.StartsWith("Mỗi dự án cần có", launch.Editor.Problem);
+        Assert.Null(host.Model.Toast);
         Assert.Equal(before, File.ReadAllText(ConfigFile(host)));
+    });
+
+    [Fact]
+    public Task A_refused_save_says_why_beside_the_button() => Run(async (host, launch) =>
+    {
+        launch.Edit();
+        for (int i = 0; i < 4; i++) launch.Editor!.AddCommand();
+        Host.Settle();
+        // Nhiều lệnh tới đâu thì nút Lưu vẫn nằm trong cửa sổ, bên phải nút Huỷ.
+        var (save, cancel, problem) = (Button(host, "Lưu"), Button(host, "Huỷ"), host.Find<TextBlock>("EditProblem"));
+        Point At(Control control) => control.TranslatePoint(default, host.Window)!.Value;
+        Assert.InRange(At(save).Y, 600, 780 - save.Bounds.Height);
+        Assert.True(At(save).X > At(cancel).X);
+        Click(host, save);
+        Assert.True(launch.IsEditing);
+        Assert.Equal(launch.Editor!.Problem, problem.Text);
+        Assert.True(problem.IsEffectivelyVisible && problem.Text!.Length > 0);
+        Assert.False(host.Model.HasToast);
+        await StudioTests.Look(host, "launch-11-refused");
+        foreach (var command in launch.Editor.Commands.Skip(2).ToArray()) launch.Editor.RemoveCommand(command);
+        Click(host, save);
+        Assert.False(launch.IsEditing || save.IsEffectivelyVisible);
+    });
+
+    [Fact]
+    public Task Only_the_place_on_screen_is_marked() => Run(async (host, launch) =>
+    {
+        Assert.Equal(["X-Hub"], Marked(host));
+        host.Press(Key.N, RawInputModifiers.Control);
+        Assert.Empty(Marked(host));
+        launch.Search = "x";
+        Host.Settle();
+        Assert.Empty(Marked(host));
+        launch.Search = "";
+        host.Press(Key.Escape);
+        Assert.Equal(["X-Hub"], Marked(host));
+
+        Click(host, Button(host, "Dọn nhánh"));
+        Assert.True(launch.IsCleaning);
+        Assert.Empty(Marked(host));
+        Assert.Contains("current", Button(host, "Dọn nhánh").Classes);
+        Assert.DoesNotContain("current", Button(host, "Dự án").Classes);
+        await Host.Until(() => !launch.Cleanup.IsBusy);
+        // Quét xong thì Enter là quét lại.
+        Assert.True(host.Find<Button>("ScanButton").IsFocused);
+        Click(host, Button(host, "Dự án"));
+        Assert.False(launch.IsCleaning);
+        Assert.Equal(["X-Hub"], Marked(host));
+        Assert.True(host.Find<Button>("WayCommand").IsFocused);
+
+        launch.Edit();
+        Host.Settle();
+        Assert.Equal(["X-Hub"], Marked(host));
     });
 
     [Fact]
@@ -297,7 +347,7 @@ public class LaunchTests
         launch.Add();
         launch.Editor!.Url = "https://github.com/ten/hai.git";
         await launch.StoreAsync();
-        Assert.StartsWith("Đang tải một kho mã khác", host.Model.Toast);
+        Assert.StartsWith("Đang tải một kho mã khác", launch.Editor.Problem);
         launch.Editor.Url = "";
         launch.Cancel();
         launch.Edit();
@@ -600,7 +650,7 @@ public class LaunchTests
         launch.Editor!.Name = "Tên ở đây";
         launch.StoreCommand.Execute(null);
         Assert.True(launch.IsEditing);
-        Assert.Contains("vừa được sửa ở nơi khác", host.Model.Toast);
+        Assert.Contains("vừa được sửa ở nơi khác", launch.Editor.Problem);
         Assert.Equal("Tên ở nơi khác", (string)Entry(host, "x-hub")["name"]!);
     });
 

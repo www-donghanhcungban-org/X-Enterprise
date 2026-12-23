@@ -73,6 +73,21 @@ public sealed partial class CleanupViewModel : ObservableObject
     public string ChosenText => Chosen is { Length: > 0 } rows ? "Đã chọn " + Count(rows) + Total(rows) : "Chưa chọn mục nào";
     public string Question => "Xoá " + Count(Chosen) + Total(Chosen) + "?";
 
+    /// <summary>Lời nhắc của các mục đang chọn, vì dòng có cảnh báo có thể đã cuộn khuất lúc trả lời câu hỏi.</summary>
+    public string Warning => Chosen.Where(row => row.HasNote).ToArray() switch
+    {
+        [] => "",
+        [var row] => Chosen.Length == 1 ? row.Note : row.Name + ": " + row.Note,
+        var rows => rows.Length + " mục có cảnh báo, xem lại trước khi xoá.",
+    };
+
+    /// <summary>Thứ gì mất hẳn, thứ gì lấy lại được. Chỉ nói về thứ đang chọn.</summary>
+    public string Aftermath => string.Join(" ", new[]
+    {
+        Chosen.Any(row => row.Item.Folder is not null) ? "Thư mục và mọi tệp trong đó xoá hẳn, không qua Thùng rác." : "",
+        Chosen.Any(row => row.Item.Branch is not null) ? "Nhánh lấy lại được tới khi đóng ứng dụng." : "",
+    }.Where(part => part.Length > 0));
+
     static string Count(IReadOnlyList<CleanRow> rows) => string.Join(" và ", new[]
     {
         rows.Count(row => row.Item.Branch is not null) is > 0 and var branches ? branches + " nhánh" : "",
@@ -96,7 +111,7 @@ public sealed partial class CleanupViewModel : ObservableObject
         if (!IsIdle) return;
         Working = "Đang tìm kho mã…";
         work.Refresh();
-        (Groups, Kept, Summary, IsAsking, Lost) = ([], [], "", false, []);
+        (Groups, Kept, Summary, IsAsking) = ([], [], "", false);
         try
         {
             var places = await hosts();
@@ -156,7 +171,7 @@ public sealed partial class CleanupViewModel : ObservableObject
     // ---- Xoá ----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Question))]
+    [NotifyPropertyChangedFor(nameof(Question), nameof(Warning), nameof(Aftermath))]
     public partial bool IsAsking { get; private set; }
 
     [RelayCommand(CanExecute = nameof(CanAsk))]
@@ -213,7 +228,7 @@ public sealed partial class CleanupViewModel : ObservableObject
 
     // ---- Lấy lại ----
 
-    /// <summary>Nhánh vừa xoá. Giữ trên trang tới lần quét sau, vì nhánh gộp squash không còn tên nào khác giữ commit của nó.</summary>
+    /// <summary>Nhánh vừa xoá. Giữ trên trang tới khi đóng ứng dụng, vì nhánh gộp squash không còn tên nào khác giữ commit của nó.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLost), nameof(LostTitle), nameof(LostText))]
     public partial IReadOnlyList<Leftover> Lost { get; private set; } = [];

@@ -542,7 +542,7 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         window.Launcher.Hosts.Add(twist);
         window.Launcher.Pulls = pulls;
         var clean = window.Model.Launch.Cleanup;
-        window.Model.Launch.Clean();
+        window.Click(window.Find<Border>("LaunchParts").GetVisualDescendants().OfType<Button>().Last());
         await Host.Until(() => clean.HasGroups && !clean.IsBusy);
         await test(window, clean, twist, repo);
     }, page: AppPage.Launch);
@@ -591,6 +591,8 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         clean.Ask();
         Host.Settle();
         Assert.StartsWith("Xoá 2 nhánh và 1 thư mục, ", clean.Question);
+        Assert.Equal("gop-squash: " + squash.Note, window.Find<TextBlock>("AskWarning").Text);
+        Assert.Equal("Thư mục và mọi tệp trong đó xoá hẳn, không qua Thùng rác. Nhánh lấy lại được tới khi đóng ứng dụng.", clean.Aftermath);
         window.Shot("launch-wide-9-clean-ask");
         // Đổi lựa chọn sau khi hỏi thì phải hỏi lại.
         squash.IsChosen = false;
@@ -605,12 +607,47 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         Assert.Equal("Vừa xoá 1 nhánh", clean.LostTitle);
         Host.Settle();
         window.Shot("launch-wide-10-clean-lost");
-        await clean.RestoreAsync();
-        Assert.False(clean.HasLost);
+        // Xử lý lý do rồi quét lại là việc tự nhiên, không được làm mất đường lấy lại nhánh.
+        await clean.ScanAsync();
+        Host.Settle();
+        window.Click(window.Window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && button.Content as string == "Lấy lại nhánh"));
+        await Host.Until(() => !clean.HasLost);
         Assert.NotNull(await Find(repo, "gop-thuong"));
 
         window.Model.Launch.Add();
         Assert.False(window.Model.Launch.IsCleaning);
+    });
+
+    [Fact]
+    public Task The_question_repeats_the_warning_and_escape_answers_no() => Page(async (window, clean, twist, repo) =>
+    {
+        Assert.True(window.Find<Button>("ScanButton").IsFocused);
+        var rows = clean.Groups.Single().Rows;
+        var ask = window.Find<Button>("AskButton");
+        // Chỉ có nhánh: không nói về thư mục, không có cảnh báo.
+        window.Click(ask);
+        Assert.Equal(("", "Nhánh lấy lại được tới khi đóng ứng dụng."), (clean.Warning, clean.Aftermath));
+        Assert.False(window.Find<TextBlock>("AskWarning").IsEffectivelyVisible);
+        Assert.True(window.Find<Button>("KeepButton").IsFocused);
+        window.Press(Key.Escape);
+        Assert.False(clean.IsAsking);
+        Assert.True(window.Model.Launch.IsCleaning);
+        Assert.True(ask.IsFocused);
+
+        clean.Choose(false);
+        rows[1].IsChosen = true;
+        Host.Settle();
+        window.Click(ask);
+        Assert.StartsWith("Có tệp ngoài Git, xoá là mất: .env", window.Find<TextBlock>("AskWarning").Text, StringComparison.Ordinal);
+        rows[0].Note = "Vừa dùng.";
+        rows[0].IsChosen = true;
+        clean.Ask();
+        Assert.Equal("2 mục có cảnh báo, xem lại trước khi xoá.", clean.Warning);
+        Host.Settle();
+        await StudioTests.Look(window, "launch-12-clean-ask");
+        window.Press(Key.Enter);
+        Assert.False(clean.IsAsking || clean.IsBusy);
+        Assert.NotNull(await Find(repo, "gop-thuong"));
     });
 
     [Fact]

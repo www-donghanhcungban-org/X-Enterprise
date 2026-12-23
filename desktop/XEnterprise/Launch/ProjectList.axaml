@@ -6,7 +6,7 @@
              xmlns:l="using:XEnterprise.Launch"
              x:Class="XEnterprise.Launch.ProjectList"
              x:DataType="l:LaunchViewModel">
-  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
     <Button Classes="row" Margin="8,6,8,2" Command="{Binding AddCommand}" Click="OnAdd" AutomationProperties.Name="Thêm dự án">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <c:Icon Data="{StaticResource IconNew}" TextElement.Foreground="{DynamicResource Mint}" Weight="2" />
@@ -56,11 +56,5 @@
       </Panel>
     </ScrollViewer>
     <TextBlock Grid.Row="3" Classes="faint" Margin="18,8,18,12" TextWrapping="Wrap" Text="{Binding Downloading}" IsVisible="{Binding IsDownloading}" AutomationProperties.LiveSetting="Polite" />
-    <Button Grid.Row="4" Classes="row" Classes.current="{Binding IsCleaning}" Margin="8,4,8,8" Command="{Binding CleanCommand}" Click="OnClean" AutomationProperties.Name="Dọn nhánh đã merge" ToolTip.Tip="Xoá nhánh và thư mục làm việc đã merge trên Windows và Ubuntu">
-      <StackPanel Orientation="Horizontal" Spacing="10">
-        <c:Icon Data="{StaticResource IconTrash}" />
-        <TextBlock Text="Dọn nhánh đã merge" VerticalAlignment="Center" />
-      </StackPanel>
-    </Button>
   </Grid>
 </UserControl>

@@ -142,6 +142,7 @@ public sealed partial class MainWindow : Window
             if (control && e.Key == Key.K) { model.IsSidebarOpen = true; Projects.FocusSearch(); e.Handled = true; return; }
             if (control && e.Key == Key.N) { model.Launch.Add(); e.Handled = true; return; }
             if (e.Key == Key.Escape && LaunchPage.IsChoosing) return;
+            if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && model.Launch is { IsCleaning: true, Cleanup.IsAsking: true }) { model.Launch.Cleanup.Forget(); e.Handled = true; return; }
             if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && model.Launch.IsEditing) { model.Launch.Cancel(); e.Handled = true; return; }
         }
         // Phím của trang Trò chuyện không được chạy ngầm khi đang ở trang khác.
@@ -277,13 +278,15 @@ public sealed partial class MainWindow : Window
     void OnPlaceTabClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.OpenTab(place.Path); }
     void OnUnpinClick(object? sender, RoutedEventArgs e) { if (PlaceOf(sender) is { } place) model?.Files.TogglePin(place.Path); }
 
-    // ---- Thanh bên của X-Launch ----
+    // ---- Thanh bên và dải mục của X-Launch ----
 
     void OnProjectPicked(object? sender, EventArgs e)
     {
         if (model is { IsNarrow: true }) model.IsSidebarOpen = false;
         LaunchPage.FocusFirst();
     }
+
+    void OnLaunchPartClick(object? sender, RoutedEventArgs e) => OnProjectPicked(sender, e);
 
     // ---- Thanh bên và âm thanh của Studio ----
 

@@ -96,6 +96,15 @@
           </StackPanel>
         </Border>
 
+        <!-- Các mục của X-Launch -->
+        <Border Grid.Column="2" x:Name="LaunchParts" Classes="pages" HorizontalAlignment="Left" VerticalAlignment="Center" IsVisible="{Binding IsLaunch}">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="page" Classes.current="{Binding !Launch.IsCleaning}" Command="{Binding Launch.ShowProjectsCommand}" Click="OnLaunchPartClick" Content="Dự án" />
+            <Button Classes="page" Classes.current="{Binding Launch.IsCleaning}" Command="{Binding Launch.CleanCommand}" Click="OnLaunchPartClick" Content="Dọn nhánh"
+                    ToolTip.Tip="Xoá nhánh và thư mục làm việc đã merge trên Windows và Ubuntu" />
+          </StackPanel>
+        </Border>
+
         <!-- Chọn model cho trò chuyện -->
         <Button Grid.Column="2" x:Name="ModelButton" Classes="pill" HorizontalAlignment="Left" IsVisible="{Binding IsChat}" VerticalAlignment="Center"
                 MaxWidth="360" Click="OnModelButtonClick" ToolTip.Tip="Chọn model (Ctrl+M)" AutomationProperties.Name="{Binding ModelLabel}">
