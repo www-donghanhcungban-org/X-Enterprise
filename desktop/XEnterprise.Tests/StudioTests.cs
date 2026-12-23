@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -151,6 +152,56 @@ public class StudioTests
         Assert.Single(host.Studio.Asked, asked => asked[0] == "status");
         Assert.Equal(AppPage.Studio, new Storage(host.Folder).LoadSettings().Page);
     });
+
+    [Fact]
+    public async Task Stopping_kills_the_programs_the_engine_opened()
+    {
+        Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
+        string home = Directory.CreateTempSubdirectory("xe-cay-").FullName;
+        Directory.CreateDirectory(Path.Combine(home, "launcher"));
+        File.WriteAllText(Path.Combine(home, "launcher", "__init__.py"), "");
+        // Như delegate.py mở bridge.py: python của .venv lại mở thêm một python thật. getppid là chính tiến trình ứng dụng mở.
+        File.WriteAllText(Path.Combine(home, "launcher", "cay.py"), """
+            import json, os, subprocess, sys, time
+            leaf = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+            child = subprocess.Popen([sys.executable, "-I", "-c", leaf], stdout=subprocess.PIPE)
+            print(json.dumps({"pids": [os.getppid(), os.getpid(), child.pid, int(child.stdout.readline())]}), flush=True)
+            time.sleep(60)
+            """);
+        Process[] family = [];
+        try
+        {
+            using var stop = new CancellationTokenSource();
+            await using var run = new LocalStudio { Home = home }.RunAsync("cay", [], null, stop.Token).GetAsyncEnumerator(CancellationToken.None);
+            Assert.True(await run.MoveNextAsync());
+            family = [.. run.Current.GetProperty("pids").EnumerateArray().Select(id => Process.GetProcessById(id.GetInt32()))];
+            // Mở handle ngay, để số hiệu dùng lại cho chương trình khác không đánh lừa bài kiểm.
+            Assert.All(family, one => Assert.False(one.SafeHandle.IsInvalid || one.HasExited));
+            var next = run.MoveNextAsync().AsTask();
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<Exception>(() => next);
+            Assert.All(family, one => Assert.True(one.WaitForExit(5000), "Tiến trình thứ " + Array.IndexOf(family, one) + " còn sống"));
+        }
+        finally
+        {
+            foreach (var one in family) { if (!one.HasExited) one.Kill(); one.WaitForExit(); one.Dispose(); }
+            Directory.Delete(home, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Letting_go_of_a_job_does_not_stop_its_programs()
+    {
+        // Ứng dụng đóng thì Windows đóng job. Lượt ghi bộ nhớ đang chạy phải được ghi cho xong.
+        Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
+        using var process = Process.Start(new ProcessStartInfo(Path.Combine(LocalStudio.Root!, ".venv", "Scripts", "python.exe"), ["-I", "-c", "input()"])
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true })!;
+        using (var job = new ProcessJob()) job.Add(process);
+        Assert.False(process.WaitForExit(500));
+        process.StandardInput.WriteLine();
+        Assert.True(process.WaitForExit(5000));
+        Assert.Equal(0, process.ExitCode);
+    }
 
     [Fact]
     public async Task An_engine_that_quits_before_reading_the_text_is_a_message_not_a_crash()

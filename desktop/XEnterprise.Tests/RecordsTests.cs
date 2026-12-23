@@ -627,6 +627,181 @@ public class RecordsTests
         Assert.False(memory.SuggestCommand.CanExecute(null));
     });
 
+    [Fact]
+    public Task A_new_project_shows_up_on_return() => Run(async (host, records) =>
+    {
+        records.Project = records.Projects[2];
+        host.Studio.Records.Projects.Add("""{"project": "DA04", "ready": true, "reason": ""}""");
+        host.Press(Key.E, RawInputModifiers.Control | RawInputModifiers.Shift);
+        host.Press(Key.L, RawInputModifiers.Control | RawInputModifiers.Shift);
+        await Host.Until(() => records.Projects.Count == 4);
+        Assert.Equal("DA03", records.Project!.Name);
+        Assert.Contains(records.Memory.Scopes, scope => scope.Id == "projects/DA04");
+    });
+
+    [Fact]
+    public Task Storing_a_draft_drops_the_suggestion_still_on_its_way() => Run(async (host, records) =>
+    {
+        records.Question = "D21";
+        await records.AskAsync();
+        var memory = await Open(host, records);
+        memory.Draft();
+        (memory.Topic, memory.Body, memory.Source) = ("a", "b", "c");
+        host.Studio.Records.Held = "suggest";
+        var thinking = memory.SuggestAsync();
+        await memory.StoreAsync();
+        memory.Draft();
+        memory.Body = "bản nháp thứ hai";
+        host.Studio.Records.Gate.TrySetResult();
+        await thinking;
+        Assert.Equal((false, "bản nháp thứ hai", ""), (memory.IsThinking, memory.Body, memory.Source));
+        // Đang ghi thì không xin gợi ý mới.
+        host.Studio.Records.Held = "add";
+        host.Studio.Records.Gate = new();
+        (memory.Topic, memory.Source) = ("a", "c");
+        Assert.True(memory.SuggestCommand.CanExecute(null));
+        var writing = memory.StoreAsync();
+        Assert.False(memory.SuggestCommand.CanExecute(null));
+        host.Studio.Records.Gate.SetResult();
+        await writing;
+    });
+
+    [Fact]
+    public Task Undoing_a_suggestion_also_returns_the_source() => Run(async (host, records) =>
+    {
+        records.Question = "D21";
+        await records.AskAsync();
+        var memory = await Open(host, records);
+        memory.Draft();
+        memory.Body = "tự viết";
+        await memory.SuggestAsync();
+        Assert.StartsWith("file:", memory.Source);
+        host.Model.RunToast();
+        Assert.Equal(("tự viết", ""), (memory.Body, memory.Source));
+        // Căn cứ gõ sau khi có gợi ý thì giữ.
+        await memory.SuggestAsync();
+        memory.Source = "Biên bản 14/12";
+        host.Model.RunToast();
+        Assert.Equal(("tự viết", "Biên bản 14/12"), (memory.Body, memory.Source));
+    });
+
+    [Fact]
+    public Task Bringing_a_draft_back_keeps_the_one_being_written() => Run(async (host, records) =>
+    {
+        var memory = await Open(host, records);
+        memory.Draft();
+        memory.Topic = "A";
+        host.Press(Key.Escape);
+        memory.Draft();
+        (memory.Topic, memory.Body) = ("B", "bản B dài");
+        host.Model.RunToast();
+        Assert.Equal(("A", true), (memory.Topic, memory.IsDrafting));
+        host.Model.RunToast();
+        Assert.Equal(("B", "bản B dài", true), (memory.Topic, memory.Body, memory.IsDrafting));
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task A_draft_stays_with_its_project_when_the_folder_is_gone(bool cancelled) => Run(async (host, records) =>
+    {
+        records.Project = records.Projects[2];
+        var memory = await Open(host, records);
+        memory.Draft();
+        (memory.Topic, memory.Body, memory.Source) = ("chuyện riêng DA03", "b", "c");
+        if (cancelled) memory.CancelDraft();
+        host.Studio.Records.Projects.RemoveAt(2);
+        await records.LoadAsync();
+        Host.Settle();
+        Assert.Equal("DA01", records.Project!.Name);
+        if (cancelled) host.Model.RunToast();
+        Host.Settle();
+        Assert.Equal("projects/DA03", memory.Scope?.Id);
+        await memory.StoreAsync();
+        Assert.Contains(host.Studio.Records.Calls, call => call.Arguments.SequenceEqual(["memory", "add", "projects/DA03"]));
+    });
+
+    [Fact]
+    public Task A_late_project_list_leaves_the_chosen_scope_alone() => Host.Run(async host =>
+    {
+        var records = host.Model.Launch.Records;
+        host.Studio.Records.Held = "status";
+        host.Model.Launch.ShowTool(Tool(host));
+        Host.Settle();
+        var memory = await Open(host, records);
+        memory.Scope = memory.Scopes[1];
+        host.Studio.Records.Gate.SetResult();
+        await Host.Until(() => records.Projects.Count == 3);
+        Assert.Equal("office", memory.Scope!.Id);
+        // Rời trang rồi quay lại cũng đọc lại danh sách.
+        host.Press(Key.E, RawInputModifiers.Control | RawInputModifiers.Shift);
+        host.Press(Key.L, RawInputModifiers.Control | RawInputModifiers.Shift);
+        await Host.Until(() => !records.IsLoading && !memory.IsReading);
+        Assert.Equal("office", memory.Scope!.Id);
+        // Đổi dự án ở thẻ Hỏi thì kho lại theo dự án.
+        records.ShowAsk();
+        records.Project = records.Projects[2];
+        Assert.Equal("projects/DA03", memory.Scope!.Id);
+    }, prepare: host => host.Launcher.Local.Add(Tool(host)), page: AppPage.Launch);
+
+    [Fact]
+    public Task Pasted_lines_all_reach_the_question() => Run(async (host, records) =>
+    {
+        records.Question = "Hỏi: ";
+        host.Find<TextBox>("QuestionBox").CaretIndex = 5;
+        await host.Window.Clipboard!.SetTextAsync("D21 dùng bảo ôn nào?\r\nD25 dùng bảo ôn nào?\nD27?");
+        host.Press(Key.V, RawInputModifiers.Control);
+        await Host.Until(() => records.Question.Length > 5);
+        Assert.Equal("Hỏi: D21 dùng bảo ôn nào? D25 dùng bảo ôn nào? D27?", records.Question);
+        host.Press(Key.Z, RawInputModifiers.Control);
+        Assert.Equal("Hỏi: ", records.Question);
+    });
+
+    [Fact]
+    public Task A_long_memory_shows_the_newest_and_says_so() => Run(async (host, records) =>
+    {
+        for (int i = 4; i <= 200; i++)
+        {
+            var item = host.Studio.Records.Memory[^1].DeepClone().AsObject();
+            item["id"] = i;
+            host.Studio.Records.Memory.Insert(0, item);
+        }
+        var memory = await Open(host, records);
+        Assert.Equal((50, 200L), (memory.Items.Count, memory.Items[0].Id));
+        Assert.Contains("50 mục mới nhất", memory.Note);
+    });
+
+    [Fact]
+    public Task A_stored_draft_is_seen_even_after_filtering() => Run(async (host, records) =>
+    {
+        var memory = await Open(host, records);
+        memory.Filter = "quat";
+        await Host.Until(() => memory.Items.Count == 1);
+        memory.Draft();
+        (memory.Topic, memory.Body, memory.Source) = ("Van gió", "b", "c");
+        int calls = host.Studio.Records.Calls.Count;
+        await memory.StoreAsync();
+        Assert.Equal(("", "Van gió"), (memory.Filter, memory.Items[0].Topic));
+        // Xoá ô lọc không làm đọc danh sách thêm lần nữa.
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal(calls + 2, host.Studio.Records.Calls.Count);
+    });
+
+    [Fact]
+    public Task Closing_the_app_does_not_cut_a_write() => Run(async (host, records) =>
+    {
+        var memory = await Open(host, records);
+        memory.Draft();
+        (memory.Topic, memory.Body, memory.Source) = ("a", "b", "c");
+        host.Studio.Records.Held = "add";
+        var writing = memory.StoreAsync();
+        host.Model.Shutdown();
+        Assert.Equal(0, host.Studio.Records.Stopped);
+        host.Studio.Records.Gate.SetResult();
+        await writing;
+        Assert.Equal(4, host.Studio.Records.Memory.Count);
+    });
+
     // ---- Hợp đồng với launcher/records.py thật ----
 
     /// <summary>
@@ -697,6 +872,10 @@ public class RecordsTests
         Assert.Null(records.Problem);
         Assert.StartsWith("Qwen3.5 4B", records.About);
         Assert.Contains("Chưa đăng ký", records.Project!.Reason);
+        records.ShowMemory();
+        await Host.Until(() => records.Memory.HasProblem);
+        Assert.Contains("thẻ Hỏi", records.Memory.Problem);
+        records.ShowAsk();
         await records.RegisterAsync();
         Assert.Contains("connect_qwen.py Demo", records.Project.Reason);
         await foreach (var _ in engine.RunAsync("quyen", ["cap-quyen"], null, CancellationToken.None)) { }

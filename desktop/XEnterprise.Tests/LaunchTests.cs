@@ -102,6 +102,15 @@ public class LaunchTests
     });
 
     [Fact]
+    public Task A_new_machine_is_not_told_that_nothing_matches() => Run((host, launch) =>
+    {
+        Assert.Empty(launch.Rows);
+        Assert.False(launch.NothingFound);
+        launch.Search = "x";
+        Assert.True(launch.NothingFound);
+    }, host => host.Launcher.Local.Add(ServerTests.Qwen(@"C:\ai\AI.ps1")));
+
+    [Fact]
     public Task Enter_opens_the_usual_way_and_only_touches_the_time() => Run(async (host, launch) =>
     {
         var before = Config(host);

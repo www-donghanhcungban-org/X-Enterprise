@@ -60,8 +60,9 @@ public sealed partial class RecordsViewModel : ObservableObject
         folder = Path.Combine(root, "workspaces", "projects");
         if (shown) return;
         shown = true;
-        if (Projects.Count == 0) _ = LoadAsync();
         if (IsMemory) Memory.Enter();
+        // Thư mục dự án có thể vừa được thêm hoặc bỏ.
+        _ = LoadAsync();
     }
 
     /// <summary>Rời trang hoặc đóng ứng dụng: dừng hẳn việc đang chạy, câu trả lời đã có thì giữ.</summary>

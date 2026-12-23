@@ -92,7 +92,11 @@ def read(root, project, name, question):
 def entries(scope, find=""):
     """Every entry of the scope, newest first. `digest` covers exactly what the person sees."""
     words = knowledge.normalized(find).split()
-    for row in Memory(data_dir() / "memory").history(scope):
+    try:
+        rows = Memory(data_dir() / "memory").history(scope)
+    except ScopeUnavailable as problem:
+        raise ValueError(f"{problem} Sang thẻ Hỏi, chọn dự án rồi bấm Đăng ký.") from None
+    for row in rows:
         text = knowledge.normalized(f"{row['topic']} {row['body']} {row['source']}")
         if all(word in text for word in words):
             item = {key: row[key] for key in SHOWN}

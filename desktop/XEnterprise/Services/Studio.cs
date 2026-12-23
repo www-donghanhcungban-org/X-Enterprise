@@ -52,6 +52,9 @@ public sealed partial class LocalStudio : IStudio
     internal static readonly string? Root = FindRoot(AppContext.BaseDirectory);
     internal static bool HasPython => Root is not null && File.Exists(Path.Combine(Root, ".venv", "Scripts", "python.exe"));
 
+    /// <summary>Nơi chạy các mô-đun launcher. Bài kiểm đổi chỗ này để chạy mô-đun giả bằng Python thật.</summary>
+    internal string? Home { get; init; } = Root;
+
     internal static string? FindRoot(string start)
     {
         for (var folder = new DirectoryInfo(start); folder is not null; folder = folder.Parent)
@@ -73,18 +76,30 @@ public sealed partial class LocalStudio : IStudio
         _ = Task.Run(Sweep, CancellationToken.None);
         var start = new ProcessStartInfo(python)
         {
-            WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true,
+            WorkingDirectory = Home, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (string argument in new[] { "-X", "utf8", "-m", "launcher." + tool, "--json" }.Concat(arguments)) start.ArgumentList.Add(argument);
         start.Environment["TEMP"] = start.Environment["TMP"] = scratch;
         using var process = new Process { StartInfo = start };
+        using var job = new ProcessJob();
+        void Kill()
+        {
+            try
+            {
+                // Người dùng dừng thì cả những chương trình bộ máy đã mở cũng dừng, dù chính nó vừa thoát.
+                if (cancel.IsCancellationRequested && job.Terminate()) return;
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+            }
+            // Tiến trình chưa kịp chạy hoặc vừa tự thoát.
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { }
+        }
         // Dừng ngay trong lệnh hủy: lúc đóng ứng dụng, phần finally bên dưới không còn cơ hội chạy.
-        using var stop = cancel.Register(() => Kill(process));
+        using var stop = cancel.Register(Kill);
         try
         {
-            try { process.Start(); }
+            try { process.Start(); job.Add(process); }
             catch (System.ComponentModel.Win32Exception ex) { throw new StudioProblem("Chưa chạy được Python của dự án: " + ex.Message); }
             string lastError = "";
             process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) lastError = e.Data; };
@@ -110,16 +125,9 @@ public sealed partial class LocalStudio : IStudio
         }
         finally
         {
-            Kill(process);
+            Kill();
             _ = Task.Run(() => Remove(scratch), CancellationToken.None);
         }
-    }
-
-    static void Kill(Process process)
-    {
-        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-        // Tiến trình chưa kịp chạy hoặc vừa tự thoát.
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
     /// <summary>Xoá thư mục tạm. Tiến trình dùng GPU nhả tệp chậm vài giây sau khi bị dừng, nên phải thử lại.</summary>

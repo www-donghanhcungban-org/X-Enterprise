@@ -119,7 +119,7 @@ public sealed partial class LaunchViewModel : ObservableObject
 
     /// <summary>Tiêu đề nhóm và dự án, theo thứ tự hiển thị.</summary>
     public ObservableCollection<object> Rows { get; } = [];
-    public bool NothingFound => Rows.Count == 0 && projects.Count + tools.Count > 0;
+    public bool NothingFound => Rows.Count == 0 && Search.Trim().Length > 0;
 
     [ObservableProperty]
     public partial string Search { get; set; } = "";

@@ -61,7 +61,8 @@ public sealed partial class MemoryItem(long id, string state, string topic, stri
 /// <summary>Thẻ Bộ nhớ: xem, soạn nháp, duyệt, bỏ và thu hồi. Chỉ người dùng máy này duyệt được, trợ lý thì không.</summary>
 public sealed partial class MemoryViewModel : ObservableObject
 {
-    const int MostShown = 200;
+    // Danh sách không ảo hoá: 200 mục làm giao diện đứng hơn một giây.
+    const int MostShown = 50;
 
     static readonly MemoryScope[] Shared = [new("global", "Chung cho mọi dự án"), new("office", "Tài liệu văn phòng")];
 
@@ -78,7 +79,7 @@ public sealed partial class MemoryViewModel : ObservableObject
         writing = new(studio);
         this.toast = toast;
         foreach (var scope in Shared) Scopes.Add(scope);
-        Scope = Scopes[0];
+        Scope = followed = Scopes[0];
     }
 
     internal TimeSpan Pause { get; set; } = TimeSpan.FromMilliseconds(350);
@@ -130,21 +131,33 @@ public sealed partial class MemoryViewModel : ObservableObject
     internal void Know(IEnumerable<string> projects)
     {
         string[] names = [.. projects];
-        foreach (var gone in Scopes.Skip(Shared.Length).Where(scope => !names.Contains(scope.Id["projects/".Length..])).ToArray()) Scopes.Remove(gone);
+        // Đang soạn thì giữ kho của bản nháp dù thư mục dự án không còn, để nó không sang kho chung.
+        foreach (var gone in Scopes.Skip(Shared.Length).Where(scope => !(IsDrafting && scope == Scope) && !names.Contains(scope.Id["projects/".Length..])).ToArray()) Scopes.Remove(gone);
         foreach (string name in names) if (ScopeOf(name) is null) Scopes.Add(new("projects/" + name, "Dự án " + name));
-        if (project is not null) Follow(project);
+        Follow();
         Scope ??= Scopes[0];
     }
 
     MemoryScope? ScopeOf(string name) => Scopes.FirstOrDefault(scope => scope.Id == "projects/" + name);
 
+    /// <summary>Dự án vừa chọn ở thẻ Hỏi mà kho chưa theo, vì danh sách dự án chưa về.</summary>
     string? project;
+    /// <summary>Kho do trang tự chọn. Kho đang chọn khác thế này là người dùng đã tự chọn.</summary>
+    MemoryScope? followed;
 
     /// <summary>Theo dự án vừa chọn ở thẻ Hỏi. Đang soạn dở thì ở nguyên, để bản nháp không sang nhầm kho.</summary>
     internal void Follow(string? name)
     {
         project = name;
-        if (name is not null && !IsDrafting && ScopeOf(name) is { } scope) Scope = scope;
+        Follow();
+    }
+
+    void Follow()
+    {
+        if (project is null || IsDrafting || ScopeOf(project) is not { } scope) return;
+        project = null;
+        // Danh sách dự án về muộn thì không giành lại kho người dùng vừa chọn ở thẻ này.
+        if (!shown || Scope is null || Scope == followed) Scope = followed = scope;
     }
 
     // ---- Danh sách ----
@@ -201,7 +214,7 @@ public sealed partial class MemoryViewModel : ObservableObject
 
     /// <summary>Đang ghi. Mỗi lúc một lần ghi, và không dừng giữa chừng.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StoreCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StoreCommand), nameof(SuggestCommand))]
     public partial bool IsWriting { get; private set; }
 
     [RelayCommand]
@@ -298,7 +311,14 @@ public sealed partial class MemoryViewModel : ObservableObject
         IsDrafting = false;
         var (topic, body, source, from, scope) = (Topic, Body, Source, Base, Scope);
         if ((topic + body + source).Trim().Length > 0)
-            toast("Đã bỏ bản nháp đang soạn.", "Sửa tiếp", () => { Scope = scope; Fill(topic, body, source, from); });
+            toast("Đã bỏ bản nháp đang soạn.", "Sửa tiếp", () =>
+            {
+                if (IsWriting) return;
+                CancelDraft();
+                if (scope is not null && !Scopes.Contains(scope)) Scopes.Add(scope);
+                Scope = scope;
+                Fill(topic, body, source, from);
+            });
     }
 
     bool CanStore => !IsWriting && Topic.Trim().Length > 0 && Body.Trim().Length > 0 && Source.Trim().Length > 0;
@@ -314,12 +334,16 @@ public sealed partial class MemoryViewModel : ObservableObject
             return;
         }
         DraftProblem = null;
+        StopThinking();
         IsWriting = true;
         string text = JsonSerializer.Serialize(new Dictionary<string, object> { ["topic"] = Topic, ["body"] = Body, ["source"] = Source, ["base"] = from });
         var reply = await writing.RunAsync(text, "memory", "add", scope.Id);
         IsWriting = false;
         if (reply is not { Problem: null }) { DraftProblem = reply?.Problem; return; }
         IsDrafting = false;
+        // Nháp mới phải thấy được trong danh sách. Danh sách đọc lại ngay dưới đây, nên bỏ lượt chờ ngừng gõ.
+        Filter = "";
+        typed++;
         toast("Đã ghi nháp #" + reply.Lines.Select(line => RecordEngine.Number(line, "id")).FirstOrDefault() + ". Xem lại rồi duyệt.", null, null);
         if (shown) await LoadAsync();
     }
@@ -341,7 +365,7 @@ public sealed partial class MemoryViewModel : ObservableObject
     public partial bool IsThinking { get; private set; }
 
     /// <summary>Chỉ gợi ý vào kho của đúng dự án vừa hỏi, và khi câu trả lời có căn cứ.</summary>
-    bool CanSuggest => !IsThinking && answer is { IsUnsure: false } && Scope?.Id == "projects/" + answered;
+    bool CanSuggest => !IsThinking && !IsWriting && answer is { IsUnsure: false } && Scope?.Id == "projects/" + answered;
 
     [RelayCommand(CanExecute = nameof(CanSuggest), AllowConcurrentExecutions = true)]
     public async Task SuggestAsync()
@@ -355,10 +379,15 @@ public sealed partial class MemoryViewModel : ObservableObject
         if (await thinking.RunAsync(JsonSerializer.Serialize(new Dictionary<string, string> { ["answer"] = text }), "memory", "suggest") is not { } reply) return;
         IsThinking = false;
         if (reply.Problem is not null) { DraftProblem = reply.Problem; return; }
-        string before = Body;
+        var (before, source) = (Body, Source);
         Body = reply.Lines.Select(line => RecordEngine.Text(line, "body")).FirstOrDefault() ?? "";
-        if (Source.Trim().Length == 0 && from.Sources.FirstOrDefault(source => source.HasFile) is { } place) Source = "file:" + place.File + "#" + place.Line;
-        if (before.Trim().Length > 0) toast("Đã thay nội dung bằng gợi ý của Qwen.", "Hoàn tác", () => Body = before);
+        if (Source.Trim().Length == 0 && from.Sources.FirstOrDefault(one => one.HasFile) is { } place) Source = "file:" + place.File + "#" + place.Line;
+        string filled = Source;
+        if (before.Trim().Length > 0) toast("Đã thay nội dung bằng gợi ý của Qwen.", "Hoàn tác", () =>
+        {
+            Body = before;
+            if (Source == filled) Source = source;
+        });
     }
 
     [RelayCommand]
