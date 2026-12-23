@@ -7,7 +7,7 @@ from contextlib import closing
 from xmcp.auth import authenticate, issue_agent
 from xmcp.config import data_dir, db_path
 from xmcp.protection import protect
-from xmcp.store import Store
+from xmcp.store import Store, StoreError
 
 
 def enroll(projects):
@@ -37,4 +37,7 @@ def enroll(projects):
 
 
 if __name__ == "__main__":
-    enroll(sys.argv[1:])
+    try:
+        enroll(sys.argv[1:])
+    except StoreError as exc:
+        sys.exit(f"lỗi: {exc}")

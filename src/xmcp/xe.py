@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import argparse
 import os
+import sqlite3
 from pathlib import Path
 
 from .config import data_dir, validate_listen
 from .enterprise import administer, initialize, register
-from .store import Store
+from .store import Store, StoreError
 
 
 def main() -> None:
@@ -28,7 +29,10 @@ def main() -> None:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8931)
     args = parser.parse_args()
-    store = Store.open(data_dir() / "xe.db")
+    try:
+        store = Store.open(data_dir() / "xe.db", upgrade=True)
+    except (OSError, sqlite3.Error, StoreError) as exc:
+        parser.error(str(exc))
     try:
         initialize(store)
         if args.action == "serve":

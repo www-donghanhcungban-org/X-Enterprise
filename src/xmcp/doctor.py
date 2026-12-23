@@ -6,6 +6,7 @@ Chỉ đọc. Không đọc nội dung token, không gọi model, không ghi fil
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import platform
@@ -16,12 +17,12 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
+from .cad_bridge import APP_PORTS, XMCP_PORTS
 from .config import environ_subset
 
 MIN_PYTHON = (3, 13)
-BRIDGES = {"revit": 8765, "autocad": 8766}
 AI_CLIS = ("claude", "codex", "agy", "gemini", "hermes")
 WIN_SKIP_PROFILES = {"public", "default", "default user", "all users", "desktop.ini"}
 AUTODESK_NAME = re.compile(r"^(AutoCAD LT|AutoCAD|Revit) (\d{4})")
@@ -72,11 +73,20 @@ def _run(argv: Sequence[str], timeout: float) -> RunResult | None:
     resolved = which(argv[0]) or argv[0]
     try:
         done = subprocess.run(  # noqa: S603 - argv cố định, không qua shell
-            [resolved, *argv[1:]], capture_output=True, text=True, timeout=timeout, check=False
+            [resolved, *argv[1:]], capture_output=True, timeout=timeout, check=False
         )
     except (OSError, subprocess.SubprocessError):
         return None
-    return RunResult(done.returncode, (done.stdout or done.stderr or "").strip())
+    return RunResult(done.returncode, _decode(done.stdout or done.stderr or b"").strip())
+
+
+def _decode(raw: bytes) -> str:
+    """Công cụ của Windows như schtasks ghi theo bảng mã của máy, không phải UTF-8."""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("oem" if os.name == "nt" else "latin-1", "replace")
+    return text.replace("\r\n", "\n")
 
 
 def _listdir(path: str) -> list[str]:
@@ -299,6 +309,10 @@ def _check_dhcb_install(env: Env, rep: Report, appdata: str) -> None:
         for y in SUPPORTED_YEARS
         if any("dhcb" in n.lower() for n in env.listdir(f"{appdata}/Autodesk/Revit/Addins/{y}"))
     )
+    own = env.exists(f"{appdata}/Autodesk/ApplicationPlugins/XmcpBridge.bundle")
+    rep.add(
+        "xmcp-addin", OK if own else INFO, "Add-in X-MCP cho AutoCAD: " + ("đã cài" if own else "chưa cài")
+    )
     parts = [
         "AutoCAD bundle: "
         + (", ".join(acad_years) if acad_years else "có" if env.exists(bundle) else "không"),
@@ -335,11 +349,13 @@ def _check_bridges(env: Env, rep: Report, host: str, timeout: float) -> dict[str
     """Thử `GET /health` (không cần token). Trả {app: host_ip đã tới được}."""
     reached: dict[str, str] = {}
     if host not in ("windows", "wsl"):
-        rep.add("bridge", INFO, "Bridge Dhcb-Tools", "bỏ qua: không ở Windows hoặc WSL")
+        rep.add("bridge", INFO, "Bridge CAD", "bỏ qua: không ở Windows hoặc WSL")
         return reached
-    for app, port in BRIDGES.items():
+    for app, port in sorted(APP_PORTS.items(), reverse=True):
         outcomes = []
-        for ip in _bridge_hosts(env, host, timeout):
+        # Add-in riêng của X-MCP trước, Dhcb-Tools sau, đúng thứ tự hub chọn.
+        ports = [p for p in (XMCP_PORTS.get(app), port) if p]
+        for ip, port in ((ip, p) for p in ports for ip in _bridge_hosts(env, host, timeout)):
             res = env.http_get(f"http://{ip}:{port}/health", timeout)
             if res.status == 200:
                 reached[app] = ip
@@ -396,6 +412,27 @@ def _check_ai_launch(env: Env, rep: Report, host: str) -> None:
     rep.add("ai-launch", OK, f"AI-Launch có {count} dự án", "T-012 nhập được file này")
 
 
+def _check_hub_task(env: Env, rep: Report, timeout: float) -> None:
+    """Tác vụ XMCP-Hub chạy từ bản nào. Khác bản đang gọi lệnh thì các sửa mới chưa tới AI đang dùng hub."""
+    task = env.run(["schtasks", "/Query", "/TN", "XMCP-Hub", "/XML"], timeout)
+    if task is None or task.code:
+        rep.add("hub-task", INFO, "Chưa đăng ký tác vụ XMCP-Hub", "hub chỉ chạy khi gọi `xmcp serve`")
+        return
+    found = re.search(r'([^">]+chay_hub\.pyw)', html.unescape(task.stdout.replace("\0", "")))
+    if not found or re.search("[?\ufffd]", found[1]):  # chữ có dấu mà bảng mã của máy không ghi được
+        rep.add("hub-task", INFO, "Không đọc được đường dẫn của tác vụ XMCP-Hub", "xem trong Task Scheduler")
+        return
+    script = PureWindowsPath(found[1])
+    base = script.parent.parent if script.parent.name.lower() == "scripts" else script.parent
+    same = PureWindowsPath(__file__).is_relative_to(base)
+    rep.add(
+        "hub-task",
+        OK if same else WARN,
+        "Tác vụ XMCP-Hub chạy " + ("cùng bản này" if same else "một bản khác"),
+        "" if same else f"{base}; các sửa ở bản này chưa có tác dụng với hub đang chạy",
+    )
+
+
 def suggest(host: str, reached: dict[str, str], wsl_mode: str, have_win_python: bool) -> dict[str, str]:
     if host == "windows":
         return {
@@ -437,6 +474,8 @@ def run_doctor(env: Env | None = None, timeout: float = 3.0) -> Report:
             rep.add("win-profile", WARN, "Không chọn được hồ sơ Windows", note)
     have = _check_autodesk(env, rep, host)
     reached = _check_bridges(env, rep, host, timeout)
+    if host == "windows":
+        _check_hub_task(env, rep, timeout)
     if host in ("windows", "wsl"):
         _check_ai_launch(env, rep, host)
         if not any(have.values()) and not reached:

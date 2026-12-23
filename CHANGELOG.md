@@ -29,6 +29,9 @@
 
 ### Fixed
 
+- Kho dữ liệu của hub được sao lại trước khi nâng lược đồ, không ghi đè bản sao cũ. Chỉ `xmcp serve` mới nâng, sau khi đã giữ được cổng. Trước đây một lệnh lẻ từ bản mới cũng nâng kho, làm hub cũ đang chạy không khởi động lại được.
+- Hook commit không ở chế độ chặn thì không bao giờ làm hỏng `git commit`. Hook đã cài cần tạo lại bằng `xmcp precommit-hook`.
+- `xmcp doctor` kiểm add-in riêng ở cổng 8776 và báo khi tác vụ Windows chạy hub từ một bản khác.
 - `text_replace` giữ nguyên mã thụt lề, tab và mã ký tự như `\U+2205` trong MText. Trước đây số nằm trong mã cũng bị thay.
 - `block_quantity` và lệnh đọc DXF đếm đủ số block trong mảng MINSERT. Trước đây mỗi mảng chỉ tính là một. Cần cài lại add-in; kết quả không có `minsertArrays` là từ add-in cũ. Lệnh đọc DXF không còn đếm block nằm ở layout giấy.
 - Đơn vật tư ghi `1.110` dạng chữ, ở cột hay trong mô tả, được gắn cờ để kiểm, không còn đọc thành 1,11 hay 1. Thân ống có cạnh dưới 50 mm và dòng chỉ có kích thước mà một ô đọc không ra cũng được gắn cờ.

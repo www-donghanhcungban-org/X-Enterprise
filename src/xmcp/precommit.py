@@ -113,5 +113,6 @@ def render_git_hook(repo: str, *, strict: bool = False) -> str:
         "#!/bin/sh\n"
         "# Hook tuỳ chọn của X-MCP: cảnh báo khi commit vào vùng AI khác đang giữ.\n"
         f"# Cần biến môi trường XMCP_TOKEN và `xmcp` trên PATH. {'Chế độ chặn.' if strict else 'Chỉ cảnh báo, không chặn.'}\n"
-        f"exec xmcp precommit --repo {slug}{flag}{tail}\n"
+        # `exec` thay luôn shell nên `|| true` phía sau sẽ không bao giờ chạy.
+        f"{'exec ' if strict else ''}xmcp precommit --repo {slug}{flag}{tail}\n"
     )
