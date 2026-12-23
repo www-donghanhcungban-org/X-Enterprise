@@ -518,8 +518,10 @@ public sealed partial class MainViewModel : ObservableObject
     public void RunToast()
     {
         Toast = null;
-        toastRun?.Invoke();
+        // Việc vừa chạy có thể hiện thông báo mới kèm nút của nó.
+        var run = toastRun;
         toastRun = null;
+        run?.Invoke();
     }
 
     void Save(bool succeeded)

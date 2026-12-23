@@ -124,7 +124,7 @@
       </StackPanel>
 
       <!-- Thêm hoặc sửa -->
-      <ContentControl Content="{Binding Editor}" IsVisible="{Binding IsEditing}" HorizontalContentAlignment="Stretch">
+      <ContentControl Content="{Binding Editor}" IsVisible="{Binding ShowEditor}" HorizontalContentAlignment="Stretch">
         <ContentControl.ContentTemplate>
           <DataTemplate DataType="l:ProjectEditor">
             <StackPanel Spacing="16">

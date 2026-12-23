@@ -55,6 +55,7 @@ public class LaunchTests
 
     static Task Run(Func<Host, LaunchViewModel, Task> test, Action<Host>? prepare = null, double width = 1180) => Host.Run(async host =>
     {
+        host.Model.Launch.Pause = TimeSpan.FromMilliseconds(50);
         await test(host, host.Model.Launch);
     }, width: width, prepare: prepare ?? (host => Seed(host)), page: AppPage.Launch);
 
@@ -115,6 +116,13 @@ public class LaunchTests
     [Fact]
     public Task A_second_press_waits_for_the_first() => Run(async (host, launch) =>
     {
+        // Mở xong tức thì vẫn không nhận lần bấm thứ hai của một cú bấm đúp.
+        launch.Pause = TimeSpan.FromMilliseconds(300);
+        var quick = launch.OpenAsync(OpenMode.Terminal);
+        await launch.OpenDefaultAsync(launch.Selected!);
+        await quick;
+        Assert.Single(host.Launcher.Opened);
+        host.Launcher.Opened.Clear();
         host.Launcher.Gate = new TaskCompletionSource();
         var first = launch.OpenAsync(OpenMode.Terminal);
         Assert.False(launch.OpenCommand.CanExecute(OpenMode.Terminal));
@@ -222,6 +230,85 @@ public class LaunchTests
         Assert.Equal("X-Hub", launch.Selected!.Name);
     });
 
+    static void Outside(Host host, Action<JsonNode> change)
+    {
+        var config = Config(host);
+        change(config["projects"]![0]!);
+        File.WriteAllText(ConfigFile(host), config.ToJsonString());
+    }
+
+    [Fact]
+    public Task Only_changed_fields_are_written_over_an_outside_edit() => Run(async (host, launch) =>
+    {
+        Outside(host, project => { project["name"] = "Tên ở nơi khác"; project["commands"]![1]!["command"] = "npm run moi"; });
+        launch.ToggleFavorite();
+        var saved = Entry(host, "x-hub");
+        Assert.Equal("Tên ở nơi khác", (string)saved["name"]!);
+        Assert.Equal("npm run moi", (string)saved["commands"]![1]!["command"]!);
+        Assert.True((bool)saved["favorite"]!);
+
+        launch.Edit();
+        Outside(host, project => project["commands"]![1]!["command"] = "npm run moi-nua");
+        launch.Editor!.Description = "Mô tả mới";
+        launch.Store();
+        Assert.False(launch.IsEditing);
+        Assert.Equal("npm run moi-nua", (string)Entry(host, "x-hub")["commands"]![1]!["command"]!);
+
+        // Lệnh được chạy là lệnh đang nằm trong tệp.
+        Outside(host, project => project["commands"]![1]!["command"] = "npm run cuoi");
+        await launch.OpenAsync(OpenMode.Command);
+        Assert.Equal(["Tên ở nơi khác terminal npm run cuoi đóng"], host.Launcher.Opened);
+    });
+
+    [Fact]
+    public Task Two_edits_of_one_field_stop_instead_of_overwriting() => Run((host, launch) =>
+    {
+        launch.Edit();
+        Outside(host, project => project["name"] = "Tên ở nơi khác");
+        launch.Editor!.Name = "Tên ở đây";
+        launch.Store();
+        Assert.True(launch.IsEditing);
+        Assert.Contains("vừa được sửa ở nơi khác", host.Model.Toast);
+        Assert.Equal("Tên ở nơi khác", (string)Entry(host, "x-hub")["name"]!);
+    });
+
+    [Fact]
+    public Task Undo_stays_until_it_works() => Run((host, launch) =>
+    {
+        launch.Remove();
+        using (new Mutex(false, ProjectBook.MutexName(host.LaunchFolder))) host.Model.RunToast();
+        Assert.Equal("Hoàn tác", host.Model.ToastAction);
+        host.Model.RunToast();
+        Assert.Equal("X-Hub", launch.Selected!.Name);
+    });
+
+    [Fact]
+    public Task Enter_opens_right_after_a_click_in_the_list_and_again() => Run(async (host, launch) =>
+    {
+        Click(host, host.Window.GetVisualDescendants().OfType<Button>().First(button => button.DataContext is ProjectRow { Name: "Bản vẽ" }));
+        for (int i = 1; i <= 2; i++)
+        {
+            host.Press(Key.Enter);
+            await Host.Until(() => host.Launcher.Opened.Count == i && launch.Working is null);
+        }
+        Assert.All(host.Launcher.Opened, opened => Assert.Equal("Bản vẽ terminal - đóng", opened));
+    });
+
+    [Fact]
+    public Task Escape_closes_the_open_choice_first() => Run((host, launch) =>
+    {
+        launch.Edit();
+        Host.Settle();
+        var box = host.Window.GetVisualDescendants().OfType<ComboBox>().First(box => box.IsEffectivelyVisible);
+        box.Focus();
+        box.IsDropDownOpen = true;
+        host.Press(Key.Escape);
+        Assert.True(launch.IsEditing);
+        Assert.False(box.IsDropDownOpen);
+        host.Press(Key.Escape);
+        Assert.False(launch.IsEditing);
+    });
+
     [Fact]
     public Task Favourites_move_to_the_top_group() => Run((_, launch) =>
     {
@@ -236,7 +323,7 @@ public class LaunchTests
         string before = File.ReadAllText(ConfigFile(host));
         using var other = new Mutex(false, ProjectBook.MutexName(host.LaunchFolder));
         launch.ToggleFavorite();
-        Assert.StartsWith("Bản X-Launch riêng đang mở", host.Model.Toast);
+        Assert.StartsWith("Bản X-Launch riêng đang chạy", host.Model.Toast);
         host.Model.Toast = null;
         await launch.OpenAsync(OpenMode.Terminal);
         Assert.Single(host.Launcher.Opened);
@@ -249,6 +336,8 @@ public class LaunchTests
     [InlineData("[]")]
     [InlineData("""{"version":2,"projects":[]}""")]
     [InlineData("""{"version":1,"projects":[{"id":5}]}""")]
+    [InlineData("""{"version":1,"projects":[{"id":"a","id":"a"}]}""")]
+    [InlineData("""{"version":1,"projects":[],"settings":{"terminal":"auto","terminal":"auto"}}""")]
     public Task A_broken_file_is_reported_and_left_alone(string text) => Run((host, launch) =>
     {
         Assert.Contains("Tệp được giữ nguyên", launch.Problem);
@@ -309,6 +398,94 @@ public class LaunchTests
         host.Model.Options.ThemeIndex = 0;
     }, width: width);
 
+    // ---- Luật của tệp chung. Các con số lấy từ launcher/backend/App.cs, không lấy từ mã đang kiểm ----
+
+    static Project Good => new("a", "Tên", "/a", "", "", false, OpenMode.Terminal, [new("c", "Lệnh", "true")], "c", null);
+    static IReadOnlyList<ProjectCommand> Many(int count) => [.. Enumerable.Range(0, count).Select(i => new ProjectCommand("c" + i, "Lệnh", "true"))];
+
+    public static TheoryData<string, bool> Limits => new()
+    {
+        { "id 80", true }, { "id 81", false }, { "id _a", false }, { "id a b", false }, { "name 80", true }, { "name 81", false }, { "name 0", false }, { "name dòng", false },
+        { "description 400", true }, { "description 401", false }, { "path 2048", true }, { "path 2049", false }, { "path dòng", false }, { "path ~", true }, { "path ~a", false }, { "path C:", false },
+        { "distro 128", true }, { "distro 129", false }, { "distro -x", false }, { "distro a;b", false }, { "distro a/b", false }, { "distro a\\b", false }, { "distro a\"b", false },
+        { "label 60", true }, { "label 61", false }, { "label 0", false }, { "command 8192", true }, { "command 8193", false }, { "command nul", false },
+        { "commands 24", true }, { "commands 25", false }, { "commands 0", false }, { "commands trùng", false }, { "default lạ", false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Limits))]
+    public void The_rules_match_the_old_app(string what, bool allowed)
+    {
+        string[] parts = what.Split(' ', 2);
+        string text = int.TryParse(parts[1], out int size) ? new string('a', size) : parts[1] switch { "dòng" => "/a\nb", "nul" => "a\0b", _ => parts[1] };
+        ProjectCommand command = Good.Commands[0];
+        Project project = parts[0] switch
+        {
+            "id" => Good with { Id = text },
+            "name" => Good with { Name = text },
+            "description" => Good with { Description = text },
+            "path" => Good with { Path = size > 0 ? "/" + text[1..] : text },
+            "distro" => Good with { Distro = text },
+            "label" => Good with { Commands = [command with { Label = text }] },
+            "command" => Good with { Commands = [command with { Command = text }] },
+            "default" => Good with { DefaultCommand = "khac" },
+            _ => Good with { Commands = parts[1] == "trùng" ? [command, command] : Many(size), DefaultCommand = parts[1] == "trùng" ? "c" : "c0" },
+        };
+        if (allowed) ProjectBook.Check(project);
+        else Assert.Throws<LaunchProblem>(() => ProjectBook.Check(project));
+    }
+
+    static void InBook(Action<ProjectBook, string> test)
+    {
+        string folder = Directory.CreateTempSubdirectory("xe-so-").FullName;
+        try { test(new ProjectBook(folder), Path.Combine(folder, "config.json")); }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public void The_file_never_grows_past_what_the_old_app_reads() => InBook((book, file) =>
+    {
+        var heavy = Good with { Commands = [.. Many(24).Select(command => command with { Command = new string('x', 8000) })], DefaultCommand = "c0" };
+        for (int i = 0; i < 10; i++) book.Add(heavy with { Id = "p" + i });
+        string before = File.ReadAllText(file);
+        Assert.Contains("2 MB", Assert.Throws<LaunchProblem>(() => book.Add(heavy with { Id = "p10" })).Message);
+        Assert.Equal(before, File.ReadAllText(file));
+        Assert.Equal(10, book.Load().Projects.Count);
+    });
+
+    [Fact]
+    public void Two_hundred_projects_is_the_most_even_through_undo() => InBook((book, file) =>
+    {
+        var config = new JsonObject { ["version"] = 1, ["projects"] = new JsonArray([.. Enumerable.Range(0, 200).Select(i => (JsonNode)new JsonObject { ["id"] = "p" + i, ["name"] = "Tên", ["path"] = "/a", ["commands"] = new JsonArray(new JsonObject { ["id"] = "c", ["label"] = "Lệnh", ["command"] = "true" }) })]) };
+        File.WriteAllText(file, config.ToJsonString());
+        Assert.Throws<LaunchProblem>(() => book.Add(Good));
+        var restore = book.Remove("p5");
+        book.Add(Good);
+        Assert.Throws<LaunchProblem>(restore);
+        Assert.Equal(200, book.Load().Projects.Count);
+        // Thiếu lệnh mặc định vẫn là tệp hợp lệ với bản riêng.
+        book.Update(book.Load().Projects[0], book.Load().Projects[0] with { Favorite = true });
+        Assert.True(book.Load().Projects[0].Favorite);
+    });
+
+    [Fact]
+    public void Stray_spaces_are_trimmed_like_the_old_app() => InBook((book, _) =>
+    {
+        book.Add(Good with { Name = " Tên ", Distro = " Ubuntu ", Commands = [new("c", " Lệnh ", "true")] });
+        var saved = book.Load().Projects[0];
+        Assert.Equal(("Tên", "Ubuntu", "Lệnh"), (saved.Name, saved.Distro, saved.Commands[0].Label));
+        Assert.Throws<LaunchProblem>(() => book.Add(Good with { Id = "b", Name = "  " }));
+        Assert.Throws<LaunchProblem>(() => book.Add(Good with { Id = "b", Distro = " -x" }));
+    });
+
+    [Fact]
+    public void The_lock_has_the_very_name_the_old_app_holds()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Đường dẫn Windows");
+        // Tính riêng bằng Python: SHA-256 của đường dẫn viết thường, 24 ký tự đầu.
+        Assert.Equal(@"Local\AILaunch-1EB1FA2D9EF11FB387529C76", ProjectBook.MutexName(@"C:\Users\Tên\AppData\Roaming\AI-Launch"));
+    }
+
     // ---- Đường dẫn và lệnh ----
 
     [Theory]
@@ -318,6 +495,8 @@ public class LaunchTests
     [InlineData(@"C:\", "/mnt/c", null)]
     [InlineData(@"\\wsl.localhost\Ubuntu\home\ten\x", "/home/ten/x", "Ubuntu")]
     [InlineData(@"\\wsl$\Ubuntu-24.04", "/", "Ubuntu-24.04")]
+    [InlineData(@"\\wsl$\ -x\home", "/home", "-x")]
+    [InlineData(@"C:\a\ \", "/mnt/c/a", null)]
     [InlineData(" ~/du-an ", "~/du-an", null)]
     [InlineData("/home/ten", "/home/ten", null)]
     [InlineData("C:du-an", "C:du-an", null)]
@@ -381,24 +560,51 @@ public class LaunchTests
         }
     }
 
-    /// <summary>Chạy thật đoạn lệnh trong WSL, ẩn và chỉ đọc. Máy không có Ubuntu thì bỏ qua.</summary>
+    /// <summary>Chạy thật đoạn lệnh, ẩn và chỉ đọc: bằng bash của máy trên Linux, trong WSL trên Windows.</summary>
+    static (int Code, string Output) Bash(string script, string input = "")
+    {
+        bool windows = OperatingSystem.IsWindows();
+        Assert.SkipUnless(!windows || Environment.GetEnvironmentVariable("XE_REAL_WSL") == "1", "Cần XE_REAL_WSL=1");
+        string[] arguments = SystemLauncher.Arguments("Ubuntu", script, login: false);
+        Assert.Equal(["--distribution", "Ubuntu", "--exec", "bash", "-c"], arguments[..5]);
+        using var process = Process.Start(new ProcessStartInfo(windows ? "wsl.exe" : "bash", windows ? arguments : arguments[4..])
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8,
+        })!;
+        process.StandardInput.Write(input);
+        process.StandardInput.Close();
+        _ = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output);
+    }
+
+    [Fact]
+    public void An_empty_terminal_waits_for_commands_in_the_folder()
+    {
+        var (code, output) = Bash(SystemLauncher.Shell(Sample("/usr/share")), "pwd\nexit 3\n");
+        Assert.Equal(3, code);
+        Assert.Contains("/usr/share", output);
+    }
+
+    [Fact]
+    public void Keeping_the_window_open_leaves_a_shell_after_the_command()
+    {
+        var project = Sample("/usr/share", "exit 7");
+        var (code, output) = Bash(SystemLauncher.Run(project, project.Default!, keepOpen: true), "exit 5\n");
+        Assert.Equal(5, code);
+        Assert.Contains("ma thoat: 7", output);
+    }
+
     [Theory]
     [InlineData("/usr/share", "pwd; exit 7", "/usr/share\n", 7)]
     [InlineData("~", "[ \"$PWD\" = \"$HOME\" ] && printf '%s' \"nháy ' và \\\"\"", "nháy ' và \"", 0)]
     [InlineData("/khong/co/thu/muc", "echo sai", "", 44)]
     public void The_script_really_runs_in_wsl(string path, string command, string expected, int code)
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("XE_REAL_WSL") == "1", "Cần XE_REAL_WSL=1");
         var project = Sample(path, command);
-        using var process = Process.Start(new ProcessStartInfo("wsl.exe", SystemLauncher.Arguments("Ubuntu", SystemLauncher.Run(project, project.Default!, keepOpen: false), login: false))
-        {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8,
-        })!;
-        process.StandardInput.Close();
-        _ = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
-        string output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        Assert.Equal(code, process.ExitCode);
+        var (exit, output) = Bash(SystemLauncher.Run(project, project.Default!, keepOpen: false));
+        Assert.Equal(code, exit);
         Assert.Equal(expected, output.Split("\u001b[0m\n\n")[^1]);
     }
 }

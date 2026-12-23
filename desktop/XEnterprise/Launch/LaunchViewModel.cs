@@ -49,7 +49,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     partial void OnSearchChanged(string value) => Rebuild();
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasProblem), nameof(IsEmpty), nameof(ShowProject))]
+    [NotifyPropertyChangedFor(nameof(HasProblem), nameof(IsEmpty), nameof(ShowProject), nameof(ShowEditor))]
     public partial string? Problem { get; private set; }
     public bool HasProblem => Problem is not null;
     public bool IsEmpty => !HasProblem && Selected is null && Editor is null;
@@ -58,6 +58,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     [RelayCommand]
     public void Reload()
     {
+        var before = projects;
         try
         {
             (projects, options) = book.Load();
@@ -68,7 +69,8 @@ public sealed partial class LaunchViewModel : ObservableObject
             projects = [];
             Problem = ex.Message;
         }
-        Show(Selected?.Id);
+        // Dựng lại danh sách làm mất tiêu điểm bàn phím, nên chỉ làm khi có thay đổi.
+        if (projects.Count == 0 || projects.Count != before.Count || !projects.Zip(before).All(pair => pair.First.Same(pair.Second))) Show(Selected?.Id);
     }
 
     /// <summary>Chọn lại đúng dự án sau khi danh sách đổi. Lần đầu thì chọn dự án mở gần nhất.</summary>
@@ -149,6 +151,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(RunCommand))]
     public partial string? Working { get; private set; }
     bool IsIdle => Working is null;
+    internal TimeSpan Pause { get; set; } = TimeSpan.FromSeconds(1);
 
     [RelayCommand(CanExecute = nameof(IsIdle))]
     public Task OpenAsync(OpenMode mode) => Selected is { } project ? LaunchAsync(project, mode, project.Default) : Task.CompletedTask;
@@ -166,7 +169,13 @@ public sealed partial class LaunchViewModel : ObservableObject
     async Task LaunchAsync(Project project, OpenMode mode, ProjectCommand? command)
     {
         if (!IsIdle) return;
+        // Lấy bản mới nhất, để không chạy lệnh cũ khi tệp vừa được sửa ở nơi khác.
+        Reload();
+        if (projects.FirstOrDefault(found => found.Id == project.Id) is not { } fresh) { toast(Problem ?? "Dự án này không còn trong danh sách.", null, null); return; }
+        project = fresh;
+        if (command is { Id: var wanted } && (command = fresh.Commands.FirstOrDefault(found => found.Id == wanted)) is null && mode == OpenMode.Command) { toast("Lệnh này vừa bị bỏ.", null, null); return; }
         Working = "Đang mở " + project.Name + "…";
+        var settle = Task.Delay(Pause);
         string? folder = null;
         try
         {
@@ -178,12 +187,14 @@ public sealed partial class LaunchViewModel : ObservableObject
                 default: await launcher.TerminalAsync(project, mode == OpenMode.Command ? command : null, options); break;
             }
         }
-        catch (LaunchProblem ex) { toast(ex.Message, null, null); return; }
-        finally { Working = null; }
+        catch (LaunchProblem ex) { Working = null; toast(ex.Message, null, null); return; }
         // Không ghi được giờ mở thì dự án vẫn đã mở, không đáng báo lỗi.
         try { book.MarkOpened(project.Id, DateTimeOffset.UtcNow); Reload(); }
         catch (LaunchProblem) { }
         if (folder is not null) showFolder(folder);
+        // Terminal mở xong gần như tức thì. Chờ thêm để bấm đúp không mở hai cửa sổ.
+        else await settle;
+        Working = null;
     }
 
     // ---- Sửa danh sách ----
@@ -191,7 +202,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     [RelayCommand]
     public void ToggleFavorite()
     {
-        if (Selected is { } project) Try(() => book.Save(project with { Favorite = !project.Favorite }), project.Id);
+        if (Selected is { } project) Try(() => book.Update(project, project with { Favorite = !project.Favorite }), project.Id);
     }
 
     [RelayCommand]
@@ -200,22 +211,32 @@ public sealed partial class LaunchViewModel : ObservableObject
         if (Selected is not { } project) return;
         Action? restore = null;
         if (Try(() => restore = book.Remove(project.Id), null))
-            toast("Đã bỏ “" + project.Name + "” khỏi danh sách. Thư mục trên máy vẫn còn.", "Hoàn tác", () => Try(restore!, project.Id));
+            toast("Đã bỏ “" + project.Name + "” khỏi danh sách. Thư mục trên máy vẫn còn.", "Hoàn tác", () => Restore(restore!, project.Id));
+    }
+
+    void Restore(Action restore, string id)
+    {
+        try { restore(); }
+        // Chưa đưa lại được thì vẫn còn nút để thử tiếp.
+        catch (LaunchProblem ex) { toast(ex.Message, "Hoàn tác", () => Restore(restore, id)); return; }
+        Reload();
+        Show(id);
     }
 
     bool Try(Action change, string? show)
     {
         try { change(); }
-        catch (LaunchProblem ex) { toast(ex.Message, null, null); return false; }
+        catch (LaunchProblem ex) { toast(ex.Message, null, null); Reload(); return false; }
         Reload();
         Show(show);
         return true;
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditing), nameof(ShowProject), nameof(IsEmpty))]
+    [NotifyPropertyChangedFor(nameof(IsEditing), nameof(ShowEditor), nameof(ShowProject), nameof(IsEmpty))]
     public partial ProjectEditor? Editor { get; private set; }
     public bool IsEditing => Editor is not null;
+    public bool ShowEditor => IsEditing && !HasProblem;
 
     [RelayCommand]
     public void Edit() { if (Selected is { } project) Editor = new ProjectEditor(project); }
@@ -233,7 +254,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     {
         if (Editor is not { } editor) return;
         var project = editor.Read();
-        if (Try(() => book.Save(project), project.Id)) Editor = null;
+        if (Try(() => { if (editor.IsNew) book.Add(project); else book.Update(editor.Start, project); }, project.Id)) Editor = null;
     }
 
     /// <summary>Đóng phần sửa. Có thay đổi thì vẫn lấy lại được.</summary>
@@ -242,7 +263,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     {
         if (Editor is not { } editor) return;
         Editor = null;
-        if (editor.IsChanged) toast("Đã bỏ phần đang sửa.", "Sửa tiếp", () => Editor = editor);
+        if (editor.IsChanged) toast("Đã bỏ phần đang sửa.", "Sửa tiếp", () => { Cancel(); Editor = editor; });
     }
 }
 
@@ -261,6 +282,7 @@ public sealed partial class CommandDraft : ObservableObject
 public sealed partial class ProjectEditor : ObservableObject
 {
     readonly Project start, untouched;
+    internal Project Start => start;
 
     internal ProjectEditor(Project? project)
     {
@@ -304,7 +326,7 @@ public sealed partial class ProjectEditor : ObservableObject
         if (command.IsDefault && Commands.Count > 0) Commands[0].IsDefault = true;
     }
 
-    internal bool IsChanged => Read() is var now && (now with { Commands = untouched.Commands } != untouched || !now.Commands.SequenceEqual(untouched.Commands));
+    internal bool IsChanged => !Read().Same(untouched);
 
     internal Project Read()
     {
@@ -313,9 +335,9 @@ public sealed partial class ProjectEditor : ObservableObject
         return start with
         {
             // Chưa đặt tên thì lấy tên thư mục.
-            Name = name.Length > 0 ? name : path.Split('/')[^1].Trim('~'),
+            Name = name.Length > 0 ? name : path.Split('/')[^1].Trim('~', ' '),
             Path = path, Distro = distro ?? Distro.Trim(), Description = Description.Trim(), Mode = (OpenMode)Math.Max(0, ModeIndex),
-            Commands = [.. Commands.Select(command => new ProjectCommand(command.Id, command.Label.Trim(), command.Command.ReplaceLineEndings("\n")))],
+            Commands = [.. Commands.Select(command => new ProjectCommand(command.Id, command.Label.Trim(), command.Command.Replace("\r\n", "\n")))],
             DefaultCommand = Commands.FirstOrDefault(command => command.IsDefault)?.Id ?? "",
         };
     }

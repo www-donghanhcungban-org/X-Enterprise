@@ -11,13 +11,15 @@ public sealed partial class ProjectList : UserControl
 {
     public ProjectList() => InitializeComponent();
 
-    /// <summary>Đã chọn một dự án, để cửa sổ hẹp đóng thanh bên lại.</summary>
+    /// <summary>Đã chọn xong ở đây, tiêu điểm chuyển sang trang bên cạnh.</summary>
     public event EventHandler? Picked;
 
     LaunchViewModel? Model => DataContext as LaunchViewModel;
     static ProjectRow? RowOf(object? sender) => (sender as StyledElement)?.DataContext as ProjectRow;
 
     public void FocusSearch() => Dispatcher.UIThread.Post(() => { ProjectSearch.Focus(); ProjectSearch.SelectAll(); });
+
+    void OnAdd(object? sender, RoutedEventArgs e) => Picked?.Invoke(this, EventArgs.Empty);
 
     void OnSelect(object? sender, RoutedEventArgs e)
     {

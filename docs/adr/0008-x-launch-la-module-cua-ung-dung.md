@@ -9,7 +9,7 @@ X-Launch là ứng dụng riêng, viết bằng .NET Framework với giao diện
 ## Quyết định
 
 1. **Một thư mục mã riêng** ở `desktop/XEnterprise/Launch/`, gồm cấu hình, cách mở và giao diện. Phần còn lại của ứng dụng chỉ biết trang này qua `LaunchViewModel`.
-2. **Dùng chung `%APPDATA%\AI-Launch\config.json`** với bản riêng. Trang mới chỉ sửa trường nó hiểu và giữ nguyên các trường khác, nên hai bản thay nhau dùng được.
+2. **Dùng chung `%APPDATA%\AI-Launch\config.json`** với bản riêng. Trang mới chỉ ghi trường người dùng vừa đổi và giữ nguyên phần còn lại. Hai bản cùng sửa một trường thì trang mới dừng lại và báo.
 3. **Không ghi khi bản riêng đang mở.** Bản đó giữ cấu hình trong bộ nhớ và ghi đè cả tệp. Trang mới nhận ra nó qua đúng tên khoá (mutex) nó đang giữ. Lúc ấy vẫn mở được dự án, chỉ không lưu thay đổi.
 4. **Đường dẫn lưu theo kiểu Linux.** `C:\Du an` được lưu thành `/mnt/c/Du an`, vì bản riêng từ chối cả tệp cấu hình nếu gặp đường dẫn Windows. Trên màn hình vẫn hiện kiểu Windows.
 5. **Thư mục dự án mở trong trang Tệp**, không mở File Explorer.
@@ -28,5 +28,5 @@ Còn ở bản riêng: VPS, trò chuyện và nạp model qua `AI.ps1`, tải kh
 
 ## Hệ quả
 
-- Luật kiểm cấu hình nằm ở hai nơi (`launcher/backend/App.cs` và `ProjectBook.cs`) cho tới khi gỡ bản riêng. Đổi một bên thì phải đổi bên kia.
-- Đường lùi là xoá thư mục `Launch/` và phần nối trong `MainWindow`, `MainViewModel`. Cấu hình không đổi định dạng nên không cần chuyển ngược.
+- Luật kiểm cấu hình nằm ở hai nơi (`launcher/backend/App.cs` và `ProjectBook.cs`) cho tới khi gỡ bản riêng. Đổi một bên thì phải đổi bên kia. Bài kiểm ghi cứng các giới hạn và tên khoá của bản riêng.
+- Đường lùi là xoá thư mục `Launch/` và phần nối trong `MainWindow`, `MainViewModel`. Danh sách dự án không đổi định dạng nên không cần chuyển ngược. Trước khi lùi, chuyển sang trang khác rồi mới đóng ứng dụng: bản cũ gặp tên trang lạ thì đưa mọi cài đặt về mặc định.

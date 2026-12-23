@@ -7,7 +7,7 @@
              x:Class="XEnterprise.Launch.ProjectList"
              x:DataType="l:LaunchViewModel">
   <Grid RowDefinitions="Auto,Auto,*">
-    <Button Classes="row" Margin="8,6,8,2" Command="{Binding AddCommand}">
+    <Button Classes="row" Margin="8,6,8,2" Command="{Binding AddCommand}" Click="OnAdd">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <c:Icon Data="{StaticResource IconNew}" TextElement.Foreground="{DynamicResource Mint}" Weight="2" />
         <TextBlock Grid.Column="1" Text="Thêm dự án" Margin="10,0" Foreground="{DynamicResource Ink}" FontWeight="Medium" VerticalAlignment="Center" />

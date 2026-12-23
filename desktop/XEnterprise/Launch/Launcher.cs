@@ -30,13 +30,13 @@ public static partial class ProjectPath
     {
         string path = text.Trim().Trim('"').Trim();
         if (Share.Match(path) is { Success: true } share)
-            return (Slashes(share.Groups[2].Value) is { Length: > 0 } inside ? inside : "/", share.Groups[1].Value);
+            return (Slashes(share.Groups[2].Value) is { Length: > 0 } inside ? inside : "/", share.Groups[1].Value.Trim());
         if (Drive.Match(path) is { Success: true } drive)
             return (("/mnt/" + drive.Groups[1].Value.ToLowerInvariant() + "/" + Slashes(drive.Groups[2].Value)).TrimEnd('/'), null);
         return (path, null);
     }
 
-    static string Slashes(string path) => path.Replace('\\', '/').TrimEnd('/');
+    static string Slashes(string path) => path.Replace('\\', '/').TrimEnd('/', ' ');
 
     /// <summary>C:\… khi dự án nằm trên ổ Windows, null khi nằm trong Linux.</summary>
     public static string? Windows(string path) => Mounted.Match(path) is { Success: true } mounted
@@ -80,6 +80,8 @@ public sealed partial class SystemLauncher : ILauncher
 
         """;
 
+    internal static string Shell(Project project) => Enter(project.Path, hold: true) + "exec bash -i\n";
+
     internal static string Run(Project project, ProjectCommand command, bool keepOpen) => Enter(project.Path, hold: true) + $$"""
         printf '\033[38;2;121;230;181m[X-Launch] %s\033[0m\n\n' {{Quote(project.Name + " / " + command.Label)}}
         _ailaunch_command=$(printf '%s' {{Base64(command.Command)}} | base64 --decode)
@@ -102,7 +104,7 @@ public sealed partial class SystemLauncher : ILauncher
 
         """);
 
-    static string Base64(string text) => Convert.ToBase64String(Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\n")));
+    static string Base64(string text) => Convert.ToBase64String(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n")));
 
     /// <summary>Cả đoạn lệnh nằm trong base64, nên không có dấu chấm phẩy hay nháy nào lọt vào bộ đọc lệnh của Windows Terminal.</summary>
     internal static string[] Arguments(string distro, string script, bool login = true) =>
@@ -124,19 +126,25 @@ public sealed partial class SystemLauncher : ILauncher
     static string Wsl => Path.Combine(Environment.SystemDirectory, "wsl.exe") is var path && File.Exists(path) ? path
         : throw new LaunchProblem("Máy chưa có WSL. Cài Ubuntu cho WSL rồi thử lại.");
 
-    static string? WindowsTerminal =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "wt.exe") is var path && File.Exists(path) ? path : null;
+    static string? WindowsTerminal => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(folder => folder.Trim('"'))
+        .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps"))
+        .Where(Path.IsPathFullyQualified).Select(folder => Path.Combine(folder, "wt.exe")).FirstOrDefault(File.Exists);
 
     static async Task<string> DistroAsync(Project project)
     {
         if (project.Distro.Length > 0) return project.Distro;
-        var (code, output, _) = await HiddenAsync(["--list", "--verbose"], 5);
-        return code == 0 ? PickUbuntu(output) : "";
+        try
+        {
+            var (code, output, _) = await HiddenAsync(["--list", "--verbose"], 5);
+            return code == 0 ? PickUbuntu(output) : "";
+        }
+        // WSL đang khởi động thì trả lời chậm. Để nó tự chọn bản mặc định.
+        catch (LaunchProblem) { return ""; }
     }
 
     public async Task TerminalAsync(Project project, ProjectCommand? command, LaunchOptions options)
     {
-        string script = command is null ? Enter(project.Path, hold: true) + "exec bash -i\n" : Run(project, command, options.KeepOpen);
+        string script = command is null ? Shell(project) : Run(project, command, options.KeepOpen);
         string[] arguments = Arguments(await DistroAsync(project), script);
         string? terminal = options.Terminal == "console" || project.Distro.Contains(';') ? null : WindowsTerminal;
         if (options.Terminal == "windows-terminal" && terminal is null) throw new LaunchProblem("Máy chưa có Windows Terminal.");
@@ -197,8 +205,10 @@ public sealed partial class SystemLauncher : ILauncher
             await process.WaitForExitAsync(limit.Token);
             // Chương trình vừa mở (VS Code) có thể còn giữ ống dẫn sau khi bash đã xong.
             await Task.WhenAny(Task.WhenAll(output, error), Task.Delay(2000, limit.Token));
-            string problem = error.IsCompletedSuccessfully ? error.Result.Trim() : "";
-            return (process.ExitCode, output.IsCompletedSuccessfully ? output.Result : "", problem.Length > 300 ? problem[..300] + "…" : problem);
+            string said = output.IsCompletedSuccessfully ? output.Result : "", problem = error.IsCompletedSuccessfully ? error.Result.Trim() : "";
+            // wsl.exe báo lỗi của chính nó qua đầu ra thường, ví dụ sai tên bản Linux.
+            if (problem.Length == 0) problem = said.Trim();
+            return (process.ExitCode, said, problem.Length > 300 ? problem[..300] + "…" : problem);
         }
         catch (Win32Exception ex) { throw new LaunchProblem("Chưa chạy được WSL. " + ex.Message); }
         catch (OperationCanceledException)

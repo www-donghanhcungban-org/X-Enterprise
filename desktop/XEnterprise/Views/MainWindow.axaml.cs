@@ -22,7 +22,12 @@ public sealed partial class MainWindow : Window
         // Windows vẽ ba nút cửa sổ đè lên góc phải của thanh trên.
         if (OperatingSystem.IsWindows()) TopBar.Margin = new Thickness(8, 0, 142, 0);
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
-        Activated += (_, _) => { Check(); pulse.Start(); };
+        Activated += (_, _) =>
+        {
+            Check();
+            if (model is { IsLaunch: true }) model.Launch.Reload();
+            pulse.Start();
+        };
         // Cửa sổ khuất không hỏi LM Studio và không đọc trạng thái X-Typing.
         Deactivated += (_, _) => pulse.Stop();
         Closed += (_, _) => pulse.Stop();
@@ -118,6 +123,7 @@ public sealed partial class MainWindow : Window
         {
             if (control && e.Key == Key.K) { model.IsSidebarOpen = true; Projects.FocusSearch(); e.Handled = true; return; }
             if (control && e.Key == Key.N) { model.Launch.Add(); e.Handled = true; return; }
+            if (e.Key == Key.Escape && LaunchPage.IsChoosing) return;
             if (e.Key == Key.Escape && !model.IsNarrowPaneOpen && model.Launch.IsEditing) { model.Launch.Cancel(); e.Handled = true; return; }
         }
         // Phím của trang Trò chuyện không được chạy ngầm khi đang ở trang khác.
@@ -258,6 +264,7 @@ public sealed partial class MainWindow : Window
     void OnProjectPicked(object? sender, EventArgs e)
     {
         if (model is { IsNarrow: true }) model.IsSidebarOpen = false;
+        LaunchPage.FocusFirst();
     }
 
     // ---- Thanh bên của Studio ----

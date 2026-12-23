@@ -20,6 +20,7 @@ public sealed record Project(string Id, string Name, string Path, string Distro,
     OpenMode Mode, IReadOnlyList<ProjectCommand> Commands, string DefaultCommand, DateTimeOffset? Opened)
 {
     public ProjectCommand? Default => Commands.FirstOrDefault(command => command.Id == DefaultCommand) ?? Commands.FirstOrDefault();
+    public bool Same(Project? other) => other is not null && this with { Commands = other.Commands } == other && Commands.SequenceEqual(other.Commands);
 }
 
 /// <summary>Cách mở terminal, đặt trong bản X-Launch riêng: auto, windows-terminal hoặc console.</summary>
@@ -54,32 +55,53 @@ public sealed partial class ProjectBook(string folder)
             return new([.. Projects(root).OfType<JsonObject>().Select(Parse)],
                 new(Text(options, "terminal") is { Length: > 0 } terminal ? terminal : "auto", options?["keepOpen"]?.GetValue<bool>() ?? true));
         }
-        catch (Exception ex) when (ex is InvalidOperationException or FormatException) { throw Broken(ex); }
+        catch (Exception ex) when (IsBadShape(ex)) { throw Broken(ex); }
     }
 
-    /// <summary>Thêm dự án mới, hoặc sửa dự án cùng mã.</summary>
-    public void Save(Project project)
+    public void Add(Project project)
     {
+        project = Clean(project);
         Check(project);
         Change(projects =>
         {
-            var saved = Find(projects, project.Id);
-            if (saved is null)
-            {
-                if (projects.Count >= MostProjects) throw new LaunchProblem("Đã có " + MostProjects + " dự án. Xoá bớt để thêm mới.");
-                projects.Add(saved = new JsonObject { ["id"] = project.Id, ["color"] = "#8af0c2", ["icon"] = "terminal", ["lastOpened"] = "" });
-            }
-            saved["name"] = project.Name;
-            saved["path"] = project.Path;
-            saved["distro"] = project.Distro;
-            saved["description"] = project.Description;
-            saved["favorite"] = project.Favorite;
-            saved["launcherMode"] = project.Mode.ToString().ToLowerInvariant();
-            saved["defaultCommandId"] = project.DefaultCommand;
-            saved["commands"] = new JsonArray([.. project.Commands.Select(command =>
-                (JsonNode)new JsonObject { ["id"] = command.Id, ["label"] = command.Label, ["command"] = command.Command })]);
+            var made = new JsonObject { ["id"] = project.Id, ["color"] = "#8af0c2", ["icon"] = "terminal", ["lastOpened"] = "" };
+            foreach (var (name, value) in Fields(project)) made[name] = value;
+            projects.Add(made);
         });
     }
+
+    /// <summary>
+    /// Chỉ ghi những trường đã đổi so với <paramref name="before"/>, vì bản X-Launch riêng có thể vừa sửa trường khác.
+    /// Cả hai bên cùng sửa một trường thì dừng lại, không bên nào bị ghi đè lặng lẽ.
+    /// </summary>
+    public void Update(Project before, Project after)
+    {
+        after = Clean(after);
+        Check(after);
+        Change(projects =>
+        {
+            var saved = Find(projects, before.Id) ?? throw new LaunchProblem("Dự án này vừa bị bỏ khỏi danh sách ở nơi khác.");
+            var now = Fields(Parse(saved));
+            var old = Fields(before);
+            foreach (var (name, value) in Fields(after))
+            {
+                if (JsonNode.DeepEquals(value, old[name]) || JsonNode.DeepEquals(value, now[name])) continue;
+                if (!JsonNode.DeepEquals(now[name], old[name])) throw new LaunchProblem("Dự án này vừa được sửa ở nơi khác. Bấm Huỷ rồi sửa lại trên bản mới.");
+                saved[name] = value;
+            }
+            // Lệnh và lệnh mặc định là hai trường, ghép lại có thể không còn khớp nhau.
+            Check(Parse(saved));
+        });
+    }
+
+    static Dictionary<string, JsonNode> Fields(Project project) => new()
+    {
+        ["name"] = project.Name, ["path"] = project.Path, ["distro"] = project.Distro, ["description"] = project.Description,
+        ["favorite"] = project.Favorite, ["launcherMode"] = project.Mode.ToString().ToLowerInvariant(),
+        ["commands"] = new JsonArray([.. project.Commands.Select(command =>
+            (JsonNode)new JsonObject { ["id"] = command.Id, ["label"] = command.Label, ["command"] = command.Command })]),
+        ["defaultCommandId"] = project.DefaultCommand,
+    };
 
     /// <summary>Trả về cách đưa dự án vào lại đúng chỗ cũ.</summary>
     public Action Remove(string id)
@@ -118,13 +140,24 @@ public sealed partial class ProjectBook(string folder)
 
     static string Text(JsonObject? from, string name) => from?[name]?.GetValue<string>() ?? "";
 
-    static Project Parse(JsonObject saved) => new(
+    /// <summary>Đọc như bản riêng đọc: bỏ khoảng trắng thừa, thiếu lệnh mặc định thì lấy lệnh đầu.</summary>
+    static Project Parse(JsonObject saved) => Clean(new(
         Text(saved, "id"), Text(saved, "name"), Text(saved, "path"), Text(saved, "distro"), Text(saved, "description"),
         saved["favorite"]?.GetValue<bool>() ?? false,
         Enum.TryParse<OpenMode>(Text(saved, "launcherMode"), ignoreCase: true, out var mode) ? mode : OpenMode.Terminal,
         [.. (saved["commands"] as JsonArray ?? []).OfType<JsonObject>().Select(command => new ProjectCommand(Text(command, "id"), Text(command, "label"), Text(command, "command")))],
         Text(saved, "defaultCommandId"),
-        DateTimeOffset.TryParse(Text(saved, "lastOpened"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var opened) ? opened : null);
+        DateTimeOffset.TryParse(Text(saved, "lastOpened"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var opened) ? opened : null));
+
+    static Project Clean(Project project) => project with
+    {
+        Name = project.Name.Trim(), Path = project.Path.Trim(), Distro = project.Distro.Trim(),
+        Commands = [.. project.Commands.Select(command => command with { Label = command.Label.Trim(), Command = command.Command.Replace("\r\n", "\n") })],
+        DefaultCommand = project.DefaultCommand.Length > 0 ? project.DefaultCommand : project.Commands.FirstOrDefault()?.Id ?? "",
+    };
+
+    /// <summary>Tệp là JSON nhưng sai kiểu, hoặc một khoá bị ghi hai lần.</summary>
+    static bool IsBadShape(Exception ex) => ex is InvalidOperationException or FormatException or ArgumentException;
 
     LaunchProblem Broken(Exception ex) => new("Không đọc được " + ConfigFile + ". Tệp được giữ nguyên. " + ex.Message);
 
@@ -143,32 +176,53 @@ public sealed partial class ProjectBook(string folder)
             if (root["version"]?.GetValue<int>() != 1) throw new JsonException("Phiên bản cấu hình chưa được hỗ trợ.");
             return root;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException or ArgumentException) { throw Broken(ex); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException || IsBadShape(ex)) { throw Broken(ex); }
     }
 
     /// <summary>Bản X-Launch riêng giữ cấu hình trong bộ nhớ và ghi đè cả tệp, nên lúc nó mở thì không ghi từ đây.</summary>
     void Change(Action<JsonArray> change, bool backup = true)
     {
         LocalFiles.Writable(folder);
-        using var single = new Mutex(false, MutexName(folder), out bool alone);
-        if (!alone) throw new LaunchProblem("Bản X-Launch riêng đang mở. Đóng nó rồi sửa ở đây, để hai bên không ghi đè nhau.");
+        using var single = Hold();
         // Luôn đọc lại, vì bản kia có thể vừa sửa rồi đóng.
         var root = Read();
-        change(Projects(root));
+        try
+        {
+            int before = Projects(root).Count;
+            change(Projects(root));
+            if (Projects(root).Count is var after && after > before && after > MostProjects) throw new LaunchProblem("Danh sách chỉ chứa được " + MostProjects + " dự án. Bỏ bớt để thêm.");
+        }
+        catch (Exception ex) when (IsBadShape(ex)) { throw Broken(ex); }
+        byte[] bytes = Encoding.UTF8.GetBytes(root.ToJsonString(Json));
+        if (bytes.Length > MostBytes) throw new LaunchProblem("Danh sách dự án vượt quá 2 MB nên chưa lưu. Rút gọn các lệnh dài.");
         string temporary = ConfigFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             Directory.CreateDirectory(folder);
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                stream.Write(Encoding.UTF8.GetBytes(root.ToJsonString(Json)));
+                stream.Write(bytes);
                 stream.Flush(flushToDisk: true);
             }
             if (File.Exists(ConfigFile)) File.Replace(temporary, ConfigFile, backup ? Path.Combine(folder, "config.backup.json") : null, ignoreMetadataErrors: true);
             else File.Move(temporary, ConfigFile);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new LaunchProblem("Không ghi được " + ConfigFile + ". " + ex.Message); }
-        finally { File.Delete(temporary); }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    Mutex Hold()
+    {
+        Mutex? held = null;
+        try
+        {
+            held = new Mutex(false, MutexName(folder), out bool alone);
+            if (alone) return held;
+        }
+        // Bản riêng chạy bằng quyền quản trị thì khoá của nó không cho mở, nhưng vẫn là đang mở.
+        catch (UnauthorizedAccessException) { }
+        held?.Dispose();
+        throw new LaunchProblem("Bản X-Launch riêng đang chạy nên chưa lưu được. Bấm nút Thoát ở góc dưới bên trái của nó rồi thử lại.");
     }
 
     /// <summary>Đúng tên khoá mà launcher/backend/Program.cs giữ suốt lúc cửa sổ của nó mở.</summary>
