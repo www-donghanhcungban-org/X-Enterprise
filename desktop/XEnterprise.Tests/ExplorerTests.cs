@@ -9,6 +9,7 @@ using Avalonia.VisualTree;
 using SkiaSharp;
 using XEnterprise.Services;
 using XEnterprise.ViewModels;
+using XEnterprise.Views;
 
 namespace XEnterprise.Tests;
 
@@ -117,12 +118,13 @@ public class ExplorerTests
     public Task A_file_that_is_not_listed_never_steals_the_selection_later() => Run(async (host, root) =>
     {
         var files = host.Model.Files;
-        string folder = Path.Combine(root, "Bản vẽ", "Tầng 6"), hidden = Path.Combine(folder, "an.txt");
+        string folder = Path.Combine(root, "Bản vẽ", "Tầng 6"), hidden = Path.Combine(folder, ".an.txt");
         File.WriteAllText(hidden, "ẩn");
-        File.SetAttributes(hidden, FileAttributes.Hidden);
+        // Windows ẩn theo thuộc tính, Linux ẩn theo dấu chấm đầu tên.
+        if (OperatingSystem.IsWindows()) File.SetAttributes(hidden, FileAttributes.Hidden);
         Assert.True(await files.GoToTextAsync(hidden));
         await Host.Until(() => files.Current.Items.Count > 0);
-        Assert.DoesNotContain(files.Current.Items, item => item.Name == "an.txt");
+        Assert.DoesNotContain(files.Current.Items, item => item.Name == ".an.txt");
         Assert.Null(files.Current.Reveal);
     });
 
@@ -576,6 +578,170 @@ public class ExplorerTests
         host.Window.MouseUp(at, MouseButton.Left);
         Host.Settle();
         Assert.Equal("ảnh.png", Assert.Single(host.Model.Files.Current.Selected).Name);
+    });
+
+    static void Press(Host host, string name, RawInputModifiers keys = RawInputModifiers.None)
+    {
+        host.Window.MouseDown(Middle(host, Row(host, name)), MouseButton.Left, keys);
+        Host.Settle();
+    }
+
+    static void Lift(Host host, string name, RawInputModifiers keys = RawInputModifiers.None)
+    {
+        host.Window.MouseUp(Middle(host, Row(host, name)), MouseButton.Left, keys);
+        Host.Settle();
+    }
+
+    static string Chosen(Host host) => string.Join(" ", host.Model.Files.Current.Selected.Select(item => item.Name).Order(StringComparer.Ordinal));
+    static string Cargo(Host host) => string.Join(" ", host.Window.GetVisualDescendants().OfType<FilesView>().Single().Cargo.Select(Path.GetFileName).Order(StringComparer.Ordinal));
+
+    static Task RunLetters(Func<Host, string, Task> test) => Run(async (host, root) =>
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(root, "chữ")).FullName;
+        foreach (string name in new[] { "a", "b", "c", "d" }) File.WriteAllText(Path.Combine(folder, name), name);
+        await host.Model.Files.GoAsync(folder);
+        await Host.Until(() => host.Model.Files.Current.Items.Count == 4);
+        await test(host, folder);
+    });
+
+    [Theory]
+    [InlineData("a b", "b", RawInputModifiers.None, "a b", "b")]
+    [InlineData("a b", "b", RawInputModifiers.Control, "a b", "a")]
+    [InlineData("a", "a", RawInputModifiers.Control, "a", "")]
+    [InlineData("a", "b", RawInputModifiers.Control, "a b", "a b")]
+    [InlineData("a b", "c", RawInputModifiers.None, "c", "c")]
+    public Task The_file_under_the_pointer_is_always_carried(string chosen, string pressed, RawInputModifiers keys, string carried, string left) => RunLetters(async (host, _) =>
+    {
+        await Pick(host, chosen.Split(' '));
+        Press(host, pressed, keys);
+        Assert.Equal(carried, Cargo(host));
+        // Nhả chuột tại chỗ là một cú bấm bình thường.
+        Lift(host, pressed, keys);
+        Assert.Equal(left, Chosen(host));
+        Assert.Equal("", Cargo(host));
+    });
+
+    [Fact]
+    public Task Shift_on_a_chosen_file_still_picks_the_range() => RunLetters((host, _) =>
+    {
+        Press(host, "a");
+        Lift(host, "a");
+        Press(host, "d", RawInputModifiers.Shift);
+        Lift(host, "d", RawInputModifiers.Shift);
+        Assert.Equal("a b c d", Chosen(host));
+        Press(host, "b", RawInputModifiers.Shift);
+        Assert.Equal("a b c d", Cargo(host));
+        Lift(host, "b", RawInputModifiers.Shift);
+        Assert.Equal("a b", Chosen(host));
+        Press(host, "c", RawInputModifiers.Shift);
+        Lift(host, "c", RawInputModifiers.Shift);
+        Assert.Equal("a b c", Chosen(host));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Pressing_again_quickly_carries_the_group_and_two_clicks_still_open() => RunLetters((host, _) =>
+    {
+        Press(host, "a");
+        Lift(host, "a");
+        Press(host, "b", RawInputModifiers.Control);
+        Lift(host, "b", RawInputModifiers.Control);
+        // Lần nhấn thứ hai sát lần trước được tính là bấm đúp.
+        Press(host, "b");
+        Assert.Equal("a b", Cargo(host));
+        Lift(host, "b");
+        Press(host, "c");
+        Lift(host, "c");
+        host.Files.Opened.Clear();
+        Press(host, "c");
+        Lift(host, "c");
+        Assert.Equal(["c"], host.Files.Opened);
+        return Task.CompletedTask;
+    });
+
+    [Theory]
+    [InlineData(PointerType.Pen)]
+    [InlineData(PointerType.Touch)]
+    public Task Pens_and_fingers_scroll_instead_of_dragging(PointerType type) => RunLetters(async (host, _) =>
+    {
+        await Pick(host, "a");
+        var row = Row(host, "b");
+        row.RaiseEvent(new PointerPressedEventArgs(row, new Pointer(77, type, true), host.Window, Middle(host, row), 1,
+            new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None));
+        Host.Settle();
+        Assert.Equal("", Cargo(host));
+    });
+
+    [Fact]
+    public Task Search_results_only_drop_onto_a_folder() => Run(async (host, root) =>
+    {
+        host.Files.ReallyMoves = true;
+        var tab = host.Model.Files.Current;
+        tab.Deep = true;
+        tab.Filter = "bảo ôn";
+        await Host.Until(() => Done(host) && tab.Items.Count == 2);
+        string[] all = [.. tab.Items.Select(item => item.Path)];
+        await DropOn(host, Row(host, "Bảo ôn ống gió.xlsx"), RawInputModifiers.None, Item(host, "Bảo ôn ống gió.xlsx").Path);
+        await DropOn(host, Row(host, "bảo ôn chung.txt"), RawInputModifiers.None, all);
+        Assert.Empty(host.Files.Transfers);
+        Assert.All(all, path => Assert.True(File.Exists(path)));
+
+        tab.Filter = "tầng 6";
+        await Host.Until(() => Done(host) && tab.Items.Any(item => item.IsFolder));
+        string papers = Path.Combine(root, "Bản vẽ", "Tầng 6"), note = Path.Combine(root, "ghi chú.txt");
+        await DropOn(host, Row(host, "Tầng 6"), RawInputModifiers.None, note);
+        await Host.Until(() => File.Exists(Path.Combine(papers, "ghi chú.txt")));
+    });
+
+    [Fact]
+    public Task Undo_returns_each_file_to_its_own_folder() => Run(async (host, root) =>
+    {
+        host.Files.ReallyMoves = true;
+        string papers = Path.Combine(root, "Hồ sơ");
+        string[] before = [Path.Combine(root, "Bản vẽ", "bảo ôn chung.txt"), Path.Combine(root, "Bản vẽ", "Tầng 6", "Tầng 6.dwg"), Path.Combine(root, "ghi chú.txt")];
+        Assert.True(await host.Model.Files.TransferAsync(before, papers, move: true));
+        Assert.Equal(3, Directory.GetFiles(papers).Length);
+        Assert.Equal("Hoàn tác", host.Model.ToastAction);
+        host.Model.RunToast();
+        await Host.Until(() => before.All(File.Exists) && host.Model.Toast == "Đã trả về chỗ cũ.");
+        Assert.Empty(Directory.GetFiles(papers));
+    });
+
+    /// <summary>Windows đổi tên tệp thành tên thư mục đã mất mà không báo gì.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_missing_folder_refuses_files_instead_of_renaming_them(bool move)
+    {
+        string root = Seed();
+        try
+        {
+            string note = Path.Combine(root, "ghi chú.txt"), gone = Path.Combine(root, "đã xoá");
+            var problem = await Assert.ThrowsAsync<FileProblem>(() => new LocalFiles().TransferAsync([note], gone, move, 0));
+            Assert.Contains("đã xoá", problem.Message, StringComparison.Ordinal);
+            Assert.True(File.Exists(note));
+            Assert.False(Path.Exists(gone));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public Task A_folder_that_keeps_changing_still_shows_search_results() => Run(async (host, root) =>
+    {
+        host.Files.BeforeFind = () => Task.Delay(700);
+        var tab = host.Model.Files.Current;
+        tab.Deep = true;
+        tab.Filter = "bảo ôn";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < 4000)
+        {
+            File.AppendAllText(Path.Combine(root, "đang tải.part"), "x");
+            await Task.Delay(50);
+            Host.Settle();
+        }
+        Assert.Equal(2, tab.Items.Count);
+        // Mỗi lượt gần một giây và nghỉ bằng chừng đó, nên bốn giây không quá bốn lượt.
+        Assert.InRange(host.Files.Finds, 2, 4);
     });
 
     // ---- Thư mục thật ----

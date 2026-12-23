@@ -223,10 +223,11 @@ public sealed partial class FilesView : UserControl
         if (properties.IsMiddleButtonPressed && item is { IsFolder: true }) { model?.OpenTab(item.Path, activate: false); e.Handled = true; }
         // Bấm vào khoảng trống thì bỏ chọn, để thao tác sau áp cho cả thư mục.
         else if (item is null && (e.Source as Visual)?.FindAncestorOfType<Avalonia.Controls.Primitives.ScrollBar>() is null) List.SelectedItems!.Clear();
-        press = properties.IsLeftButtonPressed && item is { Kind: not FileKind.Drive } ? e : null;
+        // Bút và ngón tay kéo là để cuộn danh sách.
+        press = properties.IsLeftButtonPressed && e.Pointer.Type == PointerType.Mouse && item is { Kind: not FileKind.Drive } ? e : null;
         keep = null;
-        // Bấm vào một trong nhiều mục đang chọn có thể là bắt đầu kéo cả nhóm, nên khoan bỏ chọn các mục kia.
-        if (press is null || e.KeyModifiers != KeyModifiers.None || e.ClickCount > 1 || model?.Current.Selected is not { Count: > 1 } many || !many.Contains(item!)) return;
+        // Bấm vào mục đang chọn có thể là bắt đầu kéo cả nhóm, kể cả khi giữ Ctrl để chép. Vì vậy chờ nhả chuột mới đổi lựa chọn.
+        if (press is null || model?.Current.Selected.Contains(item!) != true) return;
         keep = item;
         e.Handled = true;
     }
@@ -241,9 +242,27 @@ public sealed partial class FilesView : UserControl
     void OnListReleased(object? sender, PointerReleasedEventArgs e)
     {
         press = null;
-        if (keep is { } only) List.SelectedItem = only;
+        if (keep is not { } item) return;
         keep = null;
+        int at = List.Items.IndexOf(item);
+        if (at < 0) return;
+        var chosen = List.Selection;
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            int from = Math.Max(chosen.AnchorIndex, 0);
+            chosen.BeginBatchUpdate();
+            if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) chosen.Clear();
+            chosen.SelectRange(Math.Min(from, at), Math.Max(from, at));
+            chosen.AnchorIndex = from;
+            chosen.EndBatchUpdate();
+        }
+        else if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) chosen.Deselect(at);
+        else List.SelectedIndex = at;
+        FocusList();
     }
+
+    /// <summary>Những tệp sẽ mang đi nếu bắt đầu kéo ngay lúc này.</summary>
+    internal string[] Cargo => press is null || model is null ? [] : model.Movable();
 
     async void OnListMoved(object? sender, PointerEventArgs e)
     {
@@ -251,9 +270,9 @@ public sealed partial class FilesView : UserControl
         if (!e.GetCurrentPoint(List).Properties.IsLeftButtonPressed) { press = null; return; }
         var moved = e.GetPosition(List) - start.GetPosition(List);
         if (Math.Abs(moved.X) < DragDistance && Math.Abs(moved.Y) < DragDistance) return;
+        string[] paths = Cargo;
         press = null;
         keep = null;
-        string[] paths = model.Movable();
         if (paths.Length == 0 || await PackAsync(paths) is not { } data) return;
         await DragDrop.DoDragDropAsync(start, data, DragDropEffects.Copy | DragDropEffects.Move);
         MarkDrop(null);
@@ -272,11 +291,14 @@ public sealed partial class FilesView : UserControl
         return data;
     }
 
-    /// <summary>Thả lên một thư mục trong danh sách thì vào thư mục đó, còn lại vào thư mục đang mở.</summary>
+    /// <summary>
+    /// Thả lên một thư mục trong danh sách thì vào thư mục đó, còn lại vào thư mục đang mở.
+    /// Kết quả tìm nằm ở nhiều thư mục con, nên lúc đó chỉ nhận thả lên một thư mục.
+    /// </summary>
     (string Folder, ListBoxItem? Row) Target(DragEventArgs e)
     {
         var row = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
-        return row?.DataContext is FileItem { IsFolder: true } into ? (into.Path, row) : (model!.Current.Path, null);
+        return row?.DataContext is FileItem { IsFolder: true } into ? (into.Path, row) : (model!.Current.Searches ? "" : model.Current.Path, null);
     }
 
     void OnDragOver(object? sender, DragEventArgs e)
