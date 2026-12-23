@@ -852,6 +852,18 @@ public class FilesTests
         Assert.True(host.Find<ListBox>("List").IsKeyboardFocusWithin);
     });
 
+    [Fact]
+    public Task The_first_arrow_moves_after_clicking_out_of_the_name_box() => Run(async (host, _) =>
+    {
+        await Pick(host, "ghi chú.txt");
+        string before = Assert.Single(host.Model.Files.Current.Selected).Name;
+        host.Press(Key.F2);
+        Click(host, host.Find<ListBox>("List"), 0.9);
+        Host.Settle();
+        host.Press(Key.Up);
+        Assert.NotEqual(before, Assert.Single(host.Model.Files.Current.Selected).Name);
+    });
+
     static ListBoxItem? RowOf(Host host, string name) =>
         host.Find<ListBox>("List").GetRealizedContainers().OfType<ListBoxItem>().FirstOrDefault(row => (row.DataContext as FileItem)?.Name == name);
 

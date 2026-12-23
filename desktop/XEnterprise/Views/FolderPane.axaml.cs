@@ -457,7 +457,8 @@ public sealed partial class FolderPane : UserControl
         TelexInput.Settle(RenameBox);
         DropRename();
         // Không thì bàn phím nằm lại ở nút đã mở ô. Chuyển ngay, để chỗ được bấm mà nhận bàn phím thì vẫn lấy được sau đó.
-        List.Focus();
+        // Vào đúng dòng đang chọn: đưa cho cả danh sách thì phím mũi tên đầu tiên bị nuốt.
+        ((List.SelectedItem is { } chosen ? List.ContainerFromItem(chosen) : null) ?? List).Focus();
         _ = model.RenameAsync(Tab, item, RenameBox.Text);
     }
 
