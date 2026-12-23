@@ -1,3 +1,5 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -10,6 +12,10 @@ namespace XEnterprise.Views;
 public sealed partial class FilesView : UserControl
 {
     FilesViewModel? model;
+
+    /// <summary>Số cấp đầu của đường dẫn không đủ chỗ hiện.</summary>
+    public static readonly StyledProperty<int> HiddenCrumbsProperty = AvaloniaProperty.Register<FilesView, int>(nameof(HiddenCrumbs));
+    public int HiddenCrumbs { get => GetValue(HiddenCrumbsProperty); set => SetValue(HiddenCrumbsProperty, value); }
 
     public FilesView()
     {
@@ -63,6 +69,17 @@ public sealed partial class FilesView : UserControl
         Middle.IsVisible = both;
     }
 
+    /// <summary>
+    /// Người dùng vừa bật một khung mà cửa sổ không đủ chỗ thì nói lý do, nếu không nút sáng lên mà trang đứng yên.
+    /// Chỉ gọi từ thao tác bật, không gọi khi kéo cửa sổ.
+    /// </summary>
+    void ExplainRoom(bool preview)
+    {
+        if (model is null) return;
+        if (preview && model.ShowPreview && PreviewPane.MaxWidth == 0) model.Say("Cửa sổ đang hẹp. Mở rộng để thấy khung xem trước.");
+        else if ((preview ? model.ShowPreview : model.IsSplit) && model.IsSplit && !divided) model.Say("Cửa sổ đang hẹp nên chỉ hiện một khung. Nhấn F6 để sang khung kia.");
+    }
+
     // ---- Phím và chuột ----
 
     /// <summary>Phím dùng được ở bất cứ đâu trong trang Tệp, kể cả khi con trỏ đang ở ô nhập.</summary>
@@ -95,13 +112,13 @@ public sealed partial class FilesView : UserControl
                 FilterBox.Focus();
                 FilterBox.SelectAll();
                 break;
-            case Key.P when alt: model.ShowPreview = !model.ShowPreview; break;
+            case Key.P when alt: model.ShowPreview = !model.ShowPreview; ExplainRoom(preview: true); break;
             case Key.H when control: model.ShowHidden = !model.ShowHidden; break;
             // Hai phím quen thuộc của Windows: biểu tượng lớn và danh sách chi tiết.
             case Key.D2 when controlShift: model.Tiles = !model.Tiles; break;
             case Key.D6 when controlShift: model.Tiles = false; break;
             case Key.N when controlShift: _ = Active.NewFolderAsync(); break;
-            case Key.OemPipe or Key.OemBackslash when control: model.IsSplit = !model.IsSplit; FocusList(); break;
+            case Key.OemPipe or Key.OemBackslash when control: model.IsSplit = !model.IsSplit; ExplainRoom(preview: false); FocusList(); break;
             case Key.F6 when e.KeyModifiers == KeyModifiers.None && model.Other is { } other: model.Activate(other); FocusList(); break;
             default: return false;
         }
@@ -153,7 +170,23 @@ public sealed partial class FilesView : UserControl
     void OnRenameClick(object? sender, RoutedEventArgs e) => Active.BeginRename();
     void OnDeleteClick(object? sender, RoutedEventArgs e) => _ = model?.RecycleAsync();
 
+    void OnViewClick(object? sender, RoutedEventArgs e) => ExplainRoom(sender == PreviewButton);
+
     // ---- Ô đường dẫn và lọc ----
+
+    void OnMoreCrumbsClick(object? sender, RoutedEventArgs e)
+    {
+        if (model is null) return;
+        var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+        foreach (var crumb in model.Current.Crumbs.Take(HiddenCrumbs))
+        {
+            // Tên đặt thẳng vào Header thì dấu gạch dưới bị hiểu là phím tắt của menu.
+            var item = new MenuItem { Header = new TextBlock { Text = crumb.Name }, Command = model.GoCommand, CommandParameter = crumb.Path };
+            AutomationProperties.SetName(item, crumb.Name);
+            menu.Items.Add(item);
+        }
+        menu.ShowAt(MoreCrumbs);
+    }
 
     /// <summary>Gõ chữ khi đang ở danh sách thì lọc ngay, không cần Ctrl+F.</summary>
     void OnTyped(string text)

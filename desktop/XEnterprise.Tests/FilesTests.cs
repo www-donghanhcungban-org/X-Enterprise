@@ -286,10 +286,10 @@ public class FilesTests
         var box = (TextBox)((Border)popup.Child!).Child!;
         Host.Settle();
         Assert.Equal("ghi chú", box.SelectedText);
-        Assert.False(await host.Model.Files.RenameAsync(host.Model.Files.Current.Selected[0], "a/b"));
-        Assert.False(await host.Model.Files.RenameAsync(host.Model.Files.Current.Selected[0], "ảnh.png"));
+        Assert.False(await host.Model.Files.RenameAsync(host.Model.Files.Current, host.Model.Files.Current.Selected[0], "a/b"));
+        Assert.False(await host.Model.Files.RenameAsync(host.Model.Files.Current, host.Model.Files.Current.Selected[0], "ảnh.png"));
         Assert.True(File.Exists(Path.Combine(root, "ghi chú.txt")));
-        Assert.True(await host.Model.Files.RenameAsync(host.Model.Files.Current.Selected[0], "Ghi Chú.txt"));
+        Assert.True(await host.Model.Files.RenameAsync(host.Model.Files.Current, host.Model.Files.Current.Selected[0], "Ghi Chú.txt"));
         await Host.Until(() => Names(host).Contains("Ghi Chú.txt"));
         Assert.Equal(["Ghi Chú.txt"], host.Model.Files.Current.Selected.Select(item => item.Name));
     });
@@ -408,6 +408,321 @@ public class FilesTests
         Assert.Equal(["Hồ sơ", first.Title], files.Tabs.Select(tab => tab.Title));
         return Task.CompletedTask;
     });
+
+    // ---- Đang ở đâu, đang đọc hay đã xong ----
+
+    static void Click(Host host, Control target, double x = 0.5)
+    {
+        var at = target.TranslatePoint(new Point(target.Bounds.Width * x, target.Bounds.Height / 2), host.Window)!.Value;
+        host.Window.MouseMove(at);
+        Host.Settle();
+        host.Window.MouseDown(at, MouseButton.Left);
+        host.Window.MouseUp(at, MouseButton.Left);
+        Host.Settle();
+    }
+
+    static Button Named(Host host, string name) =>
+        host.Find<FilesView>("FilesPage").GetVisualDescendants().OfType<Button>().First(button => Avalonia.Automation.AutomationProperties.GetName(button) == name);
+
+    [Fact]
+    public Task Clicking_the_middle_of_a_squeezed_tab_switches_instead_of_closing() => Run((host, _) =>
+    {
+        var files = host.Model.Files;
+        for (int i = 0; i < 11; i++) files.NewTab();
+        Host.Settle();
+        var strip = host.Find<ItemsControl>("Tabs");
+        Assert.True(strip.ContainerFromIndex(3)!.Bounds.Width < 72);
+        Click(host, strip.ContainerFromIndex(3)!);
+        Assert.Equal((12, 3), (files.Tabs.Count, files.Tabs.IndexOf(files.Current)));
+        // Tab đang xem đủ rộng nên vẫn có nút đóng.
+        Click(host, strip.ContainerFromIndex(3)!.GetVisualDescendants().OfType<Button>().Single(button => button.IsVisible));
+        Assert.Equal(11, files.Tabs.Count);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_slow_folder_never_looks_empty() => Run(async (host, root) =>
+    {
+        var tab = host.Model.Files.Current;
+        var said = new List<string>();
+        tab.PropertyChanged += (_, _) => said.Add(tab.Status);
+        var gate = new TaskCompletionSource();
+        host.Files.BeforeList = _ => gate.Task;
+        var going = tab.GoAsync(Path.Combine(root, "Bản vẽ"));
+        Assert.Equal("", tab.Status);
+        await Host.Until(() => tab.Status == "Đang đọc…");
+        Assert.True(host.Find<TextBlock>("EmptyNote").IsEffectivelyVisible);
+        Assert.Equal("Đang đọc thư mục…", host.Find<TextBlock>("EmptyNote").Text);
+        host.Shot("tep-dang-doc");
+        gate.SetResult();
+        await going;
+        Host.Settle();
+        Assert.Equal("1 mục", tab.Status);
+        Assert.False(host.Find<TextBlock>("EmptyNote").IsEffectivelyVisible);
+        Assert.DoesNotContain("0 mục", said);
+
+        // Thư mục rỗng thật thì nói rỗng, và đọc lại không làm chữ nháy.
+        host.Files.BeforeList = null;
+        await tab.GoAsync(Path.Combine(root, "Hồ sơ"));
+        said.Clear();
+        await tab.RefreshAsync();
+        Assert.Equal(["0 mục"], said.Distinct());
+
+        await tab.GoAsync(Path.Combine(root, "Không có"));
+        Assert.Equal("Chưa đọc được", tab.Status);
+        // Thử lại mà lâu thì thấy là đang đọc, không phải lời báo lỗi cũ.
+        gate = new TaskCompletionSource();
+        host.Files.BeforeList = _ => gate.Task;
+        host.Press(Key.F5);
+        await Host.Until(() => tab.Status == "Đang đọc…" && tab.Problem is null);
+        gate.SetResult();
+        await Host.Until(() => tab.Status == "Chưa đọc được");
+    });
+
+    [Fact]
+    public Task A_filter_shows_its_share_and_offers_the_subfolders() => Run(async (host, _) =>
+    {
+        var tab = host.Model.Files.Current;
+        host.Type("tang");
+        Assert.Equal("2 / 7 mục khớp", tab.Status);
+        host.Press(Key.Escape);
+        Assert.Equal("7 mục", tab.Status);
+        host.Type("tang 6");
+        Assert.Equal("0 / 7 mục khớp", tab.Status);
+        var deeper = host.Find<Button>("DeeperButton");
+        Click(host, deeper);
+        await Host.Until(() => Names(host) is ["Tầng 6"] && !tab.IsSearching);
+        Assert.False(deeper.IsEffectivelyVisible);
+        Assert.True(host.Find<ListBox>("List").IsKeyboardFocusWithin);
+
+        await tab.GoAsync(FolderTab.Home);
+        tab.Filter = "khong co";
+        Host.Settle();
+        Assert.Equal("Không có mục nào khớp bộ lọc.", host.Find<TextBlock>("EmptyNote").Text);
+        Assert.False(deeper.IsEffectivelyVisible);
+    });
+
+    [Fact]
+    public Task Dead_ends_offer_a_way_on() => Run(async (host, root) =>
+    {
+        var tab = host.Model.Files.Current;
+        await tab.GoAsync(Path.Combine(root, "Không có"));
+        Host.Settle();
+        Click(host, host.Find<Button>("UpButton"));
+        await Host.Until(() => tab.Path == root && tab.Items.Count == 7);
+        if (!OperatingSystem.IsWindows()) return;
+        string hidden = Path.Combine(root, "Hồ sơ", "~$a.docx");
+        File.WriteAllText(hidden, "");
+        File.SetAttributes(hidden, FileAttributes.Hidden);
+        await tab.GoAsync(Path.Combine(root, "Hồ sơ"));
+        Host.Settle();
+        Assert.Equal("Chỉ có tệp ẩn.", host.Find<TextBlock>("EmptyNote").Text);
+        host.Shot("tep-chi-co-tep-an");
+        Click(host, host.Find<Button>("ShowHiddenButton"));
+        Assert.Equal(["~$a.docx"], Names(host));
+        Assert.True(host.Model.Files.ShowHidden);
+    });
+
+    [Fact]
+    public Task The_open_folder_is_marked_in_the_sidebar() => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        string[] Marked() => [.. host.Find<ItemsControl>("PlaceList").GetVisualDescendants().OfType<Button>()
+            .Where(button => button.Classes.Contains("current")).Select(button => ((Place)button.DataContext!).Name)];
+        files.TogglePin(root);
+        Host.Settle();
+        Assert.Equal([Path.GetFileName(root)], Marked());
+        host.Press(Key.T, RawInputModifiers.Control);
+        Assert.Equal(["Máy này"], Marked());
+        host.Press(Key.Tab, RawInputModifiers.Control);
+        Assert.Equal([Path.GetFileName(root)], Marked());
+        await files.GoAsync(Path.Combine(root, "Hồ sơ"));
+        Host.Settle();
+        Assert.Empty(Marked());
+        // Đọc lại mà không có gì đổi thì giữ nguyên các nút, để không mất tiêu điểm bàn phím.
+        var before = files.Places.ToArray();
+        host.Press(Key.F5);
+        Assert.Equal(before, files.Places);
+    });
+
+    [Fact]
+    public Task Folders_squeezed_out_of_the_path_are_one_menu_away() => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        var more = host.Find<Button>("MoreCrumbs");
+        string deep = root;
+        for (int i = 1; i <= 5; i++) deep = Path.Combine(deep, "Cấp số_" + i + " có tên khá là dài");
+        Directory.CreateDirectory(deep);
+        await files.GoAsync(deep);
+        Host.Settle();
+        Assert.True(more.IsEffectivelyVisible);
+        // Nút và đường dẫn đứng cạnh nhau, không đè lên nhau.
+        var shown = host.Find<ItemsControl>("Crumbs").GetVisualDescendants().OfType<Button>().Where(button => button.TranslatePoint(default, host.Find<ItemsControl>("Crumbs"))!.Value.X >= 0).ToArray();
+        Assert.True(shown[0].TranslatePoint(default, host.Window)!.Value.X >= more.TranslatePoint(new Point(more.Bounds.Width, 0), host.Window)!.Value.X);
+        Click(host, more);
+        var menu = TopLevel.GetTopLevel(more)!.GetVisualDescendants().OfType<MenuItem>().ToArray();
+        Assert.Equal("Máy này", ((TextBlock)menu[0].Header!).Text);
+        Assert.Equal(files.Current.Crumbs.Count, menu.Length + shown.Length);
+        var row = menu.First(item => ((TextBlock)item.Header!).Text == Path.GetFileName(root));
+        var top = TopLevel.GetTopLevel(row)!;
+        var at = row.TranslatePoint(new Point(20, row.Bounds.Height / 2), top)!.Value;
+        top.MouseMove(at);
+        top.MouseDown(at, MouseButton.Left);
+        top.MouseUp(at, MouseButton.Left);
+        await Host.Until(() => files.Current.Path == root);
+        await files.GoAsync(Path.GetPathRoot(root)!);
+        await Loaded(host);
+        Host.Settle();
+        Assert.False(more.IsEffectivelyVisible);
+    });
+
+    // ---- Nút và phím chỉ làm được việc của mình, hoặc nói vì sao không ----
+
+    [Fact]
+    public Task Enter_opens_everything_chosen() => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        await Pick(host, "Bản vẽ", "Tầng 2.dwg", "ảnh.png");
+        host.Press(Key.Enter);
+        Assert.Equal(["ảnh.png", "Tầng 2.dwg"], host.Files.Opened.Order(StringComparer.CurrentCulture));
+        Assert.Equal((root, "Bản vẽ"), (files.Current.Path, files.Tabs[1].Title));
+
+        await Pick(host, "Tầng 2.dwg", "ảnh.png");
+        host.Press(Key.Enter, RawInputModifiers.Control);
+        Assert.Equal("Chỉ thư mục mở được trong tab. Nhấn Enter để mở tệp.", host.Model.Toast);
+        Assert.Equal((2, 2), (files.Tabs.Count, host.Files.Opened.Count));
+
+        for (int i = 0; i < 16; i++) File.WriteAllText(Path.Combine(root, "Hồ sơ", i + ".txt"), "");
+        await files.GoAsync(Path.Combine(root, "Hồ sơ"));
+        await Loaded(host);
+        await Pick(host, Names(host));
+        host.Press(Key.Enter);
+        Assert.Contains("tối đa 15 tệp", host.Model.Toast, StringComparison.Ordinal);
+        Assert.Equal(2, host.Files.Opened.Count);
+        await Pick(host, Names(host)[1..]);
+        host.Press(Key.Enter);
+        Assert.Equal(17, host.Files.Opened.Count);
+    });
+
+    [Fact]
+    public Task Buttons_are_locked_when_they_cannot_work() => Run(async (host, _) =>
+    {
+        bool[] Usable() => [.. new[] { "Cắt", "Sao chép", "Đổi tên", "Đưa vào Thùng rác" }.Select(name => Named(host, name).IsEffectivelyEnabled)];
+        await Pick(host, "ảnh.png");
+        Assert.Equal([true, true, true, true], Usable());
+        await Pick(host, "ảnh.png", "ghi chú.txt");
+        Assert.Equal([true, true, false, true], Usable());
+        await host.Model.Files.GoAsync(FolderTab.Home);
+        await Loaded(host);
+        await Pick(host, host.Model.Files.Current.Items[0].Name);
+        Assert.Equal([false, false, false, false], Usable());
+    });
+
+    [Fact]
+    public Task Turning_on_a_half_that_does_not_fit_says_why() => Run((host, _) =>
+    {
+        host.Model.IsSidebarOpen = false;
+        Host.Settle();
+        Click(host, host.Find<Avalonia.Controls.Primitives.ToggleButton>("PreviewButton"));
+        Assert.True(host.Model.Files.ShowPreview);
+        Assert.Contains("khung xem trước", host.Model.Toast, StringComparison.Ordinal);
+        host.Model.Toast = null;
+        host.Press(Key.P, RawInputModifiers.Alt);
+        Assert.Null(host.Model.Toast);
+        host.Press(Key.OemPipe, RawInputModifiers.Control);
+        Assert.Contains("F6", host.Model.Toast, StringComparison.Ordinal);
+        // Kéo cửa sổ thì không báo.
+        host.Model.Toast = null;
+        host.Window.Width = 1180;
+        Host.Settle();
+        host.Window.Width = 560;
+        Host.Settle();
+        Assert.Null(host.Model.Toast);
+        return Task.CompletedTask;
+    }, width: 580);
+
+    // ---- Đổi tên ----
+
+    static Avalonia.Controls.Primitives.Popup RenamePopup(Host host) =>
+        host.Find<FolderPane>("LeftPane").FindControl<Avalonia.Controls.Primitives.Popup>("RenamePopup")!;
+
+    static async Task BeginRename(Host host, string name)
+    {
+        await Pick(host, name);
+        host.Press(Key.F2);
+        Assert.True(RenamePopup(host).IsOpen);
+        Assert.True(((Border)RenamePopup(host).Child!).Child!.IsFocused);
+    }
+
+    [Fact]
+    public Task Clicking_away_keeps_the_new_name_and_escape_drops_it() => Run(async (host, root) =>
+    {
+        await BeginRename(host, "ghi chú.txt");
+        host.Type("bor");
+        host.Press(Key.Escape);
+        Host.Settle();
+        Assert.False(RenamePopup(host).IsOpen);
+        Assert.True(File.Exists(Path.Combine(root, "ghi chú.txt")));
+
+        await BeginRename(host, "ghi chú.txt");
+        // Từ tiếng Anh đang gõ dở phải về đúng phím gốc, y như khi nhấn Enter.
+        host.Type("kool");
+        host.Shot("tep-doi-ten");
+        Click(host, host.Find<ListBox>("List"), 0.9);
+        Assert.False(RenamePopup(host).IsOpen);
+        await Host.Until(() => Names(host).Contains("kool.txt"));
+        Assert.False(File.Exists(Path.Combine(root, "ghi chú.txt")));
+
+        // Tên không hợp lệ: giữ tên cũ và nói lý do.
+        await BeginRename(host, "kool.txt");
+        host.Type("a?");
+        Click(host, host.Find<ListBox>("List"), 0.9);
+        Assert.StartsWith("Tên không được chứa", host.Model.Toast, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(root, "kool.txt")));
+    });
+
+    [Fact]
+    public Task Clicking_away_while_the_new_name_is_being_saved_does_not_save_twice() => Run(async (host, root) =>
+    {
+        await BeginRename(host, "ghi chú.txt");
+        host.Type("moi");
+        var gate = new TaskCompletionSource();
+        host.Files.BeforeList = _ => gate.Task;
+        host.Press(Key.Enter);
+        Click(host, host.Find<ListBox>("List"), 0.9);
+        gate.SetResult();
+        await Host.Until(() => Names(host).Contains("moi.txt"));
+        Assert.Null(host.Model.Toast);
+    });
+
+    [Fact]
+    public Task A_change_on_disk_does_not_save_a_half_typed_name() => Run(async (host, root) =>
+    {
+        await BeginRename(host, "ghi chú.txt");
+        host.Type("dang");
+        File.WriteAllText(Path.Combine(root, "a.txt"), "");
+        await Host.Until(() => Names(host).Contains("a.txt"));
+        Assert.True(File.Exists(Path.Combine(root, "ghi chú.txt")));
+        Assert.True(RenamePopup(host).IsOpen);
+        host.Type(" go");
+        host.Press(Key.Enter);
+        await Host.Until(() => Names(host).Contains("dang go.txt"));
+    });
+
+    [Fact]
+    public void A_file_open_elsewhere_says_what_to_do()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string root = Seed(), path = Path.Combine(root, "Tầng 2.dwg");
+        try
+        {
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Equal("“Tầng 2.dwg” đang mở trong chương trình khác. Đóng tệp đó rồi thử lại.",
+                    Assert.Throws<FileProblem>(() => new LocalFiles().Rename(path, "Tầng 3.dwg")).Message);
+            Assert.StartsWith("Không còn thấy “mất.dwg”", Assert.Throws<FileProblem>(() => new LocalFiles().Rename(Path.Combine(root, "mất.dwg"), "a.dwg")).Message, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, true); }
+    }
 
     [Theory]
     [InlineData("a.txt", true)] [InlineData("Bảo ôn (2).xlsx", true)] [InlineData(".gitignore", true)]

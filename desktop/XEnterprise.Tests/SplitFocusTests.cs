@@ -234,6 +234,59 @@ public partial class SplitTests
         Assert.Equal(["Trái 1.txt"], host.Files.Recycled);
     });
 
+    [Fact]
+    public Task Only_the_half_in_use_looks_chosen() => Run(async (host, _) =>
+    {
+        await Ready(host);
+        Avalonia.Media.IBrush? Fill(string pane, int index) => List(host, pane).ContainerFromIndex(index)!.GetVisualDescendants()
+            .OfType<Avalonia.Controls.Presenters.ContentPresenter>().First(part => part.Name == "PART_ContentPresenter").Background;
+        var clear = Avalonia.Media.Brushes.Transparent;
+        Assert.NotEqual(clear, Fill("LeftPane", 1));
+        Assert.Equal(clear, Fill("RightPane", 2));
+        host.Shot("tep-hai-khung-chon");
+        host.Press(Key.F6);
+        // Bỏ chuột khỏi dòng vừa bấm.
+        host.Window.MouseMove(new Point(5, 5));
+        Host.Settle();
+        Assert.Equal(clear, Fill("LeftPane", 1));
+        Assert.NotEqual(clear, Fill("RightPane", 2));
+        // Còn một khung thì mục chọn không bao giờ bị làm mờ.
+        host.Model.Files.IsSplit = false;
+        Host.Settle();
+        Assert.DoesNotContain("idle", Pane(host, "LeftPane").Classes);
+    });
+
+    [Theory]
+    [InlineData(1180, true)]
+    [InlineData(900, false)]
+    public Task Two_halves_keep_the_date_until_names_need_the_room(double width, bool date) => Run(async (host, _) =>
+    {
+        await Split(host);
+        bool Shows(string kind) => List(host, "LeftPane").ContainerFromIndex(0)!.GetVisualDescendants().OfType<TextBlock>().Single(cell => cell.Classes.Contains(kind)).IsEffectivelyVisible;
+        Assert.Equal((date, !date, false), (Shows("date"), Shows("size"), Shows("kind")));
+        // Tiêu đề cột đi cùng, nếu không thì hết cách sắp theo cột đang thấy.
+        Assert.Equal(date, Pane(host, "LeftPane").GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("date")).IsEffectivelyVisible);
+    }, width: width);
+
+    [Fact]
+    public Task Clicking_the_other_half_saves_the_name_in_the_first() => Run(async (host, root) =>
+    {
+        await Ready(host);
+        host.Press(Key.F2);
+        host.Type("moi");
+        Click(host, List(host, "RightPane").ContainerFromIndex(3)!);
+        await Host.Until(() => host.Model.Files.Left.Items.Any(item => item.Name == "moi.txt"));
+        Assert.True(File.Exists(Path.Combine(root, "Trái", "moi.txt")));
+        // Đổi khung bằng phím thì bỏ tên đang gõ.
+        Click(host, List(host, "LeftPane").ContainerFromIndex(1)!);
+        string name = host.Model.Files.Current.Selected.Single().Name;
+        host.Press(Key.F2);
+        host.Type("khac");
+        host.Press(Key.F6);
+        Host.Settle();
+        Assert.Equal((true, false), (File.Exists(Path.Combine(root, "Trái", name)), File.Exists(Path.Combine(root, "Trái", "khac.txt"))));
+    });
+
     // ---- Khung kia đang mở chính thư mục bị đổi ----
 
     [Theory]
@@ -256,7 +309,7 @@ public partial class SplitTests
             Assert.NotNull(files.Other!.Problem);
             return;
         }
-        Assert.True(await files.RenameAsync(files.Current.Items.First(item => item.Name == "Cha"), "Cha mới"));
+        Assert.True(await files.RenameAsync(files.Current, files.Current.Items.First(item => item.Name == "Cha"), "Cha mới"));
         string now = Path.GetFullPath(Path.Combine(root, open.Replace("Cha", "Cha mới")));
         await Host.Until(() => files.Other is { IsLoading: false } other && other.Items.Count == 1);
         Assert.Equal((now, null), (files.Other!.Path, files.Other.Problem));
@@ -279,7 +332,7 @@ public partial class SplitTests
         await beside.GoAsync(Path.Combine(root, "Cha"));
         await beside.GoAsync(Path.Combine(root, "Cha", "Con"));
         files.IsSplit = true;
-        Assert.True(await files.RenameAsync(files.Current.Items.First(item => item.Name == "Cha"), "Mới"));
+        Assert.True(await files.RenameAsync(files.Current, files.Current.Items.First(item => item.Name == "Cha"), "Mới"));
         await beside.BackAsync();
         Assert.Equal((Path.Combine(root, "Mới"), null), (beside.Path, beside.Problem));
         await beside.ForwardAsync();

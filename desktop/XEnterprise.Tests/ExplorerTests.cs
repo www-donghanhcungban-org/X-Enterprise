@@ -80,7 +80,7 @@ public class ExplorerTests
         host.Press(Key.F, RawInputModifiers.Control | RawInputModifiers.Shift);
         Assert.False(host.Model.Files.Current.Deep);
         Assert.Empty(Names(host));
-        Assert.Contains("Ctrl+Shift+F", host.Model.Files.Current.EmptyText, StringComparison.Ordinal);
+        Assert.True(host.Model.Files.Current.CanSearchDeeper);
     });
 
     [Fact]
@@ -633,7 +633,7 @@ public class ExplorerTests
 
         host.Files.BeforePreview = () => throw new IndexOutOfRangeException();
         await Pick(host, "ghi chú.txt");
-        await Host.Until(() => files.Card is { Item.Name: "ghi chú.txt", Note: "Chưa xem trước được tệp này (IndexOutOfRangeException).", Picture: null });
+        await Host.Until(() => files.Card is { Item.Name: "ghi chú.txt", Note: "Chưa xem trước được tệp này. Mở tệp để xem.", Picture: null });
     });
 
     [Fact]

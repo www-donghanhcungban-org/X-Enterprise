@@ -30,6 +30,7 @@ public sealed partial class FolderPane : UserControl
 
     FilesViewModel? model;
     FolderTab? watched;
+    /// <summary>Mục chờ ghi tên mới khi ô đổi tên đóng. Đặt null trước khi đóng thì bỏ chữ đang gõ.</summary>
     FileItem? renaming;
 
     static FolderPane() => TabProperty.Changed.AddClassHandler<FolderPane>((pane, _) => pane.Follow());
@@ -73,6 +74,8 @@ public sealed partial class FolderPane : UserControl
     {
         bool active = Tab is not null && model?.Current == Tab;
         Heading.Classes.Set("active", active);
+        // Cả hai khung cùng có tệp được chọn. Nhìn phải biết ngay Delete sẽ xoá bên nào.
+        Classes.Set("idle", !active && model?.IsSplit == true);
         // Phím Tab đi qua khung kia thì khung đó thành khung đang dùng, và nút Xoá ở thanh trạng thái sẽ xoá nhầm bên. F6 mới là phím đổi khung.
         KeyboardNavigation.SetTabNavigation(this, active ? KeyboardNavigationMode.Continue : KeyboardNavigationMode.None);
     }
@@ -87,7 +90,7 @@ public sealed partial class FolderPane : UserControl
     internal void TakeKeyboardFrom(FolderPane other)
     {
         List.Focus();
-        other.RenamePopup.IsOpen = false;
+        other.DropRename();
         other.Menu.Close();
     }
 
@@ -110,7 +113,7 @@ public sealed partial class FolderPane : UserControl
     {
         if (watched is not null) watched.PropertyChanged -= OnTabChanged;
         watched = Tab;
-        RenamePopup.IsOpen = false;
+        DropRename();
         MarkActive();
         if (watched is null) return;
         watched.PropertyChanged += OnTabChanged;
@@ -189,6 +192,8 @@ public sealed partial class FolderPane : UserControl
             watched.Reveal = null;
             List.ScrollIntoView(found[0]);
         }
+        // Ô đổi tên là cửa sổ riêng trên Windows, nên cửa sổ này báo không có gì đang giữ tiêu điểm.
+        if (RenamePopup.IsOpen) return;
         // Dòng đang giữ tiêu điểm bị thay khi đọc lại; không trả về danh sách thì bàn phím mất tác dụng.
         var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
         if (IsEffectivelyVisible && (List.IsKeyboardFocusWithin || focused is null or TopLevel && model?.Current == Tab)) FocusList();
@@ -217,8 +222,8 @@ public sealed partial class FolderPane : UserControl
         bool plain = e.KeyModifiers == KeyModifiers.None, control = e.KeyModifiers == KeyModifiers.Control;
         switch (e.Key)
         {
-            case Key.Enter when plain: Open(); break;
-            case Key.Enter when control: OpenInTabs(); break;
+            case Key.Enter when plain: _ = model.OpenSelectedAsync(); break;
+            case Key.Enter when control: model.OpenSelectedInTabs(); break;
             case Key.Back when plain: _ = model.BackAsync(); break;
             case Key.F2 when plain: BeginRename(); break;
             case Key.Delete when plain: _ = model.RecycleAsync(); break;
@@ -376,25 +381,16 @@ public sealed partial class FolderPane : UserControl
         if (ItemAt(e.Source) is { } item) _ = model?.OpenAsync(item);
     }
 
-    void Open()
-    {
-        if (Tab!.Selected is [var only]) _ = model!.OpenAsync(only);
-        else OpenInTabs();
-    }
-
-    void OpenInTabs()
-    {
-        foreach (var item in Tab!.Selected.Where(item => item.IsFolder).ToArray()) model!.OpenTab(item.Path, activate: false);
-    }
-
     // ---- Đổi tên ----
 
     public void BeginRename()
     {
-        if (Tab?.Selected is not [{ Kind: not FileKind.Drive } item]) return;
+        if (Tab is not { CanRename: true, Selected: [var item] }) return;
         List.ScrollIntoView(item);
         renaming = item;
-        RenamePopup.PlacementTarget = List.ContainerFromItem(item) ?? List;
+        // Bám vào danh sách chứ không bám vào dòng. Dòng bị thay khi ổ đĩa đổi, ô sẽ tự đóng và ghi cái tên đang gõ dở.
+        RenamePopup.PlacementTarget = List;
+        RenamePopup.PlacementRect = List.ContainerFromItem(item) is { } row && row.TranslatePoint(default, List) is { } corner ? new Rect(corner, row.Bounds.Size) : null;
         // Trong lưới, tên nằm dưới ảnh.
         RenamePopup.VerticalOffset = List.Classes.Contains("tiles") ? TilePanel.NameTop : 0;
         RenamePopup.IsOpen = true;
@@ -408,23 +404,45 @@ public sealed partial class FolderPane : UserControl
     public bool StopRename()
     {
         if (!RenamePopup.IsOpen) return false;
-        RenamePopup.IsOpen = false;
+        DropRename();
         FocusList();
         return true;
     }
 
+    /// <summary>Đóng ô đổi tên mà không ghi tên.</summary>
+    void DropRename()
+    {
+        renaming = null;
+        RenamePopup.IsOpen = false;
+    }
+
     async void OnRenameKey(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) { e.Handled = true; RenamePopup.IsOpen = false; FocusList(); return; }
-        if (e.Key != Key.Enter || model is null || renaming is not { } item) return;
+        if (e.Key == Key.Escape) { e.Handled = true; StopRename(); return; }
+        if (e.Key != Key.Enter || model is null || Tab is null || renaming is not { } item) return;
         e.Handled = true;
         TelexInput.Settle(RenameBox);
-        // Tên chưa hợp lệ thì để ô mở cho người dùng sửa tiếp.
-        if (!await model.RenameAsync(item, RenameBox.Text)) return;
-        // Trong lúc chờ đọc lại, người dùng có thể đã sang khung kia.
-        if (model.Current != Tab || !RenamePopup.IsOpen) return;
-        RenamePopup.IsOpen = false;
-        FocusList();
+        // Đang ghi rồi, bấm ra ngoài lúc này không được ghi lần nữa.
+        renaming = null;
+        if (!await model.RenameAsync(Tab, item, RenameBox.Text))
+        {
+            // Tên chưa hợp lệ thì để ô mở cho người dùng sửa tiếp.
+            if (RenamePopup.IsOpen) renaming ??= item;
+            return;
+        }
+        // Trong lúc chờ đọc lại, người dùng có thể đã sang khung kia hoặc đổi tên mục khác.
+        if (model.Current == Tab && renaming is null) StopRename();
+    }
+
+    /// <summary>Phải chốt từ đang gõ trước khi ô mất tiêu điểm, vì bộ gõ quên từ đó ngay sau.</summary>
+    void OnRenameLosingFocus(object? sender, FocusChangingEventArgs e) => TelexInput.Settle(RenameBox);
+
+    /// <summary>Bấm ra ngoài thì ghi tên, như File Explorer.</summary>
+    void OnRenameClosed(object? sender, EventArgs e)
+    {
+        if (model is null || Tab is null || renaming is not { } item) return;
+        renaming = null;
+        _ = model.RenameAsync(Tab, item, RenameBox.Text);
     }
 
     public async Task NewFolderAsync()
@@ -483,20 +501,20 @@ public sealed partial class FolderPane : UserControl
     {
         if (model is null || Tab is null) return;
         var selected = Tab.Selected;
-        bool any = selected.Count > 0, movable = any && selected.All(item => item.Kind != FileKind.Drive), home = Tab.IsHome;
-        MenuOpen.IsVisible = selected.Count == 1;
+        bool any = selected.Count > 0, home = Tab.IsHome;
+        MenuOpen.IsVisible = any;
         MenuOpenTab.IsVisible = any && selected.Any(item => item.IsFolder);
         MenuPlace.IsVisible = selected is [{ Place.Length: > 0 }];
         MenuPin.IsVisible = selected is [{ IsFolder: true }];
         if (selected is [var one]) MenuPin.Header = model.IsPinned(one.Path) ? "Bỏ ghim khỏi thanh bên" : "Ghim vào thanh bên";
-        MenuCut.IsEnabled = MenuCopy.IsEnabled = MenuDelete.IsEnabled = movable;
-        MenuRename.IsEnabled = movable && selected.Count == 1;
+        MenuCut.IsEnabled = MenuCopy.IsEnabled = MenuDelete.IsEnabled = Tab.CanMove;
+        MenuRename.IsEnabled = Tab.CanRename;
         MenuPaste.IsEnabled = MenuNew.IsEnabled = !home;
         MenuCopyPath.IsEnabled = any || !home;
     }
 
-    void OnOpenClick(object? sender, RoutedEventArgs e) => Open();
-    void OnOpenTabClick(object? sender, RoutedEventArgs e) => OpenInTabs();
+    void OnOpenClick(object? sender, RoutedEventArgs e) => _ = model?.OpenSelectedAsync();
+    void OnOpenTabClick(object? sender, RoutedEventArgs e) => model?.OpenSelectedInTabs();
     void OnPlaceClick(object? sender, RoutedEventArgs e) { if (Tab?.Selected is [var item]) _ = model?.ShowPlaceAsync(item); }
     void OnPinClick(object? sender, RoutedEventArgs e) { if (Tab?.Selected is [var item]) model?.TogglePin(item.Path); }
     void OnCopyPathClick(object? sender, RoutedEventArgs e) => _ = CopyPathAsync();
@@ -507,10 +525,20 @@ public sealed partial class FolderPane : UserControl
     void OnRenameClick(object? sender, RoutedEventArgs e) => BeginRename();
     void OnDeleteClick(object? sender, RoutedEventArgs e) => _ = model?.RecycleAsync();
 
-    /// <summary>Hẹp dần thì bỏ Loại, rồi Sửa lúc; Tên và Kích thước luôn còn.</summary>
+    // ---- Lối đi tiếp khi không có gì để hiện ----
+
+    // Nút vừa bấm tự ẩn, nên phải trả bàn phím về danh sách.
+    void OnDeeperClick(object? sender, RoutedEventArgs e) { if (Tab is not null) Tab.Deep = true; FocusList(); }
+    void OnShowHiddenClick(object? sender, RoutedEventArgs e) { if (model is not null) model.ShowHidden = true; FocusList(); }
+
+    /// <summary>
+    /// Hẹp dần thì bỏ Loại, rồi Kích thước, vì đối chiếu hai thư mục cần ngày sửa. Hẹp nữa thì cột ngày không chừa đủ chỗ
+    /// cho tên, nên đổi lại Kích thước.
+    /// </summary>
     void Fit(double width)
     {
         Classes.Set("medium", width < 760);
-        Classes.Set("narrow", width < 560);
+        Classes.Set("narrow", width is < 560 and >= 400);
+        Classes.Set("tiny", width < 400);
     }
 }

@@ -18,7 +18,7 @@ public class RealWindowTests(ITestOutputHelper output)
 {
     [DllImport("user32")] static extern nint GetFocus();
     [DllImport("user32")] static extern bool PostMessageW(nint window, uint message, nint wide, nint lengthy);
-    const int Escape = 0x1B, Delete = 0x2E;
+    const int Escape = 0x1B, Delete = 0x2E, F2 = 0x71;
 
     static async Task Beat() { for (int i = 0; i < 3; i++) await Task.Delay(60); }
 
@@ -26,6 +26,12 @@ public class RealWindowTests(ITestOutputHelper output)
     {
         PostMessageW(GetFocus(), 0x100, code, 1);
         PostMessageW(GetFocus(), 0x101, code, unchecked((nint)0xC0000001));
+        await Beat();
+    }
+
+    static async Task Text(string text)
+    {
+        foreach (char c in text) PostMessageW(GetFocus(), 0x102, c, 1);
         await Beat();
     }
 
@@ -130,6 +136,19 @@ public class RealWindowTests(ITestOutputHelper output)
             Assert.Equal((false, true), (Pane("LeftPane").FindControl<Popup>("RenamePopup")!.IsOpen, Pane("RightPane").FindControl<Popup>("RenamePopup")!.IsOpen));
             await Key(Escape);
             Expect("Esc ở ô đổi tên", "Phải", "Phải 3.txt", "Phải 4.txt");
+
+            // Ổ đĩa đổi trong lúc gõ thì ô vẫn mở và vẫn nhận phím. Bấm sang khung kia thì tên được ghi.
+            var rename = Pane("RightPane").FindControl<Popup>("RenamePopup")!;
+            await Key(F2);
+            await Text("mo");
+            File.WriteAllText(Path.Combine(root, "Phải", "A.txt"), "");
+            for (int i = 0; i < 40 && files.Current.Items.All(item => item.Name != "A.txt"); i++) await Beat();
+            Assert.True(rename.IsOpen);
+            await Text("i");
+            await Mouse(Row("LeftPane", 2));
+            Assert.False(rename.IsOpen);
+            for (int i = 0; i < 40 && files.Right!.Items.All(item => item.Name != "moi.txt"); i++) await Beat();
+            Assert.Equal(["A.txt", "moi.txt", "Phải 0.txt", "Phải 1.txt", "Phải 2.txt", "Phải 5.txt"], files.Right!.Items.Select(item => item.Name));
         }
         finally
         {
