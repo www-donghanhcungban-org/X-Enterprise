@@ -44,7 +44,7 @@
     "GIAM": "OG-PK-GIAM",
     "BOX HỒI": "OG-PK-HOPGIO-HOI",
     "BOX CẤP": "OG-PK-HOPGIO-CAP",
-    "AD X SC50": "OG-PK-MIENGGIO-AD"
+    "AD X SC50": "OG-PK-MIENGGIO-AD", "NonReturnDamper": "OG-PK-VAN-MOTCHIEU", "MotorizedDamper": "OG-PK-VAN-DIEUCHINH-MOTOR", "RC_MiengGio_Tuoi": "OG-PK-MIENGGIO-OAG800x600", "AxialFan_D1000": "OG-PK-QUAT-D1000", "duct-TDC-keo": "OG-ONG-TDC-KEO"
   },
   "bo_qua": ["SP CAP", "SP NGAN", "DAN NONG", "Ong gio tron", "nep C", "Dau Cat"]
 }

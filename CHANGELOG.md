@@ -6,6 +6,7 @@
 
 - Trang Tệp tìm được trong mọi thư mục con, có khung xem trước cho ảnh, bản vẽ, PDF, Excel, video và văn bản, kéo thả tệp giữa thư mục, tab và File Explorer, và hoàn tác khi chuyển nhầm.
 - Explorer có trang Studio: đọc văn bản tiếng Việt và tiếng Anh, nhân bản giọng khi chủ giọng đồng ý, dựng video hướng dẫn với năm thể loại. Chạy trên máy bằng GPU, tự chuyển sang CPU khi GPU bận.
+- Trang Studio soạn được bài hướng dẫn ngay trong ứng dụng: thêm nhiều ảnh một lúc hoặc dán ảnh vừa chụp, khoanh chỗ cần nhấn bằng chuột, gõ lời đọc, sắp xếp cảnh.
 - Lệnh `python -m launcher.voice` và `python -m launcher.tutorial`, cùng sáu bài mẫu về Explorer.
 - Explorer có trang Tệp: trình duyệt tệp nhiều tab trên thanh tiêu đề, lọc không dấu, ghim thư mục, khôi phục tab khi mở lại.
 - Bản mẫu ứng dụng desktop bằng Avalonia ở `desktop/`, trò chuyện qua LM Studio và gõ tiếng Việt bằng lõi X-Typing.

@@ -22,6 +22,31 @@ public sealed class StoredChat
     public List<StoredMessage> Messages { get; set; } = [];
 }
 
+public sealed class StoredScene
+{
+    public string Title { get; set; } = "";
+    public string Tip { get; set; } = "";
+    public string Say { get; set; } = "";
+    public string Points { get; set; } = "";
+    public string? Image { get; set; }
+    public string? After { get; set; }
+    /// <summary>Trái, trên, rộng, cao: phần của ảnh từ 0 đến 1.</summary>
+    public double[]? Focus { get; set; }
+    public System.Text.Json.Nodes.JsonObject? Source { get; set; }
+}
+
+/// <summary>Bài đang soạn chưa lưu, để tắt ứng dụng hay mất điện không mất công soạn.</summary>
+public sealed class StoredDraft
+{
+    /// <summary>Bài đang sửa, null khi là bài mới.</summary>
+    public string? Path { get; set; }
+    public string Title { get; set; } = "";
+    public string Lang { get; set; } = "vi";
+    public string Kind { get; set; } = "";
+    public int[]? Size { get; set; }
+    public List<StoredScene> Scenes { get; set; } = [];
+}
+
 public enum TypingMode { Auto, BuiltIn, Off }
 public enum ThemeChoice { Dark, Light, System }
 public enum AppPage { Files, Chat, Studio }
@@ -67,6 +92,9 @@ public sealed class Storage(string folder)
     public string Folder { get; } = folder;
     string Chats => Path.Combine(Folder, "chats");
     string SettingsFile => Path.Combine(Folder, "settings.json");
+    string DraftFile => Path.Combine(Folder, "bai-dang-soan.json");
+    /// <summary>Ảnh dán từ clipboard, nằm đây tới khi bài được lưu.</summary>
+    public string Pasted => Path.Combine(Folder, "anh-dan");
     string ChatFile(Guid id) => Path.Combine(Chats, id.ToString("N") + ".json");
 
     public static string DefaultFolder =>
@@ -128,6 +156,18 @@ public sealed class Storage(string folder)
     }
 
     public bool Save(StoredChat chat) => Write(ChatFile(chat.Id), chat);
+
+    public StoredDraft? LoadDraft() =>
+        Read<StoredDraft>(DraftFile) is { Title: not null, Lang: not null, Scenes: not null } draft && draft.Size is null or { Length: 2 } &&
+        draft.Scenes.TrueForAll(scene => scene is { Title: not null, Tip: not null, Say: not null, Points: not null, Focus: null or { Length: 4 } }) ? draft : null;
+
+    public bool Save(StoredDraft draft) => Write(DraftFile, draft);
+
+    public void DeleteDraft()
+    {
+        try { File.Delete(DraftFile); }
+        catch (Exception ex) when (IsFileProblem(ex)) { }
+    }
 
     public bool Delete(Guid id)
     {

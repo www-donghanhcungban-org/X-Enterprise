@@ -523,6 +523,8 @@ def deliver(made: Path, out: Path, facts: dict[str, Any], beside: dict[Path, Pat
     try:
         for target, source in files.items():
             shutil.copyfile(source, parts[target])
+        # Kiểm sau khi chép xong tất cả, để từ lúc kiểm tới lúc thay chỉ còn vài lần đổi tên.
+        for target in files:
             if target.exists():
                 # Tệp chỉ đọc hoặc đang mở trong chương trình khác thì dừng ngay ở đây, khi chưa thay tệp nào.
                 if not os.access(target, os.W_OK):
