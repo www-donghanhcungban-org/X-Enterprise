@@ -27,8 +27,21 @@ public sealed class TabPanel : Panel
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        offset -= (e.Delta.Y + e.Delta.X) * WheelStep;
+        Scroll(-(e.Delta.Y + e.Delta.X) * WheelStep);
         e.Handled = true;
+    }
+
+    /// <summary>Kéo tệp tới gần mép thì dải cuộn, để thả được vào tab đang khuất.</summary>
+    public void ScrollNearEdge(double x)
+    {
+        const double Edge = 28;
+        if (x < Edge) Scroll(-Edge / 2);
+        else if (x > Bounds.Width - Edge) Scroll(Edge / 2);
+    }
+
+    void Scroll(double by)
+    {
+        offset += by;
         InvalidateArrange();
     }
 

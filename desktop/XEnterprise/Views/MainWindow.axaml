@@ -59,7 +59,7 @@
 
         <!-- Tab thư mục -->
         <c:TrailingPanel Grid.Column="2" x:Name="TabBar" IsVisible="{Binding IsFiles}" VerticalAlignment="Bottom" Height="40">
-          <ItemsControl x:Name="Tabs" ItemsSource="{Binding Files.Tabs}" PointerMoved="OnTabMoved" PointerReleased="OnTabReleased">
+          <ItemsControl x:Name="Tabs" ItemsSource="{Binding Files.Tabs}" DragDrop.AllowDrop="True" PointerMoved="OnTabMoved" PointerReleased="OnTabReleased">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate><c:TabPanel Current="{Binding Files.Current}" Background="Transparent" /></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
@@ -136,7 +136,7 @@
               </ScrollViewer>
               <StackPanel Margin="12" Spacing="10" IsVisible="{Binding !HasModel}">
                 <!-- Lý do và cách sửa đã nằm sẵn trên trang Trò chuyện. -->
-                <TextBlock Classes="soft" Text="Chưa có model nào để chọn." />
+                <TextBlock Classes="soft" Text="{Binding ModelLabel}" />
                 <Button Classes="main" Content="Thử lại" Command="{Binding RefreshModelsCommand}" />
               </StackPanel>
             </Panel>

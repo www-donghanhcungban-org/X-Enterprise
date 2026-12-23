@@ -27,7 +27,7 @@ Tệp chạy là `X-Explorer.exe`, để không trùng tên với `explorer.exe`
 
 ## Trang Tệp
 
-Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để đóng. Mở nhiều hơn bề ngang thì lăn chuột trên dải tab để cuộn. Mỗi tab có thư mục, lịch sử, cách sắp xếp và bộ lọc riêng. Lần mở sau khôi phục các tab cũ. Mở nhiều tab thì tab hẹp lại chỉ còn vài chữ đầu và không có nút đóng, bấm giữa hoặc Ctrl+W để đóng.
+Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để đóng. Mở nhiều hơn bề ngang thì lăn chuột trên dải tab để cuộn. Mỗi tab có thư mục, lịch sử, cách sắp xếp và bộ lọc riêng. Lần mở sau khôi phục các tab cũ. Kéo tệp tới mép dải tab thì dải tự cuộn.
 
 - Gõ chữ trong danh sách để lọc ngay, gõ không dấu cũng khớp (`tang 2` ra `Tầng 2.dwg`). Thanh trạng thái ghi số mục khớp trên tổng số.
 - Tên có số xếp theo giá trị: Tầng 2 đứng trước Tầng 10.
