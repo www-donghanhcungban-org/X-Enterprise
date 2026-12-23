@@ -8,23 +8,6 @@
              x:Class="XEnterprise.Views.StudioView"
              x:DataType="vm:StudioViewModel">
   <UserControl.Styles>
-    <Style Selector="Grid.option">
-      <Setter Property="ColumnSpacing" Value="20" />
-      <Setter Property="MinHeight" Value="40" />
-      <Setter Property="Margin" Value="0,5" />
-    </Style>
-    <Style Selector="ComboBox">
-      <Setter Property="MinWidth" Value="220" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
-    </Style>
-    <Style Selector="ToggleSwitch">
-      <Setter Property="OnContent" Value="" />
-      <Setter Property="OffContent" Value="" />
-      <Setter Property="MinWidth" Value="0" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Margin" Value="0,0,-12,0" />
-    </Style>
     <!-- Thẻ thể loại: thẻ đang chọn có viền và nền bạc hà nhạt. -->
     <Style Selector="Button.kind">
       <Setter Property="Background" Value="{DynamicResource Raised}" />
@@ -52,10 +35,10 @@
 
   <Grid RowDefinitions="*,Auto">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-      <StackPanel MaxWidth="760" Margin="28,24,28,28" Spacing="16">
+      <StackPanel MaxWidth="{StaticResource ColumnWidth}" Margin="28,24,28,28" Spacing="16">
 
         <!-- Máy chưa sẵn sàng -->
-        <Border Classes="sheet" Padding="18,14" BoxShadow="none" IsVisible="{Binding HasProblem}">
+        <Border Classes="panel" IsVisible="{Binding HasProblem}">
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontWeight="Medium" />
             <StackPanel Spacing="10" IsVisible="{Binding NeedsSetup}">
@@ -82,21 +65,15 @@
               </Grid>
             </Grid>
           </Border>
-          <Grid Classes="option" ColumnDefinitions="*,Auto,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-              <TextBlock Text="Giọng đọc" />
-              <TextBlock Classes="faint" Text="{Binding Voice.About}" TextTrimming="CharacterEllipsis" />
+          <c:Option Title="Giọng đọc" Note="{Binding Voice.About}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="flat" Content="Nghe thử" Command="{Binding TryVoiceCommand}" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" VerticalAlignment="Center" AutomationProperties.Name="Giọng đọc" />
             </StackPanel>
-            <Button Grid.Column="1" Classes="flat" Content="Nghe thử" Command="{Binding TryVoiceCommand}" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="2" ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" VerticalAlignment="Center" AutomationProperties.Name="Giọng đọc" />
-          </Grid>
-          <Grid Classes="option" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-              <TextBlock Text="Nghe lại để tự sửa" />
-              <TextBlock Classes="faint" TextWrapping="Wrap" Text="Máy nghe lại bản đọc và đọc lại đoạn sai. Lâu hơn khoảng 15 giây." />
-            </StackPanel>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Check}" AutomationProperties.Name="Nghe lại để tự sửa" />
-          </Grid>
+          </c:Option>
+          <c:Option Title="Nghe lại để tự sửa" Note="Máy nghe lại bản đọc và đọc lại đoạn sai. Lâu hơn khoảng 15 giây.">
+            <ToggleSwitch IsChecked="{Binding Check}" AutomationProperties.Name="Nghe lại để tự sửa" />
+          </c:Option>
         </StackPanel>
 
         <!-- Dựng video -->
@@ -123,69 +100,54 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <Grid Classes="option" ColumnDefinitions="*,Auto,Auto,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-              <TextBlock Text="Bài" />
-              <TextBlock Classes="faint" TextWrapping="Wrap" Text="Mỗi bài gồm ảnh chụp và lời đọc." />
+          <c:Option Title="Bài" Note="Mỗi bài gồm ảnh chụp và lời đọc.">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Classes="square" Command="{Binding EditLessonCommand}" ToolTip.Tip="Sửa bài này" AutomationProperties.Name="Sửa bài này"><c:Icon Data="{StaticResource IconEdit}" /></Button>
+                <Button Classes="square" Command="{Binding OpenLessonFolderCommand}" ToolTip.Tip="Xem bài trong trang Tệp" AutomationProperties.Name="Xem bài trong trang Tệp"><c:Icon Data="{StaticResource IconFolder}" /></Button>
+              </StackPanel>
+              <ComboBox ItemsSource="{Binding Lessons}" SelectedItem="{Binding Lesson}" VerticalAlignment="Center" MaxWidth="300" AutomationProperties.Name="Bài" />
+              <Button Classes="pill" Content="Soạn bài mới" Command="{Binding NewLessonCommand}" VerticalAlignment="Center" />
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-              <Button Classes="square" Command="{Binding EditLessonCommand}" ToolTip.Tip="Sửa bài này" AutomationProperties.Name="Sửa bài này"><c:Icon Data="{StaticResource IconEdit}" /></Button>
-              <Button Classes="square" Command="{Binding OpenLessonFolderCommand}" ToolTip.Tip="Mở thư mục bài" AutomationProperties.Name="Mở thư mục bài"><c:Icon Data="{StaticResource IconFolder}" /></Button>
+          </c:Option>
+          <c:Option Title="Giọng đọc" Note="{Binding Voice.About}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="flat" Content="Nghe thử" Command="{Binding TryVoiceCommand}" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" VerticalAlignment="Center" AutomationProperties.Name="Giọng đọc của video" />
             </StackPanel>
-            <Button Grid.Column="3" Classes="pill" Content="Soạn bài mới" Command="{Binding NewLessonCommand}" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="2" ItemsSource="{Binding Lessons}" SelectedItem="{Binding Lesson}" VerticalAlignment="Center" MaxWidth="300" AutomationProperties.Name="Bài" />
-          </Grid>
-          <Grid Classes="option" ColumnDefinitions="*,Auto,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-              <TextBlock Text="Giọng đọc" />
-              <TextBlock Classes="faint" Text="{Binding Voice.About}" TextTrimming="CharacterEllipsis" />
+          </c:Option>
+          <c:Option Title="Nhạc nền" Note="{Binding MusicName}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="flat" Content="Bỏ nhạc" Command="{Binding ClearMusicCommand}" IsVisible="{Binding HasMusic}" VerticalAlignment="Center" />
+              <Button Classes="pill" Content="Chọn tệp…" Click="OnPickMusic" VerticalAlignment="Center" ToolTip.Tip="Chỉ dùng nhạc bạn có quyền sử dụng" />
             </StackPanel>
-            <Button Grid.Column="1" Classes="flat" Content="Nghe thử" Command="{Binding TryVoiceCommand}" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="2" ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" VerticalAlignment="Center" AutomationProperties.Name="Giọng đọc của video" />
-          </Grid>
-          <Grid Classes="option" ColumnDefinitions="*,Auto,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="3">
-              <TextBlock Text="Nhạc nền" />
-              <TextBlock Classes="faint" Text="{Binding MusicName}" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <Button Grid.Column="1" Classes="flat" Content="Bỏ nhạc" Command="{Binding ClearMusicCommand}" IsVisible="{Binding HasMusic}" VerticalAlignment="Center" />
-            <Button Grid.Column="2" Classes="pill" Content="Chọn tệp…" Click="OnPickMusic" VerticalAlignment="Center" ToolTip.Tip="Chỉ dùng nhạc bạn có quyền sử dụng" />
-          </Grid>
-          <Grid Classes="option" ColumnDefinitions="*,Auto">
-            <TextBlock Text="Âm thanh chuyển cảnh và tiếng bấm" VerticalAlignment="Center" />
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding Effects}" AutomationProperties.Name="Âm thanh chuyển cảnh và tiếng bấm" />
-          </Grid>
+          </c:Option>
+          <c:Option Title="Âm thanh chuyển cảnh và tiếng bấm">
+            <ToggleSwitch IsChecked="{Binding Effects}" AutomationProperties.Name="Âm thanh chuyển cảnh và tiếng bấm" />
+          </c:Option>
         </StackPanel>
 
         <!-- Giọng -->
         <StackPanel IsVisible="{Binding IsVoices}" Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
-              <TextBlock Classes="heading" Text="Giọng đọc" />
-              <TextBlock Classes="faint" TextWrapping="Wrap" Text="Chỉ nhân bản giọng khi chủ giọng đồng ý. Mẫu và hồ sơ đồng ý chỉ nằm trên máy này." />
+              <TextBlock Classes="title" Text="Giọng đọc" />
+              <TextBlock Classes="soft" TextWrapping="Wrap" Text="Chỉ nhân bản giọng khi chủ giọng đồng ý. Mẫu và hồ sơ đồng ý chỉ nằm trên máy này." />
             </StackPanel>
             <Button Grid.Column="1" Classes="pill" Content="Thêm giọng" Command="{Binding ToggleAddingCommand}" VerticalAlignment="Center" />
           </Grid>
 
-          <Border Classes="sheet" Padding="18,14" BoxShadow="none" IsVisible="{Binding IsAdding}">
+          <Border Classes="panel" IsVisible="{Binding IsAdding}">
             <StackPanel Spacing="4">
               <TextBlock Text="Tên chủ giọng" />
               <TextBox Classes="field" Text="{Binding VoiceOwner}" MaxLength="80" t:TelexInput.Enabled="True" AutomationProperties.Name="Tên chủ giọng" Margin="0,2,0,6" />
-              <Grid Classes="option" ColumnDefinitions="*,Auto">
-                <StackPanel VerticalAlignment="Center" Spacing="3">
-                  <TextBlock Text="Mẫu giọng, từ 3 đến 60 giây" />
-                  <TextBlock Classes="faint" Text="{Binding SampleName}" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <Button Grid.Column="1" Classes="pill" Content="Chọn tệp…" Click="OnPickSample" VerticalAlignment="Center" />
-              </Grid>
+              <c:Option Title="Mẫu giọng, từ 3 đến 60 giây" Note="{Binding SampleName}">
+                <Button Classes="pill" Content="Chọn tệp…" Click="OnPickSample" />
+              </c:Option>
               <CheckBox IsChecked="{Binding IsMine}" Content="Đây là giọng của tôi và tôi đồng ý nhân bản" />
-              <Grid Classes="option" ColumnDefinitions="*,Auto" IsVisible="{Binding !IsMine}">
-                <StackPanel VerticalAlignment="Center" Spacing="3">
-                  <TextBlock Text="Bản ghi âm hoặc văn bản đồng ý của chủ giọng" TextWrapping="Wrap" />
-                  <TextBlock Classes="faint" Text="{Binding ConsentName}" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <Button Grid.Column="1" Classes="pill" Content="Chọn tệp…" Click="OnPickConsent" VerticalAlignment="Center" />
-              </Grid>
+              <c:Option Title="Bản ghi âm hoặc văn bản đồng ý của chủ giọng" Note="{Binding ConsentName}" IsVisible="{Binding !IsMine}">
+                <Button Classes="pill" Content="Chọn tệp…" Click="OnPickConsent" />
+              </c:Option>
               <Button Classes="main" Content="Tạo giọng" Command="{Binding EnrollCommand}" HorizontalAlignment="Right" Margin="0,6,0,0" />
             </StackPanel>
           </Border>
@@ -193,7 +155,7 @@
           <ItemsControl x:Name="VoiceList" ItemsSource="{Binding Voices}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="s:VoiceInfo">
-                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="4,8">
+                <Border Classes="item">
                   <Grid ColumnDefinitions="*,Auto,Auto">
                     <StackPanel Spacing="3" VerticalAlignment="Center">
                       <TextBlock Text="{Binding Id}" FontWeight="Medium" />
@@ -217,11 +179,11 @@
         <!-- Từ điển phát âm -->
         <StackPanel IsVisible="{Binding IsWords}" Spacing="12">
           <StackPanel Spacing="3">
-            <TextBlock Classes="heading" Text="Từ điển phát âm" />
-            <TextBlock Classes="faint" TextWrapping="Wrap" Text="Dùng cho mọi giọng, khi đọc văn bản và khi dựng video. Phân biệt chữ hoa và chữ thường. Cỡ ống như DN400, PN16 và đơn vị như 5m³/h đã được đọc đúng sẵn." />
+            <TextBlock Classes="title" Text="Từ điển phát âm" />
+            <TextBlock Classes="soft" TextWrapping="Wrap" Text="Dùng cho mọi giọng, khi đọc văn bản và khi dựng video. Phân biệt chữ hoa và chữ thường. Cỡ ống như DN400, PN16 và đơn vị như 5m³/h đã được đọc đúng sẵn." />
           </StackPanel>
 
-          <Border Classes="sheet" Padding="18,14" BoxShadow="none">
+          <Border Classes="panel">
             <StackPanel Spacing="10">
               <Grid ColumnDefinitions="*,2*" ColumnSpacing="12">
                 <StackPanel Spacing="4">
@@ -247,7 +209,7 @@
           <ItemsControl x:Name="WordList" ItemsSource="{Binding Words}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="s:WordInfo">
-                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="4,8">
+                <Border Classes="item">
                   <Grid ColumnDefinitions="*,Auto,Auto,Auto,32">
                     <StackPanel Spacing="3" VerticalAlignment="Center">
                       <TextBlock Text="{Binding Word}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
@@ -275,7 +237,7 @@
     </ScrollViewer>
 
     <!-- Việc đang chạy, lỗi và kết quả luôn ở cùng một chỗ dưới trang. -->
-    <StackPanel Grid.Row="1" MaxWidth="760" Margin="28,8,28,16" Spacing="8">
+    <StackPanel Grid.Row="1" MaxWidth="{StaticResource ColumnWidth}" Margin="28,8,28,16" Spacing="8">
       <Button Classes="main" Content="Dựng video" Command="{Binding BuildCommand}" HorizontalAlignment="Right" IsVisible="{Binding ShowBuild}" />
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" DataContext="{Binding Editor}" x:DataType="vm:LessonEditorViewModel"
             IsVisible="{Binding $parent[UserControl].((vm:StudioViewModel)DataContext).ShowEditor, FallbackValue=False}">
@@ -283,7 +245,7 @@
         <Button Grid.Column="1" Classes="flat" Content="Đóng" Command="{Binding CloseCommand}" />
         <Button Grid.Column="2" Classes="main" Content="Lưu bài" Command="{Binding SaveCommand}" />
       </Grid>
-      <Border Classes="sheet" Padding="16,10,10,10" BoxShadow="none" IsVisible="{Binding IsBusy}" AutomationProperties.LiveSetting="Polite">
+      <Border Classes="panel" Padding="16,10,10,10" IsVisible="{Binding IsBusy}" AutomationProperties.LiveSetting="Polite">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
           <StackPanel Spacing="8" VerticalAlignment="Center">
             <Grid ColumnDefinitions="*,Auto">
@@ -295,19 +257,19 @@
           <Button Grid.Column="1" Classes="pill" Content="Dừng" Command="{Binding CancelCommand}" VerticalAlignment="Center" />
         </Grid>
       </Border>
-      <Border Classes="sheet" Padding="16,10,10,10" BoxShadow="none" Background="{DynamicResource WarnTint}" IsVisible="{Binding HasFailure}" AutomationProperties.LiveSetting="Assertive">
+      <Border Classes="notice" Padding="16,10,10,10" IsVisible="{Binding HasFailure}" AutomationProperties.LiveSetting="Assertive">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="{Binding Failure}" TextWrapping="Wrap" Foreground="{DynamicResource Warn}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding Failure}" TextWrapping="Wrap" VerticalAlignment="Center" />
           <Button Grid.Column="1" Classes="square" Command="{Binding DismissFailureCommand}" ToolTip.Tip="Đóng" AutomationProperties.Name="Đóng thông báo lỗi"><c:Icon Data="{StaticResource IconClose}" /></Button>
         </Grid>
       </Border>
-      <Border Classes="sheet" Padding="16,10,10,10" BoxShadow="none" IsVisible="{Binding HasResult}" AutomationProperties.LiveSetting="Polite">
+      <Border Classes="panel" Padding="16,10,10,10" IsVisible="{Binding HasResult}" AutomationProperties.LiveSetting="Polite">
         <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
           <StackPanel Spacing="3" VerticalAlignment="Center">
             <TextBlock Text="{Binding Result.Name, FallbackValue=''}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
             <TextBlock Classes="faint" Text="{Binding ResultDetail}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="flat" Content="Mở thư mục" Command="{Binding RevealCommand}" CommandParameter="{Binding Result}" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="flat" Content="Xem trong trang Tệp" Command="{Binding RevealCommand}" CommandParameter="{Binding Result}" VerticalAlignment="Center" />
           <Button Grid.Column="2" Classes="main" Content="Mở" Command="{Binding OpenCommand}" CommandParameter="{Binding Result}" VerticalAlignment="Center" />
           <Button Grid.Column="3" Classes="square" Command="{Binding DismissResultCommand}" VerticalAlignment="Center" ToolTip.Tip="Đóng" AutomationProperties.Name="Đóng kết quả"><c:Icon Data="{StaticResource IconClose}" /></Button>
         </Grid>

@@ -7,7 +7,7 @@
              x:Class="XEnterprise.Launch.ProjectList"
              x:DataType="l:LaunchViewModel">
   <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
-    <Button Classes="row" Margin="8,6,8,2" Command="{Binding AddCommand}" Click="OnAdd">
+    <Button Classes="row" Margin="8,6,8,2" Command="{Binding AddCommand}" Click="OnAdd" AutomationProperties.Name="Thêm dự án">
       <Grid ColumnDefinitions="Auto,*,Auto">
         <c:Icon Data="{StaticResource IconNew}" TextElement.Foreground="{DynamicResource Mint}" Weight="2" />
         <TextBlock Grid.Column="1" Text="Thêm dự án" Margin="10,0" Foreground="{DynamicResource Ink}" FontWeight="Medium" VerticalAlignment="Center" />
@@ -24,9 +24,6 @@
       <Panel>
         <ItemsControl ItemsSource="{Binding Rows}" Margin="8,0,8,12">
           <ItemsControl.DataTemplates>
-            <DataTemplate DataType="vm:GroupHeader">
-              <TextBlock Classes="faint" Text="{Binding Title}" Margin="10,14,0,6" FontWeight="Medium" />
-            </DataTemplate>
             <DataTemplate DataType="l:ProjectRow">
               <Grid>
                 <Button Classes="row" Classes.current="{Binding IsSelected}" Click="OnSelect" DoubleTapped="OnOpenTapped" ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Name}">
@@ -59,7 +56,7 @@
       </Panel>
     </ScrollViewer>
     <TextBlock Grid.Row="3" Classes="faint" Margin="18,8,18,12" TextWrapping="Wrap" Text="{Binding Downloading}" IsVisible="{Binding IsDownloading}" AutomationProperties.LiveSetting="Polite" />
-    <Button Grid.Row="4" Classes="row" Classes.current="{Binding IsCleaning}" Margin="8,4,8,8" Command="{Binding CleanCommand}" Click="OnClean" ToolTip.Tip="Xoá nhánh và thư mục làm việc đã merge trên Windows và Ubuntu">
+    <Button Grid.Row="4" Classes="row" Classes.current="{Binding IsCleaning}" Margin="8,4,8,8" Command="{Binding CleanCommand}" Click="OnClean" AutomationProperties.Name="Dọn nhánh đã merge" ToolTip.Tip="Xoá nhánh và thư mục làm việc đã merge trên Windows và Ubuntu">
       <StackPanel Orientation="Horizontal" Spacing="10">
         <c:Icon Data="{StaticResource IconTrash}" />
         <TextBlock Text="Dọn nhánh đã merge" VerticalAlignment="Center" />

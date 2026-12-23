@@ -11,7 +11,7 @@
     <Border Classes="sheet" MaxWidth="520" Margin="20,56,20,24" VerticalAlignment="Center" Background="{DynamicResource Page}">
       <Grid RowDefinitions="Auto,*">
         <Grid ColumnDefinitions="*,Auto" Margin="28,18,14,6">
-          <TextBlock Text="Phím tắt" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock Classes="subtitle" Text="Phím tắt" />
           <Button Grid.Column="1" x:Name="Close" Classes="square" Command="{Binding ToggleHelpCommand}" ToolTip.Tip="Đóng (Esc)" AutomationProperties.Name="Đóng">
             <c:Icon Data="{StaticResource IconClose}" />
           </Button>

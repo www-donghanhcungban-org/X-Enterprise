@@ -1,4 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using XEnterprise.Cleanup;
 using XEnterprise.Launch;
@@ -543,6 +546,26 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         await Host.Until(() => clean.HasGroups && !clean.IsBusy);
         await test(window, clean, twist, repo);
     }, page: AppPage.Launch);
+
+    [Fact]
+    public Task Two_quick_clicks_delete_nothing() => Page(async (window, clean, twist, repo) =>
+    {
+        var button = window.Find<Button>("AskButton");
+        var point = button.TranslatePoint(new(button.Bounds.Width / 2, button.Bounds.Height / 2), window.Window)!.Value;
+        void Click()
+        {
+            window.Window.MouseDown(point, MouseButton.Left);
+            window.Window.MouseUp(point, MouseButton.Left);
+            Host.Settle();
+        }
+        Click();
+        Assert.True(clean.IsAsking);
+        // Cú bấm thứ hai rơi đúng vào nút Thôi.
+        Click();
+        Assert.False(clean.IsAsking);
+        Assert.False(clean.IsBusy);
+        Assert.NotNull(await Find(repo, "gop-thuong"));
+    });
 
     [Fact]
     public Task The_page_asks_twice_and_reports_what_happened() => Page(async (window, clean, twist, repo) =>

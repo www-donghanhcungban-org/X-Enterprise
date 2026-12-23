@@ -285,7 +285,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     public void MakeShortcut(ProjectCommand command)
     {
         if (Selected is not { } project) return;
-        try { launcher.CreateShortcut(project, command); toast("Đã tạo lối tắt “" + project.Name + " - " + command.Label + "” ngoài Desktop.", null, null); }
+        try { launcher.CreateShortcut(project, command); toast("Đã tạo lối tắt “" + project.Name + " - " + command.Label + "” trên màn hình nền.", null, null); }
         catch (LaunchProblem ex) { toast(ex.Message, null, null); }
     }
 

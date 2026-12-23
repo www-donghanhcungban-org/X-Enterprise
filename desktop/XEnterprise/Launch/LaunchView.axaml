@@ -7,11 +7,6 @@
              x:Class="XEnterprise.Launch.LaunchView"
              x:DataType="l:LaunchViewModel">
   <UserControl.Styles>
-    <Style Selector="ComboBox">
-      <Setter Property="MinWidth" Value="220" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
-    </Style>
     <!-- Bốn cách mở. Cách mặc định của dự án có nền bạc hà. -->
     <Style Selector="Button.way">
       <Setter Property="Background" Value="{DynamicResource Raised}" />
@@ -46,19 +41,19 @@
   <Panel>
   <k:CleanupView DataContext="{Binding Cleanup}" IsVisible="{Binding $parent[l:LaunchView].((l:LaunchViewModel)DataContext).IsCleaning}" />
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !IsCleaning}">
-    <Panel MaxWidth="760" Margin="28,24,28,28">
+    <Panel MaxWidth="{StaticResource ColumnWidth}" Margin="28,24,28,28">
 
       <!-- Không đọc được cấu hình -->
-      <Border Classes="sheet" Padding="18,14" BoxShadow="none" VerticalAlignment="Top" IsVisible="{Binding HasProblem}">
+      <Border Classes="notice" VerticalAlignment="Top" IsVisible="{Binding HasProblem}">
         <StackPanel Spacing="10">
           <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" />
-          <Button Classes="main" Content="Đọc lại" Command="{Binding ReloadCommand}" />
+          <Button Classes="main" Content="Thử lại" Command="{Binding ReloadCommand}" />
         </StackPanel>
       </Border>
 
       <!-- Chưa có dự án -->
       <StackPanel Spacing="10" Margin="0,80,0,0" HorizontalAlignment="Center" MaxWidth="420" IsVisible="{Binding IsEmpty}">
-        <TextBlock Text="Chưa có dự án nào" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
+        <TextBlock Classes="subtitle" Text="Chưa có dự án nào" HorizontalAlignment="Center" />
         <TextBlock Classes="soft" TextWrapping="Wrap" TextAlignment="Center" Text="Thêm thư mục dự án một lần, sau đó mở terminal, chạy lệnh hoặc mở VS Code chỉ bằng một lần bấm." />
         <Button Classes="main" Content="Thêm dự án" Command="{Binding AddCommand}" HorizontalAlignment="Center" Margin="0,8,0,0" />
       </StackPanel>
@@ -67,7 +62,7 @@
       <StackPanel Spacing="20" IsVisible="{Binding ShowProject}">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="6">
-            <TextBlock Text="{Binding Selected.Name}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Classes="title" Text="{Binding Selected.Name}" />
             <TextBlock Classes="soft" Text="{Binding ShownPath}" FontFamily="{StaticResource MonoFont}" FontSize="13" TextWrapping="Wrap" />
             <TextBlock Classes="faint" Text="{Binding Facts}" TextWrapping="Wrap" />
           </StackPanel>
@@ -86,16 +81,16 @@
 
         <StackPanel Spacing="4">
           <WrapPanel>
-            <Button x:Name="WayTerminal" Classes="way" Classes.usual="{Binding IsTerminal}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Terminal}">
+            <Button x:Name="WayTerminal" Classes="way" Classes.usual="{Binding IsTerminal}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Terminal}" AutomationProperties.Name="Terminal">
               <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{StaticResource IconTerminal}" /><TextBlock Text="Terminal" FontWeight="Medium" VerticalAlignment="Center" /></StackPanel>
             </Button>
-            <Button x:Name="WayCommand" Classes="way" Classes.usual="{Binding IsCommand}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Command}">
+            <Button x:Name="WayCommand" Classes="way" Classes.usual="{Binding IsCommand}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Command}" AutomationProperties.Name="{Binding CommandLabel}">
               <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{StaticResource IconPlay}" /><TextBlock Text="{Binding CommandLabel}" FontWeight="Medium" VerticalAlignment="Center" /></StackPanel>
             </Button>
-            <Button x:Name="WayEditor" Classes="way" Classes.usual="{Binding IsEditor}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Editor}">
+            <Button x:Name="WayEditor" Classes="way" Classes.usual="{Binding IsEditor}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Editor}" AutomationProperties.Name="VS Code">
               <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{StaticResource IconCode}" /><TextBlock Text="VS Code" FontWeight="Medium" VerticalAlignment="Center" /></StackPanel>
             </Button>
-            <Button x:Name="WayFolder" Classes="way" Classes.usual="{Binding IsFolder}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Folder}">
+            <Button x:Name="WayFolder" Classes="way" Classes.usual="{Binding IsFolder}" Command="{Binding OpenCommand}" CommandParameter="{x:Static l:OpenMode.Folder}" AutomationProperties.Name="Xem tệp">
               <StackPanel Orientation="Horizontal" Spacing="9"><c:Icon Data="{StaticResource IconFolder}" /><TextBlock Text="Xem tệp" FontWeight="Medium" VerticalAlignment="Center" /></StackPanel>
             </Button>
           </WrapPanel>
@@ -110,7 +105,7 @@
           <ItemsControl ItemsSource="{Binding Commands}">
             <ItemsControl.ItemTemplate>
               <DataTemplate DataType="l:CommandRow">
-                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,9">
+                <Border Classes="item">
                   <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                     <StackPanel Spacing="3" VerticalAlignment="Center">
                       <StackPanel Orientation="Horizontal" Spacing="10">
@@ -124,7 +119,7 @@
                             Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).CopyLineCommand}" CommandParameter="{Binding Command}">
                       <c:Icon Data="{StaticResource IconCopy}" />
                     </Button>
-                    <Button Grid.Column="2" Classes="square" VerticalAlignment="Center" ToolTip.Tip="Tạo lối tắt ngoài Desktop" AutomationProperties.Name="Tạo lối tắt ngoài Desktop"
+                    <Button Grid.Column="2" Classes="square" VerticalAlignment="Center" ToolTip.Tip="Tạo lối tắt trên màn hình nền" AutomationProperties.Name="Tạo lối tắt trên màn hình nền"
                             Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).MakeShortcutCommand}" CommandParameter="{Binding Command}">
                       <c:Icon Data="{StaticResource IconShortcut}" />
                     </Button>
@@ -143,7 +138,7 @@
         <ContentControl.ContentTemplate>
           <DataTemplate DataType="l:ProjectEditor">
             <StackPanel Spacing="16">
-              <TextBlock Text="{Binding Heading}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Classes="title" Text="{Binding Heading}" />
               <StackPanel Spacing="6" IsVisible="{Binding IsNew}">
                 <TextBlock Text="Tải từ Git" />
                 <TextBox x:Name="EditUrl" Classes="field" Text="{Binding Url}" MaxLength="2048" PlaceholderText="https://github.com/ten/kho.git" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Địa chỉ kho mã" />

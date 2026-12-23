@@ -1,3 +1,6 @@
+using Avalonia.Automation;
+using Avalonia.Headless;
+using Avalonia.Input;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -228,10 +231,26 @@ public class ContrastTests
             Check("OnMint", "Mint", 4.5);
             Check("OnMint", "MintHover", 4.5);
             Check("Mint", "MintTint", 4.5);
+            Check("OnMint", "Danger", 4.5);
             Check("Warn", "WarnTint", 4.5);
             Check("Warn", "Side", 3);
             Check("LineStrong", "Page", 3);
             Check("LineStrong", "Raised", 3);
+        }
+    });
+
+    [Fact]
+    public Task Page_buttons_change_the_page() => Host.Run(host =>
+    {
+        // Lệnh từng nhận nhầm kiểu tham số: cả bốn nút bị khoá mà bản dựng vẫn xanh.
+        foreach (var (name, page) in new[] { ("Studio", AppPage.Studio), ("X-Launch", AppPage.Launch), ("Tệp", AppPage.Files), ("Trò chuyện", AppPage.Chat) })
+        {
+            var button = host.Window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("page") && AutomationProperties.GetName(b) == name);
+            var point = button.TranslatePoint(new(button.Bounds.Width / 2, button.Bounds.Height / 2), host.Window)!.Value;
+            host.Window.MouseDown(point, MouseButton.Left);
+            host.Window.MouseUp(point, MouseButton.Left);
+            Host.Settle();
+            Assert.Equal(page, host.Model.Page);
         }
     });
 

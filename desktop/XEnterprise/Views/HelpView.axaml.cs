@@ -23,7 +23,7 @@ public sealed partial class HelpView : UserControl
         new("Mở, mở trong tab mới", "Enter, Ctrl+Enter"),
         new("Cắt, sao chép, dán, sao chép đường dẫn", "Ctrl+X, C, V, Ctrl+Shift+C"),
         new("Đổi tên, Thùng rác, thư mục mới", "F2, Delete, Ctrl+Shift+N"),
-        new("Đọc lại, hiện tệp ẩn", "F5, Ctrl+H"),
+        new("Làm mới, hiện tệp ẩn", "F5, Ctrl+H"),
         new("Gửi câu hỏi", "Enter"),
         new("Xuống dòng", "Shift+Enter"),
         new("Dừng trả lời, đóng cửa sổ con", "Esc"),

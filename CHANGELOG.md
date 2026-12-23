@@ -4,7 +4,8 @@
 
 ### Added
 
-- X-Launch thành một trang trong ứng dụng desktop: danh sách dự án, mở terminal, chạy lệnh, mở VS Code, xem tệp, thêm và sửa dự án, tải kho mã từ Git, kiểm tra lệnh đã cài, tạo lối tắt ngoài Desktop, mở máy chủ SSH và trợ lý trên máy, nhập và xuất danh sách, sao chép lệnh để chạy trong PowerShell. Dùng chung danh sách với bản X-Launch riêng.
+- X-Launch thành một trang trong ứng dụng desktop: danh sách dự án, mở terminal, chạy lệnh, mở VS Code, xem tệp, thêm và sửa dự án, tải kho mã từ Git, kiểm tra lệnh đã cài, tạo lối tắt trên màn hình nền, mở máy chủ SSH và trợ lý trên máy, nhập và xuất danh sách, sao chép lệnh để chạy trong PowerShell. Dùng chung danh sách với bản X-Launch riêng.
+- Giao diện ứng dụng desktop dùng chung một bộ kiểu: cùng bề rộng nội dung, tiêu đề, thẻ, lời báo và ô chọn ở mọi trang. Mọi nút có tên cho trình đọc màn hình, nút chính có khung tiêu điểm thấy rõ, và bấm đúp vào Xoá… ở trang Dọn nhánh không xoá gì.
 - Bộ cài Windows mang cả ứng dụng desktop, kèm giấy phép của mọi gói bên trong. Mục X-Launch trong Start và lệnh `xmcp launcher open` mở thẳng trang X-Launch của nó. Lối tắt cũ vẫn chạy.
 - Mở ứng dụng desktop lần nữa thì cửa sổ đang có hiện lên, thay vì có hai cửa sổ ghi đè cài đặt của nhau.
 - Trang X-Launch dọn được nhánh đã merge và thư mục làm việc của chúng, trên cả Windows và Ubuntu. Trang Tệp có thêm ổ Ubuntu.

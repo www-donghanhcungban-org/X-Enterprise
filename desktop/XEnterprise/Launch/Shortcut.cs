@@ -3,7 +3,7 @@ using XEnterprise.Services;
 
 namespace XEnterprise.Launch;
 
-/// <summary>Lối tắt ngoài Desktop: mở thẳng một lệnh của dự án mà không hiện cửa sổ ứng dụng.</summary>
+/// <summary>Lối tắt trên màn hình nền: mở thẳng một lệnh của dự án mà không hiện cửa sổ ứng dụng.</summary>
 public static partial class Shortcut
 {
     const string Launch = "--launch", Command = "--command";
@@ -22,7 +22,7 @@ public static partial class Shortcut
         if (Environment.ProcessPath is not { } program || Path.GetFileNameWithoutExtension(program).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             throw new LaunchProblem("Mở ứng dụng bằng X-Explorer.exe rồi tạo lối tắt.");
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        if (!Directory.Exists(desktop)) throw new LaunchProblem("Không tìm thấy thư mục Desktop.");
+        if (!Directory.Exists(desktop)) throw new LaunchProblem("Không tìm thấy thư mục Màn hình nền.");
         LocalFiles.Writable(desktop);
         string name = FileName(project, command), path = Path.Combine(desktop, name + ".lnk");
         for (int i = 2; File.Exists(path); i++) path = Path.Combine(desktop, name + " (" + i + ").lnk");

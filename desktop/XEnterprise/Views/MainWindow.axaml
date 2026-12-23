@@ -20,7 +20,7 @@
 
       <!-- Một thanh duy nhất: thanh bên, chuyển trang, tab hoặc model, nút cửa sổ. Khoảng trống vẫn kéo được cửa sổ. -->
       <Border Background="{DynamicResource Side}" WindowDecorationProperties.ElementRole="TitleBar" />
-      <Grid x:Name="TopBar" ColumnDefinitions="Auto,Auto,*" Margin="8,0">
+      <Grid x:Name="TopBar" Classes.narrow="{Binding IsNarrow}" ColumnDefinitions="Auto,Auto,*" Margin="8,0">
         <Button Classes="square" Command="{Binding ToggleSidebarCommand}" VerticalAlignment="Center"
                 ToolTip.Tip="Ẩn hoặc hiện thanh bên (Ctrl+B)" AutomationProperties.Name="Ẩn hoặc hiện thanh bên">
           <c:Icon Data="{StaticResource IconPanel}" />
@@ -113,7 +113,7 @@
                 <ItemsControl x:Name="ModelList" ItemsSource="{Binding Models}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="s:ModelInfo">
-                      <Button Classes="row" Click="OnModelClick" Padding="12,9">
+                      <Button Classes="row" Click="OnModelClick" Padding="12,9" AutomationProperties.Name="{Binding Name}">
                         <Grid ColumnDefinitions="*,Auto">
                           <StackPanel Spacing="3">
                             <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Ink}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
@@ -128,7 +128,7 @@
               </ScrollViewer>
               <StackPanel Margin="12" Spacing="10" IsVisible="{Binding !HasModel}">
                 <TextBlock TextWrapping="Wrap" Classes="soft" Text="Chưa thấy model nào. Mở LM Studio, tải một model rồi bật máy chủ ở mục Developer." />
-                <Button Classes="main" Content="Kiểm tra lại" Command="{Binding RefreshModelsCommand}" />
+                <Button Classes="main" Content="Thử lại" Command="{Binding RefreshModelsCommand}" />
               </StackPanel>
             </Panel>
           </Border>
@@ -144,11 +144,8 @@
             <ScrollViewer IsVisible="{Binding IsFiles}" HorizontalScrollBarVisibility="Disabled">
               <ItemsControl x:Name="PlaceList" ItemsSource="{Binding Files.Places}" Margin="8,6,8,12">
                 <ItemsControl.DataTemplates>
-                  <DataTemplate DataType="vm:GroupHeader">
-                    <TextBlock Classes="faint" Text="{Binding Title}" Margin="10,14,0,6" FontWeight="Medium" />
-                  </DataTemplate>
                   <DataTemplate DataType="vm:Place">
-                    <Button Classes="row" Click="OnPlaceClick" PointerPressed="OnPlacePressed" ToolTip.Tip="{Binding Path}"
+                    <Button Classes="row" Click="OnPlaceClick" PointerPressed="OnPlacePressed" ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Name}"
                             DragDrop.AllowDrop="True" DragDrop.DragOver="OnPlaceDragOver" DragDrop.DragLeave="OnDragLeft" DragDrop.Drop="OnPlaceDrop">
                       <Button.ContextMenu>
                         <ContextMenu>
@@ -171,11 +168,8 @@
               <Panel>
                 <ItemsControl x:Name="OutputList" ItemsSource="{Binding Studio.Outputs}" Margin="8,0,8,12">
                   <ItemsControl.DataTemplates>
-                    <DataTemplate DataType="vm:GroupHeader">
-                      <TextBlock Classes="faint" Text="{Binding Title}" Margin="10,14,0,6" FontWeight="Medium" />
-                    </DataTemplate>
                     <DataTemplate DataType="vm:StudioOutput">
-                      <Button Classes="row" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Studio.OpenCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding Path}">
+                      <Button Classes="row" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Studio.OpenCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding Path}" AutomationProperties.Name="{Binding Name}">
                         <Button.ContextMenu>
                           <ContextMenu>
                             <MenuItem Header="Mở" Click="OnOutputOpen" />
@@ -202,7 +196,7 @@
             <l:ProjectList x:Name="Projects" DataContext="{Binding Launch}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLaunch}" Picked="OnProjectPicked" />
 
             <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsChat}">
-              <Button Classes="row" Margin="8,6,8,2" Command="{Binding NewChatCommand}">
+              <Button Classes="row" Margin="8,6,8,2" Command="{Binding NewChatCommand}" AutomationProperties.Name="Hội thoại mới">
                 <Grid ColumnDefinitions="Auto,*,Auto">
                   <c:Icon Data="{StaticResource IconNew}" TextElement.Foreground="{DynamicResource Mint}" Weight="2" />
                   <TextBlock Grid.Column="1" Text="Hội thoại mới" Margin="10,0" Foreground="{DynamicResource Ink}" FontWeight="Medium" VerticalAlignment="Center" />
@@ -223,14 +217,11 @@
                 <Panel>
                   <ItemsControl ItemsSource="{Binding Sidebar}" Margin="8,0,8,12">
                     <ItemsControl.DataTemplates>
-                      <DataTemplate DataType="vm:GroupHeader">
-                        <TextBlock Classes="faint" Text="{Binding Title}" Margin="10,14,0,6" FontWeight="Medium" />
-                      </DataTemplate>
                       <DataTemplate DataType="vm:ChatViewModel">
                         <Grid>
                           <Button Classes="row" Classes.current="{Binding IsSelected}" IsVisible="{Binding !IsRenaming}"
                                   Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenCommand}"
-                                  CommandParameter="{Binding}" ToolTip.Tip="{Binding DisplayTitle}">
+                                  CommandParameter="{Binding}" ToolTip.Tip="{Binding DisplayTitle}" AutomationProperties.Name="{Binding DisplayTitle}">
                             <Button.ContextMenu>
                               <ContextMenu>
                                 <MenuItem Header="Đổi tên" Click="OnRenameClick" />
@@ -269,7 +260,7 @@
 
             <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="8,3">
               <Grid ColumnDefinitions="*,Auto,Auto">
-                <Button Classes="row" Command="{Binding RefreshModelsCommand}" ToolTip.Tip="Bấm để kiểm tra lại kết nối" IsVisible="{Binding IsChat}">
+                <Button Classes="row" Command="{Binding RefreshModelsCommand}" ToolTip.Tip="Bấm để thử kết nối lại" AutomationProperties.Name="{Binding LinkLabel}" IsVisible="{Binding IsChat}">
                   <Grid ColumnDefinitions="Auto,*">
                     <Panel VerticalAlignment="Center">
                       <Ellipse Width="8" Height="8" Fill="{DynamicResource Mint}" IsVisible="{Binding IsOnline}" />
