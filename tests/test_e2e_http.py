@@ -26,10 +26,11 @@ from xmcp.server import build_app
 from xmcp.store import Store
 
 
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
+def _held_port() -> socket.socket:
+    """Giữ cổng từ lúc xin tới lúc máy chủ nhận. Thả ra giữa chừng thì cầu giả xin sau có thể lấy mất cổng đó."""
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    return sock
 
 
 class E2ETest(unittest.IsolatedAsyncioTestCase):
@@ -42,7 +43,9 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
         self.tok_b = issue_agent(seed, "b", "codex")[1]
         seed.conn.execute("INSERT INTO repo(slug,path,source) VALUES('owner/repo','/unused','thu-cong')")
         seed.close()
-        self.port = _free_port()
+        held = _held_port()
+        self.addCleanup(held.close)
+        self.port = int(held.getsockname()[1])
         self.server: uvicorn.Server | None = None
         self.bridge = FakeBridge()
         self.bridge.__enter__()
@@ -58,7 +61,7 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
             )
             config = uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="error")
             self.server = uvicorn.Server(config)
-            asyncio.run(self.server.serve())
+            asyncio.run(self.server.serve(sockets=[held]))
             store.close()
 
         self.thread = threading.Thread(target=run, daemon=True)
