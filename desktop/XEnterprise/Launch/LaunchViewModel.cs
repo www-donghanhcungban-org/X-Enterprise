@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using XEnterprise.Cleanup;
 using XEnterprise.Services;
 using XEnterprise.ViewModels;
 
@@ -47,6 +48,24 @@ public sealed partial class LaunchViewModel : ObservableObject
         this.launcher = launcher;
         this.showFolder = showFolder;
         this.toast = toast;
+        Cleanup = new(launcher.HostsAsync, new MergedWork(launcher.PullsAsync, () => DateTimeOffset.UtcNow), toast);
+    }
+
+    // ---- Dọn nhánh ----
+
+    public CleanupViewModel Cleanup { get; }
+
+    /// <summary>Trang giữa đang là phần dọn nhánh thay cho dự án.</summary>
+    [ObservableProperty]
+    public partial bool IsCleaning { get; private set; }
+
+    [RelayCommand]
+    public void Clean()
+    {
+        Cancel();
+        IsCleaning = true;
+        // Lần đầu thì quét luôn. Các lần sau giữ kết quả cũ cho tới khi bấm Quét.
+        if (Cleanup.Summary.Length == 0 && !Cleanup.IsBusy) _ = Cleanup.ScanAsync();
     }
 
     // ---- Danh sách ----
@@ -166,6 +185,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     public void Select(Project project)
     {
         Cancel();
+        IsCleaning = false;
         Selected = project;
     }
 
@@ -336,6 +356,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditing), nameof(ShowEditor), nameof(ShowProject), nameof(IsEmpty))]
     public partial ProjectEditor? Editor { get; private set; }
+    partial void OnEditorChanged(ProjectEditor? value) { if (value is not null) IsCleaning = false; }
     public bool IsEditing => Editor is not null;
     public bool ShowEditor => IsEditing && !HasProblem;
 

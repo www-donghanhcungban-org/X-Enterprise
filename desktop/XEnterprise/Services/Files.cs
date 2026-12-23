@@ -206,6 +206,8 @@ public sealed partial class LocalFiles : IFiles
             // Ổ mạng rớt hoặc thẻ nhớ rút giữa chừng: bỏ qua ổ đó.
             catch (Exception ex) when (Expected(ex)) { }
         }
+        // Không hỏi dung lượng ở đây, vì chạm vào là WSL khởi động.
+        foreach (var (name, _) in WslDisks.Find()) drives.Add(new FileItem(name, @"\\wsl.localhost\" + name, FileKind.Drive, "Linux trong WSL", null, null));
         return drives;
     }
 

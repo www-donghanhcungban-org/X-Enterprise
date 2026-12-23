@@ -21,6 +21,8 @@ public sealed partial class ProjectList : UserControl
 
     void OnAdd(object? sender, RoutedEventArgs e) => Picked?.Invoke(this, EventArgs.Empty);
 
+    void OnClean(object? sender, RoutedEventArgs e) => Picked?.Invoke(this, EventArgs.Empty);
+
     void OnSelect(object? sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is not { } row) return;

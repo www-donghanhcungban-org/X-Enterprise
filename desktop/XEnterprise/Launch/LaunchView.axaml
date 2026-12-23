@@ -3,6 +3,7 @@
              xmlns:c="using:XEnterprise.Controls"
              xmlns:t="using:XEnterprise.Typing"
              xmlns:l="using:XEnterprise.Launch"
+             xmlns:k="using:XEnterprise.Cleanup"
              x:Class="XEnterprise.Launch.LaunchView"
              x:DataType="l:LaunchViewModel">
   <UserControl.Styles>
@@ -42,7 +43,9 @@
     </Style>
   </UserControl.Styles>
 
-  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+  <Panel>
+  <k:CleanupView DataContext="{Binding Cleanup}" IsVisible="{Binding $parent[l:LaunchView].((l:LaunchViewModel)DataContext).IsCleaning}" />
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !IsCleaning}">
     <Panel MaxWidth="760" Margin="28,24,28,28">
 
       <!-- Không đọc được cấu hình -->
@@ -200,4 +203,5 @@
       </ContentControl>
     </Panel>
   </ScrollViewer>
+  </Panel>
 </UserControl>
