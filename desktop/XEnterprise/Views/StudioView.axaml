@@ -213,6 +213,64 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </StackPanel>
+
+        <!-- Từ điển phát âm -->
+        <StackPanel IsVisible="{Binding IsWords}" Spacing="12">
+          <StackPanel Spacing="3">
+            <TextBlock Classes="heading" Text="Từ điển phát âm" />
+            <TextBlock Classes="faint" TextWrapping="Wrap" Text="Dùng cho mọi giọng, khi đọc văn bản và khi dựng video. Phân biệt chữ hoa và chữ thường. Cỡ ống như DN400, PN16 và đơn vị như 5m³/h đã được đọc đúng sẵn." />
+          </StackPanel>
+
+          <Border Classes="sheet" Padding="18,14" BoxShadow="none">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,2*" ColumnSpacing="12">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Từ trong văn bản" />
+                  <TextBox x:Name="WordBox" Classes="field" Text="{Binding NewWord}" MaxLength="40" PlaceholderText="AHU" AutomationProperties.Name="Từ trong văn bản" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="Đọc là" />
+                  <TextBox x:Name="SayBox" Classes="field" Text="{Binding NewSay}" MaxLength="120" PlaceholderText="a hát u" t:TelexInput.Enabled="True" AutomationProperties.Name="Đọc là">
+                    <TextBox.KeyBindings>
+                      <KeyBinding Gesture="Enter" Command="{Binding TeachCommand}" />
+                    </TextBox.KeyBindings>
+                  </TextBox>
+                </StackPanel>
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Classes="flat" Content="Nghe thử" Command="{Binding HearCommand}" />
+                <Button Classes="main" Content="Lưu cách đọc" Command="{Binding TeachCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <ItemsControl x:Name="WordList" ItemsSource="{Binding Words}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="s:WordInfo">
+                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="4,8">
+                  <Grid ColumnDefinitions="*,Auto,Auto,Auto,32">
+                    <StackPanel Spacing="3" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Word}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="faint" Text="{Binding Say}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="faint" Text="Của bạn" IsVisible="{Binding Own}" VerticalAlignment="Center" Margin="8,0" />
+                    <Button Grid.Column="2" Classes="square" Click="OnHearWordClick" ToolTip.Tip="Nghe thử" AutomationProperties.Name="Nghe thử"
+                            IsEnabled="{Binding $parent[UserControl].((vm:StudioViewModel)DataContext).CanWork}">
+                      <c:Icon Data="{StaticResource IconPlay}" />
+                    </Button>
+                    <Button Grid.Column="3" Classes="square" Click="OnEditWordClick" ToolTip.Tip="Sửa cách đọc" AutomationProperties.Name="Sửa cách đọc">
+                      <c:Icon Data="{StaticResource IconEdit}" />
+                    </Button>
+                    <Button Grid.Column="4" Classes="square danger" Click="OnDropWordClick" IsVisible="{Binding Own}" ToolTip.Tip="Bỏ cách đọc riêng này" AutomationProperties.Name="Bỏ cách đọc riêng"
+                            IsEnabled="{Binding $parent[UserControl].((vm:StudioViewModel)DataContext).CanWork}">
+                      <c:Icon Data="{StaticResource IconTrash}" />
+                    </Button>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
 

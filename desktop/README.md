@@ -67,6 +67,7 @@ Cần [cài giọng đọc](../launcher/README.md#giọng-đọc-và-video-hư�
 - **Đọc**: gõ hoặc dán văn bản, chọn giọng, nhấn Ctrl+Enter. Kết quả là tệp MP3 nghe được ngay.
 - **Video**: chọn bài và một trong năm thể loại, xem khung hình thử rồi dựng. **Soạn bài mới** ghép ảnh chụp thành bài: mỗi ảnh một cảnh, kéo chuột để khoanh chỗ video phóng tới, gõ tiêu đề và lời đọc. Sửa bài mẫu thì mở ra bản sao. Bài chưa lưu được giữ thành bản nháp và hiện lại ở lần mở sau. Video 52 giây mất khoảng một phút rưỡi trên máy phát triển.
 - **Giọng**: nghe thử, thêm giọng khi chủ giọng đã đồng ý, xoá giọng.
+- **Từ điển**: dạy máy đọc từ viết tắt và tên riêng, nghe thử trước khi lưu. Áp dụng cho mọi giọng và mọi video.
 
 Thanh bên liệt kê tệp đã tạo, mới nhất trước. Bấm **Dừng** thì phần dở dang được xoá. Mỗi lúc chạy một việc, để không tranh GPU với nhau.
 

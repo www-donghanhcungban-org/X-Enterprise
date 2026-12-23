@@ -51,6 +51,17 @@ public sealed partial class StudioView : UserControl
         if (await PickAsync("Chọn tệp đồng ý của chủ giọng", null) is { } path && Model is not null) Model.Consent = path;
     }
 
+    static WordInfo? WordOf(object? sender) => (sender as Control)?.DataContext as WordInfo;
+    void OnHearWordClick(object? sender, RoutedEventArgs e) { if (WordOf(sender) is { } word) Model?.HearCommand.Execute(word); }
+    void OnDropWordClick(object? sender, RoutedEventArgs e) { if (WordOf(sender) is { } word) Model?.DropWordCommand.Execute(word); }
+    void OnEditWordClick(object? sender, RoutedEventArgs e)
+    {
+        if (WordOf(sender) is not { } word || Model is null) return;
+        Model.EditWord(word);
+        SayBox.Focus();
+        SayBox.SelectAll();
+    }
+
     static VoiceInfo? VoiceOf(object? sender) => (sender as Control)?.DataContext as VoiceInfo;
     void OnTryClick(object? sender, RoutedEventArgs e) { if (VoiceOf(sender) is { } voice) Model?.TryVoiceCommand.Execute(voice); }
     void OnForgetClick(object? sender, RoutedEventArgs e) { if (VoiceOf(sender) is { } voice) Model?.ForgetCommand.Execute(voice); }
