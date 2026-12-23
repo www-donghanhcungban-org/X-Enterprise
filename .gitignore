@@ -39,3 +39,6 @@ addin/**/bin/
 addin/**/obj/
 desktop/**/bin/
 desktop/**/obj/
+
+# Video hướng dẫn đã dựng (trang Studio), không đưa vào git
+/[Vv]ideo/

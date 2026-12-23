@@ -14,6 +14,13 @@ using XEnterprise.Views;
 
 namespace XEnterprise.Tests;
 
+static class Fence
+{
+    /// <summary>Đặt trước mọi bài kiểm: chỉ ghi được trong các thư mục tạm “xe-…” do bài kiểm tạo.</summary>
+    [ModuleInitializer]
+    internal static void Raise() => LocalFiles.OnlyUnder = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "xe-"));
+}
+
 public static class HeadlessApp
 {
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()

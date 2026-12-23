@@ -33,7 +33,12 @@ sealed class FakeFiles : IFiles
         if (BeforeFind is { } wait) await wait().WaitAsync(cancel);
         await foreach (var batch in disk.FindAsync(folder, name, hidden, cancel)) yield return batch;
     }
-    public Task<Preview> PreviewAsync(FileItem item, CancellationToken cancel) => disk.PreviewAsync(item, cancel);
+    public Func<Task>? BeforePreview { get; set; }
+    public async Task<Preview> PreviewAsync(FileItem item, CancellationToken cancel)
+    {
+        if (BeforePreview is { } wait) await wait();
+        return await disk.PreviewAsync(item, cancel);
+    }
     public Task<FolderSize> MeasureAsync(string folder, CancellationToken cancel) => disk.MeasureAsync(folder, cancel);
     public IReadOnlyList<FileItem> Drives() => [new("Hệ thống (C:)", Path.GetPathRoot(Path.GetTempPath())!, FileKind.Drive, "Trống 14 GB / 476 GB", null, null)];
     public bool FolderExists(string path) => disk.FolderExists(path);
@@ -43,11 +48,13 @@ sealed class FakeFiles : IFiles
     public string Rename(string path, string name) => disk.Rename(path, name);
     public Task<bool> RecycleAsync(IReadOnlyList<string> paths, nint owner)
     {
+        LocalFiles.Writable(paths);
         foreach (string path in paths) { Recycled.Add(Path.GetFileName(path)); File.Delete(path); }
         return Task.FromResult(true);
     }
     public Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, nint owner)
     {
+        if (ReallyMoves) LocalFiles.Writable(paths.Append(folder));
         Transfers.Add(([.. paths], folder, move));
         foreach (string path in ReallyMoves ? paths : [])
             if (move) Directory.Move(path, Path.Combine(folder, Path.GetFileName(path)));
@@ -427,6 +434,31 @@ public class FilesTests
         Assert.True(LocalFiles.Inside(folder, folder));
         Assert.True(LocalFiles.Inside(Path.Combine(folder, "b"), folder));
         Assert.False(LocalFiles.Inside(sibling, folder));
+    }
+
+    /// <summary>Bài kiểm lạc khỏi thư mục tạm của mình phải bị chặn trước khi chạm ổ đĩa. Đích dùng ở đây không có thật.</summary>
+    [Fact]
+    public async Task Tests_cannot_write_outside_their_own_temporary_folder()
+    {
+        string root = Seed();
+        try
+        {
+            string inside = Path.Combine(root, "ghi chú.txt"), missing = "khong-co-that-" + Guid.NewGuid().ToString("N");
+            string beside = Path.Combine(Path.GetTempPath(), missing), climbing = Path.Combine(root, "..", missing);
+            foreach (IFiles files in new IFiles[] { new LocalFiles(), new FakeFiles { ReallyMoves = true } })
+                foreach (string outside in new[] { beside, climbing, Path.Combine(Path.GetPathRoot(root)!, missing) })
+                {
+                    Assert.Throws<InvalidOperationException>(() => files.CreateFolder(outside));
+                    Assert.Throws<InvalidOperationException>(() => files.Rename(outside, "tên khác.txt"));
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => files.RecycleAsync([outside], 0));
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => files.RecycleAsync([inside, outside], 0));
+                    await Assert.ThrowsAsync<InvalidOperationException>(() => files.TransferAsync([outside], root, true, 0));
+                }
+            await Assert.ThrowsAsync<InvalidOperationException>(() => new LocalFiles().TransferAsync([inside], Path.GetTempPath(), false, 0));
+            Assert.Throws<InvalidOperationException>(() => new LocalFiles().Open(beside));
+            Assert.True(File.Exists(inside));
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     /// <summary>Thao tác thật của Windows trên thư mục tạm riêng: chép rồi chuyển, kiểm nội dung còn nguyên.</summary>

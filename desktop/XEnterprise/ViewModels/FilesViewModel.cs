@@ -14,8 +14,6 @@ public sealed record Crumb(string Name, string Path);
 
 public sealed record Place(string Name, string Path, FileKind Kind, bool Pinned);
 
-public sealed record PreviewFact(string Name, string Value);
-
 /// <summary>Khung xem trước của mục đang chọn.</summary>
 public sealed record PreviewCard(FileItem? Item, string Title, FileKind Kind)
 {
@@ -449,10 +447,17 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         if (e.PropertyName is nameof(FolderTab.Selected) or nameof(FolderTab.Path)) _ = ShowPreviewAsync();
     }
 
+    /// <summary>Tệp đang được đọc để xem trước.</summary>
+    FileItem? awaited;
+
     async Task ShowPreviewAsync()
     {
+        // Thư mục đang có tệp tải về thì danh sách đọc lại liên tục. Lượt đọc của đúng tệp này, chưa đổi, thì để chạy tiếp,
+        // nếu không bản vẽ nặng bị vẽ lại từ đầu mãi mà không bao giờ hiện.
+        if (settings.Preview && awaited is not null && Current.Selected is [var reread] && reread == awaited) return;
         previewing?.Cancel();
         previewing = null;
+        awaited = null;
         if (!settings.Preview) { Card = null; return; }
         var mine = previewing = new CancellationTokenSource();
         var selected = Current.Selected;
@@ -467,15 +472,18 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
                 { Facts = selected.All(i => i.Size is not null) ? [new("Tổng kích thước", FileText.Bytes(size))] : [], IsReady = true };
             return;
         }
+        var next = new PreviewCard(item, item.Name, item.Kind);
+        awaited = item;
         try
         {
             // Giữ phím mũi tên lướt qua hàng trăm tệp thì chỉ đọc tệp dừng lại.
             await Task.Delay(90, mine.Token);
+            if (mine != previewing) return;
             var facts = new List<PreviewFact> { new("Loại", item.Type) };
             if (item.Size is not null) facts.Add(new("Kích thước", item.SizeText));
             if (item.Modified is not null) facts.Add(new("Sửa lúc", item.ModifiedText));
             if (item.Place.Length > 0) facts.Add(new("Nằm trong", item.Place));
-            var next = new PreviewCard(item, item.Name, item.Kind) { Facts = [.. facts] };
+            next = next with { Facts = [.. facts] };
             if (item.Kind == FileKind.Drive) { Card = next with { IsReady = true }; return; }
             if (item.IsFolder)
             {
@@ -490,16 +498,25 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
                 };
                 return;
             }
-            var made = await files.PreviewAsync(item, mine.Token);
+            var reading = files.PreviewAsync(item, mine.Token);
+            // Đọc lâu thì hiện thẻ của tệp này trước, không để tên và hình của tệp cũ.
+            if (await Task.WhenAny(reading, Task.Delay(300, mine.Token)) != reading && mine == previewing) Card = next with { Note = "Đang đọc tệp…" };
+            var made = await reading;
             if (mine != previewing) { made.Picture?.Dispose(); return; }
-            if (made.Pixels is not null) facts.Add(new("Khổ ảnh", made.Pixels));
+            facts.AddRange(made.Facts);
             Card = next with { Picture = made.Picture, Text = made.Text, Note = made.Note, Facts = [.. facts], IsReady = true };
         }
         catch (OperationCanceledException) { }
         catch (FileProblem problem)
         {
-            if (mine == previewing) Card = new PreviewCard(item, item.Name, item.Kind) { Note = problem.Message };
+            if (mine == previewing) Card = next with { Note = problem.Message };
         }
+        // Tệp lạ có thể làm bộ đọc lỗi theo cách không lường trước. Khung không được giữ nội dung của tệp trước.
+        catch (Exception ex)
+        {
+            if (mine == previewing) Card = next with { Note = "Chưa xem trước được tệp này (" + ex.GetType().Name + ")." };
+        }
+        finally { if (mine == previewing) awaited = null; }
     }
 
     // ---- Tab ----
