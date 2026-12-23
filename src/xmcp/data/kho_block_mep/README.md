@@ -5,7 +5,7 @@ xuất từ Revit.
 
 | File | Nội dung |
 |---|---|
-| `KHO-BLOCK-MEP.dwg` | 42 block phụ kiện và 12 block ống. Có bảng phân loại kèm hình ký hiệu (layer `KHO-BANG`). |
+| `KHO-BLOCK-MEP.dwg` | 51 block phụ kiện và 13 block ống. Có bảng phân loại kèm hình ký hiệu (layer `KHO-BANG`). |
 | `danh-muc.json` | Danh mục cho từng block: mã, hệ, nhóm, tên, cỡ, đơn vị tính, quy tắc nhận diện, block gốc. |
 | `quy-tac.json` | Quy tắc mà script dùng để nhận diện. |
 | `nhan_dien_phu_kien.py` | Script nhận diện và chuyển phụ kiện lên layer chuẩn trong bản vẽ đang mở. |
