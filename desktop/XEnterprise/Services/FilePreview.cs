@@ -9,7 +9,12 @@ using SkiaSharp;
 namespace XEnterprise.Services;
 
 /// <summary>Nội dung xem trước của một tệp: hình, chữ, hoặc lời giải thích khi không xem được.</summary>
-public sealed record Preview(Bitmap? Picture = null, string? Text = null, string? Note = null, string? Pixels = null);
+public sealed record Preview(Bitmap? Picture = null, string? Text = null, string? Note = null)
+{
+    public IReadOnlyList<PreviewFact> Facts { get; init; } = [];
+}
+
+public sealed record PreviewFact(string Name, string Value);
 
 public static class PreviewText
 {
@@ -53,6 +58,8 @@ public static class PreviewText
 public sealed partial class LocalFiles
 {
     const int PictureSize = 1024;
+    // Chữ trên trang giấy nhỏ hơn nét ảnh chụp, nên vẽ lớn hơn để kéo rộng khung vẫn đọc được.
+    const int PdfSize = 1600;
 
     // Tệp chỉ có trên mây (OneDrive, Google Drive): đọc nội dung là tải cả tệp về.
     const FileAttributes InCloud = FileAttributes.Offline | (FileAttributes)0x40000 | (FileAttributes)0x400000;
@@ -66,6 +73,9 @@ public sealed partial class LocalFiles
         {
             if ((await Task.Run(() => File.GetAttributes(item.Path), cancel) & InCloud) != 0)
                 return new Preview(Note: "Tệp đang ở trên mây. Mở tệp để tải về máy.");
+            if (item.Type == "PDF" && OperatingSystem.IsWindows() && await PdfAsync(item, cancel) is { } page) return page;
+            if (item.Type == "Excel" && Path.GetExtension(item.Path).ToLowerInvariant() is ".xlsx" or ".xlsm")
+                return await Task.Run(() => SheetOf(item.Path), cancel);
             if (item.Kind == FileKind.Image && await PictureAsync(item, cancel) is { } image) return image;
             bool words = item.Kind is FileKind.Code or FileKind.Image || item.Type is "Văn bản" or "Bảng CSV" or "Phụ đề"
                 || item.Kind == FileKind.Other && item.Type.StartsWith("Tệp", StringComparison.Ordinal);
@@ -86,16 +96,47 @@ public sealed partial class LocalFiles
         return PreviewText.Read(head.AsSpan(0, length), cut: length == head.Length);
     }
 
+    static Preview SheetOf(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var (text, shown, sheets) = SheetPreview.Read(stream);
+            var fact = new PreviewFact("Trang tính", sheets.Length == 1 ? shown : "“" + shown + "”, trong " + sheets.Length.ToString("N0", Vietnamese.Culture) + " trang");
+            return text.Length > 0 ? new Preview(Text: text) { Facts = [fact] } : new Preview(Note: "Trang tính này trống.") { Facts = [fact] };
+        }
+        catch (InvalidDataException) { return new Preview(Note: "Tệp Excel này có mật khẩu hoặc bị hỏng."); }
+    }
+
+    /// <summary>Trang đầu của PDF. Null khi Windows không vẽ được, để thử tiếp bộ tạo ảnh thu nhỏ.</summary>
+    static async Task<Preview?> PdfAsync(FileItem item, CancellationToken cancel)
+    {
+        await Pictures.WaitAsync(cancel);
+        try
+        {
+            var (picture, pages, width, height) = await OnThread(() => PdfPreview.Draw(item.Path, PdfSize, cancel), ApartmentState.MTA);
+            if (cancel.IsCancellationRequested) { picture.Dispose(); cancel.ThrowIfCancellationRequested(); }
+            return new Preview(Picture: picture)
+            {
+                Facts = [new("Số trang", pages.ToString("N0", Vietnamese.Culture)), new("Khổ giấy", FileText.Paper(width, height))],
+            };
+        }
+        catch (COMException ex) when (ex.HResult == PdfPreview.WrongPassword) { return new Preview(Note: "Tệp PDF này có mật khẩu."); }
+        catch (Exception ex) when (ex is COMException or TimeoutException or DllNotFoundException or EntryPointNotFoundException) { return null; }
+        finally { Pictures.Release(); }
+    }
+
     static async Task<Preview?> PictureAsync(FileItem item, CancellationToken cancel)
     {
         await Pictures.WaitAsync(cancel);
         try
         {
-            var made = await OnShellThread(() => OperatingSystem.IsWindows() ? Thumbnail(item.Path, trim: item.Kind == FileKind.Cad) : null);
+            // Bộ tạo ảnh của AutoCAD và Office cần luồng STA.
+            var made = await OnThread(() => OperatingSystem.IsWindows() ? Thumbnail(item.Path, trim: item.Kind == FileKind.Cad) : null, ApartmentState.STA);
             string? pixels = null;
             if (item.Kind == FileKind.Image) (made, pixels) = await Task.Run(() => Decode(item.Path, made), CancellationToken.None);
             if (cancel.IsCancellationRequested) { made?.Dispose(); cancel.ThrowIfCancellationRequested(); }
-            return made is null ? null : new Preview(Picture: made, Pixels: pixels);
+            return made is null ? null : new Preview(Picture: made) { Facts = pixels is null ? [] : [new("Khổ ảnh", pixels)] };
         }
         finally { Pictures.Release(); }
     }
@@ -117,16 +158,15 @@ public sealed partial class LocalFiles
         return (made, width.ToString("N0", Vietnamese.Culture) + " × " + height.ToString("N0", Vietnamese.Culture) + " px");
     }
 
-    /// <summary>Bộ tạo ảnh của AutoCAD, Office và PDF cần luồng STA.</summary>
-    static Task<Bitmap?> OnShellThread(Func<Bitmap?> work)
+    static Task<T> OnThread<T>(Func<T> work, ApartmentState state)
     {
-        var done = new TaskCompletionSource<Bitmap?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try { done.SetResult(work()); }
             catch (Exception ex) { done.SetException(ex); }
         }) { IsBackground = true };
-        if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
+        if (OperatingSystem.IsWindows()) thread.SetApartmentState(state);
         thread.Start();
         return done.Task;
     }

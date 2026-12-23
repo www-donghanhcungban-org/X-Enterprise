@@ -98,6 +98,18 @@ public static class FileText
         return move && paths.All(path => string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase)) ? null : move;
     }
 
+    /// <summary>Khổ giấy theo milimét. Khổ A quen thuộc thì gọi tên, vì người đọc bản vẽ nghĩ theo A1, A3.</summary>
+    public static string Paper(double width, double height)
+    {
+        string size = Math.Round(width).ToString("0", Vietnamese.Culture) + " × " + Math.Round(height).ToString("0", Vietnamese.Culture) + " mm";
+        var (shorter, longer) = width <= height ? (width, height) : (height, width);
+        double[] sides = [1189, 841, 594, 420, 297, 210, 148];
+        for (int i = 0; i + 1 < sides.Length; i++)
+            if (Math.Abs(longer - sides[i]) <= 3 && Math.Abs(shorter - sides[i + 1]) <= 3)
+                return "A" + i + (width > height ? " ngang" : " dọc") + " (" + size + ")";
+        return size;
+    }
+
     static readonly HashSet<string> Reserved = new(
         ["CON", "PRN", "AUX", "NUL", .. Enumerable.Range(1, 9).SelectMany(i => new[] { "COM" + i, "LPT" + i })],
         StringComparer.OrdinalIgnoreCase);

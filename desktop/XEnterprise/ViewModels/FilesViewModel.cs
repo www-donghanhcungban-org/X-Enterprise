@@ -13,8 +13,6 @@ public sealed record Crumb(string Name, string Path);
 
 public sealed record Place(string Name, string Path, FileKind Kind, bool Pinned);
 
-public sealed record PreviewFact(string Name, string Value);
-
 /// <summary>Khung xem trước của mục đang chọn.</summary>
 public sealed record PreviewCard(FileItem? Item, string Title, FileKind Kind)
 {
@@ -476,7 +474,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             }
             var made = await files.PreviewAsync(item, mine.Token);
             if (mine != previewing) { made.Picture?.Dispose(); return; }
-            if (made.Pixels is not null) facts.Add(new("Khổ ảnh", made.Pixels));
+            facts.AddRange(made.Facts);
             Card = next with { Picture = made.Picture, Text = made.Text, Note = made.Note, Facts = [.. facts], IsReady = true };
         }
         catch (OperationCanceledException) { }
