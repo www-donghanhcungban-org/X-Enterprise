@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -272,13 +273,14 @@ class WindowsTest(unittest.TestCase):
 
     def test_own_autocad_addin_is_enough(self) -> None:
         body = '{"status":"ok","app":"autocad","version":"0.5.0"}'
+        adsk = os.path.join("P", "Autodesk")  # dấu phân cách theo máy chạy bài kiểm
         env = make_env(
             system="Windows",
             environ={"APPDATA": "A", "ProgramFiles": "P"},
             which=GIT,
             runs=GIT_RUN,
-            dirs={"A/Autodesk/ApplicationPlugins/XmcpBridge.bundle": [], r"P\Autodesk": ["AutoCAD 2026"]},
-            files={r"P\Autodesk" + "/AutoCAD 2026/acad.exe": ""},
+            dirs={"A/Autodesk/ApplicationPlugins/XmcpBridge.bundle": [], adsk: ["AutoCAD 2026"]},
+            files={f"{adsk}/AutoCAD 2026/acad.exe": ""},
             http={"http://127.0.0.1:8776/health": HttpResult(200, body)},
         )
         rep = run_doctor(env)
