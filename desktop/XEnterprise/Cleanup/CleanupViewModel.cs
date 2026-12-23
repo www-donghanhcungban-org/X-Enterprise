@@ -73,6 +73,21 @@ public sealed partial class CleanupViewModel : ObservableObject
     public string ChosenText => Chosen is { Length: > 0 } rows ? "Đã chọn " + Count(rows) + Total(rows) : "Chưa chọn mục nào";
     public string Question => "Xoá " + Count(Chosen) + Total(Chosen) + "?";
 
+    /// <summary>Lời nhắc của các mục đang chọn, vì dòng có cảnh báo có thể đã cuộn khuất lúc trả lời câu hỏi.</summary>
+    public string Warning => Chosen.Where(row => row.HasNote).ToArray() switch
+    {
+        [] => "",
+        [var row] => Chosen.Length == 1 ? row.Note : row.Name + ": " + row.Note,
+        var rows => rows.Length + " mục có cảnh báo, xem lại trước khi xoá.",
+    };
+
+    /// <summary>Thứ gì mất hẳn, thứ gì lấy lại được. Chỉ nói về thứ đang chọn.</summary>
+    public string Aftermath => string.Join(" ", new[]
+    {
+        Chosen.Any(row => row.Item.Folder is not null) ? "Thư mục và mọi tệp trong đó xoá hẳn, không qua Thùng rác." : "",
+        Chosen.Any(row => row.Item.Branch is not null) ? "Nhánh lấy lại được tới khi đóng ứng dụng." : "",
+    }.Where(part => part.Length > 0));
+
     static string Count(IReadOnlyList<CleanRow> rows) => string.Join(" và ", new[]
     {
         rows.Count(row => row.Item.Branch is not null) is > 0 and var branches ? branches + " nhánh" : "",
@@ -96,7 +111,7 @@ public sealed partial class CleanupViewModel : ObservableObject
         if (!IsIdle) return;
         Working = "Đang tìm kho mã…";
         work.Refresh();
-        (Groups, Kept, Summary, IsAsking, Lost) = ([], [], "", false, []);
+        (Groups, Kept, Summary, IsAsking) = ([], [], "", false);
         try
         {
             var places = await hosts();
@@ -118,6 +133,10 @@ public sealed partial class CleanupViewModel : ObservableObject
                 }
                 catch (Exception ex) { problems.Add(host.Name + ": " + ex.Message); }
             }));
+            // Chỉ hỏi ở kho vừa đọc được nhánh. Nơi đang treo thì mỗi câu hỏi phải chờ hết hạn.
+            foreach (var place in Lost.Where(item => reports.Any(report => report.Items.Count + report.Unmerged > 0 && report.Repo == item.Repo && report.Host.Name == item.Host.Name)).GroupBy(item => item.Host.Name))
+                try { foreach (var item in place) if (await MergedWork.IsBackAsync(item)) Found(item); }
+                catch (TimeoutException ex) { problems.Add(ex.Message); }
             Groups = Group(reports, fate => fate != Fate.Keep);
             Kept = Group(reports, fate => fate == Fate.Keep);
             foreach (var report in reports.Where(report => report.Problem is not null)) problems.Add(report.Host.Show(report.Repo) + ": " + report.Problem);
@@ -156,7 +175,7 @@ public sealed partial class CleanupViewModel : ObservableObject
     // ---- Xoá ----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Question))]
+    [NotifyPropertyChangedFor(nameof(Question), nameof(Warning), nameof(Aftermath))]
     public partial bool IsAsking { get; private set; }
 
     [RelayCommand(CanExecute = nameof(CanAsk))]
@@ -197,7 +216,8 @@ public sealed partial class CleanupViewModel : ObservableObject
                 try { result = await work.DeleteAsync(row.Item); }
                 catch (Exception ex) { result = new(false, false, ex.Message); }
                 results[row] = result;
-                if (result.BranchGone) Lost = [.. Lost, row.Item];
+                // Mới nhất đứng trước: một tên có hai bản thì bản mới giành được tên, bản cũ còn mã trên trang.
+                if (result.BranchGone) Lost = [row.Item, .. Lost];
                 if (result.Problem is null) continue;
                 row.Note = (result.FolderGone ? "Đã xoá thư mục. " : "") + result.Problem;
                 row.IsChosen = false;
@@ -213,7 +233,7 @@ public sealed partial class CleanupViewModel : ObservableObject
 
     // ---- Lấy lại ----
 
-    /// <summary>Nhánh vừa xoá. Giữ trên trang tới lần quét sau, vì nhánh gộp squash không còn tên nào khác giữ commit của nó.</summary>
+    /// <summary>Nhánh vừa xoá. Giữ trên trang tới khi đóng ứng dụng, vì nhánh gộp squash không còn tên nào khác giữ commit của nó.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLost), nameof(LostTitle), nameof(LostText))]
     public partial IReadOnlyList<Leftover> Lost { get; private set; } = [];
@@ -221,20 +241,31 @@ public sealed partial class CleanupViewModel : ObservableObject
     public string LostTitle => "Vừa xoá " + Lost.Count + " nhánh";
     public string LostText => string.Join("\n", Lost.Select(item => item.Commit[..10] + "  " + item.Branch + "  ·  " + item.Host.Show(item.Repo)));
 
+    void Found(Leftover item) => Lost = [.. Lost.Where(one => one != item)];
+
     [RelayCommand(CanExecute = nameof(IsIdle))]
     public async Task RestoreAsync()
     {
         if (!IsIdle) return;
         Working = "Đang lấy lại nhánh…";
         int back = 0;
-        string? problem = null;
+        var problems = new Dictionary<string, string>();
         try
         {
-            foreach (var item in Lost.ToArray())
-                try { await MergedWork.RestoreAsync(item); Lost = [.. Lost.Where(one => one != item)]; back++; }
-                catch (LaunchProblem ex) { problem = ex.Message; }
+            foreach (var place in Lost.GroupBy(item => item.Host.Name))
+                try
+                {
+                    foreach (var item in place)
+                    {
+                        if (await MergedWork.IsBackAsync(item)) { Found(item); problems[place.Key] = item.Branch + " đã có sẵn trong kho."; continue; }
+                        try { await MergedWork.RestoreAsync(item); Found(item); back++; }
+                        catch (LaunchProblem ex) { problems[place.Key] = ex.Message; }
+                    }
+                }
+                // Bỏ qua các nhánh còn lại của nơi này. Chúng vẫn ở trên trang để thử lại sau.
+                catch (TimeoutException ex) { problems[place.Key] = ex.Message; }
         }
         finally { Working = null; }
-        toast("Đã lấy lại " + back + " nhánh." + (problem is null ? " Bấm Quét để xem lại danh sách." : " " + problem), null, null);
+        toast("Đã lấy lại " + back + " nhánh." + (problems.Count == 0 ? " Bấm Quét để xem lại danh sách." : " " + string.Join(" ", problems.Values)), null, null);
     }
 }

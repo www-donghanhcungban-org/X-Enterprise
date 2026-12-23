@@ -39,8 +39,9 @@
   </UserControl.Styles>
 
   <Panel>
-  <k:CleanupView DataContext="{Binding Cleanup}" IsVisible="{Binding $parent[l:LaunchView].((l:LaunchViewModel)DataContext).IsCleaning}" />
-  <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding !IsCleaning}">
+  <k:CleanupView x:Name="CleanupPage" DataContext="{Binding Cleanup}" IsVisible="{Binding $parent[l:LaunchView].((l:LaunchViewModel)DataContext).IsCleaning}" />
+  <Grid RowDefinitions="*,Auto" IsVisible="{Binding !IsCleaning}">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
     <Panel MaxWidth="{StaticResource ColumnWidth}" Margin="28,24,28,28">
 
       <!-- Không đọc được cấu hình -->
@@ -192,15 +193,21 @@
                 </ItemsControl>
                 <Button Classes="pill" Content="Thêm lệnh" Command="{Binding AddCommandCommand}" HorizontalAlignment="Left" />
               </StackPanel>
-              <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                <Button Classes="main" Content="Lưu" Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).StoreCommand}" />
-                <Button Classes="flat" Content="Huỷ" Command="{Binding $parent[UserControl].((l:LaunchViewModel)DataContext).CancelCommand}" ToolTip.Tip="Esc" />
-              </StackPanel>
             </StackPanel>
           </DataTemplate>
         </ContentControl.ContentTemplate>
       </ContentControl>
     </Panel>
   </ScrollViewer>
+
+  <!-- Nằm ngoài vùng cuộn để luôn thấy nút Lưu và lý do chưa lưu được. -->
+  <Border Grid.Row="1" Classes="footer" IsVisible="{Binding ShowEditor}">
+    <Grid MaxWidth="{StaticResource ColumnWidth}" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBlock x:Name="EditProblem" Text="{Binding Editor.Problem, FallbackValue=''}" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+      <Button Grid.Column="1" Classes="flat" Content="Huỷ" Command="{Binding CancelCommand}" ToolTip.Tip="Esc" />
+      <Button Grid.Column="2" Classes="main" Content="Lưu" Command="{Binding StoreCommand}" />
+    </Grid>
+  </Border>
+  </Grid>
   </Panel>
 </UserControl>

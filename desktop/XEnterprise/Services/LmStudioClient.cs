@@ -6,7 +6,11 @@ using System.Text.Json;
 
 namespace XEnterprise.Services;
 
-public sealed record ModelInfo(string Id, string Name, string Detail, bool Loaded);
+/// <summary><c>Loaded</c> là null khi máy chủ không cho biết model đã nạp hay chưa.</summary>
+public sealed record ModelInfo(string Id, string Name, string Detail, bool? Loaded)
+{
+    public bool IsLoaded => Loaded == true;
+}
 
 public sealed record ChatTurn(string Role, string Content);
 
@@ -21,7 +25,11 @@ public interface IChatClient
 }
 
 /// <summary>Lỗi có câu chữ dành cho người dùng.</summary>
-public sealed class ChatException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class ChatException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>Không có gì trả lời ở địa chỉ đó. Các lỗi khác nghĩa là máy chủ đang chạy, bật lại không giúp được.</summary>
+    public bool Unreachable { get; init; }
+}
 
 /// <summary>
 /// Nói chuyện với LM Studio trên chính máy này. Chỉ nhận địa chỉ loopback, không qua proxy và không theo
@@ -121,7 +129,7 @@ public sealed class LmStudioClient : IChatClient, IDisposable
             !root.TryGetProperty("data", out var list) || list.ValueKind != JsonValueKind.Array) return null;
         return [.. list.EnumerateArray().Select(item => Text(item, "id")).OfType<string>()
             .Where(id => !id.Contains("embed", StringComparison.OrdinalIgnoreCase))
-            .Select(id => new ModelInfo(id, id, "", false))];
+            .Select(id => new ModelInfo(id, id, "", null))];
     }
 
     public async IAsyncEnumerable<ChatChunk> ChatAsync(string server, string model, IReadOnlyList<ChatTurn> turns,
@@ -198,7 +206,7 @@ public sealed class LmStudioClient : IChatClient, IDisposable
         item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) &&
         value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    static ChatException Offline(Exception inner) => new("Chưa kết nối được LM Studio.", inner);
+    static ChatException Offline(Exception inner) => new("Chưa kết nối được LM Studio.", inner) { Unreachable = true };
     static ChatException Unauthorized() =>
         new("LM Studio đang yêu cầu mã truy cập. Đặt biến môi trường LM_API_TOKEN rồi mở lại ứng dụng.");
     static ChatException Failure(HttpResponseMessage reply, string body) =>

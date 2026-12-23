@@ -19,7 +19,9 @@ sealed class Twist(IGitHost inner) : IGitHost
 
     public string Name => inner.Name;
     public string Show(string path) => inner.Show(path);
-    public Task<IReadOnlyList<string>> FindAsync() => inner.FindAsync();
+    /// <summary>Nơi này không trả lời nữa.</summary>
+    public bool Down { get; set; }
+    public Task<IReadOnlyList<string>> FindAsync() => Down ? throw new LaunchProblem("Quá hạn chờ.") : inner.FindAsync();
     public async Task<GitResult> GitAsync(string folder, IReadOnlyList<string> arguments, int seconds)
     {
         string command = arguments[0] is "worktree" or "branch" ? arguments[0] + " " + arguments[1] : arguments[0];
@@ -542,7 +544,7 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         window.Launcher.Hosts.Add(twist);
         window.Launcher.Pulls = pulls;
         var clean = window.Model.Launch.Cleanup;
-        window.Model.Launch.Clean();
+        window.Click(window.Find<Border>("LaunchParts").GetVisualDescendants().OfType<Button>().Last());
         await Host.Until(() => clean.HasGroups && !clean.IsBusy);
         await test(window, clean, twist, repo);
     }, page: AppPage.Launch);
@@ -591,6 +593,8 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         clean.Ask();
         Host.Settle();
         Assert.StartsWith("Xoá 2 nhánh và 1 thư mục, ", clean.Question);
+        Assert.Equal("gop-squash: " + squash.Note, window.Find<TextBlock>("AskWarning").Text);
+        Assert.Equal("Thư mục và mọi tệp trong đó xoá hẳn, không qua Thùng rác. Nhánh lấy lại được tới khi đóng ứng dụng.", clean.Aftermath);
         window.Shot("launch-wide-9-clean-ask");
         // Đổi lựa chọn sau khi hỏi thì phải hỏi lại.
         squash.IsChosen = false;
@@ -605,12 +609,168 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         Assert.Equal("Vừa xoá 1 nhánh", clean.LostTitle);
         Host.Settle();
         window.Shot("launch-wide-10-clean-lost");
-        await clean.RestoreAsync();
-        Assert.False(clean.HasLost);
+        // Xử lý lý do rồi quét lại là việc tự nhiên, không được làm mất đường lấy lại nhánh.
+        await clean.ScanAsync();
+        Host.Settle();
+        window.Click(window.Window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && button.Content as string == "Lấy lại nhánh"));
+        await Host.Until(() => !clean.HasLost);
         Assert.NotNull(await Find(repo, "gop-thuong"));
 
         window.Model.Launch.Add();
         Assert.False(window.Model.Launch.IsCleaning);
+    });
+
+    [Fact]
+    public Task A_branch_made_again_is_no_longer_offered_back() => Page(async (window, clean, twist, repo) =>
+    {
+        async Task Press(string name)
+        {
+            window.Click(window.Window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && button.Content as string == name));
+            await Host.Until(() => !clean.IsBusy);
+        }
+        async Task Delete()
+        {
+            await Press("Xoá…");
+            await Press("Xoá hẳn");
+            Assert.Equal("Vừa xoá 1 nhánh", clean.LostTitle);
+        }
+
+        // Tự dựng lại nhánh bằng cách khác thì không còn gì để lấy lại, dù bấm nút ngay hay quét lại trước.
+        string first = await Run(repo, "rev-parse", "gop-thuong");
+        await Delete();
+        await Run(repo, "branch", "gop-thuong", first);
+        await Press("Lấy lại nhánh");
+        Assert.Equal("Đã lấy lại 0 nhánh. gop-thuong đã có sẵn trong kho.", window.Model.Toast);
+        Assert.False(clean.HasLost);
+        await Press("Quét");
+        await Delete();
+        string second = await Run(repo, "commit-tree", "-p", "main", "-m", "viec moi", "main^{tree}");
+        await Run(repo, "update-ref", "refs/remotes/origin/main", second);
+        await Run(repo, "branch", "gop-thuong", second);
+        await Press("Quét");
+        Assert.False(clean.HasLost);
+
+        // Tên cũ, việc mới: lấy lại đúng việc mới.
+        await Delete();
+        await Press("Lấy lại nhánh");
+        Assert.Equal(second, await Run(repo, "rev-parse", "gop-thuong"));
+        Assert.False(clean.HasLost);
+    });
+
+    /// <summary>Tên cũ nay dùng cho việc khác: mã commit cũ là đường duy nhất để lấy lại việc cũ, nên không được biến mất.</summary>
+    [Fact]
+    public Task A_name_used_for_other_work_does_not_hide_the_old_commit() => Page(async (window, clean, twist, repo) =>
+    {
+        async Task Press(string name)
+        {
+            window.Click(window.Window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && button.Content as string == name));
+            await Host.Until(() => !clean.IsBusy);
+        }
+        clean.Choose(false);
+        clean.Groups.Single().Rows.Single(row => row.Name == "gop-squash").IsChosen = true;
+        Host.Settle();
+        await Press("Xoá…");
+        await Press("Xoá hẳn");
+        string old = sample.Squash;
+        await Run(repo, "branch", "gop-squash", "main");
+        await Press("Lấy lại nhánh");
+        Assert.Equal("Đã lấy lại 0 nhánh. gop-squash nay ở commit khác. Bản cũ là " + old[..10] + ".", window.Model.Toast);
+        Assert.Contains(old[..10], clean.LostText, StringComparison.Ordinal);
+        await Press("Quét");
+        Assert.Contains(old[..10], clean.LostText, StringComparison.Ordinal);
+
+        // Xoá tiếp việc mới: lấy lại việc mới, mã của việc cũ vẫn còn trên trang.
+        clean.Choose(false);
+        clean.Groups.Single().Rows.Single(row => row.Name == "gop-squash").IsChosen = true;
+        Host.Settle();
+        await Press("Xoá…");
+        await Press("Xoá hẳn");
+        await Press("Lấy lại nhánh");
+        Assert.Equal(await Run(repo, "rev-parse", "main"), await Run(repo, "rev-parse", "gop-squash"));
+        Assert.Equal([old], clean.Lost.Select(item => item.Commit));
+
+        // Trả tên về cho việc cũ thì hết chỗ phải nhớ.
+        await Run(repo, "branch", "-f", "gop-squash", old);
+        await Press("Quét");
+        Assert.False(clean.HasLost);
+    });
+
+    /// <summary>Mỗi lệnh gửi tới nơi đang treo phải chờ hết hạn hai phút.</summary>
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    public Task A_place_that_stopped_answering_is_not_asked_about_lost_branches(bool down, int commands) => Page(async (window, clean, twist, repo) =>
+    {
+        foreach (var row in clean.Groups.Single().Rows) row.IsChosen = true;
+        clean.Ask();
+        await clean.DeleteAsync();
+        Assert.Equal(2, clean.Lost.Count);
+        int asked = 0;
+        twist.Down = down;
+        twist.Answer = _ => { asked++; return new(124, "", "Quá hạn chờ."); };
+        window.Click(window.Find<Button>("ScanButton"));
+        await Host.Until(() => !clean.IsBusy);
+        Assert.Contains("Quá hạn chờ.", clean.Summary, StringComparison.Ordinal);
+        Assert.Equal((commands, 2), (asked, clean.Lost.Count));
+    });
+
+    /// <summary>Một lệnh hết hạn là đủ biết. Các nhánh còn lại của nơi đó không hỏi nữa, và vẫn còn trên trang để thử lại.</summary>
+    [Theory]
+    [InlineData("merge-base", 1)]
+    [InlineData("branch --", 2)]
+    [InlineData("rev-parse", 3)]
+    public Task Getting_branches_back_stops_at_a_place_that_does_not_answer(string silent, int commands) => Page(async (window, clean, twist, repo) =>
+    {
+        foreach (var row in clean.Groups.Single().Rows) row.IsChosen = true;
+        clean.Ask();
+        await clean.DeleteAsync();
+        Assert.Equal(2, clean.Lost.Count);
+        int asked = 0;
+        twist.Answer = command => { asked++; return command == silent ? new(-1, "", "Quá lâu không trả lời.") : new(128, "", "hỏng"); };
+        Host.Settle();
+        async Task Press()
+        {
+            window.Click(window.Window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && button.Content as string == "Lấy lại nhánh"));
+            await Host.Until(() => !clean.IsBusy);
+        }
+        await Press();
+        Assert.Equal((commands, 2), (asked, clean.Lost.Count));
+        Assert.Equal("Đã lấy lại 0 nhánh. Windows: Quá lâu không trả lời.", window.Model.Toast);
+        twist.Answer = _ => null;
+        await Press();
+        Assert.False(clean.HasLost);
+    });
+
+    [Fact]
+    public Task The_question_repeats_the_warning_and_escape_answers_no() => Page(async (window, clean, twist, repo) =>
+    {
+        Assert.True(window.Find<Button>("ScanButton").IsFocused);
+        var rows = clean.Groups.Single().Rows;
+        var ask = window.Find<Button>("AskButton");
+        // Chỉ có nhánh: không nói về thư mục, không có cảnh báo.
+        window.Click(ask);
+        Assert.Equal(("", "Nhánh lấy lại được tới khi đóng ứng dụng."), (clean.Warning, clean.Aftermath));
+        Assert.False(window.Find<TextBlock>("AskWarning").IsEffectivelyVisible);
+        Assert.True(window.Find<Button>("KeepButton").IsFocused);
+        window.Press(Key.Escape);
+        Assert.False(clean.IsAsking);
+        Assert.True(window.Model.Launch.IsCleaning);
+        Assert.True(ask.IsFocused);
+
+        clean.Choose(false);
+        rows[1].IsChosen = true;
+        Host.Settle();
+        window.Click(ask);
+        Assert.StartsWith("Có tệp ngoài Git, xoá là mất: .env", window.Find<TextBlock>("AskWarning").Text, StringComparison.Ordinal);
+        rows[0].Note = "Vừa dùng.";
+        rows[0].IsChosen = true;
+        clean.Ask();
+        Assert.Equal("2 mục có cảnh báo, xem lại trước khi xoá.", clean.Warning);
+        Host.Settle();
+        await StudioTests.Look(window, "launch-12-clean-ask");
+        window.Press(Key.Enter);
+        Assert.False(clean.IsAsking || clean.IsBusy);
+        Assert.NotNull(await Find(repo, "gop-thuong"));
     });
 
     [Fact]
