@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace XEnterprise.Controls;
 
@@ -82,6 +83,10 @@ public sealed class CrumbPanel : Panel
 {
     int first;
 
+    /// <summary>Số cấp đầu đang bị bỏ bớt, để trang mời xem chúng ở nút “…”.</summary>
+    public static readonly StyledProperty<int> HiddenProperty = AvaloniaProperty.Register<CrumbPanel, int>(nameof(Hidden));
+    public int Hidden { get => GetValue(HiddenProperty); set => SetValue(HiddenProperty, value); }
+
     public CrumbPanel() => ClipToBounds = true;
 
     protected override Size MeasureOverride(Size available)
@@ -112,6 +117,8 @@ public sealed class CrumbPanel : Panel
             Children[i].Arrange(new Rect(i < first ? -width - 1 : x, 0, width, final.Height));
             if (i >= first) x += width;
         }
+        // Nút “…” hiện ra là đổi bố cục, nên phải chờ lượt sắp xếp này xong.
+        if (first != Hidden) Dispatcher.UIThread.Post(() => SetCurrentValue(HiddenProperty, first));
         return final;
     }
 }

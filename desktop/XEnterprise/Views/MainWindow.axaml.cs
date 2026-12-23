@@ -187,6 +187,11 @@ public sealed partial class MainWindow : Window
 
     FolderTab? dragged;
 
+    /// <summary>Dưới mức này nút đóng chiếm gần hết tab, bấm để chuyển tab lại thành đóng tab.</summary>
+    const double TightTab = 72;
+
+    void OnTabSized(object? sender, SizeChangedEventArgs e) => ((StyledElement)sender!).Classes.Set("tight", e.NewSize.Width < TightTab);
+
     static FolderTab? TabOf(object? sender) => (sender as StyledElement)?.DataContext as FolderTab;
 
     void OnTabPressed(object? sender, PointerPressedEventArgs e)
