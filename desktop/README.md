@@ -68,7 +68,7 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 
 ## Trang X-Launch
 
-Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, không phải nhập lại.
+Cần WSL với Ubuntu. Danh sách dự án của bản X-Launch riêng trước đây hiện sẵn, không phải nhập lại. Lối tắt cũ của nó vẫn chạy, sau khi cài bộ cài mới thì mở vào ứng dụng này.
 
 - Bấm đúp vào dự án, hoặc bấm ▶ ở cuối dòng, để mở bằng cách mặc định của nó. Bấm một lần để xem mọi lệnh.
 - Thêm dự án bằng cách dán đường dẫn Windows (`C:\X-Enterprise`) hoặc Linux (`~/du-an`). Để trống tên thì lấy tên thư mục.
@@ -88,7 +88,7 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
   - Ngay trước khi xoá, ứng dụng kiểm lại từng thư mục. Có tệp nào đổi so với lúc quét thì dừng.
   - Nhánh vừa xoá nằm trên trang kèm mã commit, bấm **Lấy lại nhánh** để dựng lại, tới lần quét sau. Thư mục thì không lấy lại được.
   - Chỗ xoá trong Ubuntu có thể chưa về lại Windows ngay, vì nó nằm trong ổ ảo của WSL. Trang có ghi ổ ảo đang chiếm bao nhiêu. Ứng dụng không tự thu gọn ổ ảo, vì việc đó có báo cáo làm hỏng đĩa ([WSL #42545](https://github.com/microsoft/WSL/issues/42545)). Sao lưu trước khi tự làm.
-- Khi bản X-Launch riêng đang mở, trang này vẫn mở được dự án nhưng không lưu thay đổi, để hai bên không ghi đè nhau.
+- Khi bản X-Launch riêng của bộ cài cũ đang mở, trang này vẫn mở được dự án nhưng không lưu thay đổi, để hai bên không ghi đè nhau.
 
 | Phím | Việc |
 |---|---|

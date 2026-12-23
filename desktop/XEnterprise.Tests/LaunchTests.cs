@@ -740,7 +740,7 @@ public class LaunchTests
         host.Shot("launch-" + name + "-7-settings");
     }, width: width);
 
-    // ---- Luật của tệp chung. Các con số lấy từ launcher/backend/App.cs, không lấy từ mã đang kiểm ----
+    // ---- Luật của tệp chung. Các con số lấy từ bản X-Launch riêng, không lấy từ mã đang kiểm ----
 
     static Project Good => new("a", "Tên", "/a", "", "", false, OpenMode.Terminal, [new("c", "Lệnh", "true")], "c", null);
     static IReadOnlyList<ProjectCommand> Many(int count) => [.. Enumerable.Range(0, count).Select(i => new ProjectCommand("c" + i, "Lệnh", "true"))];

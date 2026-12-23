@@ -6,7 +6,7 @@
 
 - D-024 đến D-027 · [Ứng dụng desktop Avalonia](desktop/README.md) là bản mẫu trong `desktop/`, tách khỏi X-Launch. Kiểm bằng `python scripts/test_desktop.py`. Chờ thử trên Windows với LM Studio và X-Typing thật (gõ, chat dài, RAM, thời gian mở) trước khi chuyển thêm chức năng. Lõi gõ ghim ở PR #16 của X-typing (1.6.0, `65e4010`), ghim lại theo nhánh chính khi PR đó merge.
 
-- [X-Launch tích hợp](launcher/README.md) · Dựng bằng `python launcher/build.py`, kiểm bằng `python launcher/smoke.py`. Repo ngoài chỉ quản lý đường dẫn và cách chạy. Khi clone mới dùng Double Folder.
+- [X-Launch](desktop/README.md#trang-x-launch) là một trang của ứng dụng desktop, bản riêng đã gỡ. Kiểm bằng `python scripts/test_desktop.py`. Repo ngoài chỉ quản lý đường dẫn và cách chạy. Khi clone mới dùng Double Folder.
 
 - D-008 · [Hub đa năng](docs/plans/2026-12-20-hub-da-nang.md) theo [ADR-0003](docs/adr/0003-hub-da-nang.md). Office đang ở mức CLI. VPS, website và webapp là hướng tích hợp sau, chưa kết nối máy chủ.
 
@@ -44,7 +44,7 @@
 
 - Mốc trước khi nâng X-Templates lên `v3.47.0` là `50940b9` (PR #96). Sau khi chuyển thư mục, kiểm tra đường dẫn gói bằng `.venv/Scripts/python.exe -c "import xmcp; print(xmcp.__file__)"` trên Windows.
 - PR #88 đã vào main ở 37d086b, kiểm thử và quét mã đạt. PR #89 ở 516f23b mở quét phụ thuộc cho mỗi PR và bổ sung kiểm thử launcher, Office vào cổng cục bộ. Bản 0.5.0 đang chờ kiểm tra phát hành.
-- Kiểm Python bằng `python scripts/check_project.py`. Thêm `--desktop` để dựng và kiểm X-Launch trên Windows. Xem tách biệt bài đo GPU trong launcher/README.md.
+- Kiểm Python bằng `python scripts/check_project.py`. Thêm `--desktop` để dựng và kiểm ứng dụng desktop. Xem tách biệt bài đo GPU trong launcher/README.md.
 - CI chạy logic C# thuần. Phần gọi API AutoCAD cần chạy thật, ghi bằng chứng ở `docs/bang-chung/`.
 - Chưa kiểm: Revit; AutoCAD ngoài 2026; Antigravity nối hub; nhiều CLI khác hãng cùng lúc; bộ conformance MCP chính thức.
 - Câu hỏi cần người: 7 câu ở mục 5 của kế hoạch.

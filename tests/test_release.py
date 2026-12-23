@@ -110,5 +110,7 @@ class ReleaseTest(unittest.TestCase):
         script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")
         self.assertIn('Filename: "{app}\\desktop\\X-Explorer.exe"; Parameters: "--page launch"', script)
         self.assertIn('DestDir: "{app}\\launcher"', script)  # lối tắt cũ còn trỏ vào đây
+        for name in ("X-Explorer.exe", "X-Launch.exe", "AI-Launch.exe"):  # đang chạy thì Windows khoá tệp
+            self.assertIn(f"Running('{name}')", script)
         build = (ROOT / "scripts/build-installer.py").read_text(encoding="utf8")
         self.assertLess(build.index('"publish"'), build.index("write_text(notices()"))

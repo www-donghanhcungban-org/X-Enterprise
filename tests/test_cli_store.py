@@ -25,7 +25,7 @@ _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.
 class CliStoreTest(unittest.TestCase):
     def test_packaged_launcher_failure_and_missing_app(self) -> None:
         root = self.db.parent
-        app = root / "launcher/AI-Launch.exe"  # bản cài trước khi đổi tên vẫn mở được
+        app = root / "desktop/X-Explorer.exe"
         with (
             mock.patch("sys.platform", "win32"),
             mock.patch("sys.executable", str(root / "runtime/python.exe")),
@@ -39,7 +39,7 @@ class CliStoreTest(unittest.TestCase):
             code, _, error = self.run_cli("launcher", "open")
             self.assertEqual(code, 2)
             self.assertIn("denied", error)
-            start.assert_called_once_with(str(app), "open", "", str(app.parent))
+            start.assert_called_once_with(str(app), "open", "--page launch", str(app.parent))
         with mock.patch("sys.platform", "linux"):
             self.assertIn("Windows", self.run_cli("launcher", "open")[2])
 

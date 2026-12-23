@@ -1,39 +1,24 @@
-# X-Launch trên Windows
+# Trợ lý trên máy, giọng đọc và video
 
-Mở **Trò chuyện với trợ lý AI** trên Trang chủ. Trên máy đã cấu hình AVIO, hỏi trực tiếp về vật tư hoặc dùng `/avio câu hỏi`. Dùng `/capnhat` để xem trước thay đổi. Chỉ nhập tệp sau khi kiểm tra danh sách và xác nhận mã. Việc nhập tài liệu không duyệt dữ kiện vào bộ nhớ dài hạn. Phần dự án có ba bộ lọc **Lối tắt**, **Gần đây**, **Yêu thích**. Nhấn Ctrl+K tại Trang chủ để tìm theo tên hoặc đường dẫn, có thể gõ không dấu. Nhấn N để thêm dự án. Bấm một dòng để thực hiện thao tác ghi bên phải. Chọn **Quản lý dự án** để chỉnh lối tắt, xem lệnh trước khi chạy hoặc nhập cấu hình. Mục **Máy chủ VPS** tách riêng các phiên SSH.
+Thư mục này giữ các lệnh Python chạy trên máy: hỏi hồ sơ, giao việc cho Qwen, đọc văn bản và dựng video. Phần quản lý dự án nay là [trang X-Launch của ứng dụng desktop](../desktop/README.md#trang-x-launch).
 
-X-Launch là tên mới của AI-Launch. Bản dựng vẫn kèm `AI-Launch.exe` và dùng thư mục cấu hình cũ `%APPDATA%\AI-Launch`, nên lối tắt, dự án và thiết lập đã có tiếp tục hoạt động.
-
-### Kiểm tra Trang chủ
-
-Quyết định D-021 ngày 21/12/2026 dựa trên luồng mở dự án của ứng dụng và hướng dẫn [NavigationView của Microsoft](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/navigationview). Cửa sổ rộng có thanh điều hướng bên trái. Cửa sổ nhỏ có bộ chọn trang trên cùng. Danh sách lối tắt hiện ngay khi mở, không tự thu sau 10 giây.
-
-Chạy `python launcher/build.py` rồi `python launcher/smoke.py --browser` để kiểm tra bằng Edge với hồ sơ tạm. Bài thử dùng tên dự án giả lập, chặn các yêu cầu mở dự án, AI và SSH. Ảnh lưu ở `.build/launcher/home-*.png`. Kiểm màu bằng `python .xtemplates/scripts/xt.py contrast launcher/ui/app.css --pairs launcher/home-contrast.txt`.
-
-Nếu đang dùng X-Launch, dựng và kiểm tra trong thư mục riêng để giữ nguyên phiên đang chạy. Ảnh kiểm thử sẽ nằm trong `.build/xe-check/`.
-
-```powershell
-python launcher/build.py --output .build/xe-check
-python launcher/smoke.py --output .build/xe-check --browser
-```
+Bộ cài vẫn đặt `X-Launch.exe` và `AI-Launch.exe` ở chỗ cũ. Đó là một tệp nhỏ dựng từ [Forward.cs](Forward.cs), chỉ chuyển lời gọi sang `X-Explorer.exe`, để lối tắt đã tạo và đã ghim còn chạy. Danh sách dự án vẫn ở `%APPDATA%\AI-Launch\config.json`.
 
 Khi tra hồ sơ thường với hơn bốn mã, công cụ vẫn tìm trong hồ sơ dự án và bỏ qua bộ nhớ. Muốn đối chiếu các mục trong bộ nhớ, hãy chia câu hỏi thành từng nhóm tối đa bốn mã.
 
 Tài khoản `qwen-local` chỉ dùng để tra nguồn, đọc bộ nhớ và truy vấn CAD. Hub loại tài khoản này khỏi `token grant --all` và từ chối cấp quyền ghi CAD đích danh. Với `/nhoai`, mỗi câu hỏi so sánh tối đa bốn mã. Ví dụ `/nhoai So sánh XN-19 với XN-18`.
 
-Trên Trang chủ, bấm **Trò chuyện với trợ lý AI** để trò chuyện riêng. Nút hiển thị dung lượng model đang chọn. Không cần chọn dự án hay hồ sơ VPS.
-
 ### Qwen3.5 9B Q5_K_M trên máy đã cấu hình LM Studio
 
-Khi có tệp `%LOCALAPPDATA%\XMCP\offline-ai\lmstudio-9b.enabled`, X-Launch, AI + SSH, Hỏi hồ sơ và delegate dùng bản 9B. Cấu hình máy nằm trong `%USERPROFILE%\LocalAI9B`, tách khỏi gói phát hành. Máy cần sẵn PowerShell 7, LM Studio, profile `AI.ps1`, `chat.py`, `bridge.py`, `cuda.ps1` và các tệp kèm theo trong thư mục này. Tệp đánh dấu không tự cài các thành phần đó.
+Khi có tệp `%LOCALAPPDATA%\XMCP\offline-ai\lmstudio-9b.enabled`, trang X-Launch, Hỏi hồ sơ và delegate dùng bản 9B. Cấu hình máy nằm trong `%USERPROFILE%\LocalAI9B`, tách khỏi gói phát hành. Máy cần sẵn PowerShell 7, LM Studio, profile `AI.ps1`, `chat.py`, `bridge.py`, `cuda.ps1` và các tệp kèm theo trong thư mục này. Tệp đánh dấu không tự cài các thành phần đó.
 
 Trình đọc chuyển dữ liệu qua stdin cho bridge cục bộ, chỉ nhận phản hồi hoàn tất từ `xe-qwen35-9b`. Khi lỗi, không tự chuyển về 4B. Đọc ảnh dùng projector F16 của 9B. LoRA thử nghiệm bên dưới chỉ dùng với 4B. Đối chiếu hồ sơ gốc vì câu trả lời có thể sai. LM Studio có thể lưu log trên máy.
 
-Gõ `/exit` để thoát chat, model hết hạn sau 10 phút rảnh. Dùng `/stop` hoặc **STOP AI** để trả VRAM ngay khi rảnh. Muốn phục hồi cấu hình 4B trên máy còn giữ bộ cũ, dừng AI, đổi đuôi tệp đánh dấu thành `.disabled` rồi mở lại X-Launch.
+Gõ `/exit` để thoát chat, model hết hạn sau 10 phút rảnh. Dùng `/stop` để trả VRAM ngay khi rảnh. Muốn phục hồi cấu hình 4B trên máy còn giữ bộ cũ, dừng AI, đổi đuôi tệp đánh dấu thành `.disabled` rồi mở lại X-Launch.
 
 ## Bộ nhớ dài hạn
 
-Để quản lý bộ nhớ nâng cao, mở trình tra cứu dòng lệnh bằng `python -I -X utf8 .build/launcher/assistant.pyz` rồi chọn dự án. Dùng `/chung` cho X-MCP, `/office` cho tài liệu chung hoặc `/duan` cho dự án hiện tại. Nhập `/tim D21` để tra trong kho đang chọn và `/hoi` để trở về hỏi hồ sơ.
+Để quản lý bộ nhớ nâng cao, mở trình tra cứu dòng lệnh bằng `python -X utf8 -m launcher.knowledge` từ gốc repo rồi chọn dự án. Dùng `/chung` cho X-MCP, `/office` cho tài liệu chung hoặc `/duan` cho dự án hiện tại. Nhập `/tim D21` để tra trong kho đang chọn và `/hoi` để trở về hỏi hồ sơ.
 
 Chủ máy có thể dùng `/nho` để soạn nháp hoặc `/goiy` để Qwen gợi ý từ câu trả lời vừa rồi. Kiểm tra nguồn, xem `/lichsu` rồi dùng `/duyet 1` hoặc `/bo 1` với đúng ID của kho đang chọn. Dùng `/rut 1` để thu hồi. Khi sửa một mục, nhập ID bản nền. Nguồn dạng `file:DU-AN.md#11` được kiểm theo nội dung cả tệp. Nếu tệp thay đổi, cần rà lại trước khi dùng bản mới.
 
@@ -54,7 +39,7 @@ Ví dụ `Số lượng VT-19 tầng 6?` được tra trực tiếp nếu các d
 
 Nếu mọi trích đoạn đều có số cuối mâu thuẫn với dòng cùng mô tả và đơn vị, không dòng nào bao trùm các mã được hỏi, hoặc có lệnh ép chọn đáp án, chế độ thường trả nguồn để đối chiếu. Các trường hợp khác dùng Qwen gốc khi cần. Không tự gửi dữ liệu sang AI khác hay lưu câu hỏi để huấn luyện.
 
-Đây là lối vào có công cụ X-MCP. Nút **Mở Qwen3.5** vẫn dùng để trò chuyện riêng. Khi chỉ có một dự án, chương trình tự chọn mã. Khi có nhiều dự án, chọn đúng mã trước khi hỏi.
+Đây là lối vào có công cụ X-MCP. Muốn trò chuyện riêng thì dùng trang Trò chuyện của ứng dụng. Khi chỉ có một dự án, chương trình tự chọn mã. Khi có nhiều dự án, chọn đúng mã trước khi hỏi.
 
 | Nhập trong trình tra cứu dòng lệnh | Kết quả |
 |---|---|
@@ -73,7 +58,7 @@ Khi cài lại trên Windows, chủ máy chạy `.venv/Scripts/python.exe -I lau
 
 Trợ lý giới hạn ở `project_search`, `memory_recall`, `cad_status`, `cad_catalog`, `cad_query`. Model chọn trong các phương án có sẵn. Chương trình lập tham số và chỉ gửi truy vấn CAD đọc đã biết có trong danh mục. CAD lấy tài liệu **đang mở**, có thể khác dự án đang chọn. Không tự mở tệp DWG/RVT. Truy vấn thường tối đa 30 mục. Đếm layer đọc tối đa 600 mục và dừng nếu không kiểm chứng được phân trang. Kiểm tra trích dẫn chỉ xác nhận đoạn trả về có trong nguồn. Nguồn có thể sai hoặc mâu thuẫn.
 
-Ở bản dựng cục bộ bằng `python launcher/build.py`, bấm **Hỏi hồ sơ** ở màn hình chính. Chọn mã khi có nhiều dự án rồi nhập từng câu hỏi độc lập. Nhấn Enter trên dòng trống để thoát. Phím này dùng Python đã dựng launcher, cần có `openpyxl` trong môi trường Python chạy với `-I` để đọc Excel. Bộ cài phân phối không mang đường dẫn Python hoặc hồ sơ của máy phát triển.
+Khi ứng dụng nằm trong thư mục X-Enterprise, trang X-Launch có mục **Trợ lý hồ sơ** ở thanh bên. Chọn mã khi có nhiều dự án rồi nhập từng câu hỏi độc lập. Nhấn Enter trên dòng trống để thoát. Mục này dùng Python trong `.venv`, cần có `openpyxl` để đọc Excel.
 
 Từ gốc repo, có thể chạy tương tác hoặc truyền câu hỏi qua PowerShell 7
 
@@ -116,7 +101,7 @@ python scripts/check_project.py --framework doctor
 python scripts/check_project.py --framework gate-fast
 ```
 
-Lệnh đầu chạy kiểm thử launcher, Office và hai tình huống không cần GPU. Lệnh thứ hai chạy cả định dạng, lint, mypy, compileall, kiểm thử hub, độ bao phủ và dựng lại X-Launch trên Windows. Bỏ `--desktop` khi chỉ kiểm Python. CI kiểm thêm logic thuần của add-in .NET.
+Lệnh đầu chạy kiểm thử launcher, Office và hai tình huống không cần GPU. Lệnh thứ hai chạy cả định dạng, lint, mypy, compileall, kiểm thử hub, độ bao phủ và kiểm ứng dụng desktop. Bỏ `--desktop` khi chỉ kiểm Python. CI kiểm thêm logic thuần của add-in .NET.
 
 Hai lệnh cuối chạy riêng các kiểm tra của khung. Trên Windows, trình gọi dùng Bash đi kèm Git for Windows trong tiến trình con để tránh chuyển nhầm đường dẫn hook Windows sang WSL. Không sửa PATH của máy, tệp hook hoặc ngưỡng của cổng.
 
@@ -201,18 +186,18 @@ Một bài là tệp JSON nằm cạnh ảnh của nó. Cách nhanh nhất là b
 
 ## Máy chủ VPS
 
-Mở **Cài đặt → Máy chủ VPS**. Chọn **SSH** để mở terminal hoặc **Mở AI + SSH** để mở thêm trợ lý cục bộ. Kiểm tra đúng máy và dấu vân tay trong terminal. AI không tự đọc kết quả SSH, gửi lệnh hay tải hồ sơ lên VPS. Phiên SSH cần mạng và gửi những lệnh bạn nhập. Trạng thái có hồ sơ chỉ phản ánh tệp trên máy.
+Bấm tên máy chủ ở thanh bên của trang X-Launch để mở terminal SSH. Kiểm tra đúng máy và dấu vân tay trong terminal. AI không tự đọc kết quả SSH, gửi lệnh hay tải hồ sơ lên VPS. Phiên SSH cần mạng và gửi những lệnh bạn nhập. Trạng thái có hồ sơ chỉ phản ánh tệp trên máy.
 
 | Hồ sơ | Trình kết nối cục bộ |
 |---|---|
 | DHCB | `C:\VPS\Connect-Vps.ps1 dhcb` |
 | VPS cũ | `C:\VPS\Connect-Vps.ps1 vps-cu` |
 | Instabox | `C:\VPS\INSTABOX.SH\XAgent.ps1 Shell` |
-| Bí danh khác | Mở cấu hình OpenSSH trong tab, lưu một tên cụ thể mỗi dòng Host rồi đọc lại. Không liệt kê wildcard hay Include. |
+| Bí danh khác | Ghi trong `~/.ssh/config`, một tên cụ thể mỗi dòng Host. Không liệt kê wildcard hay Include. |
 
 ## Qwen3.5 4B trên máy
 
-Chạy `python launcher/setup_ai.py --vulkan` trên Windows x64 có NVIDIA. Bộ cài kiểm SHA-256 của [llama.cpp b13527](https://github.com/ggml-org/llama.cpp/releases/tag/b13527) và [Qwen3.5 4B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/tree/e87f176479d0855a907a41277aca2f8ee7a09523) trong `%LOCALAPPDATA%\XMCP\offline-ai`. Khi đổi GPU hoặc cài lại driver, chạy lại thiết lập rồi mở lại launcher. Máy mới không có NVIDIA có thể bỏ cờ để chỉ dùng chat CPU. Chạy lại không cờ giữ lựa chọn GPU đã lưu.
+Chạy `python launcher/setup_ai.py --vulkan` trên Windows x64 có NVIDIA. Bộ cài kiểm SHA-256 của [llama.cpp b13527](https://github.com/ggml-org/llama.cpp/releases/tag/b13527) và [Qwen3.5 4B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/tree/e87f176479d0855a907a41277aca2f8ee7a09523) trong `%LOCALAPPDATA%\XMCP\offline-ai`. Khi đổi GPU hoặc cài lại driver, chạy lại thiết lập. Máy mới không có NVIDIA có thể bỏ cờ để chỉ dùng chat CPU. Chạy lại không cờ giữ lựa chọn GPU đã lưu.
 
 Để cài thêm bộ đọc ảnh F16 cùng phiên bản, dùng `python launcher/setup_ai.py --vulkan --vision`. Lệnh `/anh` tự nạp bộ đọc ảnh với `--mmproj`. Có thể kiểm tra riêng bằng PowerShell ở thư mục gốc với ảnh biểu tượng của dự án. Chỉ dùng ảnh cục bộ được phép đọc.
 
@@ -241,10 +226,6 @@ Chọn `analyze` khi cần đối chiếu hoặc kiểm tra nhiều điều ki�
 
 Chỉ gửi phần cần thiết, tối đa 3.200 byte kể cả mô tả nhãn. Nội dung tạm đặt trong thư mục tạm của tài khoản trong lúc chạy. Không gửi bí mật. Đối chiếu kết quả kể cả khi exit 0 vì model có thể chọn sai nhãn, cắt câu hoặc bỏ sót dữ liệu. Khi lỗi hoặc sai, AI chính tự xử lý. Qwen không được cấp quyền SSH, ghi CAD hay chạy lệnh. Các AI tùy chỉnh trong tab dự án có thể dùng mạng theo cấu hình riêng.
 
-Kiểm thử bằng `python launcher/smoke.py --browser` với Playwright và Edge. Kiểm thử chặn yêu cầu mở phiên trước khi kết nối.
+Nguồn [AI-Launch 1.4.1](https://github.com/www-donghanhcungban-org/AI-Launch/tree/6e48eb36593ecaa12c104bd8b4a1231e4ff11bc1) theo [MIT](LICENSE.txt). Nay chỉ còn giữ biểu tượng. Mã của bản riêng xem ở commit `fd0af0c` trở về trước.
 
-Nguồn [AI-Launch 1.4.1](https://github.com/www-donghanhcungban-org/AI-Launch/tree/6e48eb36593ecaa12c104bd8b4a1231e4ff11bc1) theo [MIT](LICENSE.txt). Dùng backend C#, giao diện và biểu tượng gốc. X-MCP biên dịch trực tiếp bằng .NET Framework trên Windows, thay tiêu đề và áp dụng Double Folder khi clone cả ở form lẫn backend.
-
-Chạy `python launcher/build.py` rồi `xmcp launcher open`. Bộ cài đóng gói thư mục launcher và tạo lối tắt Start. Nếu bản cũ đang mở, thoát từ giao diện trước khi dùng bản tích hợp vì hai bản dùng chung cấu hình và phiên.
-
-X-Launch lưu đường dẫn, distro và lựa chọn lệnh ở `%APPDATA%\AI-Launch\config.json`. Lệnh sync chỉ nhập thông tin định vị vào sổ hub. Mã và phụ thuộc của từng dự án ở nguyên trong repo riêng. Chỉ kiểm tra hoặc sửa repo theo yêu cầu người dùng. Việc mở terminal do người dùng chọn trong ứng dụng Windows. Hub MCP không cung cấp công cụ chạy shell.
+X-Launch lưu đường dẫn, distro và lựa chọn lệnh ở `%APPDATA%\AI-Launch\config.json`. Lệnh sync chỉ nhập thông tin định vị vào sổ hub. Mã và phụ thuộc của từng dự án ở nguyên trong repo riêng. Chỉ kiểm tra hoặc sửa repo theo yêu cầu người dùng. Việc mở terminal do người dùng chọn trong ứng dụng. Hub MCP không cung cấp công cụ chạy shell.

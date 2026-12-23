@@ -73,7 +73,7 @@ class BaselineTest(unittest.TestCase):
         bad = []
         for path in tracked():
             rel = path.relative_to(ROOT)
-            if rel.parts[:2] == ("launcher", "ui") and path.suffix in TEXT:
+            if rel.parts[:2] == ("desktop", "XEnterprise") and path.suffix in {".cs", ".axaml", ".csproj"}:
                 text = path.read_text(encoding="utf-8")
                 if public.search(text) or secret.search(text):
                     bad.append(str(rel))
