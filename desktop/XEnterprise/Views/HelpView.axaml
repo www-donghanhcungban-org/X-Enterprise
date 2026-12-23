@@ -16,18 +16,19 @@
             <c:Icon Data="{StaticResource IconClose}" />
           </Button>
         </Grid>
-        <ScrollViewer Grid.Row="1">
-          <ItemsControl ItemsSource="{x:Static v:HelpView.Keys}" Margin="28,4,28,24">
-            <ItemsControl.ItemTemplate>
+        <!-- Nhận tiêu điểm để cuộn được bằng bàn phím. -->
+        <ScrollViewer Grid.Row="1" x:Name="Scroller" Focusable="True" KeyDown="OnScrollKey" AutomationProperties.Name="Danh sách phím tắt">
+          <ItemsControl x:Name="Rows" Margin="18,0,18,24">
+            <ItemsControl.DataTemplates>
               <DataTemplate DataType="v:KeyHelp">
-                <Grid ColumnDefinitions="*,Auto" MinHeight="34">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" MinHeight="34" Margin="10,0">
                   <TextBlock Text="{Binding Action}" VerticalAlignment="Center" TextWrapping="Wrap" />
                   <Border Grid.Column="1" Background="{DynamicResource Hover}" CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Keys}" FontSize="12.5" Foreground="{DynamicResource InkSoft}" />
                   </Border>
                 </Grid>
               </DataTemplate>
-            </ItemsControl.ItemTemplate>
+            </ItemsControl.DataTemplates>
           </ItemsControl>
         </ScrollViewer>
       </Grid>

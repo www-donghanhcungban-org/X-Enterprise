@@ -735,8 +735,6 @@ public class LaunchTests
         await launch.TestAsync();
         host.Shot("launch-" + name + "-6-check");
         host.Model.IsSettingsOpen = true;
-        Host.Settle();
-        host.Find<TextBox>("ParentFolder").BringIntoView();
         host.Shot("launch-" + name + "-7-settings");
     }, width: width);
 

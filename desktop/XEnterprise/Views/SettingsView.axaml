@@ -10,64 +10,79 @@
     <Style Selector="TextBlock.section">
       <Setter Property="Foreground" Value="{DynamicResource Mint}" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Margin" Value="0,26,0,8" />
+      <Setter Property="Margin" Value="0,0,0,8" />
     </Style>
   </UserControl.Styles>
   <Panel>
     <Border Background="{DynamicResource Scrim}" PointerPressed="OnScrim" />
     <Border Classes="sheet" MaxWidth="640" Margin="20,56,20,24" VerticalAlignment="Center" Background="{DynamicResource Page}">
-      <Grid RowDefinitions="Auto,*">
+      <Grid RowDefinitions="Auto,Auto,*">
         <Grid ColumnDefinitions="*,Auto" Margin="28,18,14,6">
           <TextBlock Classes="subtitle" Text="Cài đặt" />
           <Button Grid.Column="1" x:Name="Close" Classes="square" Command="{Binding ToggleSettingsCommand}" ToolTip.Tip="Đóng (Esc)" AutomationProperties.Name="Đóng">
             <c:Icon Data="{StaticResource IconClose}" />
           </Button>
         </Grid>
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="28,0,28,28" DataContext="{Binding Options}">
+        <!-- Mục lục, cùng thứ tự với các mục bên dưới. -->
+        <Border Grid.Row="1" Classes="pages" HorizontalAlignment="Left" Margin="28,4,28,16">
+          <StackPanel x:Name="Index" Orientation="Horizontal" Spacing="2">
+            <Button Classes="page" Content="Chung" Click="OnIndex" />
+            <Button Classes="page" Content="Gõ tiếng Việt" Click="OnIndex" />
+            <Button Classes="page" Content="Trò chuyện" Click="OnIndex" />
+            <Button Classes="page" Content="X-Launch" Click="OnIndex" />
+          </StackPanel>
+        </Border>
+        <ScrollViewer Grid.Row="2" x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" ScrollChanged="OnScroll">
+          <StackPanel x:Name="Sections" Margin="28,0" Spacing="26" DataContext="{Binding Options}">
 
-            <TextBlock Classes="section" Text="Gõ tiếng Việt" Margin="0,8,0,8" />
-            <c:Option Title="Bộ gõ X-Typing" Note="{Binding TypingStatus}">
-              <ComboBox SelectedIndex="{Binding TypingIndex}" AutomationProperties.Name="Bộ gõ X-Typing">
-                <ComboBoxItem Content="Tự động" />
-                <ComboBoxItem Content="Luôn dùng tích hợp" />
-                <ComboBoxItem Content="Tắt" />
-              </ComboBox>
-            </c:Option>
-            <c:Option Title="Tự sửa từ sai" Note="Sửa lỗi gõ và giữ nguyên từ tiếng Anh khi bấm dấu cách. Backspace để lấy lại.">
-              <ToggleSwitch IsChecked="{Binding AutoCorrect}" AutomationProperties.Name="Tự sửa từ sai" />
-            </c:Option>
-            <c:Option Title="Soát cả câu" Note="Sửa từ gần như chắc chắn sai dựa vào từ bên cạnh, ví dụ xây dưng. Chạy trong máy, không dùng AI." IsEnabled="{Binding AutoCorrect}">
-              <ToggleSwitch IsChecked="{Binding Sentences}" AutomationProperties.Name="Soát cả câu" />
-            </c:Option>
-            <c:Option Title="Viết hoa đầu câu" Note="Trong ô câu hỏi. Xoá chữ hoa rồi gõ lại để giữ chữ thường.">
-              <ToggleSwitch IsChecked="{Binding Capitals}" AutomationProperties.Name="Viết hoa đầu câu" />
-            </c:Option>
-            <c:Option Title="Đặt dấu kiểu mới" Note="hoà, thuý thay cho hòa, thúy">
-              <ToggleSwitch IsChecked="{Binding ModernTone}" AutomationProperties.Name="Đặt dấu kiểu mới" />
-            </c:Option>
-
-            <TextBlock Classes="section" Text="Giao diện" />
-            <c:Option Title="Chủ đề">
-              <ComboBox SelectedIndex="{Binding ThemeIndex}" AutomationProperties.Name="Chủ đề">
-                <ComboBoxItem Content="Tối" />
-                <ComboBoxItem Content="Sáng" />
-                <ComboBoxItem Content="Theo Windows" />
-              </ComboBox>
-            </c:Option>
-            <c:Option Title="{Binding TextSize, StringFormat='Cỡ chữ hội thoại: {0:0}'}">
-              <Slider Minimum="12" Maximum="22" TickFrequency="1" IsSnapToTickEnabled="True" Width="190" Value="{Binding TextSize}" AutomationProperties.Name="Cỡ chữ hội thoại" />
-            </c:Option>
-
-            <TextBlock Classes="section" Text="Trợ lý" />
-            <TextBlock Text="Chỉ dẫn chung" />
-            <TextBlock Classes="faint" Text="Gửi kèm mọi hội thoại, ví dụ cách xưng hô hoặc đơn vị đo." Margin="0,3,0,8" TextWrapping="Wrap" />
-            <TextBox Classes="field" Text="{Binding Instructions}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" MaxHeight="180"
-                     t:TelexInput.Enabled="True" PlaceholderText="Trả lời ngắn gọn bằng tiếng Việt, dùng đơn vị mm." AutomationProperties.Name="Chỉ dẫn chung" />
-            <TextBlock Text="Địa chỉ LM Studio" Margin="0,16,0,8" />
-            <TextBox Classes="field" Text="{Binding Server}" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Địa chỉ LM Studio" />
-            <TextBlock Text="{Binding ServerProblem}" IsVisible="{Binding HasServerProblem}" Foreground="{DynamicResource Danger}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" />
-
+            <StackPanel>
+              <TextBlock Classes="section" Text="Chung" />
+              <c:Option Title="Chủ đề">
+                <ComboBox SelectedIndex="{Binding ThemeIndex}" AutomationProperties.Name="Chủ đề">
+                  <ComboBoxItem Content="Tối" />
+                  <ComboBoxItem Content="Sáng" />
+                  <ComboBoxItem Content="Theo Windows" />
+                </ComboBox>
+              </c:Option>
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Classes="section" Text="Gõ tiếng Việt" />
+              <c:Option Title="Bộ gõ X-Typing" Note="{Binding TypingStatus}">
+                <ComboBox SelectedIndex="{Binding TypingIndex}" AutomationProperties.Name="Bộ gõ X-Typing">
+                  <ComboBoxItem Content="Tự động" />
+                  <ComboBoxItem Content="Luôn dùng tích hợp" />
+                  <ComboBoxItem Content="Tắt" />
+                </ComboBox>
+              </c:Option>
+              <c:Option Title="Tự sửa từ sai" Note="Sửa lỗi gõ và giữ nguyên từ tiếng Anh khi bấm dấu cách. Backspace để lấy lại.">
+                <ToggleSwitch IsChecked="{Binding AutoCorrect}" AutomationProperties.Name="Tự sửa từ sai" />
+              </c:Option>
+              <c:Option Title="Soát cả câu" Note="Sửa từ gần như chắc chắn sai dựa vào từ bên cạnh, ví dụ xây dưng. Chạy trong máy, không dùng AI." IsEnabled="{Binding AutoCorrect}">
+                <ToggleSwitch IsChecked="{Binding Sentences}" AutomationProperties.Name="Soát cả câu" />
+              </c:Option>
+              <c:Option Title="Viết hoa đầu câu" Note="Trong ô câu hỏi. Xoá chữ hoa rồi gõ lại để giữ chữ thường.">
+                <ToggleSwitch IsChecked="{Binding Capitals}" AutomationProperties.Name="Viết hoa đầu câu" />
+              </c:Option>
+              <c:Option Title="Đặt dấu kiểu mới" Note="hoà, thuý thay cho hòa, thúy">
+                <ToggleSwitch IsChecked="{Binding ModernTone}" AutomationProperties.Name="Đặt dấu kiểu mới" />
+              </c:Option>
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Classes="section" Text="Trò chuyện" />
+              <c:Option Title="{Binding TextSize, StringFormat='Cỡ chữ hội thoại: {0:0}'}">
+                <Slider Minimum="12" Maximum="22" TickFrequency="1" IsSnapToTickEnabled="True" Width="190" Value="{Binding TextSize}" AutomationProperties.Name="Cỡ chữ hội thoại" />
+              </c:Option>
+              <TextBlock Text="Chỉ dẫn chung" Margin="0,6,0,0" />
+              <TextBlock Classes="faint" Text="Gửi kèm mọi hội thoại, ví dụ cách xưng hô hoặc đơn vị đo." Margin="0,3,0,8" TextWrapping="Wrap" />
+              <TextBox Classes="field" Text="{Binding Instructions}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" MaxHeight="180"
+                       t:TelexInput.Enabled="True" PlaceholderText="Trả lời ngắn gọn bằng tiếng Việt, dùng đơn vị mm." AutomationProperties.Name="Chỉ dẫn chung" />
+              <TextBlock Text="Địa chỉ LM Studio" Margin="0,16,0,8" />
+              <TextBox Classes="field" Text="{Binding Server}" FontFamily="{StaticResource MonoFont}" AutomationProperties.Name="Địa chỉ LM Studio" />
+              <TextBlock Text="{Binding ServerProblem}" IsVisible="{Binding HasServerProblem}" Foreground="{DynamicResource Danger}" FontSize="12.5" TextWrapping="Wrap" Margin="0,6,0,0" />
+              <c:Option Title="Lưu hội thoại trên máy này" Note="Khi tắt, hội thoại mới mất khi đóng ứng dụng. Hội thoại đã lưu vẫn còn.">
+                <ToggleSwitch IsChecked="{Binding SaveHistory}" AutomationProperties.Name="Lưu hội thoại trên máy này" />
+              </c:Option>
+            </StackPanel>
             <StackPanel DataContext="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).Launch}">
               <TextBlock Classes="section" Text="X-Launch" />
               <c:Option Title="Mở lệnh trong">
@@ -94,11 +109,6 @@
               <TextBox x:Name="ParentFolder" Classes="field" Text="{Binding Parent, UpdateSourceTrigger=LostFocus}" MaxLength="2048" PlaceholderText="C:\X-Enterprise hoặc ~/projects"
                        FontFamily="{StaticResource MonoFont}" IsEnabled="{Binding !HasProblem}" AutomationProperties.Name="Nơi đặt kho mã mới" />
             </StackPanel>
-
-            <TextBlock Classes="section" Text="Riêng tư" />
-            <c:Option Title="Lưu hội thoại trên máy này" Note="Khi tắt, hội thoại mới mất khi đóng ứng dụng. Hội thoại đã lưu vẫn còn.">
-              <ToggleSwitch IsChecked="{Binding SaveHistory}" AutomationProperties.Name="Lưu hội thoại trên máy này" />
-            </c:Option>
           </StackPanel>
         </ScrollViewer>
       </Grid>

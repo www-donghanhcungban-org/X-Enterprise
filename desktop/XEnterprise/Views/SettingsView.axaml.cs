@@ -2,6 +2,8 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
+using XEnterprise.Services;
 using XEnterprise.ViewModels;
 
 namespace XEnterprise.Views;
@@ -11,7 +13,37 @@ public sealed partial class SettingsView : UserControl
     static readonly FilePickerFileType[] Lists = [new("Danh sách X-Launch") { Patterns = ["*.json"] }];
 
     public SettingsView() => InitializeComponent();
-    public void FocusFirst() => Close.Focus();
+
+    /// <summary>Mở đúng mục của trang đang đứng.</summary>
+    public void FocusFirst()
+    {
+        int section = Model?.Page switch { AppPage.Chat => 2, AppPage.Launch => 3, _ => 0 };
+        ScrollTo(section);
+        Index.Children[section].Focus();
+    }
+
+    void ScrollTo(int section)
+    {
+        UpdateLayout();
+        // Không dùng BringIntoView: nó chỉ cuộn vừa đủ thấy, tiêu đề mục sẽ nằm sát mép dưới.
+        Scroller.Offset = new(0, Sections.Children[section].Bounds.Y);
+    }
+
+    void OnIndex(object? sender, RoutedEventArgs e)
+    {
+        int section = Index.Children.IndexOf((Control)sender!);
+        ScrollTo(section);
+        // Tab tiếp theo đi trong mục vừa chọn.
+        Sections.Children[section].GetVisualDescendants().OfType<Control>().FirstOrDefault(box => box is ComboBox or Slider or TextBox && box.IsEffectivelyEnabled)?.Focus();
+    }
+
+    void OnScroll(object? sender, ScrollChangedEventArgs e)
+    {
+        // Mục cuối cao ít nhất bằng khung nhìn, để mục nào cũng lên được mép trên và dải mục lục luôn chỉ đúng chỗ.
+        ((Control)Sections.Children[^1]).MinHeight = Scroller.Viewport.Height;
+        int current = Math.Max(0, Sections.Children.Count(section => section.Bounds.Y <= Scroller.Offset.Y + 40) - 1);
+        for (int i = 0; i < Index.Children.Count; i++) Index.Children[i].Classes.Set("current", i == current);
+    }
 
     MainViewModel? Model => DataContext as MainViewModel;
 
