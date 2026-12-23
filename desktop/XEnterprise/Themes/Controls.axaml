@@ -335,6 +335,14 @@
     <Setter Property="BoxShadow" Value="0 12 32 0 #40000000" />
   </Style>
 
+  <!-- Câu hỏi nhỏ mở ra cạnh nút vừa bấm -->
+  <Style Selector="FlyoutPresenter">
+    <Setter Property="Background" Value="{DynamicResource Raised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineStrong}" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Padding" Value="16,14" />
+  </Style>
+
   <!-- Dấu _ của trợ lý: đứng yên khi xong, nhấp nháy như con trỏ khi đang viết. -->
   <Style Selector="c|Icon.cursor">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource InkFaint}" />
