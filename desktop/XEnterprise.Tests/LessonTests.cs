@@ -707,6 +707,8 @@ public sealed class LessonTests : IDisposable
     /// <summary>Soạn bài A rồi đóng khi chưa lưu. Lời mời Mở lại còn trên màn hình.</summary>
     static LessonEditorViewModel Closed(Host host, StudioViewModel studio)
     {
+        // Bài kiểm làm việc chậm giữa lúc lời mời hiện và lúc bấm nó.
+        host.Model.ToastTime = TimeSpan.FromMinutes(5);
         host.Click(Named(host, "Soạn bài mới"));
         host.Type("Baif A");
         var editor = studio.Editor!;
@@ -715,7 +717,7 @@ public sealed class LessonTests : IDisposable
     }
 
     [Fact]
-    public Task Reopening_a_lesson_swaps_it_with_the_unsaved_one() => Run((host, studio) =>
+    public Task Reopening_a_lesson_swaps_it_with_the_unsaved_one() => Run(async (host, studio) =>
     {
         var first = Closed(host, studio);
         host.Click(Named(host, "Soạn bài mới"));
@@ -723,11 +725,37 @@ public sealed class LessonTests : IDisposable
         var second = studio.Editor!;
         host.Click(Named(host, "Mở lại"));
         Assert.Same(first, studio.Editor);
+        // Hai lần bấm có chủ ý, cách nhau lâu hơn một cú bấm đúp.
+        await Task.Delay(700, TestContext.Current.CancellationToken);
         host.Click(Named(host, "Mở lại"));
         Assert.Same(second, studio.Editor);
         Assert.Equal("Bài B", second.Title);
-        return Task.CompletedTask;
     });
+
+    [Fact]
+    public Task A_double_click_on_reopen_swaps_only_once() => Run(async (host, studio) =>
+    {
+        var first = Closed(host, studio);
+        host.Click(Named(host, "Soạn bài mới"));
+        host.Type("Baif B");
+        host.Click(Named(host, "Mở lại"));
+        await Task.Delay(120, TestContext.Current.CancellationToken);
+        host.Click(Named(host, "Mở lại"));
+        Assert.Same(first, studio.Editor);
+    });
+
+    /// <summary>Câu báo dài ở cửa sổ hẹp nhất: chữ xuống dòng, nút vẫn trọn trong khung.</summary>
+    [Fact]
+    public Task A_long_message_keeps_its_button_inside_at_the_narrowest_width() => Host.Run(host =>
+    {
+        host.Model.ShowToast("Đã lưu bài, trừ phần vừa sửa trong lúc ghi. Bấm Lưu bài lần nữa.", "Hoàn tác", () => { });
+        Host.Settle();
+        var card = host.Find<Border>("ToastCard");
+        var button = FrameTests.Named(host, "Hoàn tác");
+        double Right(Control control) => control.TranslatePoint(new(control.Bounds.Width, 0), host.Window)!.Value.X;
+        Assert.True(Right(card) <= host.Window.Bounds.Width);
+        Assert.True(Right(button) <= Right(card));
+    }, width: 560);
 
     /// <summary>Ghi xong chỉ đóng đúng bài vừa ghi.</summary>
     [Fact]

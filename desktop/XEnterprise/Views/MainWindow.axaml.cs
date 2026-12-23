@@ -22,6 +22,8 @@ public sealed partial class MainWindow : Window
         // Windows vẽ ba nút cửa sổ đè lên góc phải của thanh trên.
         if (OperatingSystem.IsWindows()) TopBar.Margin = new Thickness(8, 0, 142, 0);
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
+        // Lần bấm sau của cú bấm đúp không được chạy nút của thông báo mới vừa hiện đúng chỗ đó.
+        ToastButton.AddHandler(PointerPressedEvent, (_, e) => e.Handled = e.ClickCount > 1, RoutingStrategies.Tunnel);
         Activated += (_, _) =>
         {
             Check();
