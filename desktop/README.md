@@ -1,12 +1,13 @@
 # Explorer
 
-Ứng dụng desktop của X-Enterprise, viết bằng C# và Avalonia. Không dùng Electron hay WebView. Một cửa sổ có ba trang:
+Ứng dụng desktop của X-Enterprise, viết bằng C# và Avalonia. Không dùng Electron hay WebView. Một cửa sổ có bốn trang:
 
 - **Tệp**: trình duyệt tệp nhiều tab.
 - **Trò chuyện**: hỏi đáp với model chạy trên máy qua LM Studio, bộ gõ X-Typing nằm sẵn trong ô nhập.
 - **Studio**: đọc văn bản thành tiếng, nhân bản giọng và dựng video hướng dẫn.
+- **X-Launch**: danh sách dự án, mở terminal, chạy lệnh, mở VS Code hoặc xem tệp chỉ bằng một lần bấm.
 
-Đây là bản mẫu để thử. X-Launch trong [launcher/](../launcher/README.md) vẫn là ứng dụng chính và không bị thay đổi. Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md) và [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md).
+X-Launch đang được chuyển dần từ [ứng dụng riêng](../launcher/README.md) vào đây theo [ADR-0008](../docs/adr/0008-x-launch-la-module-cua-ung-dung.md). Trong lúc đó cả hai dùng chung danh sách dự án. Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md) và [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md).
 
 ## Chạy
 
@@ -50,7 +51,7 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 | Ctrl+\, F6 | Hai khung cạnh nhau, sang khung kia |
 | Enter, Ctrl+Enter | Mở, mở trong tab mới |
 | F2, Delete, Ctrl+Shift+N | Đổi tên, đưa vào Thùng rác, thư mục mới |
-| Ctrl+Shift+E, Ctrl+Shift+A, Ctrl+Shift+G | Sang trang Tệp, Trò chuyện, Studio |
+| Ctrl+Shift+E, A, G, L | Sang trang Tệp, Trò chuyện, Studio, X-Launch |
 
 ## Trang Trò chuyện
 
@@ -63,6 +64,24 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 | Ctrl+R, Esc | Tạo lại, dừng câu trả lời |
 | Ctrl+N, Ctrl+K, Ctrl+M | Hội thoại mới, tìm, chọn model |
 | Ctrl+B, Ctrl+`,`, F1 | Ẩn thanh bên, Cài đặt, xem mọi phím tắt |
+
+## Trang X-Launch
+
+Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, không phải nhập lại.
+
+- Bấm đúp vào dự án, hoặc bấm ▶ ở cuối dòng, để mở bằng cách mặc định của nó. Bấm một lần để xem mọi lệnh.
+- Thêm dự án bằng cách dán đường dẫn Windows (`C:\X-Enterprise`) hoặc Linux (`~/du-an`). Để trống tên thì lấy tên thư mục.
+- **Xem tệp** mở thư mục dự án ở một tab mới trong trang Tệp, kể cả thư mục nằm trong Linux.
+- Bỏ nhầm dự án thì bấm Hoàn tác. Thư mục trên máy không bị xoá.
+- Khi bản X-Launch riêng đang mở, trang này vẫn mở được dự án nhưng không lưu thay đổi, để hai bên không ghi đè nhau.
+
+VPS, tải kho mã từ Git, kiểm tra dự án, lối tắt và tuỳ chọn terminal vẫn ở bản riêng.
+
+| Phím | Việc |
+|---|---|
+| Enter | Mở dự án đang chọn bằng cách mặc định |
+| Ctrl+N, Ctrl+K | Thêm dự án, tìm dự án |
+| Esc | Đóng phần đang sửa |
 
 ## Trang Studio
 

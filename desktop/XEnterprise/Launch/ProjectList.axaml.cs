@@ -1,0 +1,37 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+
+namespace XEnterprise.Launch;
+
+/// <summary>Danh sách dự án ở thanh bên.</summary>
+public sealed partial class ProjectList : UserControl
+{
+    public ProjectList() => InitializeComponent();
+
+    /// <summary>Đã chọn một dự án, để cửa sổ hẹp đóng thanh bên lại.</summary>
+    public event EventHandler? Picked;
+
+    LaunchViewModel? Model => DataContext as LaunchViewModel;
+    static ProjectRow? RowOf(object? sender) => (sender as StyledElement)?.DataContext as ProjectRow;
+
+    public void FocusSearch() => Dispatcher.UIThread.Post(() => { ProjectSearch.Focus(); ProjectSearch.SelectAll(); });
+
+    void OnSelect(object? sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is not { } row) return;
+        Model?.Select(row.Project);
+        Picked?.Invoke(this, EventArgs.Empty);
+    }
+
+    void OnOpenTapped(object? sender, TappedEventArgs e) => OnOpen(sender, e);
+
+    void OnOpen(object? sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is not { } row) return;
+        _ = Model?.OpenDefaultAsync(row.Project);
+        Picked?.Invoke(this, EventArgs.Empty);
+    }
+}

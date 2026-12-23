@@ -1,0 +1,220 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+using XEnterprise.Services;
+
+namespace XEnterprise.Launch;
+
+public interface ILauncher
+{
+    /// <summary>Mở terminal ở thư mục dự án. Có lệnh thì chạy lệnh đó, null thì để trống cho người dùng gõ.</summary>
+    Task TerminalAsync(Project project, ProjectCommand? command, LaunchOptions options);
+    Task EditorAsync(Project project);
+    /// <summary>Đường dẫn Windows của thư mục dự án, để mở trong trang Tệp.</summary>
+    Task<string> FolderAsync(Project project);
+}
+
+/// <summary>Đường dẫn dự án được lưu theo kiểu Linux. Ổ đĩa Windows nằm dưới /mnt, nên nhập kiểu nào cũng lưu được.</summary>
+public static partial class ProjectPath
+{
+    [GeneratedRegex(@"\A([A-Za-z]):(?:[\\/]+(.*))?\z", RegexOptions.Singleline)]
+    private static partial Regex Drive { get; }
+    [GeneratedRegex(@"\A/mnt/([a-z])(?:/(.*))?\z", RegexOptions.Singleline)]
+    private static partial Regex Mounted { get; }
+    [GeneratedRegex(@"\A[\\/]{2}wsl(?:\.localhost|\$)[\\/]+([^\\/]+)(.*)\z", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    private static partial Regex Share { get; }
+
+    /// <summary>Đường dẫn để lưu, và tên bản Linux nếu nó nằm ngay trong đường dẫn vừa dán.</summary>
+    public static (string Path, string? Distro) Parse(string text)
+    {
+        string path = text.Trim().Trim('"').Trim();
+        if (Share.Match(path) is { Success: true } share)
+            return (Slashes(share.Groups[2].Value) is { Length: > 0 } inside ? inside : "/", share.Groups[1].Value);
+        if (Drive.Match(path) is { Success: true } drive)
+            return (("/mnt/" + drive.Groups[1].Value.ToLowerInvariant() + "/" + Slashes(drive.Groups[2].Value)).TrimEnd('/'), null);
+        return (path, null);
+    }
+
+    static string Slashes(string path) => path.Replace('\\', '/').TrimEnd('/');
+
+    /// <summary>C:\… khi dự án nằm trên ổ Windows, null khi nằm trong Linux.</summary>
+    public static string? Windows(string path) => Mounted.Match(path) is { Success: true } mounted
+        ? char.ToUpperInvariant(mounted.Groups[1].Value[0]) + @":\" + mounted.Groups[2].Value.Replace('/', '\\') : null;
+
+    public static string Show(string path) => Windows(path) ?? path;
+}
+
+/// <summary>Bốn cách mở của X-Launch, chạy đúng như bản riêng ở launcher/backend/Platform.cs.</summary>
+public sealed partial class SystemLauncher : ILauncher
+{
+    // ---- Lệnh bash. Giữ đúng hành vi của bản riêng để lệnh cũ của người dùng chạy như trước ----
+
+    internal static string Quote(string text) => "'" + text.Replace("'", "'\"'\"'") + "'";
+
+    const string Hold = "if [ -t 0 ]; then read -r -p 'Nhan Enter de dong cua so... ' _ailaunch_reply; fi";
+
+    /// <summary>Cấu hình cũ có thể ghi lặp HOME. Chỉ sửa khi thư mục đã ghi không có mà thư mục bỏ phần lặp thì có.</summary>
+    internal static string Enter(string path, bool hold) => $$"""
+        _ailaunch_dir={{Quote(path)}}
+        case "$_ailaunch_dir" in
+          '~') _ailaunch_dir="$HOME" ;;
+          '~/'*) _ailaunch_dir="$HOME/${_ailaunch_dir:2}" ;;
+        esac
+        if [ -n "$HOME" ] && [ "$HOME" != / ] && [ ! -e "$_ailaunch_dir" ]; then
+          _ailaunch_home=${HOME%/}
+          case "$_ailaunch_dir" in
+            "$_ailaunch_home$_ailaunch_home"|"$_ailaunch_home$_ailaunch_home/"*)
+              _ailaunch_corrected=${_ailaunch_dir#"$_ailaunch_home"}
+              if [ -d "$_ailaunch_corrected" ]; then
+                printf '[X-Launch] Duong dan bi lap HOME; dang dung: %s\n' "$_ailaunch_corrected" >&2
+                _ailaunch_dir="$_ailaunch_corrected"
+              fi ;;
+          esac
+        fi
+        if ! builtin cd -- "$_ailaunch_dir"; then
+          printf '\n[X-Launch] Khong mo duoc thu muc: %s\nKiem tra lai duong dan trong X-Launch.\n' "$_ailaunch_dir" >&2
+          {{(hold ? Hold : ":")}}
+          exit 44
+        fi
+
+        """;
+
+    internal static string Run(Project project, ProjectCommand command, bool keepOpen) => Enter(project.Path, hold: true) + $$"""
+        printf '\033[38;2;121;230;181m[X-Launch] %s\033[0m\n\n' {{Quote(project.Name + " / " + command.Label)}}
+        _ailaunch_command=$(printf '%s' {{Base64(command.Command)}} | base64 --decode)
+        set +e
+        (
+          eval -- "$_ailaunch_command"
+        )
+        _ailaunch_status=$?
+
+        """ + (keepOpen ? """
+        printf '\n[X-Launch] Lenh da ket thuc (ma thoat: %s).\n' "$_ailaunch_status"
+        exec bash -i
+
+        """ : $$"""
+        if [ "$_ailaunch_status" -ne 0 ]; then
+          printf '\n[X-Launch] Lenh ket thuc voi ma loi %s.\n' "$_ailaunch_status" >&2
+          {{Hold}}
+        fi
+        exit "$_ailaunch_status"
+
+        """);
+
+    static string Base64(string text) => Convert.ToBase64String(Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\n")));
+
+    /// <summary>Cả đoạn lệnh nằm trong base64, nên không có dấu chấm phẩy hay nháy nào lọt vào bộ đọc lệnh của Windows Terminal.</summary>
+    internal static string[] Arguments(string distro, string script, bool login = true) =>
+        [.. distro.Length > 0 ? ["--distribution", distro] : Array.Empty<string>(),
+            "--exec", "bash", login ? "-lic" : "-c", "source <(printf %s " + Base64(script) + " | base64 --decode)"];
+
+    [GeneratedRegex(@"^\s*\*?\s*(Ubuntu(?:[-_][A-Za-z0-9._-]+)?)\s{2,}\S+\s+2\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+    private static partial Regex Ubuntu { get; }
+
+    /// <summary>Dự án không ghi bản Linux thì dùng Ubuntu trên WSL 2. Không thấy thì để WSL tự chọn.</summary>
+    internal static string PickUbuntu(string list)
+    {
+        string[] names = [.. Ubuntu.Matches(list.ReplaceLineEndings("\n")).Select(match => match.Groups[1].Value)];
+        return names.FirstOrDefault(name => name.Equals("Ubuntu", StringComparison.OrdinalIgnoreCase)) ?? names.FirstOrDefault() ?? "";
+    }
+
+    // ---- Mở thật ----
+
+    static string Wsl => Path.Combine(Environment.SystemDirectory, "wsl.exe") is var path && File.Exists(path) ? path
+        : throw new LaunchProblem("Máy chưa có WSL. Cài Ubuntu cho WSL rồi thử lại.");
+
+    static string? WindowsTerminal =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "wt.exe") is var path && File.Exists(path) ? path : null;
+
+    static async Task<string> DistroAsync(Project project)
+    {
+        if (project.Distro.Length > 0) return project.Distro;
+        var (code, output, _) = await HiddenAsync(["--list", "--verbose"], 5);
+        return code == 0 ? PickUbuntu(output) : "";
+    }
+
+    public async Task TerminalAsync(Project project, ProjectCommand? command, LaunchOptions options)
+    {
+        string script = command is null ? Enter(project.Path, hold: true) + "exec bash -i\n" : Run(project, command, options.KeepOpen);
+        string[] arguments = Arguments(await DistroAsync(project), script);
+        string? terminal = options.Terminal == "console" || project.Distro.Contains(';') ? null : WindowsTerminal;
+        if (options.Terminal == "windows-terminal" && terminal is null) throw new LaunchProblem("Máy chưa có Windows Terminal.");
+        try
+        {
+            if (terminal is not null) { Start(terminal, [.. TabArguments(project, command), Wsl, .. arguments]); return; }
+        }
+        catch (Win32Exception) when (options.Terminal != "windows-terminal") { }
+        catch (Win32Exception ex) { throw new LaunchProblem("Chưa mở được Windows Terminal. " + ex.Message); }
+        try { Start(Wsl, arguments); }
+        catch (Win32Exception ex) { throw new LaunchProblem("Chưa mở được WSL. " + ex.Message); }
+    }
+
+    internal static string[] TabArguments(Project project, ProjectCommand? command)
+    {
+        // Windows Terminal coi dấu chấm phẩy là hết một lệnh.
+        string title = string.Concat((project.Name + " · " + (command?.Label ?? "Terminal")).Where(c => !char.IsControl(c))).Replace(';', '·');
+        return ["-w", "new", "new-tab", "--title", title, "--suppressApplicationTitle"];
+    }
+
+    public async Task EditorAsync(Project project)
+    {
+        var (code, _, error) = await HiddenAsync(Arguments(await DistroAsync(project), Enter(project.Path, hold: false) + "code .\n"), 20);
+        if (code == 44) throw Missing(project);
+        if (code != 0) throw new LaunchProblem("Chưa mở được VS Code. Kiểm tra lệnh code trong Ubuntu. " + error);
+    }
+
+    public async Task<string> FolderAsync(Project project)
+    {
+        if (ProjectPath.Windows(project.Path) is { } windows) return windows;
+        var (code, output, error) = await HiddenAsync(Arguments(await DistroAsync(project), Enter(project.Path, hold: false) + "wslpath -w \"$PWD\"\n", login: false), 20);
+        if (code == 44) throw Missing(project);
+        return code == 0 && output.Trim() is { Length: > 0 } path ? path : throw new LaunchProblem("Chưa mở được thư mục. " + error);
+    }
+
+    static LaunchProblem Missing(Project project) => new("Không thấy thư mục " + ProjectPath.Show(project.Path) + ". Kiểm tra lại đường dẫn của dự án.");
+
+    static void Start(string program, IEnumerable<string> arguments)
+    {
+        LocalFiles.Writable(program);
+        using var process = Process.Start(new ProcessStartInfo(program, arguments) { UseShellExecute = false });
+    }
+
+    static async Task<(int Code, string Output, string Error)> HiddenAsync(string[] arguments, int seconds)
+    {
+        LocalFiles.Writable(Wsl);
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo(Wsl, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true },
+        };
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+        try
+        {
+            process.Start();
+            process.StandardInput.Close();
+            var output = ReadAsync(process.StandardOutput.BaseStream, limit.Token);
+            var error = ReadAsync(process.StandardError.BaseStream, limit.Token);
+            await process.WaitForExitAsync(limit.Token);
+            // Chương trình vừa mở (VS Code) có thể còn giữ ống dẫn sau khi bash đã xong.
+            await Task.WhenAny(Task.WhenAll(output, error), Task.Delay(2000, limit.Token));
+            string problem = error.IsCompletedSuccessfully ? error.Result.Trim() : "";
+            return (process.ExitCode, output.IsCompletedSuccessfully ? output.Result : "", problem.Length > 300 ? problem[..300] + "…" : problem);
+        }
+        catch (Win32Exception ex) { throw new LaunchProblem("Chưa chạy được WSL. " + ex.Message); }
+        catch (OperationCanceledException)
+        {
+            // Chỉ dừng tiến trình do chính hàm này mở.
+            try { process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) { }
+            throw new LaunchProblem("WSL phản hồi quá lâu. Mở Ubuntu một lần rồi thử lại.");
+        }
+    }
+
+    /// <summary>wsl.exe tự in bằng UTF-16, còn chương trình Linux chạy trong nó in UTF-8.</summary>
+    static async Task<string> ReadAsync(Stream stream, CancellationToken cancel)
+    {
+        using var bytes = new MemoryStream();
+        await stream.CopyToAsync(bytes, cancel);
+        return (bytes.ToArray() is var all && all.Contains((byte)0) ? Encoding.Unicode : Encoding.UTF8).GetString(all);
+    }
+}

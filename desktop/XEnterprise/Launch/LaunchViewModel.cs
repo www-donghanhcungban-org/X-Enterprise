@@ -1,0 +1,322 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using XEnterprise.Services;
+using XEnterprise.ViewModels;
+
+namespace XEnterprise.Launch;
+
+/// <summary>Một dòng trong danh sách dự án.</summary>
+public sealed partial class ProjectRow(Project project) : ObservableObject
+{
+    public Project Project { get; } = project;
+    public string Name => Project.Name;
+    public string Path => ProjectPath.Show(Project.Path);
+    public string OpenLabel => "Mở " + Name + ": " + LaunchViewModel.ModeName(Project);
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+}
+
+public sealed record CommandRow(ProjectCommand Command, bool IsDefault);
+
+/// <summary>Trang X-Launch: danh sách dự án ở thanh bên, dự án đang chọn ở giữa.</summary>
+public sealed partial class LaunchViewModel : ObservableObject
+{
+    readonly ProjectBook book;
+    readonly ILauncher launcher;
+    readonly Action<string> showFolder;
+    readonly Action<string, string?, Action?> toast;
+    IReadOnlyList<Project> projects = [];
+    LaunchOptions options = new();
+
+    internal LaunchViewModel(ProjectBook book, ILauncher launcher, Action<string> showFolder, Action<string, string?, Action?> toast)
+    {
+        this.book = book;
+        this.launcher = launcher;
+        this.showFolder = showFolder;
+        this.toast = toast;
+    }
+
+    // ---- Danh sách ----
+
+    /// <summary>Tiêu đề nhóm và dự án, theo thứ tự hiển thị.</summary>
+    public ObservableCollection<object> Rows { get; } = [];
+    public bool NothingFound => Rows.Count == 0 && projects.Count > 0;
+
+    [ObservableProperty]
+    public partial string Search { get; set; } = "";
+    partial void OnSearchChanged(string value) => Rebuild();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasProblem), nameof(IsEmpty), nameof(ShowProject))]
+    public partial string? Problem { get; private set; }
+    public bool HasProblem => Problem is not null;
+    public bool IsEmpty => !HasProblem && Selected is null && Editor is null;
+
+    /// <summary>Đọc lại tệp, vì bản X-Launch riêng có thể vừa sửa nó.</summary>
+    [RelayCommand]
+    public void Reload()
+    {
+        try
+        {
+            (projects, options) = book.Load();
+            Problem = null;
+        }
+        catch (LaunchProblem ex)
+        {
+            projects = [];
+            Problem = ex.Message;
+        }
+        Show(Selected?.Id);
+    }
+
+    /// <summary>Chọn lại đúng dự án sau khi danh sách đổi. Lần đầu thì chọn dự án mở gần nhất.</summary>
+    void Show(string? id)
+    {
+        Selected = projects.FirstOrDefault(project => project.Id == id) ?? projects.OrderByDescending(project => project.Opened).FirstOrDefault();
+        Rebuild();
+    }
+
+    void Rebuild()
+    {
+        string wanted = Vietnamese.Fold(Search.Trim());
+        var found = projects.Where(project => Vietnamese.Fold(project.Name + " " + ProjectPath.Show(project.Path) + " " + project.Path + " " + project.Description).Contains(wanted)).ToArray();
+        Rows.Clear();
+        Add("Yêu thích", found.Where(project => project.Favorite).OrderBy(project => project.Name, StringComparer.Create(Vietnamese.Culture, ignoreCase: true)));
+        Add("Mở gần đây", found.Where(project => !project.Favorite && project.Opened is not null).OrderByDescending(project => project.Opened));
+        Add("Dự án khác", found.Where(project => !project.Favorite && project.Opened is null));
+        OnPropertyChanged(nameof(NothingFound));
+
+        void Add(string title, IEnumerable<Project> group)
+        {
+            bool first = true;
+            foreach (var project in group)
+            {
+                if (first) Rows.Add(new GroupHeader(title));
+                first = false;
+                Rows.Add(new ProjectRow(project) { IsSelected = project.Id == Selected?.Id });
+            }
+        }
+    }
+
+    // ---- Dự án đang chọn ----
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Commands), nameof(ShownPath), nameof(HasDescription), nameof(Facts), nameof(IsEmpty), nameof(ShowProject),
+        nameof(IsTerminal), nameof(IsCommand), nameof(IsEditor), nameof(IsFolder), nameof(CommandLabel))]
+    public partial Project? Selected { get; private set; }
+    partial void OnSelectedChanged(Project? value)
+    {
+        foreach (var row in Rows.OfType<ProjectRow>()) row.IsSelected = row.Project.Id == value?.Id;
+    }
+
+    public bool ShowProject => !HasProblem && Selected is not null && Editor is null;
+    public string ShownPath => ProjectPath.Show(Selected?.Path ?? "");
+    public bool HasDescription => Selected?.Description.Length > 0;
+    public IReadOnlyList<CommandRow> Commands => [.. (Selected?.Commands ?? []).Select(command => new CommandRow(command, command == Selected!.Default))];
+    public string CommandLabel => "Chạy " + (Selected?.Default?.Label ?? "lệnh");
+    public string Facts => string.Join("  ·  ", new[]
+    {
+        Selected is { Distro.Length: > 0 } project ? project.Distro : "",
+        Selected?.Opened is { } opened ? "Mở lần cuối " + opened.ToLocalTime().ToString("HH:mm, dd/MM/yyyy", Vietnamese.Culture) : "Chưa mở lần nào",
+    }.Where(fact => fact.Length > 0));
+
+    // Cách mở mặc định của dự án là nút nổi bật.
+    public bool IsTerminal => Selected?.Mode == OpenMode.Terminal;
+    public bool IsCommand => Selected?.Mode == OpenMode.Command;
+    public bool IsEditor => Selected?.Mode == OpenMode.Editor;
+    public bool IsFolder => Selected?.Mode == OpenMode.Folder;
+
+    internal static string ModeName(Project project) => project.Mode switch
+    {
+        OpenMode.Command => "chạy " + project.Default?.Label,
+        OpenMode.Editor => "VS Code",
+        OpenMode.Folder => "xem tệp",
+        _ => "terminal",
+    };
+
+    public void Select(Project project)
+    {
+        Cancel();
+        Selected = project;
+    }
+
+    // ---- Mở ----
+
+    /// <summary>Việc đang chạy, để nút không bị bấm hai lần khi WSL còn khởi động.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(RunCommand))]
+    public partial string? Working { get; private set; }
+    bool IsIdle => Working is null;
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    public Task OpenAsync(OpenMode mode) => Selected is { } project ? LaunchAsync(project, mode, project.Default) : Task.CompletedTask;
+
+    [RelayCommand(CanExecute = nameof(IsIdle))]
+    public Task RunAsync(ProjectCommand command) => Selected is { } project ? LaunchAsync(project, OpenMode.Command, command) : Task.CompletedTask;
+
+    /// <summary>Mở ngay từ danh sách bằng cách mặc định của dự án.</summary>
+    public Task OpenDefaultAsync(Project project)
+    {
+        Select(project);
+        return LaunchAsync(project, project.Mode, project.Default);
+    }
+
+    async Task LaunchAsync(Project project, OpenMode mode, ProjectCommand? command)
+    {
+        if (!IsIdle) return;
+        Working = "Đang mở " + project.Name + "…";
+        string? folder = null;
+        try
+        {
+            switch (mode)
+            {
+                case OpenMode.Folder: folder = await launcher.FolderAsync(project); break;
+                case OpenMode.Editor: await launcher.EditorAsync(project); break;
+                case OpenMode.Command when command is null: throw new LaunchProblem("Dự án này chưa có lệnh nào. Bấm Sửa để thêm.");
+                default: await launcher.TerminalAsync(project, mode == OpenMode.Command ? command : null, options); break;
+            }
+        }
+        catch (LaunchProblem ex) { toast(ex.Message, null, null); return; }
+        finally { Working = null; }
+        // Không ghi được giờ mở thì dự án vẫn đã mở, không đáng báo lỗi.
+        try { book.MarkOpened(project.Id, DateTimeOffset.UtcNow); Reload(); }
+        catch (LaunchProblem) { }
+        if (folder is not null) showFolder(folder);
+    }
+
+    // ---- Sửa danh sách ----
+
+    [RelayCommand]
+    public void ToggleFavorite()
+    {
+        if (Selected is { } project) Try(() => book.Save(project with { Favorite = !project.Favorite }), project.Id);
+    }
+
+    [RelayCommand]
+    public void Remove()
+    {
+        if (Selected is not { } project) return;
+        Action? restore = null;
+        if (Try(() => restore = book.Remove(project.Id), null))
+            toast("Đã bỏ “" + project.Name + "” khỏi danh sách. Thư mục trên máy vẫn còn.", "Hoàn tác", () => Try(restore!, project.Id));
+    }
+
+    bool Try(Action change, string? show)
+    {
+        try { change(); }
+        catch (LaunchProblem ex) { toast(ex.Message, null, null); return false; }
+        Reload();
+        Show(show);
+        return true;
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditing), nameof(ShowProject), nameof(IsEmpty))]
+    public partial ProjectEditor? Editor { get; private set; }
+    public bool IsEditing => Editor is not null;
+
+    [RelayCommand]
+    public void Edit() { if (Selected is { } project) Editor = new ProjectEditor(project); }
+
+    [RelayCommand]
+    public void Add()
+    {
+        if (HasProblem) return;
+        Cancel();
+        Editor = new ProjectEditor(null);
+    }
+
+    [RelayCommand]
+    public void Store()
+    {
+        if (Editor is not { } editor) return;
+        var project = editor.Read();
+        if (Try(() => book.Save(project), project.Id)) Editor = null;
+    }
+
+    /// <summary>Đóng phần sửa. Có thay đổi thì vẫn lấy lại được.</summary>
+    [RelayCommand]
+    public void Cancel()
+    {
+        if (Editor is not { } editor) return;
+        Editor = null;
+        if (editor.IsChanged) toast("Đã bỏ phần đang sửa.", "Sửa tiếp", () => Editor = editor);
+    }
+}
+
+public sealed partial class CommandDraft : ObservableObject
+{
+    public required string Id { get; init; }
+    [ObservableProperty]
+    public partial string Label { get; set; } = "";
+    [ObservableProperty]
+    public partial string Command { get; set; } = "";
+    [ObservableProperty]
+    public partial bool IsDefault { get; set; }
+}
+
+/// <summary>Bản nháp của một dự án. Chỉ thành thật khi bấm Lưu.</summary>
+public sealed partial class ProjectEditor : ObservableObject
+{
+    readonly Project start, untouched;
+
+    internal ProjectEditor(Project? project)
+    {
+        IsNew = project is null;
+        start = project ?? new Project(NewId(), "", "", "", "", false, OpenMode.Terminal,
+            [new("codex", "Codex", "codex"), new("claude", "Claude Code", "claude")], "codex", null);
+        Name = start.Name;
+        Path = ProjectPath.Show(start.Path);
+        Description = start.Description;
+        Distro = start.Distro;
+        ModeIndex = (int)start.Mode;
+        foreach (var command in start.Commands)
+            Commands.Add(new CommandDraft { Id = command.Id, Label = command.Label, Command = command.Command, IsDefault = command == start.Default });
+        untouched = Read();
+    }
+
+    static string NewId() => Guid.NewGuid().ToString("N");
+
+    public bool IsNew { get; }
+    public string Heading => IsNew ? "Thêm dự án" : "Sửa " + start.Name;
+    public ObservableCollection<CommandDraft> Commands { get; } = [];
+
+    [ObservableProperty]
+    public partial string Name { get; set; }
+    [ObservableProperty]
+    public partial string Path { get; set; }
+    [ObservableProperty]
+    public partial string Description { get; set; }
+    [ObservableProperty]
+    public partial string Distro { get; set; }
+    [ObservableProperty]
+    public partial int ModeIndex { get; set; }
+
+    [RelayCommand]
+    public void AddCommand() => Commands.Add(new CommandDraft { Id = NewId(), IsDefault = Commands.Count == 0 });
+
+    [RelayCommand]
+    public void RemoveCommand(CommandDraft command)
+    {
+        Commands.Remove(command);
+        if (command.IsDefault && Commands.Count > 0) Commands[0].IsDefault = true;
+    }
+
+    internal bool IsChanged => Read() is var now && (now with { Commands = untouched.Commands } != untouched || !now.Commands.SequenceEqual(untouched.Commands));
+
+    internal Project Read()
+    {
+        var (path, distro) = ProjectPath.Parse(Path);
+        string name = Name.Trim();
+        return start with
+        {
+            // Chưa đặt tên thì lấy tên thư mục.
+            Name = name.Length > 0 ? name : path.Split('/')[^1].Trim('~'),
+            Path = path, Distro = distro ?? Distro.Trim(), Description = Description.Trim(), Mode = (OpenMode)Math.Max(0, ModeIndex),
+            Commands = [.. Commands.Select(command => new ProjectCommand(command.Id, command.Label.Trim(), command.Command.ReplaceLineEndings("\n")))],
+            DefaultCommand = Commands.FirstOrDefault(command => command.IsDefault)?.Id ?? "",
+        };
+    }
+}

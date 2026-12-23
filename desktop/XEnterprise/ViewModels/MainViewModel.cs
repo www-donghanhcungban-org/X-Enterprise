@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using XEnterprise.Launch;
 using XEnterprise.Services;
 using XEnterprise.Typing;
 
@@ -24,7 +25,7 @@ public sealed partial class MainViewModel : ObservableObject
     StoredChat? deleted;
     int toastNumber, refreshing;
 
-    internal MainViewModel(IChatClient client, Storage storage, Settings settings, TypingService typing, IFiles files, IStudio studio)
+    internal MainViewModel(IChatClient client, Storage storage, Settings settings, TypingService typing, IFiles files, IStudio studio, ProjectBook projects, ILauncher launcher)
     {
         this.client = client;
         this.storage = storage;
@@ -60,16 +61,19 @@ public sealed partial class MainViewModel : ObservableObject
         Files = new FilesViewModel(files, settings, () => Save(storage.Save(settings)), ShowToast);
         Studio = new StudioViewModel(studio, files, storage, settings, () => Save(storage.Save(settings)), ShowToast);
         Studio.CopyRequested += text => CopyRequested?.Invoke(text);
-        Studio.ShowInFiles += path =>
-        {
-            // Mở ở tab riêng để không mất thư mục đang xem.
-            Files.NewTab();
-            ShowPage(AppPage.Files);
-            _ = Files.GoToTextAsync(path);
-        };
+        Studio.ShowInFiles += ShowInFiles;
+        Launch = new LaunchViewModel(projects, launcher, ShowInFiles, ShowToast);
         foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
         Current = Fresh();
         Rebuild();
+    }
+
+    void ShowInFiles(string path)
+    {
+        // Mở ở tab riêng để không mất thư mục đang xem.
+        Files.NewTab();
+        ShowPage(AppPage.Files);
+        _ = Files.GoToTextAsync(path);
     }
 
     internal TypingService Typing { get; }
@@ -80,13 +84,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     public FilesViewModel Files { get; }
     public StudioViewModel Studio { get; }
+    public LaunchViewModel Launch { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsFiles), nameof(IsChat), nameof(IsStudio))]
+    [NotifyPropertyChangedFor(nameof(IsFiles), nameof(IsChat), nameof(IsStudio), nameof(IsLaunch))]
     public partial AppPage Page { get; private set; }
     public bool IsFiles => Page == AppPage.Files;
     public bool IsChat => Page == AppPage.Chat;
     public bool IsStudio => Page == AppPage.Studio;
+    public bool IsLaunch => Page == AppPage.Launch;
 
     [RelayCommand]
     public void ShowPage(AppPage page)
