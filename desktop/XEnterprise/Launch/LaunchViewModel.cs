@@ -342,9 +342,10 @@ public sealed partial class LaunchViewModel : ObservableObject
     void Save(LaunchOptions changed)
     {
         // Công tắc chỉ vẽ lại khi giá trị thật sự đổi. Nhận giá trị mới trước, để khi không ghi được thì việc trả về có tác dụng.
+        var before = options;
         options = changed;
         ShowOptions();
-        try { book.Save(changed); }
+        try { book.Save(before, changed); }
         catch (LaunchProblem ex) { toast(ex.Message, null, null); }
         Reload();
     }

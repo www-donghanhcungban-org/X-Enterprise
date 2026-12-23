@@ -361,6 +361,20 @@ public class LaunchTests
     });
 
     [Fact]
+    public Task Changing_one_option_keeps_what_the_old_app_just_changed() => Run((host, launch) =>
+    {
+        var config = Config(host);
+        config["settings"]!["defaultProjectPath"] = "~/vua-doi";
+        config["settings"]!["terminal"] = "windows-terminal";
+        File.WriteAllText(ConfigFile(host), config.ToJsonString());
+        bool keep = !launch.KeepOpen;
+        launch.KeepOpen = keep;
+        var settings = Config(host)["settings"]!;
+        Assert.Equal(("~/vua-doi", "windows-terminal", keep), ((string)settings["defaultProjectPath"]!, (string)settings["terminal"]!, (bool)settings["keepOpen"]!));
+        Assert.Equal(("~/vua-doi", 1), (launch.Parent, launch.TerminalIndex));
+    });
+
+    [Fact]
     public Task The_folder_for_new_repositories_is_kept_the_linux_way() => Run((host, launch) =>
     {
         host.Model.IsSettingsOpen = true;
@@ -438,7 +452,7 @@ public class LaunchTests
     public Task Importing_keeps_what_the_file_does_not_mention() => Run((host, launch) =>
     {
         string file = Path.Combine(host.Folder, "vao.json");
-        File.WriteAllText(file, """{"config":{"version":1,"projects":[{"id":"moi","name":"Mới","path":"~/moi","color":"đỏ","icon":"","la":1,"launcherMode":"7","commands":[{"id":"c","label":"Lệnh","command":"true"}]}],"settings":{"terminal":"console","defaultProjectPath":"/khac"}}}""");
+        File.WriteAllText(file, """{"config":{"version":1,"projects":[{"id":"moi","name":"Mới","path":"~/moi","color":"đỏ","icon":"","la":1,"showOnLauncher":false,"commands":[{"id":"c","label":"Lệnh","command":"true"}]}],"settings":{"terminal":"console","defaultProjectPath":"/khac"}}}""");
         var settings = Config(host)["settings"]!.ToJsonString();
         launch.Import(file);
         Assert.Equal("Đã thêm 1 dự án.", host.Model.Toast);
@@ -447,13 +461,21 @@ public class LaunchTests
         var made = Entry(host, "moi");
         Assert.Equal(("#8af0c2", "terminal", "terminal", "c"), ((string)made["color"]!, (string)made["icon"]!, (string)made["launcherMode"]!, (string)made["defaultCommandId"]!));
         Assert.Null(made["la"]);
+        Assert.False((bool)made["showOnLauncher"]!);
+        // Bản riêng từ chối cả tệp nếu tên biểu tượng dài hơn 40 ký tự.
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"moi\"", "\"moi-2\"").Replace("\"icon\":\"\"", "\"icon\":\"" + new string('a', 41) + "\""));
+        launch.Import(file);
+        Assert.Equal("terminal", (string)Entry(host, "moi-2")["icon"]!);
     });
 
     [Theory]
     [InlineData("không phải JSON", "không phải danh sách")]
     [InlineData("[]", "không phải danh sách")]
     [InlineData("""{"version":2,"projects":[{"id":"a"}]}""", "không phải danh sách")]
-    [InlineData("""{"version":1,"projects":[]}""", "không phải danh sách")]
+    [InlineData("""{"version":1,"projects":[]}""", "đang trống")]
+    [InlineData("""{"version":1,"projects":[{"id":"a","name":"A","path":"/a","launcherMode":"1","commands":[{"id":"c","label":"L","command":"true"}]}]}""", "không phải danh sách")]
+    [InlineData("""{"version":1,"projects":[{"id":"a","name":"A","path":"/a","commands":[null,{"id":"c","label":"L","command":"true"}]}]}""", "không phải danh sách")]
+    [InlineData("QUA-NHIEU", "Tệp có 201 dự án")]
     [InlineData("""{"version":1,"projects":[null]}""", "không phải danh sách")]
     [InlineData("""{"version":1,"projects":[{"id":5}]}""", "không phải danh sách")]
     [InlineData("""{"version":1,"projects":[{"id":"a","id":"b"}]}""", "không phải danh sách")]
@@ -462,6 +484,7 @@ public class LaunchTests
     public Task A_bad_file_changes_nothing(string text, string said) => Run((host, launch) =>
     {
         string file = Path.Combine(host.Folder, "vao.json"), before = File.ReadAllText(ConfigFile(host));
+        if (text == "QUA-NHIEU") text = """{"version":1,"projects":[""" + string.Join(',', Enumerable.Repeat("TOT", 201)) + "]}";
         File.WriteAllText(file, text.Replace("TOT", """{"id":"a","name":"Tốt","path":"/a","commands":[{"id":"c","label":"L","command":"true"}]}"""));
         launch.Import(file);
         Assert.Contains(said, host.Model.Toast);
@@ -1073,8 +1096,33 @@ public class LaunchTests
         return (process.ExitCode, output);
     }
 
-    /// <summary>Dán thật vào PowerShell: thứ bash nhận phải đúng từng ký tự.</summary>
+    /// <summary>Lệnh thường thì đọc được. Chạy ở mọi máy, không cần PowerShell.</summary>
     [Theory]
+    [InlineData("/a b", "ls -la", "'cd -- ''/a b'' && eval -- ''ls -la'''")]
+    [InlineData("~", "it's", @"'cd -- ~ && eval -- ''it''\''''s'''")]
+    [InlineData("~/x", "echo ’a‘", "'cd -- ~/''x'' && eval -- ''echo ’’a‘‘'''")]
+    public void The_copied_line_is_quoted_for_powershell(string path, string command, string end) =>
+        Assert.Equal("wsl.exe --distribution Ubuntu --exec bash -lic " + end, SystemLauncher.Line("Ubuntu", path, command));
+
+    /// <summary>Ô nhập lệnh nuốt tab, tách dòng ở ký tự xuống dòng, còn PowerShell 5 làm mất nháy kép.</summary>
+    [Theory]
+    [InlineData("printf \"a  b\"")]
+    [InlineData("printf 1\nprintf 2")]
+    [InlineData("cut -d'\t' -f1")]
+    [InlineData("echo 1; # ghi chu\recho 2")]
+    [InlineData("printf '\u001b'")]
+    public void What_a_prompt_would_break_is_copied_encoded(string command)
+    {
+        string line = SystemLauncher.Line("Ubuntu", "/a", command);
+        Assert.DoesNotContain(line, c => c == '"' || char.IsControl(c));
+        string packed = line.Split("printf %s ")[1].Split(' ')[0];
+        Assert.Equal("cd -- '/a' && eval -- '" + command.Replace("'", @"'\''") + "'", System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(packed)));
+    }
+
+    /// <summary>Chạy thật trong PowerShell: thứ bash nhận phải đúng từng ký tự.</summary>
+    [Theory]
+    [InlineData("/tmp", "printf '%s|' \"a  b\"", "a  b|")]
+    [InlineData("/tmp", "printf '%s|' 'a\tb'", "a\tb|")]
     [InlineData("/usr/share", "printf '%s|' \"$PWD\" 'a  b'", "/usr/share|a  b|")]
     [InlineData("~", "printf '%s|' ’cong‘ $((1+2)) %PATH% `echo x`", "’cong‘|3|%PATH%|x|")]
     [InlineData("~/", "printf %s 'it'\\''s'; [ $PWD = $HOME ] && echo ' nha'", "it's nha\n")]
