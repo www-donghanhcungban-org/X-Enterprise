@@ -6,6 +6,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using XEnterprise.Controls;
 using XEnterprise.Services;
 using XEnterprise.ViewModels;
 using Path = System.IO.Path;
@@ -476,6 +477,39 @@ public class StudioTests
             Assert.Equal("an", studio.Voice!.Id);
         }, host => host.Studio.MoreVoices.AddRange([First, Second]));
     }
+
+    /// <summary>Tên dài kèm mã không được đẩy nhãn “Giọng đọc” xuống từng chữ một dòng.</summary>
+    [Theory]
+    [InlineData(560)]
+    [InlineData(600)]
+    [InlineData(900)]
+    public Task A_long_voice_name_leaves_room_for_its_label(double width) => Run((host, studio) =>
+    {
+        host.Window.Width = width;
+        Host.Settle();
+        host.Model.IsSidebarOpen = width == 900;
+        studio.Voice = studio.Voices.Single(voice => voice.Id == "cong-tang-ton-nu-hoang-anh-2");
+        foreach (var section in new[] { StudioSection.Read, StudioSection.Video })
+        {
+            studio.Show(section);
+            Host.Settle();
+            var option = host.Window.GetVisualDescendants().OfType<Option>().Single(option => option.IsEffectivelyVisible && option.Title == "Giọng đọc");
+            host.Shot("voice-" + section + "-" + width);
+            var texts = option.GetVisualDescendants().OfType<TextBlock>().ToArray();
+            var label = texts.Single(text => text.Text == "Giọng đọc");
+            Assert.True(label.Bounds.Width > 50, "Nhãn chỉ còn rộng " + label.Bounds.Width);
+            Assert.Single(label.TextLayout.TextLines);
+            // Tên có thể bị cắt ở cuối, nên mã phải đọc được ở dòng dưới.
+            Assert.True(texts.Single(text => text.Text == "Nhân bản · cong-tang-ton-nu-hoang-anh-2").IsEffectivelyVisible);
+            var picker = option.GetVisualDescendants().OfType<ComboBox>().Single();
+            Assert.True(picker.TranslatePoint(new(picker.Bounds.Width, 0), option)!.Value.X <= option.Bounds.Width + 0.5);
+            host.Click(picker);
+            Assert.True(picker.IsDropDownOpen);
+            host.Shot("voice-" + section + "-" + width + "-open");
+            host.Press(Key.Escape);
+        }
+        return Task.CompletedTask;
+    }, host => host.Studio.MoreVoices.AddRange(["""{"id": "cong-tang-ton-nu-hoang-anh", "about": "Nhân bản · Công Tằng Tôn Nữ Hoàng Anh", "cloned": true}""", """{"id": "cong-tang-ton-nu-hoang-anh-2", "about": "Nhân bản · Công Tằng Tôn Nữ Hoàng Anh", "cloned": true}"""]));
 
     [Fact]
     public Task Removing_a_voice_asks_first() => Run(async (host, studio) =>

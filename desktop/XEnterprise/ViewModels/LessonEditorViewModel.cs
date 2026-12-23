@@ -23,6 +23,9 @@ public sealed partial class SceneDraft : ObservableObject
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(Length), nameof(IsLong), nameof(IsIncomplete))] public partial string Say { get; set; } = "";
     /// <summary>Mỗi dòng một ý.</summary>
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsIncomplete))] public partial string Points { get; set; } = "";
+    partial void OnPointsChanged(string value) => HadPoints |= value.Length > 0;
+    /// <summary>Đã từng có ý. Xoá trống thì ô vẫn ở lại, để trang không nhảy dưới con trỏ chuột.</summary>
+    [ObservableProperty] public partial bool HadPoints { get; private set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasImage))] public partial string? Image { get; set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(AfterName))] public partial string? After { get; set; }
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasFocus))] public partial Rect? Focus { get; set; }
@@ -92,6 +95,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
             });
         Scene = Scenes.FirstOrDefault();
         loading = false;
+        SaveCommand.PropertyChanged += (_, _) => CloseCommand.NotifyCanExecuteChanged();
         Check();
     }
 
@@ -102,7 +106,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
             scene.Focus is [var x, var y, var width, var height] ? new Rect(x, y, width, height) : null)
         { Points = scene.Points.Split('\n'), Source = scene.Source });
         var editor = new LessonEditorViewModel(folder, pasteFolder, kinds, null, new LessonContent(draft.Title, draft.Lang, draft.Kind, [.. scenes])
-        { Size = draft.Size is [var wide, var high] ? new PixelSize(wide, high) : null }, draft.Path) { IsChanged = true };
+        { Size = draft.Size is [var wide, var high] ? new PixelSize(wide, high) : null }, draft.Path) { edits = 1 };
         editor.pasted.AddRange(draft.Scenes.SelectMany(scene => new[] { scene.Image, scene.After }).OfType<string>()
             .Where(path => string.Equals(System.IO.Path.GetDirectoryName(path), pasteFolder, StringComparison.OrdinalIgnoreCase)));
         return editor;
@@ -121,8 +125,10 @@ public sealed partial class LessonEditorViewModel : ObservableObject
     public string? Path { get; private set; }
     public IReadOnlyList<VideoKind> Kinds { get; }
     public ObservableCollection<SceneDraft> Scenes { get; } = [];
-    /// <summary>Có thay đổi chưa lưu.</summary>
-    public bool IsChanged { get; private set; }
+    // Số lần đã sửa, và số lần đã sửa của bản vừa lưu.
+    int edits, saved;
+    /// <summary>Có thay đổi chưa lưu, kể cả thay đổi trong lúc đang ghi.</summary>
+    public bool IsChanged => edits != saved;
 
     [ObservableProperty] public partial string Title { get; set; }
     [ObservableProperty] public partial bool IsEnglish { get; set; }
@@ -152,7 +158,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
     void Touch()
     {
         if (loading) return;
-        IsChanged = true;
+        edits++;
         Check();
         Changed?.Invoke();
     }
@@ -182,7 +188,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
         scene.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SceneDraft.Image)) _ = scene.ShowAsync();
-            if (e.PropertyName is not (nameof(SceneDraft.Number) or nameof(SceneDraft.Picture))) Touch();
+            if (e.PropertyName is not (nameof(SceneDraft.Number) or nameof(SceneDraft.Picture) or nameof(SceneDraft.HadPoints))) Touch();
         };
         Scenes.Insert(at ?? Scenes.Count, scene);
         Renumber();
@@ -310,31 +316,31 @@ public sealed partial class LessonEditorViewModel : ObservableObject
 
     bool CanSave => Problem is null;
 
+    /// <summary>Lệnh này tự khoá trong lúc chạy, nên hai lần ghi không chồng nhau.</summary>
     [RelayCommand(CanExecute = nameof(CanSave))]
     public async Task SaveAsync()
     {
         var lesson = new LessonContent(Title, IsEnglish ? "en" : "vi", Kind?.Id ?? "huong-dan", [.. Scenes.Select(scene => scene.Finish())]) { Size = size };
+        int written = edits;
         try
         {
-            string path = await Task.Run(() =>
-            {
-                string target = Path ?? System.IO.Path.Combine(FreeFolder(), "bai.json");
-                LessonFile.Save(lesson, target);
-                return target;
-            });
-            Path = path;
-            IsChanged = false;
+            // Giữ chỗ trước khi ghi: ghi hỏng hay thoát giữa chừng thì lần sau vẫn vào đúng thư mục này.
+            string path = Path ??= System.IO.Path.Combine(NewFolder(), "bai.json");
+            await Task.Run(() => LessonFile.Save(lesson, path));
+            saved = written;
             Saved?.Invoke(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException) { Failed?.Invoke("Chưa lưu được bài: " + ex.Message); }
     }
 
-    string FreeFolder()
+    string NewFolder()
     {
         string name = System.IO.Path.Combine(folder, StudioViewModel.Slug(Title)), path = name;
         for (int number = 2; Directory.Exists(path) || File.Exists(path); number++) path = name + " (" + number + ")";
-        return path;
+        return Directory.CreateDirectory(path).FullName;
     }
 
-    [RelayCommand] public void Close() => Closed?.Invoke();
+    // Đang ghi thì chưa đóng: ghi hỏng thì bài còn đó, và không ai mở bài này lần thứ hai giữa chừng.
+    bool CanClose => !SaveCommand.IsRunning;
+    [RelayCommand(CanExecute = nameof(CanClose))] public void Close() => Closed?.Invoke();
 }

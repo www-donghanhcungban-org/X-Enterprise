@@ -245,11 +245,12 @@ sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> p
     /// <summary>Dựng lại nhánh ở đúng commit cũ. Thư mục làm việc thì không dựng lại.</summary>
     public static async Task RestoreAsync(Leftover item)
     {
-        if (item.Branch is { } branch && await item.Host.GitAsync(item.Repo, "branch", "--", branch, item.Commit) is { Ok: false } refused) throw new LaunchProblem("Chưa lấy lại được " + branch + ". " + refused.Error);
+        if (item.Branch is { } branch && await item.Host.GitAsync(item.Repo, "branch", "--", branch, item.Commit) is { Ok: false } refused)
+            throw new LaunchProblem(await CommitAsync(item, branch) != "" ? branch + " nay ở commit khác. Bản cũ là " + item.Commit[..10] + "." : "Chưa lấy lại được " + branch + ". " + refused.Error);
     }
 
-    /// <summary>Nhánh lại có trong kho, ở commit nào cũng vậy. Không hỏi được thì coi là chưa.</summary>
-    public static async Task<bool> IsBackAsync(Leftover item) => item.Branch is { } branch && await CommitAsync(item, branch) != "";
+    /// <summary>Nhánh lại có trong kho và còn chứa commit cũ. Không hỏi được, hoặc tên ấy nay dùng cho việc khác, thì là chưa.</summary>
+    public static async Task<bool> IsBackAsync(Leftover item) => (await item.Host.GitAsync(item.Repo, "merge-base", "--is-ancestor", item.Commit, Heads + item.Branch)).Ok;
 
     static async Task<string> CommitAsync(Leftover item, string branch) => (await item.Host.GitAsync(item.Repo, "rev-parse", "--verify", "--quiet", Heads + branch)).Output.Trim();
 

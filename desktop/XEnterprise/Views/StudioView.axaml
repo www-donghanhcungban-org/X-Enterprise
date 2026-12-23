@@ -13,6 +13,9 @@
     <Style Selector="StackPanel.column.wide"><Setter Property="MaxWidth" Value="1100" /></Style>
     <!-- Hình của lựa chọn trước, trong lúc vẽ hình mới -->
     <Style Selector="Image.old"><Setter Property="Opacity" Value="0.4" /></Style>
+    <!-- Tên giọng dài bằng nào cũng chừa chỗ cho nhãn bên trái. -->
+    <Style Selector="ComboBox.voice"><Setter Property="MaxWidth" Value="260" /></Style>
+    <Style Selector="ComboBox.voice /template/ ContentControl#ContentPresenter"><Setter Property="TextBlock.TextTrimming" Value="CharacterEllipsis" /></Style>
   </UserControl.Styles>
 
   <Grid RowDefinitions="*,Auto">
@@ -47,10 +50,10 @@
               </Grid>
             </Grid>
           </Border>
-          <c:Option Title="Giọng đọc" Note="{Binding Voice.About}">
+          <c:Option Title="Giọng đọc" Note="{Binding Voice.Detail}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Button Classes="flat" Content="Nghe thử" Command="{Binding TryVoiceCommand}" VerticalAlignment="Center" />
-              <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" VerticalAlignment="Center" AutomationProperties.Name="Giọng đọc" />
+              <ComboBox Classes="voice" ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" VerticalAlignment="Center" AutomationProperties.Name="Giọng đọc" />
             </StackPanel>
           </c:Option>
           <c:Option Title="Nghe lại để tự sửa" Note="Máy nghe lại bản đọc và đọc lại đoạn sai. Lâu hơn khoảng 15 giây.">
@@ -87,10 +90,10 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <TextBlock Classes="faint" Text="{Binding KindAbout}" TextWrapping="Wrap" MinHeight="18" Margin="0,2,0,4" AutomationProperties.LiveSetting="Polite" />
-          <c:Option Title="Giọng đọc" Note="{Binding Voice.About}">
+          <c:Option Title="Giọng đọc" Note="{Binding Voice.Detail}">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Button Classes="flat" Content="Nghe thử" Command="{Binding TryVoiceCommand}" VerticalAlignment="Center" />
-              <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" VerticalAlignment="Center" AutomationProperties.Name="Giọng đọc của video" />
+              <ComboBox Classes="voice" ItemsSource="{Binding Voices}" SelectedItem="{Binding Voice}" VerticalAlignment="Center" AutomationProperties.Name="Giọng đọc của video" />
             </StackPanel>
           </c:Option>
           <c:Option Title="Nhạc nền" Note="{Binding MusicName}">

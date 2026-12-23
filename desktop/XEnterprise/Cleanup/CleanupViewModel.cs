@@ -133,8 +133,8 @@ public sealed partial class CleanupViewModel : ObservableObject
                 }
                 catch (Exception ex) { problems.Add(host.Name + ": " + ex.Message); }
             }));
-            // Trước khi cho chọn lại: một tên nhánh chỉ được có một bản để lấy lại.
-            foreach (var item in Lost.ToArray())
+            // Chỉ hỏi ở kho vừa đọc được nhánh. Nơi đang treo thì mỗi câu hỏi phải chờ hết hạn.
+            foreach (var item in Lost.Where(item => reports.Any(report => report.Items.Count + report.Unmerged > 0 && report.Repo == item.Repo && report.Host.Name == item.Host.Name)).ToArray())
                 if (await MergedWork.IsBackAsync(item)) Found(item);
             Groups = Group(reports, fate => fate != Fate.Keep);
             Kept = Group(reports, fate => fate == Fate.Keep);
@@ -215,7 +215,8 @@ public sealed partial class CleanupViewModel : ObservableObject
                 try { result = await work.DeleteAsync(row.Item); }
                 catch (Exception ex) { result = new(false, false, ex.Message); }
                 results[row] = result;
-                if (result.BranchGone) Lost = [.. Lost, row.Item];
+                // Mới nhất đứng trước: một tên có hai bản thì bản mới giành được tên, bản cũ còn mã trên trang.
+                if (result.BranchGone) Lost = [row.Item, .. Lost];
                 if (result.Problem is null) continue;
                 row.Note = (result.FolderGone ? "Đã xoá thư mục. " : "") + result.Problem;
                 row.IsChosen = false;

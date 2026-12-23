@@ -427,7 +427,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         editor.Failed += message => toast(message, null, null);
         editor.Removed += (message, undo) => toast(message, "Hoàn tác", undo);
         editor.Changed += () => _ = KeepDraftAsync();
-        editor.Saved += path => _ = SavedAsync(path, editor.Title.Trim());
+        editor.Saved += path => _ = SavedAsync(editor, path);
         editor.Closed += () =>
         {
             Editor = null;
@@ -450,12 +450,19 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         if (Editor is { IsChanged: true } editor && !storage.Save(editor.Draft())) toast("Chưa ghi được bản nháp. Hãy lưu bài sớm.", null, null);
     }
 
-    async Task SavedAsync(string path, string title)
+    async Task SavedAsync(LessonEditorViewModel editor, string path)
     {
-        Editor = null;
-        storage.DeleteDraft();
         // Báo ngay, không đợi máy đọc lại danh sách: thông báo này thay lời mời Hoàn tác của bài vừa đóng.
-        toast("Đã lưu bài “" + title + "”.", null, null);
+        if (editor.IsChanged) toast("Đã lưu bài, trừ phần vừa sửa trong lúc ghi. Bấm Lưu bài lần nữa.", null, null);
+        else
+        {
+            if (Editor == editor)
+            {
+                Editor = null;
+                storage.DeleteDraft();
+            }
+            toast("Đã lưu bài “" + editor.Title.Trim() + "”.", null, null);
+        }
         await RefreshAsync(lessons: true);
         var saved = Lessons.FirstOrDefault(l => string.Equals(l.Path, path, StringComparison.OrdinalIgnoreCase));
         if (saved is null) { toast("Đã lưu bài, nhưng máy dựng chưa nhận. Mở lại bài để kiểm.", null, null); return; }

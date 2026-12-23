@@ -10,6 +10,7 @@ using SkiaSharp;
 using XEnterprise.Controls;
 using XEnterprise.Services;
 using XEnterprise.ViewModels;
+using XEnterprise.Views;
 
 namespace XEnterprise.Tests;
 
@@ -450,12 +451,145 @@ public sealed class LessonTests : IDisposable
         Assert.True(box.IsFocused);
         Assert.Equal("7", editor.Scene!.Points);
         Assert.True(editor.SaveCommand.CanExecute(null));
-        host.Press(Key.A, RawInputModifiers.Control);
-        host.Press(Key.Back);
-        host.Click(host.Find<TextBox>("TitleBox"));
-        Assert.False(box.IsEffectivelyVisible);
         return Task.CompletedTask;
     }, height: 1240);
+
+    /// <summary>Ô các ý vừa xoá trống mà tự ẩn thì trang nhảy ngay lúc đang nhấn chuột, và cú bấm thành bôi đen.</summary>
+    [Theory]
+    [InlineData(1000, 700)]
+    [InlineData(600, 720)]
+    [InlineData(1180, 780)]
+    public Task Emptying_the_points_moves_nothing_under_the_mouse(double width, double height) => Run(async (host, studio) =>
+    {
+        const string Words = "Câu thứ nhất của lời đọc.\nCâu thứ hai.\nCâu thứ ba";
+        host.Window.Width = width;
+        studio.NewLesson();
+        var editor = studio.Editor!;
+        editor.Title = "Bài";
+        editor.AddPictures(new[] { "thu-muc", "chon", "loc" }.Select(picture => Path.Combine(Shipped, picture + ".webp")));
+        Fill(editor);
+        editor.Kind = editor.Kinds.Single(kind => kind.Id == "huong-dan");
+        (editor.Scenes[1].Say, editor.Scenes[1].Points) = (Words, "1\n2\n3\n4\n5\n6");
+        await Host.Until(() => editor.Scenes.All(scene => scene.Picture is not null));
+        host.Click(host.Find<TextBlock>("LessonProblem").FindAncestorOfType<Button>()!);
+        TextBox points = host.Find<TextBox>("PointsBox"), say = host.Find<LessonEditor>("LessonEditor").GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "SayBox");
+        Assert.True(points.IsFocused);
+        host.Press(Key.A, RawInputModifiers.Control);
+        host.Press(Key.Back);
+        Point Top() => say.TranslatePoint(default, host.Window)!.Value;
+        var before = Top();
+        var end = before + new Point(say.Bounds.Width - 30, say.Bounds.Height - 12);
+        host.Window.MouseDown(end, MouseButton.Left);
+        Host.Settle();
+        Assert.Equal(before, Top());
+        host.Window.MouseMove(end + new Point(1, 0));
+        host.Window.MouseUp(end + new Point(1, 0), MouseButton.Left);
+        host.Type(" k");
+        Assert.Equal(Words + " k", editor.Scenes[1].Say);
+
+        // Nhấn chuột phải để dán: ô và menu còn nguyên.
+        var middle = points.TranslatePoint(new(20, 20), host.Window)!.Value;
+        host.Window.MouseDown(middle, MouseButton.Right);
+        host.Window.MouseUp(middle, MouseButton.Right);
+        Host.Settle();
+        Assert.True(points.IsEffectivelyVisible);
+        // Cảnh chưa từng có ý thì không bày ô này.
+        editor.Scene = editor.Scenes[0];
+        Host.Settle();
+        Assert.False(points.IsEffectivelyVisible);
+    }, height: height);
+
+    /// <summary>Ảnh lớn khác cỡ phải vẽ lại nên lưu mất cả giây. Form vẫn gõ được trong lúc đó.</summary>
+    LessonEditorViewModel Slow(Host host, StudioViewModel studio)
+    {
+        studio.NewLesson();
+        var editor = studio.Editor!;
+        editor.Title = "Bài";
+        editor.AddPictures([Picture("0.png", 3840, 2160), .. Enumerable.Range(1, 4).Select(number => Picture(number + ".png", 3000 - number, 3000))]);
+        Fill(editor);
+        editor.Scene = editor.Scenes[0];
+        Host.Settle();
+        host.Click(Named(host, "Lưu bài"));
+        Assert.True(editor.SaveCommand.IsRunning);
+        return editor;
+    }
+
+    [Fact]
+    public Task Words_typed_while_saving_are_kept_for_the_next_save() => Run(async (host, studio) =>
+    {
+        var editor = Slow(host, studio);
+        string own = Path.Combine(host.Studio.Folder, "bai-hoc"), file = Path.Combine(own, "Bài", "bai.json");
+        host.Studio.MoreLessons.Add(new JsonObject { ["path"] = file, ["title"] = "Bài", ["lang"] = "vi", ["kind"] = "huong-dan" }.ToJsonString());
+        host.Find<TextBox>("TipBox").Focus();
+        host.Press(Key.End);
+        host.Type(" them");
+        // Bấm Lưu lần nữa hay Đóng khi đang ghi đều không có tác dụng.
+        host.Click(Named(host, "Lưu bài"));
+        host.Click(Named(host, "Đóng"));
+        Assert.True(editor.SaveCommand.IsRunning);
+        Assert.Same(editor, studio.Editor);
+        await Host.Until(() => !editor.SaveCommand.IsRunning);
+        Assert.Same(editor, studio.Editor);
+        Assert.True(editor.IsChanged);
+        Assert.Equal("Đã lưu bài, trừ phần vừa sửa trong lúc ghi. Bấm Lưu bài lần nữa.", host.Model.Toast);
+        Assert.Equal("Gợi ý", LessonFile.Load(file).Scenes[0].Tip);
+
+        host.Click(Named(host, "Lưu bài"));
+        await Host.Until(() => studio.Editor is null);
+        Assert.False(editor.IsChanged);
+        Assert.Equal("Gợi ý them", LessonFile.Load(file).Scenes[0].Tip);
+        Assert.Single(Directory.GetDirectories(own));
+    });
+
+    [Fact]
+    public Task A_scene_put_back_while_saving_is_not_lost() => Run(async (host, studio) =>
+    {
+        var editor = Slow(host, studio);
+        host.Click(Named(host, "Bỏ cảnh này"));
+        host.Click(Named(host, "Hoàn tác"));
+        Assert.True(editor.SaveCommand.IsRunning);
+        await Host.Until(() => !editor.SaveCommand.IsRunning);
+        Assert.Same(editor, studio.Editor);
+        Assert.True(editor.IsChanged);
+        Assert.Equal(5, editor.Scenes.Count);
+    });
+
+    /// <summary>Thoát khi đang ghi: bản nháp giữ đủ, và nhớ thư mục đã chọn nên lần sau không thành bài thứ hai.</summary>
+    [Fact]
+    public Task Leaving_while_saving_keeps_a_draft_of_the_same_lesson() => Run(async (host, studio) =>
+    {
+        var editor = Slow(host, studio);
+        host.Find<TextBox>("TipBox").Focus();
+        host.Press(Key.End);
+        host.Type(" them");
+        studio.Dispose();
+        Assert.True(editor.SaveCommand.IsRunning);
+        var draft = new Storage(host.Folder).LoadDraft()!;
+        Assert.Equal("Gợi ý them", draft.Scenes[0].Tip);
+        Assert.Equal(Path.Combine(host.Studio.Folder, "bai-hoc", "Bài", "bai.json"), draft.Path);
+        await Host.Until(() => !editor.SaveCommand.IsRunning);
+    });
+
+    [Fact]
+    public Task A_failed_save_can_be_tried_again_in_the_same_folder() => Run(async (host, studio) =>
+    {
+        studio.NewLesson();
+        var editor = studio.Editor!;
+        editor.Title = "Bài";
+        string picture = Picture("a.png", 640, 360);
+        editor.AddPictures([picture, picture, picture]);
+        Fill(editor);
+        Host.Settle();
+        File.Move(picture, picture + ".cất");
+        host.Click(Named(host, "Lưu bài"));
+        await Host.Until(() => host.Model.HasToast);
+        Assert.StartsWith("Chưa lưu được bài", host.Model.Toast, StringComparison.Ordinal);
+        Assert.True(editor.IsChanged);
+        File.Move(picture + ".cất", picture);
+        host.Click(Named(host, "Lưu bài"));
+        await Host.Until(() => studio.Editor is null);
+        Assert.Single(Directory.GetDirectories(Path.Combine(host.Studio.Folder, "bai-hoc")));
+    });
 
     [Fact]
     public Task A_removed_scene_cannot_be_put_back_into_a_saved_lesson() => Run(async (host, studio) =>

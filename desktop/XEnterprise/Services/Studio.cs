@@ -12,6 +12,8 @@ public sealed record VoiceInfo(string Id, string Owner, string About, bool Clone
 {
     /// <summary>Tên cho người đọc, không trùng nhau trong danh sách.</summary>
     public string Name { get; init; } = Owner;
+    /// <summary>Dòng phụ dưới ô chọn giọng. Ô đó cắt tên dài, nên mã phân biệt phải có ở đây nữa.</summary>
+    public string Detail => Name == Owner ? About : About + " · " + Id;
     // Ô chọn giọng tìm theo chữ gõ dựa vào tên này.
     public override string ToString() => Name;
 }
