@@ -6,7 +6,9 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
+from unittest import mock
 
 from xmcp import store as store_module
 from xmcp.store import SCHEMA_VERSION, Store, StoreError
@@ -72,28 +74,47 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION - 1)
         self.assertEqual(list(path.parent.glob("*.bak")), [])
 
+    def _names(self, path: Path) -> list[tuple[int, str]]:
+        with closing(sqlite3.connect(path)) as conn:
+            self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            return [(version, name) for (name,) in conn.execute("SELECT name FROM agent ORDER BY id")]
+
     def test_upgrade_leaves_a_working_copy_of_the_old_store(self) -> None:
         path = self._older()
-        store = Store.open(path, upgrade=True)
-        self.addCleanup(store.close)
-        self.assertEqual(store.version, SCHEMA_VERSION)
-        self.assertEqual(store.conn.execute("SELECT name FROM agent").fetchone()[0], "cũ")
-        (copy,) = path.parent.glob("old.db.*")  # cả tệp tạm dở dang cũng không được sót, trừ -wal/-shm
-        self.assertEqual(copy.name, f"old.db.v{SCHEMA_VERSION - 1}.bak")
-        conn = sqlite3.connect(copy)
-        self.addCleanup(conn.close)
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION - 1)
-        self.assertEqual(conn.execute("SELECT name FROM agent").fetchone()[0], "cũ")
-        self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        old = SCHEMA_VERSION - 1
+        with closing(sqlite3.connect(path, isolation_level=None)) as busy:  # dòng này mới nằm trong -wal
+            busy.execute("PRAGMA wal_autocheckpoint = 0")
+            busy.execute("INSERT INTO agent(name, program, token_hash) VALUES ('mới ghi', 'codex', 'h2')")
+            Store.open(path, upgrade=True).close()
+        self.assertEqual(self._names(path), [(SCHEMA_VERSION, "cũ"), (SCHEMA_VERSION, "mới ghi")])
+        copy = Path(f"{path}.v{old}.bak")
+        self.assertEqual(self._names(copy), [(old, "cũ"), (old, "mới ghi")])
+        self.assertEqual(list(path.parent.glob("*.tmp")), [])
+
+    def test_a_good_copy_is_never_overwritten(self) -> None:
+        path = self._older()
+        first = Path(f"{path}.v{SCHEMA_VERSION - 1}.bak")
+        first.write_bytes(b"ban sao truoc")
+        Store.open(path, upgrade=True).close()
+        self.assertEqual(first.read_bytes(), b"ban sao truoc")
+        self.assertEqual(
+            self._names(Path(f"{path}.v{SCHEMA_VERSION - 1}-2.bak")), [(SCHEMA_VERSION - 1, "cũ")]
+        )
 
     def test_no_copy_means_no_upgrade(self) -> None:
         path = self._older()
-        Path(f"{path}.v{SCHEMA_VERSION - 1}.bak").mkdir()  # chỗ của bản sao bị chiếm
-        with self.assertRaises(OSError):
+        full = mock.MagicMock()
+        full.execute.side_effect = sqlite3.OperationalError("database or disk is full")
+        with (
+            mock.patch(
+                "xmcp.store.sqlite3.connect", side_effect=[sqlite3.connect(path, isolation_level=None), full]
+            ),
+            self.assertRaisesRegex(sqlite3.OperationalError, "full"),
+        ):
             Store.open(path, upgrade=True)
-        conn = sqlite3.connect(path)
-        self.addCleanup(conn.close)
-        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION - 1)
+        self.assertEqual(self._names(path), [(SCHEMA_VERSION - 1, "cũ")])
+        self.assertEqual(list(path.parent.glob("*.bak*")), [])
 
     def test_two_hubs_upgrading_together(self) -> None:
         path = self._older()

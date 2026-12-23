@@ -17,6 +17,12 @@ Chủ máy quản lý dịch vụ và quyền CAD. Khi cần hỗ trợ, mở is
 
 ## Quay lui
 
-Nếu chỉ cần lùi kho sau một lần nâng lược đồ: dừng hub, cất `hub.db` cùng `hub.db-wal`, `hub.db-shm` sang chỗ khác, đổi tên `hub.db.v<số>.bak` thành `hub.db` rồi chạy lại bản cũ. Tin nhắn và bàn giao phát sinh sau lần nâng không có trong bản sao.
+Nếu chỉ cần lùi kho sau một lần nâng lược đồ:
+
+1. Chạy `schtasks /Change /TN XMCP-Hub /DISABLE` rồi `schtasks /End /TN XMCP-Hub`. Chỉ `/End` thì tác vụ tự bật lại trong 5 phút và nâng kho lần nữa. Đóng các phiên stdio.
+2. Chuyển `hub.db`, `hub.db-wal`, `hub.db-shm` sang thư mục riêng và giữ lại. Kiểm không còn tệp nào trong ba tệp đó ở chỗ cũ.
+3. Chép (không đổi tên) `hub.db.v<số>.bak` thành `hub.db`. Có nhiều bản `-2`, `-3` thì chọn theo ngày giờ và cỡ tệp.
+4. Trỏ tác vụ về bản cũ, chạy lại `schtasks /Change /TN XMCP-Hub /ENABLE` và khởi động tác vụ.
+5. Bản sao giữ nguyên token và quyền ở thời điểm trước khi nâng. Đổi lại mọi token đã thay sau đó bằng `xmcp token rotate <tên>` và rà `cad_write` trong `xmcp token list`. Tin nhắn và bàn giao phát sinh sau lần nâng không có trong bản sao.
 
 Dừng các tiến trình như trên. Bảo toàn một bản riêng của trạng thái sau nâng cấp. Dùng bộ cài đã xác minh của phiên bản cũ trong thư mục riêng và bản sao dữ liệu đồng bộ từ trước khi nâng cấp. Không trộn hai thế hệ hoặc mở dữ liệu mới bằng mã cũ. Rà quyền đã thu hồi và thay thông tin xác thực trước khi nối lại client. Chạy lại các kiểm tra chỉ đọc ở bước 4. Chủ máy đối chiếu thay đổi phát sinh sau thời điểm sao lưu, không tự phát lại thao tác CAD.

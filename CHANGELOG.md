@@ -29,7 +29,8 @@
 
 ### Fixed
 
-- Kho dữ liệu của hub được sao lại trước khi nâng lược đồ, và chỉ `xmcp serve` mới nâng. Trước đây một lệnh lẻ từ bản mới cũng nâng kho, làm hub cũ đang chạy không khởi động lại được.
+- Kho dữ liệu của hub được sao lại trước khi nâng lược đồ, không ghi đè bản sao cũ. Chỉ `xmcp serve` mới nâng, sau khi đã giữ được cổng. Trước đây một lệnh lẻ từ bản mới cũng nâng kho, làm hub cũ đang chạy không khởi động lại được.
+- Hook commit không ở chế độ chặn thì không bao giờ làm hỏng `git commit`. Hook đã cài cần tạo lại bằng `xmcp precommit-hook`.
 - `xmcp doctor` kiểm add-in riêng ở cổng 8776 và báo khi tác vụ Windows chạy hub từ một bản khác.
 - Ứng dụng không còn bị đóng khi mở nhiều tab hơn bề ngang của thanh tab.
 - Page Up và Page Down trong trang Tệp chuyển mục đang chọn. Trước đây chỉ cuộn danh sách.

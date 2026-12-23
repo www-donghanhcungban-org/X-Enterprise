@@ -260,7 +260,13 @@ class WindowsTest(unittest.TestCase):
             state, note = check({query: task(r"C:\Users\an\X-MCP\scripts\chay_hub.pyw")})
             self.assertEqual((state, r"C:\Users\an\X-MCP" in note), (WARN, True))
             self.assertEqual(check({query: RunResult(1, "ERROR")})[0], "info")
+            state, note = check(
+                {query: task(r"C:\D? án\scripts\chay_hub.pyw")}
+            )  # máy không ghi được chữ có dấu
+            self.assertEqual((state, "Task Scheduler" in note), ("info", True))
             self.assertEqual(check({})[0], "info")
+        with mock.patch.object(doctor, "__file__", r"C:\A&B; C\repo\src\xmcp\doctor.py"):
+            self.assertEqual(check({query: task(r"C:\A&amp;B; C\repo\scripts\chay_hub.pyw")})[0], OK)
         with mock.patch.object(doctor, "__file__", r"C:\App\python\Lib\site-packages\xmcp\doctor.py"):
             self.assertEqual(check({query: task(r"C:\App\chay_hub.pyw")})[0], OK)  # bản cài một file
 
@@ -373,7 +379,7 @@ class RunResolvesExecutableTest(unittest.TestCase):
             mock.patch("subprocess.run") as run,
         ):
             run.return_value.returncode = 0
-            run.return_value.stdout = "codex-cli 1\n"
+            run.return_value.stdout = b"codex-cli 1\r\nm\xe0 l\r\n"  # \xe0 không phải UTF-8
             res = doctor._run(["codex", "--version"], 1.0)
         self.assertEqual(run.call_args.args[0], [r"C:\npm\codex.cmd", "--version"])  # .cmd trên Windows
-        self.assertEqual(res.stdout if res else None, "codex-cli 1")
+        self.assertRegex(res.stdout if res else "", r"^codex-cli 1\nm. l$")

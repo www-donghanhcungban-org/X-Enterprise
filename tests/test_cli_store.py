@@ -6,6 +6,8 @@ import contextlib
 import io
 import json
 import os
+import socket
+import sqlite3
 import subprocess
 import tempfile
 import unittest
@@ -118,7 +120,10 @@ class CliStoreTest(unittest.TestCase):
         self.assertFalse(self.db.exists())
 
     def test_only_serve_may_upgrade_the_store(self) -> None:
-        with mock.patch("xmcp.cli.Store.open", side_effect=StoreError("kho ở lược đồ cũ")) as opened:
+        with (
+            mock.patch("xmcp.cli.Store.open", side_effect=StoreError("kho ở lược đồ cũ")) as opened,
+            mock.patch("xmcp.cli._listen"),
+        ):
             code, _, err = self.run_cli("token", "list")
             self.assertEqual((code, opened.call_args.kwargs), (2, {"upgrade": False}))
             self.assertIn("lược đồ cũ", err)
@@ -128,10 +133,36 @@ class CliStoreTest(unittest.TestCase):
             self.assertEqual(self.run_cli("precommit", "--repo", "own/r")[0], 0)
             self.assertEqual(self.run_cli("precommit", "--repo", "own/r", "--strict")[0], 2)
 
+    def test_busy_port_leaves_the_store_alone(self) -> None:
+        with socket.create_server(("127.0.0.1", 0)) as busy:
+            code, _, err = self.run_cli("serve", "--port", str(busy.getsockname()[1]))
+        self.assertEqual(code, 2)
+        self.assertIn("lỗi", err)
+        self.assertFalse(self.db.exists())  # hub cũ còn giữ cổng thì chưa được đụng tới kho
+
+    def test_second_port_does_not_upgrade_under_a_running_hub(self) -> None:
+        for up, upgrade in ((True, False), (False, True)):
+            with (
+                mock.patch("xmcp.cli.Store.open", side_effect=StoreError("cũ")) as opened,
+                mock.patch("xmcp.cli._listen"),
+                mock.patch("xmcp.cli._hub_is_up", return_value=up),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                cli.main(["serve", "--port", "8931"])
+            self.assertEqual(opened.call_args.kwargs, {"upgrade": upgrade})
+
+    def test_locked_store_never_blocks_a_commit(self) -> None:
+        with mock.patch("xmcp.cli._precommit", side_effect=sqlite3.OperationalError("database is locked")):
+            self.assertEqual(self.run_cli("precommit", "--repo", "own/r")[0], 0)
+            self.assertEqual(self.run_cli("precommit", "--repo", "own/r", "--strict")[0], 2)
+
     def test_serve_passes_validated_address(self) -> None:
-        with mock.patch.object(cli, "_serve", return_value=0) as serve:
+        with (
+            mock.patch("xmcp.cli._listen") as listen,
+            mock.patch.object(cli, "_serve", return_value=0) as serve,
+        ):
             self.assertEqual(self.run_cli("serve", "--host", "127.0.0.1", "--port", "8931")[0], 0)
-            serve.assert_called_once_with(mock.ANY, "127.0.0.1", 8931)
+            serve.assert_called_once_with(mock.ANY, "127.0.0.1", 8931, listen.return_value)
 
     def test_token_create_rotate_list(self) -> None:
         code, out, _ = self.run_cli("token", "create", "claude", "--program", "claude-code", "--cad-write")

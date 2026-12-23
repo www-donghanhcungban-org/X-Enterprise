@@ -5,10 +5,10 @@ Chỉ tiến trình hub ghi. Lõi dùng thư viện chuẩn; truy vấn luôn th
 
 from __future__ import annotations
 
-import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from itertools import count
 from pathlib import Path
 
 from .memory import Memory
@@ -208,22 +208,12 @@ class Store:
         return int(self.conn.execute("PRAGMA user_version").fetchone()[0])
 
     def migrate(self, *, upgrade: bool = False) -> None:
-        current = self.version
-        if current > SCHEMA_VERSION:
-            raise StoreError(
-                f"kho ở phiên bản lược đồ {current}, mới hơn bản xmcp này ({SCHEMA_VERSION}); hãy nâng xmcp"
-            )
-        if current == SCHEMA_VERSION:
+        if self._ready(upgrade):
             return
-        if current and not upgrade:
-            raise StoreError(
-                f"kho ở lược đồ cũ {current}, bản xmcp này cần {SCHEMA_VERSION}; khởi động lại hub bằng bản này"
-                " (`xmcp serve`) để nâng. Chưa đổi gì"
-            )
         with self.transaction():  # một khoá ghi cho cả bản sao lẫn mọi bước: xong trọn hoặc không đổi gì
-            current = self.version  # tiến trình khác có thể vừa nâng xong
-            if current >= SCHEMA_VERSION:
+            if self._ready(upgrade):  # xét lại trong khoá: tiến trình khác có thể vừa tạo hoặc nâng kho
                 return
+            current = self.version
             if current:
                 self._keep_copy(current)
             for script in _MIGRATIONS[current:]:
@@ -232,19 +222,36 @@ class Store:
             # PRAGMA không tham số hoá được; SCHEMA_VERSION là số nguyên của ta.
             self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
+    def _ready(self, upgrade: bool) -> bool:
+        """Kho đã đúng lược đồ chưa. Kho mới hơn, hoặc kho cũ mà không được nâng, thì từ chối."""
+        current = self.version
+        if current > SCHEMA_VERSION:
+            raise StoreError(
+                f"kho ở phiên bản lược đồ {current}, mới hơn bản xmcp này ({SCHEMA_VERSION}); hãy nâng xmcp"
+            )
+        if 0 < current < SCHEMA_VERSION and not upgrade:
+            raise StoreError(
+                f"kho ở lược đồ cũ {current}, bản xmcp này cần {SCHEMA_VERSION}; dừng hub đang chạy rồi khởi động lại"
+                " bằng bản này (`xmcp serve`) để nâng"
+            )
+        return current == SCHEMA_VERSION
+
     def _keep_copy(self, version: int) -> None:
-        """Bản sao trước khi nâng, cạnh kho: `hub.db.v3.bak`. Gọi khi đang giữ khoá ghi; không sao được thì không nâng."""
+        """Bản sao trước khi nâng, cạnh kho: `hub.db.v3.bak`, đã có thì `hub.db.v3-2.bak`… Không bao giờ ghi đè bản cũ.
+
+        Gọi khi đang giữ khoá ghi; không sao được thì không nâng."""
         path = self.conn.execute("PRAGMA database_list").fetchone()[2]
         if not path:
             return
-        copy = Path(f"{path}.v{version}.bak")
-        part = Path(f"{copy}.tmp")
+        names = (Path(f"{path}.v{version}{f'-{n}' if n > 1 else ''}.bak") for n in count(1))
+        copy = next(name for name in names if not name.exists())
+        part = Path(f"{path}.bak.tmp")
         part.unlink(missing_ok=True)
         try:
             # VACUUM không chạy được trong giao dịch, nên đọc bằng kết nối thứ hai.
             with closing(sqlite3.connect(path, isolation_level=None, timeout=5)) as reader:
                 reader.execute("VACUUM INTO ?", (str(part),))
-            os.replace(part, copy)
+            part.rename(copy)
         finally:
             part.unlink(missing_ok=True)
 

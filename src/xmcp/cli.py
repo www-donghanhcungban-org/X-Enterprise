@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -494,21 +495,29 @@ def _main(argv: Sequence[str] | None = None) -> int:
         except ValueError as exc:
             print(f"lỗi: {exc}", file=sys.stderr)
             return 2
+    # Hook commit chỉ cảnh báo: kho không mở hay không đọc được cũng không chặn người dùng commit.
+    failed = 0 if args.command == "precommit" and not args.strict else 2
+    listener = None
+    upgrade = False
     try:
         if args.command in ("serve", "stdio"):
             validate_environment()  # biến sai → thoát ≠ 0, chỉ nêu tên biến
         if args.command == "serve":
             validate_listen(args.host, args.port)  # từ chối trước khi mở kho
-        store = Store.open(args.db or db_path(), upgrade=args.command == "serve")
+            # Giữ được cổng rồi mới nâng kho: hub cũ còn chạy thì kho của nó phải còn nguyên.
+            listener = _listen(args.host, args.port)
+            upgrade = args.db is not None or args.port == DEFAULT_PORT or not _hub_is_up()
+        store = Store.open(args.db or db_path(), upgrade=upgrade)
     except (ConfigError, OSError, sqlite3.Error, StoreError) as exc:
         print(f"lỗi: {exc}", file=sys.stderr)
-        # Hook commit chỉ cảnh báo: kho chưa mở được thì không chặn người dùng commit.
-        return 0 if args.command == "precommit" and not args.strict else 2
+        if listener:
+            listener.close()
+        return failed
     try:
         if args.command == "memory":
             return _memory_command(args, store)
         if args.command == "serve":
-            return _serve(store, args.host, args.port)
+            return _serve(store, args.host, args.port, listener)
         if args.command == "stdio":
             return _stdio(store)
         if args.command == "prime":
@@ -518,9 +527,22 @@ def _main(argv: Sequence[str] | None = None) -> int:
         return _run_store_command(args, store)
     except (ValueError, OSError, sqlite3.Error) as exc:
         print(f"lỗi: {exc}", file=sys.stderr)
-        return 2
+        return failed
     finally:
         store.close()
+
+
+def _listen(host: str, port: int) -> socket.socket:
+    return socket.create_server((host, port), family=socket.AF_INET6 if ":" in host else socket.AF_INET)
+
+
+def _hub_is_up() -> bool:
+    """Có hub đang chạy ở cổng mặc định không (tức đang dùng kho mặc định)."""
+    try:
+        socket.create_connection((DEFAULT_HOST, DEFAULT_PORT), timeout=1).close()
+    except OSError:
+        return False
+    return True
 
 
 def _precommit(store: Store, repo: str, root: Path, strict: bool) -> int:
@@ -556,7 +578,7 @@ def _prime(store: Store, repo: str, max_chars: int) -> int:
 
 
 def _serve(
-    store: Store, host: str, port: int
+    store: Store, host: str, port: int, listener: socket.socket | None = None
 ) -> int:  # pragma: no cover - chạy máy chủ thật, kiểm bằng test e2e
     import uvicorn
 
@@ -564,8 +586,12 @@ def _serve(
 
     address = f"[{host}]" if ":" in host else host
     print(f"xmcp serve: http://{address}:{port}/mcp (dữ liệu: {data_dir()})", file=sys.stderr)
-    uvicorn.run(build_app(store, host, port), host=host, port=port, log_level="warning", proxy_headers=False)
-    return 0
+    app = build_app(store, host, port)
+    server = uvicorn.Server(
+        uvicorn.Config(app, host=host, port=port, log_level="warning", proxy_headers=False)
+    )
+    server.run(sockets=[listener] if listener else None)
+    return 0 if server.started else 3
 
 
 def _stdio(store: Store) -> int:  # pragma: no cover - cầu stdio, kiểm bằng test e2e

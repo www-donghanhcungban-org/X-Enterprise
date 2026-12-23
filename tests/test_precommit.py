@@ -98,7 +98,8 @@ class GitHookTest(unittest.TestCase):
         strict = render_git_hook("own/x", strict=True)
         self.assertIn("--strict", strict)
         self.assertNotIn("|| true", strict)
-        self.assertEqual(shlex.split(warn.splitlines()[-1])[:2], ["exec", "xmcp"])
+        self.assertNotIn("exec", warn)  # exec thay luôn shell, `|| true` thành vô nghĩa
+        self.assertEqual(shlex.split(warn.splitlines()[-1])[:2], ["xmcp", "precommit"])
 
     def test_rejects_injection(self) -> None:
         for bad in ("x; rm -rf ~", "$(id)", "a b", ""):
@@ -178,7 +179,7 @@ class CliTest(unittest.TestCase):
 
     def test_precommit_hook_command_prints_only(self) -> None:
         code, out, _ = self.run_cli("precommit-hook", "--repo", "own/x")
-        self.assertEqual((code, "exec xmcp precommit" in out), (0, True))
+        self.assertEqual((code, "\nxmcp precommit" in out), (0, True))
         self.assertEqual(self.run_cli("precommit-hook", "--repo", "bậy bạ")[0], 2)
 
 

@@ -6,6 +6,7 @@ Chỉ đọc. Không đọc nội dung token, không gọi model, không ghi fil
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import platform
@@ -72,11 +73,20 @@ def _run(argv: Sequence[str], timeout: float) -> RunResult | None:
     resolved = which(argv[0]) or argv[0]
     try:
         done = subprocess.run(  # noqa: S603 - argv cố định, không qua shell
-            [resolved, *argv[1:]], capture_output=True, text=True, timeout=timeout, check=False
+            [resolved, *argv[1:]], capture_output=True, timeout=timeout, check=False
         )
     except (OSError, subprocess.SubprocessError):
         return None
-    return RunResult(done.returncode, (done.stdout or done.stderr or "").strip())
+    return RunResult(done.returncode, _decode(done.stdout or done.stderr or b"").strip())
+
+
+def _decode(raw: bytes) -> str:
+    """Công cụ của Windows như schtasks ghi theo bảng mã của máy, không phải UTF-8."""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("oem" if os.name == "nt" else "latin-1", "replace")
+    return text.replace("\r\n", "\n")
 
 
 def _listdir(path: str) -> list[str]:
@@ -405,13 +415,12 @@ def _check_ai_launch(env: Env, rep: Report, host: str) -> None:
 def _check_hub_task(env: Env, rep: Report, timeout: float) -> None:
     """Tác vụ XMCP-Hub chạy từ bản nào. Khác bản đang gọi lệnh thì các sửa mới chưa tới AI đang dùng hub."""
     task = env.run(["schtasks", "/Query", "/TN", "XMCP-Hub", "/XML"], timeout)
-    found = (
-        re.search(r'<Arguments>[^<]*?([^"<>&;]+chay_hub\.pyw)', task.stdout.replace("\0", ""))
-        if task
-        else None
-    )
-    if not found:
+    if task is None or task.code:
         rep.add("hub-task", INFO, "Chưa đăng ký tác vụ XMCP-Hub", "hub chỉ chạy khi gọi `xmcp serve`")
+        return
+    found = re.search(r'([^">]+chay_hub\.pyw)', html.unescape(task.stdout.replace("\0", "")))
+    if not found or re.search("[?\ufffd]", found[1]):  # chữ có dấu mà bảng mã của máy không ghi được
+        rep.add("hub-task", INFO, "Không đọc được đường dẫn của tác vụ XMCP-Hub", "xem trong Task Scheduler")
         return
     script = PureWindowsPath(found[1])
     base = script.parent.parent if script.parent.name.lower() == "scripts" else script.parent
