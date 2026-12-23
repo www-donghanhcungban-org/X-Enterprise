@@ -1,4 +1,4 @@
-"""Dựng XMCP-Setup-<phiên bản>.exe: add-in AutoCAD + hub (Python nhúng + mcp) trong một bộ cài Inno Setup.
+"""Dựng XMCP-Setup-<phiên bản>.exe: add-in AutoCAD + hub (Python nhúng + mcp) + ứng dụng desktop trong một bộ cài Inno Setup.
 
 Chạy:  .venv\\Scripts\\python scripts\\build-installer.py
 Cần: AutoCAD 2026 + .NET SDK 10 (build add-in), Inno Setup 6 (iscc), mạng (tải Python nhúng, pip).
@@ -8,6 +8,8 @@ Kết quả: .build\\installer\\XMCP-Setup-<phiên bản>.exe (không ký số: 
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
 import shutil
 import subprocess
@@ -52,6 +54,42 @@ def find_iscc() -> str:
         if Path(cand).exists():
             return cand
     raise SystemExit("không thấy iscc (Inno Setup 6)")
+
+
+def notices() -> str:
+    """Giấy phép của mọi gói nằm trong X-Explorer.exe. Thiếu giấy phép của gói nào thì dừng."""
+    store = Path(os.environ.get("NUGET_PACKAGES") or Path.home() / ".nuget/packages")
+    lock = json.loads((ROOT / "desktop/XEnterprise/packages.lock.json").read_text(encoding="utf-8"))
+    packages = {
+        (name, info["resolved"])
+        for group in lock["dependencies"].values()
+        for name, info in group.items()
+        if "resolved" in info and not name.endswith((".Linux", ".macOS", ".WebAssembly"))
+    }
+    runtime = store / "microsoft.netcore.app.runtime.win-x64"
+    newest = max(runtime.iterdir(), key=lambda path: [int(part) for part in re.findall(r"\d+", path.name)])
+    packages.add(("Microsoft.NETCore.App.Runtime.win-x64", newest.name))
+    parts = [(ROOT / "installer/GHI-NGUON.md").read_text(encoding="utf-8")]
+    for name, version in sorted(packages, key=lambda item: item[0].lower()):
+        folder = store / name.lower() / version
+        spec = next(folder.glob("*.nuspec")).read_text(encoding="utf-8-sig")
+        facts = [
+            match.group(2).strip()
+            for tag in ("authors", "copyright", "license", "projectUrl")
+            if (match := re.search(rf"<{tag}(\s[^>]*)?>([^<]+)<", spec))
+        ]
+        files = [
+            path
+            for path in sorted(folder.iterdir())
+            if path.is_file() and re.search(r"licen[cs]e|notice", path.name, re.IGNORECASE)
+        ]
+        if not files and "<license " not in spec:
+            raise SystemExit(f"Không thấy giấy phép của {name} {version}")
+        texts = [path.read_text(encoding="utf-8-sig", errors="replace") for path in files]
+        parts.append("\n".join([f"{name} {version}", *facts, *texts]) + "\n")
+    mit = (ROOT / "LICENSE").read_text(encoding="utf-8").split("Permission is hereby granted", 1)[1]
+    parts.append("MIT License, for the packages marked MIT above\n\nPermission is hereby granted" + mit)
+    return ("\n" + "-" * 78 + "\n\n").join(parts)
 
 
 def main() -> None:
@@ -117,7 +155,13 @@ def main() -> None:
     shutil.copy2(ROOT / "scripts" / "chay_hub.pyw", STAGE / "chay_hub.pyw")
     shutil.copy2(ROOT / "installer" / "dang-ky-tac-vu.ps1", STAGE / "dang-ky-tac-vu.ps1")
 
-    # 5) .iss ghi lại kèm BOM UTF-8 (Inno đọc UTF-8 có dấu tiếng Việt chỉ khi có BOM)
+    # 5) ứng dụng desktop: một tệp, máy đích không cần .NET
+    desktop = STAGE / "desktop"
+    project_file = ROOT / "desktop" / "XEnterprise"
+    run(["dotnet", "publish", str(project_file), "-c", "Release", "-r", "win-x64", "-o", str(desktop)])
+    (desktop / "THIRD-PARTY.txt").write_text(notices(), encoding="utf-8")
+
+    # 6) .iss ghi lại kèm BOM UTF-8 (Inno đọc UTF-8 có dấu tiếng Việt chỉ khi có BOM)
     iss = OUT / "xmcp.iss"
     iss.write_text((ROOT / "installer" / "xmcp.iss").read_text(encoding="utf-8"), encoding="utf-8-sig")
     run([find_iscc(), f"/DAppVersion={version}", f"/DStage={STAGE}", str(iss)])

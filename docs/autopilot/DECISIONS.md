@@ -232,3 +232,10 @@
 - Chọn: Hỏi Git (ancestor) và PR đã merge trên GitHub, không chắc thì giữ, kiểm lại ngay trước khi xoá, hỏi hai bước
 - Lý do (tiêu chí chất lượng cuối): PR squash không có trong lịch sử main nên git branch --merged bỏ sót gần hết; tự xoá thì mất tệp ngoài Git như .env
 - Đường lùi: Gỡ thư mục desktop/XEnterprise/Cleanup và nút ở ProjectList
+
+### D-035 · 2026-12-23T11:30:34+00:00 · Bộ cài đưa X-Launch mới tới người dùng thế nào khi máy còn lối tắt của bản cũ?
+
+- Phương án: (1) Mang ứng dụng desktop, Start và xmcp launcher open mở trang X-Launch của nó, giữ tệp bản cũ cho lối tắt đã ghim, mỗi thư mục dữ liệu chỉ một cửa sổ · (2) Thay hẳn bản cũ và bỏ tệp X-Launch.exe · (3) Hai bộ cài riêng
+- Chọn: Mang ứng dụng desktop, Start và xmcp launcher open mở trang X-Launch của nó, giữ tệp bản cũ cho lối tắt đã ghim, mỗi thư mục dữ liệu chỉ một cửa sổ
+- Lý do (tiêu chí chất lượng cuối): Lối tắt đã ghim không chết, và hai mục Start không mở ra hai cửa sổ ghi đè cài đặt của nhau. Đổi lại bộ cài lớn thêm khoảng 50 MB
+- Đường lùi: Bỏ dòng desktop trong installer/xmcp.iss và bước 5 của scripts/build-installer.py

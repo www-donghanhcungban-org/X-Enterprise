@@ -23,7 +23,7 @@ Dựng một tệp `.exe` chạy được trên máy chưa cài .NET:
 dotnet publish desktop/XEnterprise -c Release -r win-x64 -o .build/desktop
 ```
 
-Tệp chạy là `X-Explorer.exe`, để không trùng tên với `explorer.exe` của Windows. Tệp chưa ký số nên SmartScreen có thể cảnh báo. Nếu LM Studio bật xác thực, đặt token vào biến môi trường `LM_API_TOKEN` trước khi mở ứng dụng. Ứng dụng không lưu token.
+Tệp chạy là `X-Explorer.exe`, để không trùng tên với `explorer.exe` của Windows. Mỗi lúc chỉ có một cửa sổ, mở lần nữa thì cửa sổ đang có hiện lên. Thêm `--page files`, `chat`, `studio` hoặc `launch` để mở thẳng một trang. Tệp chưa ký số nên SmartScreen có thể cảnh báo. Nếu LM Studio bật xác thực, đặt token vào biến môi trường `LM_API_TOKEN` trước khi mở ứng dụng. Ứng dụng không lưu token.
 
 ## Trang Tệp
 
@@ -156,4 +156,4 @@ Mỗi lần biên dịch, gói Avalonia có thể gửi thống kê ẩn danh. `
 
 - Đã mở và chụp cửa sổ thật trên Windows 11, chưa thử trò chuyện với LM Studio và X-Typing thật.
 - Chưa gửi được ảnh hay tệp, chưa gọi công cụ MCP của hub.
-- Trước khi phát hành cho người khác cần kèm thông báo giấy phép của các gói và ký số.
+- Bộ cài kèm `THIRD-PARTY.txt` với giấy phép của mọi gói. Tự phát hành riêng tệp `.exe` thì cũng phải kèm tệp này. Chưa ký số.

@@ -96,6 +96,12 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsLaunch => Page == AppPage.Launch;
 
     [RelayCommand]
+    /// <summary>Tên trang tới từ dòng lệnh. Tên lạ thì ở nguyên trang cũ.</summary>
+    internal void ShowPage(string name)
+    {
+        if (!int.TryParse(name, out _) && Enum.TryParse<AppPage>(name, ignoreCase: true, out var page) && Enum.IsDefined(page)) ShowPage(page);
+    }
+
     public void ShowPage(AppPage page)
     {
         IsSettingsOpen = IsHelpOpen = false;

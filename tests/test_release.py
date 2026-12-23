@@ -105,3 +105,10 @@ class ReleaseTest(unittest.TestCase):
         for line in script.splitlines():
             if line.startswith('name: "{userprograms}') or 'destdir: "{userappdata}' in line:
                 self.assertIn("check: touchsystem", line)
+
+    def test_installer_ships_the_desktop_app(self) -> None:
+        script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")
+        self.assertIn('Filename: "{app}\\desktop\\X-Explorer.exe"; Parameters: "--page launch"', script)
+        self.assertIn('DestDir: "{app}\\launcher"', script)  # lối tắt cũ còn trỏ vào đây
+        build = (ROOT / "scripts/build-installer.py").read_text(encoding="utf8")
+        self.assertLess(build.index('"publish"'), build.index("write_text(notices()"))
