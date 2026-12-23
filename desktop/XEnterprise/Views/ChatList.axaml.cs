@@ -11,7 +11,11 @@ namespace XEnterprise.Views;
 /// <summary>Danh sách hội thoại ở thanh bên.</summary>
 public sealed partial class ChatList : UserControl
 {
-    public ChatList() => InitializeComponent();
+    public ChatList()
+    {
+        InitializeComponent();
+        SearchKeys.Link(SearchBox, Rows);
+    }
 
     /// <summary>Đã xong ở đây, tiêu điểm chuyển sang trang bên cạnh.</summary>
     public event EventHandler? Picked;
@@ -20,8 +24,6 @@ public sealed partial class ChatList : UserControl
     static ChatViewModel? ChatOf(object? sender) => (sender as StyledElement)?.DataContext as ChatViewModel;
 
     public void FocusSearch() => Dispatcher.UIThread.Post(() => { SearchBox.Focus(); SearchBox.SelectAll(); });
-
-    void OnSearchKey(object? sender, KeyEventArgs e) => SearchKeys.ToResults(e, SearchBox, Rows);
 
     void OnRenameClick(object? sender, RoutedEventArgs e)
     {

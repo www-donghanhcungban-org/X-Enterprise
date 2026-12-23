@@ -57,6 +57,8 @@ public sealed partial class MainWindow : Window
                 Dispatcher.UIThread.Post(SettingsLayer.FocusFirst);
             if (change.PropertyName == nameof(MainViewModel.IsHelpOpen) && model.IsHelpOpen)
                 Dispatcher.UIThread.Post(HelpLayer.FocusFirst);
+            // Thanh bên khuất rồi thì chữ gõ tiếp không được rơi vào ô tìm của nó.
+            if (change.PropertyName == nameof(MainViewModel.IsSidebarOpen) && !model.IsSidebarOpen && SidePane.IsKeyboardFocusWithin) FocusPage();
             if (change.PropertyName == nameof(MainViewModel.Page))
             {
                 FocusPage();
@@ -67,7 +69,9 @@ public sealed partial class MainWindow : Window
 
     void FocusPage()
     {
-        if (model!.IsFiles) FilesPage.FocusList();
+        // Hoàn tác khi đang mở Cài đặt không được kéo tiêu điểm xuống trang bên dưới.
+        if (model!.IsSettingsOpen || model.IsHelpOpen) return;
+        if (model.IsFiles) FilesPage.FocusList();
         else if (model.IsStudio)
         {
             _ = model.Studio.LoadAsync();
@@ -312,15 +316,25 @@ public sealed partial class MainWindow : Window
         if (model is not null) model.IsModelMenuOpen = !model.IsModelMenuOpen;
     }
 
-    void OnModelMenuOpened(object? sender, EventArgs e) => MarkModels();
+    // Dòng đang có tiêu điểm trong danh sách model.
+    ModelInfo? pointed;
 
-    /// <summary>Đánh dấu model đang chọn. Danh sách đổi trong lúc mở thì dòng cũ bị thay, nên tiêu điểm chỉ đặt lại khi không còn ở đâu.</summary>
+    void OnModelFocus(object? sender, RoutedEventArgs e) => pointed = (e.Source as StyledElement)?.DataContext as ModelInfo;
+
+    void OnModelMenuOpened(object? sender, EventArgs e)
+    {
+        pointed = model?.Model;
+        MarkModels();
+    }
+
+    /// <summary>Đánh dấu model đang chọn. Danh sách đổi trong lúc mở thì các dòng bị dựng lại, nên đưa tiêu điểm về đúng dòng cũ.</summary>
     void MarkModels() => Dispatcher.UIThread.Post(() =>
     {
         var buttons = ModelList.GetVisualDescendants().OfType<Button>().ToArray();
         foreach (var button in buttons) button.Classes.Set("current", Equals(button.DataContext, model?.Model));
-        if (buttons.Any(button => button.IsFocused)) return;
-        (buttons.FirstOrDefault(b => b.Classes.Contains("current")) ?? buttons.FirstOrDefault())?.Focus();
+        if (model is null || buttons.Any(button => button.IsFocused)) return;
+        var row = MainViewModel.Same(model.Models, pointed?.Name, pointed?.Detail) ?? model.Model;
+        (buttons.FirstOrDefault(button => Equals(button.DataContext, row)) ?? buttons.FirstOrDefault())?.Focus();
     }, DispatcherPriority.Loaded);
 
     void OnModelClick(object? sender, RoutedEventArgs e)

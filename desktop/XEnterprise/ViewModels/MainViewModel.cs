@@ -238,11 +238,28 @@ public sealed partial class MainViewModel : ObservableObject
         Rebuild();
         ShowToast("Đã xoá “" + chat.DisplayTitle + "”.", "Hoàn tác", () =>
         {
+            // Vừa bị gỡ rỗng thì trên đĩa vẫn còn đủ, nên trả lại cả phần đó.
+            if (chat.IsEmpty) chat.PutBack();
             Track(chat);
             OnChatChanged(chat);
-            Current = chat;
+            Return(chat);
         });
     }
+
+    /// <summary>Quay lại hội thoại vừa được hoàn tác. Còn phần đã gỡ trước đó thì mời lấy lại tiếp.</summary>
+    void Return(ChatViewModel chat)
+    {
+        Current = chat;
+        FocusComposer?.Invoke();
+        if (chat.CanPutBack) OfferBack(chat, "Đã hoàn tác. Bấm lần nữa để lấy lại phần đã gỡ trước đó.");
+    }
+
+    void OfferBack(ChatViewModel chat, string text) => ShowToast(text, "Hoàn tác", () =>
+    {
+        if (!chat.CanPutBack) ShowToast("Hội thoại đã có câu hỏi mới hoặc câu trả lời mới, không trả lại câu cũ được.");
+        else if (chat.IsBusy) OfferBack(chat, "Đợi trả lời xong rồi bấm Hoàn tác.");
+        else if (chat.PutBack()) Return(chat);
+    });
 
     // ---- Model và kết nối ----
 
@@ -308,7 +325,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var found = await client.ListModelsAsync(settings.Server, CancellationToken.None);
             if (number != refreshing) return;
-            var chosen = found.FirstOrDefault(m => m.Name == (Model?.Name ?? settings.Model))
+            var chosen = Same(found, Model?.Name ?? settings.Model, Model?.Detail ?? settings.ModelDetail)
                 ?? found.FirstOrDefault(m => m.IsLoaded) ?? found.FirstOrDefault();
             if (!found.SequenceEqual(Models))
             {
@@ -332,11 +349,16 @@ public sealed partial class MainViewModel : ObservableObject
         NotifySend();
     }
 
+    /// <summary>Tìm lại một model. Hai bản nén có thể cùng tên, còn mã thì đổi khi model được nạp.</summary>
+    internal static ModelInfo? Same(IReadOnlyCollection<ModelInfo> models, string? name, string? detail) =>
+        models.FirstOrDefault(m => m.Name == name && m.Detail == detail) ?? models.FirstOrDefault(m => m.Name == name);
+
     [RelayCommand]
     public void PickModel(ModelInfo model)
     {
         Model = model;
         settings.Model = model.Name;
+        settings.ModelDetail = model.Detail;
         Save(storage.Save(settings));
         IsModelMenuOpen = false;
         NotifySend();
@@ -375,7 +397,11 @@ public sealed partial class MainViewModel : ObservableObject
         var chat = Current;
         string? problem = await chat.RegenerateAsync(settings.Server, model, settings.Instructions);
         // Hội thoại vừa bị xoá thì để nguyên thông báo có nút Hoàn tác.
-        if (problem is not null && chats.Contains(chat)) ShowToast("Vẫn giữ câu trả lời cũ. " + problem);
+        if (problem is not null && chats.Contains(chat))
+        {
+            if (chat.CanPutBack) OfferBack(chat, problem);
+            else ShowToast(problem);
+        }
         AfterAnswer(model, problem is not null || chat.Messages.LastOrDefault() is { HasNotice: true });
     }
 
@@ -393,15 +419,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool TryEditLast()
     {
-        var chat = Current;
-        if (chat.EditLast() is not { } takeBack) return false;
+        if (!Current.EditLast()) return false;
         FocusComposer?.Invoke();
-        ShowToast("Đã đưa câu hỏi về ô soạn, bỏ câu trả lời cũ.", "Hoàn tác", () =>
-        {
-            if (!takeBack()) { ShowToast("Hội thoại đã có câu hỏi mới, không trả lại câu cũ được."); return; }
-            Current = chat;
-            FocusComposer?.Invoke();
-        });
+        OfferBack(Current, "Đã đưa câu hỏi về ô soạn, bỏ câu trả lời cũ.");
         return true;
     }
 
@@ -499,9 +519,11 @@ public sealed partial class MainViewModel : ObservableObject
     // ---- Khung cửa sổ ----
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsToastOnTop))]
     public partial bool IsSidebarOpen { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsToastOnTop))]
     public partial bool IsNarrow { get; set; }
     public bool IsNarrowPaneOpen => IsNarrow && IsSidebarOpen;
     partial void OnIsNarrowChanged(bool value) => IsSidebarOpen = !value && settings.SidebarOpen;
@@ -559,8 +581,8 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasToast))]
     public partial string? Toast { get; set; }
     public bool HasToast => Toast is not null;
-    /// <summary>Ở Trò chuyện, đáy là ô soạn. Khi có lớp phủ thì mép trên lại là nút Đóng của lớp đó.</summary>
-    public bool IsToastOnTop => IsChat && !IsSettingsOpen && !IsHelpOpen;
+    /// <summary>Ở Trò chuyện, đáy là ô soạn. Khi có lớp phủ thì mép trên lại là nút Đóng hoặc ô tìm của lớp đó.</summary>
+    public bool IsToastOnTop => IsChat && !IsSettingsOpen && !IsHelpOpen && !IsNarrowPaneOpen;
     /// <summary>Nút của thông báo là để lấy lại việc vừa làm, không phải để xem hay mở thêm.</summary>
     public bool CanTakeBack => HasToast && ToastAction is "Hoàn tác" or "Sửa tiếp";
 

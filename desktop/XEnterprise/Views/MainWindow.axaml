@@ -109,7 +109,7 @@
           <Border Classes="sheet" Width="400" Padding="6" MaxHeight="420" Margin="32,8,32,44">
             <Panel>
               <ScrollViewer IsVisible="{Binding HasModel}">
-                <ItemsControl x:Name="ModelList" ItemsSource="{Binding Models}">
+                <ItemsControl x:Name="ModelList" ItemsSource="{Binding Models}" GotFocus="OnModelFocus">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="s:ModelInfo">
                       <Button Classes="row" Click="OnModelClick" Padding="12,9" AutomationProperties.Name="{Binding Name}">
@@ -134,7 +134,7 @@
         </Popup>
       </Grid>
 
-      <SplitView Grid.Row="1" x:Name="Split" IsPaneOpen="{Binding IsSidebarOpen}" OpenPaneLength="248"
+      <SplitView Grid.Row="1" x:Name="Split" IsPaneOpen="{Binding IsSidebarOpen, Mode=TwoWay}" OpenPaneLength="248"
                  PaneBackground="{DynamicResource Side}" DisplayMode="Inline" UseLightDismissOverlayMode="True">
         <SplitView.Styles>
           <Style Selector="SplitView:lightDismiss /template/ Rectangle#LightDismissLayer">
@@ -144,7 +144,7 @@
 
         <!-- Thanh bên -->
         <SplitView.Pane>
-          <Grid RowDefinitions="*,Auto">
+          <Grid x:Name="SidePane" RowDefinitions="*,Auto">
             <ScrollViewer IsVisible="{Binding IsFiles}" HorizontalScrollBarVisibility="Disabled">
               <ItemsControl x:Name="PlaceList" ItemsSource="{Binding Files.Places}" Margin="8,6,8,12">
                 <ItemsControl.DataTemplates>
@@ -236,7 +236,7 @@
     <v:SettingsView IsVisible="{Binding IsSettingsOpen}" x:Name="SettingsLayer" />
     <v:HelpView IsVisible="{Binding IsHelpOpen}" x:Name="HelpLayer" />
 
-    <Border x:Name="ToastCard" Classes="sheet" Classes.top="{Binding IsToastOnTop}" IsVisible="{Binding HasToast}" HorizontalAlignment="Center"
+    <Border x:Name="ToastCard" Classes="sheet" Classes.top="{Binding IsToastOnTop}" Classes.beside="{Binding IsSidebarOpen}" IsVisible="{Binding HasToast}" HorizontalAlignment="Center"
             Padding="16,8,8,8" AutomationProperties.LiveSetting="Polite">
       <Border.Styles>
         <Style Selector="Border#ToastCard">
@@ -247,12 +247,16 @@
           <Setter Property="VerticalAlignment" Value="Top" />
           <Setter Property="Margin" Value="24,60,24,0" />
         </Style>
+        <!-- Canh giữa phần trò chuyện, không lấn thanh bên. -->
+        <Style Selector="Border#ToastCard.top.beside">
+          <Setter Property="Margin" Value="272,60,24,0" />
+        </Style>
       </Border.Styles>
-      <StackPanel Orientation="Horizontal" Spacing="12" MinHeight="34">
+      <Grid ColumnDefinitions="*,Auto" MinHeight="34">
         <TextBlock Text="{Binding Toast}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460" Margin="0,0,8,0" />
-        <Button Classes="flat" Command="{Binding RunToastCommand}" Foreground="{DynamicResource Mint}" FontWeight="SemiBold"
+        <Button Grid.Column="1" Classes="flat" Margin="12,0,0,0" VerticalAlignment="Center" Command="{Binding RunToastCommand}" Foreground="{DynamicResource Mint}" FontWeight="SemiBold"
                 IsVisible="{Binding ToastAction, Converter={x:Static ObjectConverters.IsNotNull}}" Content="{Binding ToastAction}" />
-      </StackPanel>
+      </Grid>
     </Border>
   </Panel>
 </Window>

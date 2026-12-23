@@ -2,7 +2,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using Avalonia.VisualTree;
 using XEnterprise.Services;
 using XEnterprise.ViewModels;
 
@@ -15,26 +14,23 @@ public sealed partial class SettingsView : UserControl
     public SettingsView() => InitializeComponent();
 
     /// <summary>Mở đúng mục của trang đang đứng.</summary>
-    public void FocusFirst()
-    {
-        int section = Model?.Page switch { AppPage.Chat => 2, AppPage.Launch => 3, _ => 0 };
-        ScrollTo(section);
-        Index.Children[section].Focus();
-    }
+    public void FocusFirst() => Show(Model?.Page switch { AppPage.Chat => 2, AppPage.Launch => 3, _ => 0 });
 
-    void ScrollTo(int section)
+    void OnIndex(object? sender, RoutedEventArgs e) => Show(Index.Children.IndexOf((Control)sender!));
+
+    void Show(int section)
     {
         UpdateLayout();
+        // Tiêu điểm vào tiêu đề, không vào ô đầu: lăn chuột hay nhấn mũi tên trên ô đang có tiêu điểm là đổi thiết lập.
+        ((Panel)Sections.Children[section]).Children[0].Focus();
         // Không dùng BringIntoView: nó chỉ cuộn vừa đủ thấy, tiêu đề mục sẽ nằm sát mép dưới.
         Scroller.Offset = new(0, Sections.Children[section].Bounds.Y);
     }
 
-    void OnIndex(object? sender, RoutedEventArgs e)
+    void OnScrollKey(object? sender, KeyEventArgs e)
     {
-        int section = Index.Children.IndexOf((Control)sender!);
-        ScrollTo(section);
-        // Tab tiếp theo đi trong mục vừa chọn.
-        Sections.Children[section].GetVisualDescendants().OfType<Control>().FirstOrDefault(box => box is ComboBox or Slider or TextBox && box.IsEffectivelyEnabled)?.Focus();
+        // Trong các ô điều khiển, phím này là của ô đó.
+        if (e.Source is TextBlock) HelpView.ScrollByKey(Scroller, e);
     }
 
     void OnScroll(object? sender, ScrollChangedEventArgs e)

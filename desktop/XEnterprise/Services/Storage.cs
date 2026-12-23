@@ -55,6 +55,8 @@ public sealed class Settings
 {
     public string Server { get; set; } = LmStudioClient.DefaultServer;
     public string? Model { get; set; }
+    /// <summary>Phân biệt các bản nén cùng tên.</summary>
+    public string? ModelDetail { get; set; }
     public ThemeChoice Theme { get; set; } = ThemeChoice.Dark;
     public double TextSize { get; set; } = 15;
     public string Instructions { get; set; } = "";

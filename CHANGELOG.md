@@ -26,6 +26,8 @@
 
 ### Changed
 
+- Trang Trò chuyện không còn làm mất câu trả lời: sửa câu hỏi, tạo lại dở dang hay xoá hội thoại đều lấy lại được bằng Hoàn tác hoặc Ctrl+Z. Model đã chọn được giữ nguyên khi có hai bản nén cùng tên.
+- Ở ô tìm hội thoại và ô tìm dự án, ↑ ↓ đi giữa các kết quả. Mở một mục trong Cài đặt rồi lăn chuột hay nhấn mũi tên thì chỉ cuộn trang, không đổi thiết lập.
 - Trang Tệp không còn đứng hơn 20 giây khi máy có ổ mạng đang mất kết nối.
 - Các tool của hub trả mỗi câu trả lời một lần, không kèm bản JSON trùng và lược đồ đầu ra. `cad_query` trả JSON gọn.
 - `msg_inbox` và `handoff_read` có trần 6.000 ký tự, tăng bằng `max_chars`. Chỉ tin hiện trọn mới được đánh dấu đã đọc. Tin chưa đọc đứng trước.

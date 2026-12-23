@@ -18,7 +18,7 @@
       <c:Icon Data="{StaticResource IconSearch}" Margin="10,0,0,0" TextElement.Foreground="{DynamicResource InkFaint}" />
       <TextBox Grid.Column="1" x:Name="SearchBox" Classes="quiet" Text="{Binding Search}" Padding="10,8"
                PlaceholderText="Tìm hội thoại" t:TelexInput.Enabled="True"
-               AutomationProperties.Name="Tìm hội thoại" KeyDown="OnSearchKey" />
+               AutomationProperties.Name="Tìm hội thoại" />
       <TextBlock Grid.Column="2" Classes="key" Text="Ctrl+K" Margin="0,0,10,0"
                  IsVisible="{Binding !#SearchBox.IsFocused}" IsHitTestVisible="False" />
     </Grid>

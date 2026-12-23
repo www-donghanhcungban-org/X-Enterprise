@@ -7,7 +7,10 @@
              x:DataType="vm:MainViewModel"
              KeyboardNavigation.TabNavigation="Cycle">
   <UserControl.Styles>
+    <!-- Nhận tiêu điểm khi mở mục: phím cuộn được trang, Tab vào ô đầu của mục. -->
     <Style Selector="TextBlock.section">
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="IsTabStop" Value="False" />
       <Setter Property="Foreground" Value="{DynamicResource Mint}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Margin" Value="0,0,0,8" />
@@ -32,7 +35,7 @@
             <Button Classes="page" Content="X-Launch" Click="OnIndex" />
           </StackPanel>
         </Border>
-        <ScrollViewer Grid.Row="2" x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" ScrollChanged="OnScroll">
+        <ScrollViewer Grid.Row="2" x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" ScrollChanged="OnScroll" KeyDown="OnScrollKey">
           <StackPanel x:Name="Sections" Margin="28,0" Spacing="26" DataContext="{Binding Options}">
 
             <StackPanel>

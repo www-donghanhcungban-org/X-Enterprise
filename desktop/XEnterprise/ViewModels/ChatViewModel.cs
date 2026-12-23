@@ -98,8 +98,13 @@ public sealed partial class ChatViewModel : ObservableObject
 {
     readonly IChatClient client;
     CancellationTokenSource? running;
-    // Câu trả lời cũ trong lúc tạo lại, tới khi câu mới có chữ.
-    MessageViewModel[] replaced = [];
+    /// <summary>Một lần gỡ ở cuối hội thoại: câu hỏi cuối cùng câu trả lời của nó, hoặc chỉ câu trả lời khi tạo lại.</summary>
+    sealed record Removed(MessageViewModel[] Messages, string Draft)
+    {
+        public bool IsAnswer => !Messages[0].IsUser;
+    }
+    // Những lần gỡ còn lấy lại được, tới khi có câu hỏi mới.
+    readonly Stack<Removed> removed = [];
 
     public ChatViewModel(IChatClient client, StoredChat? saved = null)
     {
@@ -151,6 +156,7 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         text = text.Trim();
         if (text.Length == 0 || IsBusy) return;
+        removed.Clear();
         if (Title.Length == 0) Title = TitleFrom(text);
         Messages.Add(new MessageViewModel("user", text));
         await AnswerAsync(server, model, instructions);
@@ -170,44 +176,57 @@ public sealed partial class ChatViewModel : ObservableObject
         return cut;
     }
 
-    /// <summary>Hỏi lại câu cuối. Lượt mới không có chữ nào thì giữ câu trả lời cũ và trả về lý do.</summary>
+    /// <summary>
+    /// Hỏi lại câu cuối. Trả về lời báo khi lượt mới dở dang: không có chữ nào thì câu trả lời cũ đã về chỗ, có chữ thì
+    /// câu cũ còn lấy lại được bằng <see cref="PutBack"/>.
+    /// </summary>
     public async Task<string?> RegenerateAsync(string server, ModelInfo model, string instructions)
     {
         int at = LastQuestion();
         if (IsBusy || at < 0) return null;
         var old = CutFrom(at + 1);
-        if (old.Any(m => m.Answer.Length > 0)) replaced = old;
+        // Tạo lại lần nữa thì chỉ câu đang hiện là câu cũ.
+        if (IsAnswerRemoved) removed.Pop();
+        bool keep = old.Any(m => m.Answer.Length > 0);
+        if (keep) removed.Push(new(old, ""));
         await AnswerAsync(server, model, instructions);
-        bool failed = replaced.Length > 0 && Messages[^1].Answer.Length == 0;
-        replaced = [];
-        if (!failed) return null;
-        string reason = CutFrom(at + 1)[0].Notice ?? "Model chỉ suy nghĩ, không trả lời gì.";
-        foreach (var message in old) Messages.Add(message);
-        Changed?.Invoke(this);
-        return reason;
+        if (!keep) return null;
+        var answer = Messages[^1];
+        if (answer.Answer.Length == 0)
+        {
+            PutBack();
+            return "Vẫn giữ câu trả lời cũ. " + (answer.Notice ?? "Model chỉ suy nghĩ, không trả lời gì.");
+        }
+        if (answer.HasNotice) return "Câu trả lời mới chưa trọn. " + answer.Notice;
+        removed.Pop();
+        return null;
     }
 
-    /// <summary>
-    /// Đưa câu hỏi cuối về ô soạn để sửa, bỏ câu trả lời của nó. Trả về cách lấy lại, hoặc null khi không có gì để sửa.
-    /// Cách lấy lại trả false khi hội thoại đã đi tiếp.
-    /// </summary>
-    public Func<bool>? EditLast()
+    /// <summary>Đưa câu hỏi cuối về ô soạn để sửa, bỏ câu trả lời của nó. False khi không có gì để sửa.</summary>
+    public bool EditLast()
     {
         int at = LastQuestion();
-        if (IsBusy || at < 0) return null;
-        var taken = CutFrom(at);
-        string draft = Draft, question = taken[0].Text;
-        Draft = question;
+        if (IsBusy || at < 0) return false;
+        var cut = CutFrom(at);
+        removed.Push(new(cut, Draft));
+        Draft = cut[0].Text;
         Changed?.Invoke(this);
-        return () =>
-        {
-            if (IsBusy || Messages.Count != at) return false;
-            foreach (var message in taken) Messages.Add(message);
-            // Câu hỏi đã được sửa dở thì để nguyên chữ mới trong ô.
-            if (Draft == question) Draft = draft;
-            Changed?.Invoke(this);
-            return true;
-        };
+        return true;
+    }
+
+    public bool CanPutBack => removed.Count > 0;
+    bool IsAnswerRemoved => removed.TryPeek(out var last) && last.IsAnswer;
+
+    /// <summary>Lấy lại phần vừa gỡ. False khi đang trả lời hoặc không còn gì để lấy.</summary>
+    public bool PutBack()
+    {
+        if (IsBusy || !removed.TryPop(out var last)) return false;
+        if (last.IsAnswer) CutFrom(LastQuestion() + 1);
+        // Câu hỏi đã được sửa dở thì để nguyên chữ mới trong ô.
+        else if (Draft == last.Messages[0].Text) Draft = last.Draft;
+        foreach (var message in last.Messages) Messages.Add(message);
+        Changed?.Invoke(this);
+        return true;
     }
 
     public void Stop() => running?.Cancel();
@@ -274,7 +293,7 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         Id = Id, Title = Title, Updated = Updated,
         // Câu trả lời đang chạy được ghi khi xong. Đang tạo lại mà chưa có chữ mới thì ghi câu cũ.
-        Messages = [.. Messages.Where(m => !m.IsStreaming).Concat(Messages is [.., { IsStreaming: true, Answer.Length: 0 }] ? replaced : []).Select(m => m.Store())],
+        Messages = [.. Messages.Where(m => !m.IsStreaming).Concat(Messages is [.., { IsStreaming: true, Answer.Length: 0 }] && IsAnswerRemoved ? removed.Peek().Messages : []).Select(m => m.Store())],
     };
 
     public string ToMarkdown() => string.Join("\n\n", Messages.Where(m => m.Answer.Length > 0)

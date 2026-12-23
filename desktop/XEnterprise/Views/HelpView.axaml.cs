@@ -19,6 +19,7 @@ public sealed partial class HelpView : UserControl
             new("Trang Tệp, Trò chuyện, Studio, X-Launch", "Ctrl+Shift+E, A, G, L"),
             new("Hoàn tác, khi thông báo có nút Hoàn tác", "Ctrl+Z"),
             new("Từ ô tìm sang kết quả đầu", "Enter hoặc ↓"),
+            new("Đi giữa các kết quả tìm", "↑, ↓"),
             new("Đóng lớp đang mở", "Esc"),
             new("Bật hoặc tắt gõ tiếng Việt", "Ctrl+Space"),
             new("Đổi từ vừa gõ về phím gốc và ngược lại", "F9"),
@@ -75,15 +76,17 @@ public sealed partial class HelpView : UserControl
         Scroller.Focus();
     }
 
-    // ScrollViewer chỉ tự xử lý PageUp và PageDown.
-    void OnScrollKey(object? sender, KeyEventArgs e)
+    void OnScrollKey(object? sender, KeyEventArgs e) => ScrollByKey(Scroller, e);
+
+    /// <summary>ScrollViewer chỉ tự xử lý PageUp và PageDown.</summary>
+    internal static void ScrollByKey(ScrollViewer view, KeyEventArgs e)
     {
         switch (e.Key)
         {
-            case Key.Down: Scroller.LineDown(); break;
-            case Key.Up: Scroller.LineUp(); break;
-            case Key.Home: Scroller.ScrollToHome(); break;
-            case Key.End: Scroller.ScrollToEnd(); break;
+            case Key.Down: view.LineDown(); break;
+            case Key.Up: view.LineUp(); break;
+            case Key.Home: view.ScrollToHome(); break;
+            case Key.End: view.ScrollToEnd(); break;
             default: return;
         }
         e.Handled = true;

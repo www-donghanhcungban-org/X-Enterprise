@@ -10,7 +10,11 @@ namespace XEnterprise.Launch;
 /// <summary>Danh sách dự án ở thanh bên.</summary>
 public sealed partial class ProjectList : UserControl
 {
-    public ProjectList() => InitializeComponent();
+    public ProjectList()
+    {
+        InitializeComponent();
+        SearchKeys.Link(ProjectSearch, Results);
+    }
 
     /// <summary>Đã chọn xong ở đây, tiêu điểm chuyển sang trang bên cạnh.</summary>
     public event EventHandler? Picked;
@@ -19,8 +23,6 @@ public sealed partial class ProjectList : UserControl
     static ProjectRow? RowOf(object? sender) => (sender as StyledElement)?.DataContext as ProjectRow;
 
     public void FocusSearch() => Dispatcher.UIThread.Post(() => { ProjectSearch.Focus(); ProjectSearch.SelectAll(); });
-
-    void OnSearchKey(object? sender, KeyEventArgs e) => SearchKeys.ToResults(e, ProjectSearch, Results);
 
     void OnAdd(object? sender, RoutedEventArgs e) => Picked?.Invoke(this, EventArgs.Empty);
 

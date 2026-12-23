@@ -201,6 +201,141 @@ public class FrameTests
             new Storage(host.Folder).Save(new StoredChat { Title = title, Messages = [new() { Text = title }] });
     });
 
+    [Fact]
+    public Task Arrows_walk_through_the_conversations_found() => Host.Run(host =>
+    {
+        string Here() => (Focused(host) as Button)?.DataContext is ChatViewModel chat ? chat.Title : "";
+        host.Press(Key.K, RawInputModifiers.Control);
+        host.Type("ho");
+        foreach (string title in new[] { "Hồ ba", "Hồ hai", "Hồ một", "Hồ một" })
+        {
+            host.Press(Key.Down);
+            Assert.Equal(title, Here());
+        }
+        host.Press(Key.Up);
+        Assert.Equal("Hồ hai", Here());
+        // Đang ở nút Đổi tên của một dòng thì mũi tên vẫn đi từ dòng đó.
+        host.Press(Key.Tab);
+        Assert.Equal("Đổi tên", AutomationProperties.GetName((Button)Focused(host)!));
+        host.Press(Key.Up);
+        Assert.Equal("Hồ ba", Here());
+        host.Press(Key.Up);
+        Assert.True(host.Find<TextBox>("SearchBox").IsFocused);
+        Assert.Equal("ho", host.Model.Search);
+        // Trong ô đổi tên, mũi tên là của ô đó.
+        host.Press(Key.Down);
+        host.Press(Key.Tab);
+        host.Press(Key.Enter);
+        Assert.True(host.Model.IsRenaming);
+        host.Press(Key.Down);
+        Assert.True(host.Model.IsRenaming);
+    }, prepare: host =>
+    {
+        int week = 1;
+        foreach (string title in new[] { "Hồ một", "Hồ hai", "Hồ ba" })
+            new Storage(host.Folder).Save(new StoredChat { Title = title, Updated = DateTimeOffset.UtcNow.AddDays(7 * week++ - 30), Messages = [new() { Text = title }] });
+    });
+
+    [Fact]
+    public Task Arrows_walk_through_the_projects_found() => Host.Run(host =>
+    {
+        host.Press(Key.K, RawInputModifiers.Control);
+        host.Press(Key.Down);
+        var first = Focused(host);
+        host.Press(Key.Down);
+        Assert.IsType<ProjectRow>((Focused(host) as Button)?.DataContext);
+        Assert.NotSame(first, Focused(host));
+        host.Press(Key.Up);
+        Assert.Same(first, Focused(host));
+        host.Press(Key.Up);
+        Assert.True(host.Find<TextBox>("ProjectSearch").IsFocused);
+    }, prepare: SeedProjects, page: AppPage.Launch);
+
+    // ---- Thanh bên ----
+
+    static void SeedLongChat(Host host) => new Storage(host.Folder).Save(new StoredChat
+    {
+        Title = "Soạn email xin gia hạn hồ sơ tầng 6 gửi chủ đầu tư, kèm bảng khối lượng ống gió đã sửa theo góp ý", Messages = [new() { Text = "Một" }],
+    });
+
+    [Fact]
+    public Task A_message_never_covers_the_open_sidebar() => Host.Run(async host =>
+    {
+        host.Press(Key.B, RawInputModifiers.Control);
+        await Task.Delay(400, TestContext.Current.CancellationToken);
+        Click(host, Named(host, "Xoá"));
+        Assert.StartsWith("Đã xoá", host.Model.Toast);
+        host.Shot("frame-narrow-toast-sidebar");
+        Click(host, host.Find<TextBox>("SearchBox"));
+        Assert.True(host.Find<TextBox>("SearchBox").IsFocused);
+        Assert.True(host.Model.HasToast);
+        Click(host, Named(host, "Hội thoại mới"));
+        Assert.False(host.Model.IsSidebarOpen);
+        // Thanh bên đóng lại thì đáy là ô soạn.
+        var card = host.Find<Border>("ToastCard");
+        Assert.True(Top(host, card) + card.Bounds.Height < Top(host, host.Composer));
+    }, width: 600, height: 720, prepare: SeedLongChat);
+
+    [Fact]
+    public Task A_message_stays_beside_a_fixed_sidebar() => Host.Run(host =>
+    {
+        Click(host, Named(host, "Xoá"));
+        host.Shot("frame-860-toast");
+        var card = host.Find<Border>("ToastCard");
+        // Dòng chữ dài nhất cũng không được đẩy nút ra khỏi thẻ.
+        host.Model.ShowToast(new string('m', 120), "Hoàn tác", () => { });
+        Host.Settle();
+        Assert.True(card.TranslatePoint(default, host.Window)!.Value.X >= 248);
+        Assert.True(card.TranslatePoint(new(card.Bounds.Width, 0), host.Window)!.Value.X <= host.Window.Bounds.Width);
+        var undo = Named(host, "Hoàn tác");
+        Assert.True(undo.TranslatePoint(new(undo.Bounds.Width, 0), host.Window)!.Value.X <= card.TranslatePoint(new(card.Bounds.Width, 0), host.Window)!.Value.X);
+    }, width: 860, height: 720, prepare: SeedLongChat);
+
+    [Fact]
+    public Task Clicking_beside_the_sidebar_really_closes_it() => Host.Run(async host =>
+    {
+        host.Type("mootj");
+        host.Press(Key.Enter);
+        await Host.Until(() => host.Chat.Requests.Count == 1);
+        var split = host.Find<SplitView>("Split");
+        for (int i = 0; i < 2; i++)
+        {
+            host.Press(Key.K, RawInputModifiers.Control);
+            await Task.Delay(400, TestContext.Current.CancellationToken);
+            Assert.True(split.IsPaneOpen);
+            Assert.True(host.Find<TextBox>("SearchBox").IsFocused);
+            host.Window.MouseDown(new(500, 400), MouseButton.Left);
+            host.Window.MouseUp(new(500, 400), MouseButton.Left);
+            Host.Settle();
+            Assert.False(split.IsPaneOpen);
+            Assert.False(host.Model.IsSidebarOpen);
+            // Chữ gõ tiếp không được rơi vào ô tìm đang khuất.
+            Assert.True(host.Composer.IsFocused);
+        }
+        host.Press(Key.Escape);
+        await Host.Until(() => !host.Model.Current.IsBusy);
+    }, width: 600, height: 720);
+
+    [Fact]
+    public Task Undo_behind_the_settings_keeps_the_focus_out_of_the_page() => Host.Run(async host =>
+    {
+        host.Type("mootj");
+        host.Press(Key.Enter);
+        await Host.Until(() => host.Chat.Requests.Count == 1);
+        host.Chat.Say("A");
+        host.Chat.End();
+        await Host.Until(() => !host.Model.Current.IsBusy);
+        host.Press(Key.Up);
+        host.Press(Key.OemComma, RawInputModifiers.Control);
+        host.Press(Key.Z, RawInputModifiers.Control);
+        Assert.Equal(2, host.Model.Current.Messages.Count);
+        Assert.True(host.Model.IsSettingsOpen);
+        host.Type("xyz");
+        Assert.Equal("", host.Model.Current.Draft);
+        host.Press(Key.Escape);
+        Assert.True(host.Composer.IsFocused);
+    });
+
     // ---- Cài đặt và phím tắt ----
 
     static string Section(Host host) => host.Find<SettingsView>("SettingsLayer").GetVisualDescendants().OfType<Button>()
@@ -223,6 +358,48 @@ public class FrameTests
             var title = layer.GetVisualDescendants().OfType<TextBlock>().First(text => text.Classes.Contains("section") && text.Text == name);
             Assert.InRange(Top(host, title) - Top(host, scroller), 0, 8);
         }
+    }, page: page, prepare: SeedProjects);
+
+    [Fact]
+    public Task Reading_on_after_the_index_never_changes_a_setting() => Host.Run(host =>
+    {
+        host.Press(Key.OemComma, RawInputModifiers.Control);
+        var layer = host.Find<SettingsView>("SettingsLayer");
+        var scroller = layer.GetVisualDescendants().OfType<ScrollViewer>().First(view => view.Name == "Scroller");
+        var options = host.Model.Options;
+        (int, int, double, int) Now() => (options.ThemeIndex, options.TypingIndex, options.TextSize, host.Model.Launch.TerminalIndex);
+        var before = Now();
+        foreach (var (name, first) in new[] { ("Chung", "Chủ đề"), ("Gõ tiếng Việt", "Bộ gõ X-Typing"), ("Trò chuyện", "Cỡ chữ hội thoại"), ("X-Launch", "Mở lệnh trong") })
+        {
+            void Index() => Click(host, layer.GetVisualDescendants().OfType<Button>().First(button => button.Content as string == name));
+            Index();
+            var box = layer.GetVisualDescendants().OfType<Control>().First(control => AutomationProperties.GetName(control) == first);
+            host.Window.MouseWheel(box.TranslatePoint(new(20, box.Bounds.Height / 2), host.Window)!.Value, new(0, -1));
+            Host.Settle();
+            Assert.Equal(before, Now());
+            Index();
+            double from = scroller.Offset.Y;
+            host.Press(Key.Down);
+            if (name != "X-Launch") Assert.True(scroller.Offset.Y > from);
+            foreach (var key in new[] { Key.PageDown, Key.Up, Key.End, Key.Home, Key.Down }) host.Press(key);
+            Assert.Equal(before, Now());
+        }
+    }, prepare: SeedProjects);
+
+    [Theory]
+    [InlineData(AppPage.Launch, "Mở lệnh trong", "X-Launch")]
+    [InlineData(AppPage.Chat, "Cỡ chữ hội thoại", "Trò chuyện")]
+    [InlineData(AppPage.Files, "Chủ đề", "Chung")]
+    public Task Tab_goes_on_inside_the_section_just_opened(AppPage page, string first, string section) => Host.Run(host =>
+    {
+        host.Press(Key.OemComma, RawInputModifiers.Control);
+        host.Press(Key.Tab);
+        Assert.Equal(first, AutomationProperties.GetName((Control)Focused(host)!));
+        Assert.Equal(section, Section(host));
+        Click(host, Named(host, "Gõ tiếng Việt"));
+        host.Press(Key.Tab);
+        Assert.Equal("Bộ gõ X-Typing", AutomationProperties.GetName((Control)Focused(host)!));
+        Assert.Equal("Gõ tiếng Việt", Section(host));
     }, page: page, prepare: SeedProjects);
 
     [Fact]
