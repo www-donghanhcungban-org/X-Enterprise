@@ -65,6 +65,53 @@ public class FrameTests
         await Host.Until(() => !host.Model.HasToast);
     });
 
+    /// <summary>Câu báo của trang dưới không nổi lên lớp phủ. Có nút lấy lại, hay là lời cảnh báo khi thoát, thì vẫn ở lại.</summary>
+    [Theory]
+    [InlineData(Key.OemComma, RawInputModifiers.Control)]
+    [InlineData(Key.F1, RawInputModifiers.None)]
+    public Task Opening_a_layer_drops_an_old_message(Key key, RawInputModifiers modifiers) => Host.Run(host =>
+    {
+        host.Model.ShowToast("Chưa cài trong Linux: Codex.");
+        host.Press(key, modifiers);
+        Assert.False(host.Model.HasToast);
+        // Câu báo sinh ra trong lớp phủ thì hiện như thường, và đóng lớp phủ không làm mất nó.
+        host.Model.ShowToast("Đã xuất danh sách.");
+        host.Press(key, modifiers);
+        Assert.True(host.Model.HasToast);
+        host.Model.ShowToast("Đã xoá.", "Hoàn tác", () => { });
+        host.Press(key, modifiers);
+        Assert.True(host.Model.HasToast);
+        host.Press(key, modifiers);
+        host.Model.HoldToast("Đang tải kho mã. Đóng lần nữa nếu vẫn muốn thoát.");
+        host.Press(key, modifiers);
+        Assert.True(host.Model.HasToast);
+    });
+
+    /// <summary>Trang đã nói vì sao chưa có model, nên danh sách model không nhắc lại nguyên câu.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task A_model_problem_is_told_once(bool started) => Host.Run(async host =>
+    {
+        await Host.Until(() => host.Model.IsOnline);
+        if (started)
+        {
+            host.Type("mootj");
+            host.Press(Key.Enter);
+            await Host.Until(() => host.Chat.Requests.Count == 1);
+            host.Chat.End();
+            await Host.Until(() => !host.Model.Current.IsBusy);
+        }
+        host.Chat.Problem = "LM Studio đang yêu cầu mã truy cập.";
+        host.Chat.Unreachable = false;
+        await host.Model.RefreshModelsAsync();
+        host.Model.IsModelMenuOpen = true;
+        Host.Settle();
+        var told = host.Window.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible && text.Text?.Contains(host.Chat.Problem, StringComparison.Ordinal) == true);
+        Assert.Single(told);
+        Assert.Equal(2, host.Window.GetVisualDescendants().OfType<Button>().Count(button => button.IsEffectivelyVisible && button.Content as string == "Thử lại"));
+    });
+
     [Fact]
     public Task Undo_key_only_takes_back_and_never_opens_things() => Host.Run(host =>
     {

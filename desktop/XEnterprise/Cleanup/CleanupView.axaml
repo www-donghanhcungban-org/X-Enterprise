@@ -17,7 +17,7 @@
                   <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Name}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                     <TextBlock Classes="faint" Text="{Binding Detail}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Note}" FontSize="12.5" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" IsVisible="{Binding HasNote}" />
+                    <TextBlock Classes="warn" Text="{Binding Note}" TextWrapping="Wrap" IsVisible="{Binding HasNote}" />
                   </StackPanel>
                   <TextBlock Grid.Column="2" Classes="soft" Text="{Binding SizeText}" Margin="16,0,0,0" VerticalAlignment="Center" />
                 </Grid>
@@ -67,13 +67,13 @@
         <Grid ColumnDefinitions="*,Auto,Auto,Auto" IsVisible="{Binding !IsAsking}">
           <TextBlock Text="{Binding ChosenText}" VerticalAlignment="Center" TextWrapping="Wrap" />
           <Button Grid.Column="1" Classes="flat" Content="Bỏ chọn" Command="{Binding ChooseCommand}"><Button.CommandParameter><x:Boolean>False</x:Boolean></Button.CommandParameter></Button>
-          <Button Grid.Column="2" Classes="flat" Content="Chọn mục an toàn" Command="{Binding ChooseCommand}" ToolTip.Tip="Bỏ qua các dòng có ghi chú màu vàng"><Button.CommandParameter><x:Boolean>True</x:Boolean></Button.CommandParameter></Button>
+          <Button Grid.Column="2" Classes="flat" Content="Chọn mục an toàn" Command="{Binding ChooseCommand}" ToolTip.Tip="Bỏ qua các dòng có cảnh báo"><Button.CommandParameter><x:Boolean>True</x:Boolean></Button.CommandParameter></Button>
           <Button Grid.Column="3" Classes="main" x:Name="AskButton" Content="Xoá…" Command="{Binding AskCommand}" Margin="8,0,0,0" />
         </Grid>
         <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding IsAsking}">
           <StackPanel Spacing="3" VerticalAlignment="Center" AutomationProperties.LiveSetting="Assertive">
             <TextBlock Text="{Binding Question}" FontWeight="Medium" TextWrapping="Wrap" />
-            <TextBlock x:Name="AskWarning" Text="{Binding Warning}" FontSize="12.5" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" IsVisible="{Binding Warning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock x:Name="AskWarning" Classes="warn" Text="{Binding Warning}" TextWrapping="Wrap" IsVisible="{Binding Warning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Classes="faint" Text="{Binding Aftermath}" TextWrapping="Wrap" />
           </StackPanel>
           <!-- Ngược với các chân trang khác: nút Thôi nằm đúng chỗ nút Xoá… vừa bấm, để bấm đúp không xoá mất gì.

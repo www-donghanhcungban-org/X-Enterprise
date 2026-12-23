@@ -41,6 +41,12 @@
         </DataTemplate>
       </Setter>
     </Style>
+    <!-- Ô đổi tên trong lưới: gõ ngay chỗ ghi tên dưới ảnh, tên dài thì xuống dòng. -->
+    <Style Selector="TextBox.tile">
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,Auto,*">
     <!-- Có hai khung thì mỗi khung ghi tên thư mục của mình; khung đang dùng có màu. -->
@@ -98,8 +104,8 @@
 
       <Popup x:Name="RenamePopup" Placement="AnchorAndGravity" PlacementAnchor="TopLeft" PlacementGravity="BottomRight"
              IsLightDismissEnabled="True" Closed="OnRenameClosed">
-        <Border Classes="sheet" Padding="4">
-          <TextBox x:Name="RenameBox" Classes="field" Width="340" Padding="9,6" MaxLength="255" t:TelexInput.Enabled="True"
+        <Border Classes="sheet" BorderThickness="0" CornerRadius="8">
+          <TextBox x:Name="RenameBox" Classes="field" MinHeight="34" Padding="9,6" VerticalContentAlignment="Center" MaxLength="255" t:TelexInput.Enabled="True"
                    AutomationProperties.Name="Tên mới" KeyDown="OnRenameKey" LostFocus="OnRenameLostFocus" />
         </Border>
       </Popup>

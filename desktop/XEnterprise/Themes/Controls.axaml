@@ -72,6 +72,12 @@
     <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
     <Setter Property="FontSize" Value="12.5" />
   </Style>
+  <!-- Cảnh báo cỡ nhỏ nằm giữa các dòng faint: chữ đậm hơn để không lẫn với chúng ở chủ đề sáng. -->
+  <Style Selector="TextBlock.warn">
+    <Setter Property="Foreground" Value="{DynamicResource Warn}" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
   <Style Selector="TextBlock.key">
     <Setter Property="Foreground" Value="{DynamicResource InkFaint}" />
     <Setter Property="FontSize" Value="12" />
@@ -218,6 +224,15 @@
     </Setter>
   </Style>
 
+  <!-- Chữ đang bôi chọn. Fluent đổi nền sang màu nhấn mà giữ màu chữ cũ, nên không đọc được. -->
+  <Style Selector="TextBox">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Mint}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource OnMint}" />
+  </Style>
+  <Style Selector="SelectableTextBlock">
+    <Setter Property="SelectionBrush" Value="{DynamicResource Mint}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource OnMint}" />
+  </Style>
   <!-- Ô nhập. Fluent làm mờ chữ gợi ý thêm một lần, khiến nó dưới mức đọc được;
        cần :empty vì giá trị đặt trong khuôn thắng một style thường. -->
   <Style Selector="TextBox:empty /template/ TextBlock#PART_Placeholder">
@@ -319,11 +334,13 @@
     <Setter Property="BorderThickness" Value="0,1,0,0" />
     <Setter Property="Padding" Value="0,8" />
   </Style>
-  <!-- Chân trang giữ nút chính, luôn thấy khi nội dung phía trên cuộn -->
+  <!-- Chân trang giữ nút chính, luôn thấy khi nội dung phía trên cuộn.
+       Chân thanh bên và thanh trạng thái cùng kiểu, để chân một hàng cao bằng nhau và đường kẻ liền một vệt. -->
   <Style Selector="Border.footer">
     <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
-    <Setter Property="Padding" Value="28,12" />
+    <Setter Property="Padding" Value="28,7" />
+    <Setter Property="MinHeight" Value="48" />
   </Style>
 
   <!-- Thẻ nổi trên trang: danh sách model, lệnh, cài đặt, thông báo -->
@@ -416,14 +433,6 @@
   <Style Selector="Border.tab TextBlock">
     <Setter Property="Margin" Value="11,0,8,0" />
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-  </Style>
-  <!-- Tab hẹp: vài chữ đầu hơn là “…”, và không có nút đóng nằm ngay chỗ bấm để chuyển tab. -->
-  <Style Selector="Border.tab.tight:not(.current) TextBlock">
-    <Setter Property="Margin" Value="7,0,2,0" />
-    <Setter Property="TextTrimming" Value="None" />
-  </Style>
-  <Style Selector="Border.tab.tight:not(.current) Button.close">
-    <Setter Property="IsVisible" Value="False" />
   </Style>
 
   <!-- Trang Tệp -->

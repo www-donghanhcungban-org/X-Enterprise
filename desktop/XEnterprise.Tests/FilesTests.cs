@@ -361,17 +361,65 @@ public class FilesTests
     });
 
     [Fact]
-    public Task Many_tabs_shrink_and_stay_inside_the_window() => Run((host, _) =>
+    public Task Many_tabs_stay_readable_and_the_strip_scrolls() => Run((host, _) =>
     {
-        for (int i = 0; i < 11; i++) host.Model.Files.NewTab();
+        var files = host.Model.Files;
+        for (int i = 0; i < 11; i++) files.NewTab();
         Host.Settle();
+        var strip = host.Find<ItemsControl>("Tabs");
+        Border[] Tabs() => [.. strip.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("tab"))];
+        Rect Place(int index) => new(strip.ContainerFromIndex(index)!.TranslatePoint(default, strip)!.Value, strip.ContainerFromIndex(index)!.Bounds.Size);
+        void AssertWhole(int index) => Assert.True(Place(index).Left >= -0.5 && Place(index).Right <= strip.Bounds.Width + 0.5, $"tab {index} ở {Place(index)}, dải rộng {strip.Bounds.Width}");
+        Assert.Equal(12, Tabs().Length);
+        // Tên ngắn như “Máy này” hiện đủ, tab đang xem còn chỗ cho nút đóng.
+        Assert.All(Tabs(), tab => Assert.True(tab.GetVisualDescendants().OfType<TextBlock>().First().Bounds.Width >= 80, $"{tab.Bounds.Width}"));
+        Assert.True(Tabs().Single(tab => tab.Classes.Contains("current")).Bounds.Width >= 130, "Tab đang xem không đủ chỗ cho tên");
+        // Nút “+” vẫn trọn trong thanh.
         var bar = host.Find<Control>("TabBar");
-        var tabs = host.Find<ItemsControl>("Tabs").GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("tab")).ToArray();
-        Assert.Equal(12, tabs.Length);
-        double right = tabs.Max(tab => tab.TranslatePoint(new Point(tab.Bounds.Width, 0), host.Window)!.Value.X);
-        Assert.True(right <= bar.TranslatePoint(new Point(bar.Bounds.Width, 0), host.Window)!.Value.X, "Tab tràn khỏi thanh trên");
-        Assert.True(tabs.Min(tab => tab.Bounds.Width) >= 34);
-        Assert.True(tabs.Single(tab => tab.Classes.Contains("current")).Bounds.Width >= 130, "Tab đang xem không đủ chỗ cho tên");
+        var plus = bar.GetVisualDescendants().OfType<Button>().Single(button => Avalonia.Automation.AutomationProperties.GetName(button) == "Tab mới");
+        Assert.True(plus.TranslatePoint(new Point(plus.Bounds.Width, 0), bar)!.Value.X <= bar.Bounds.Width);
+
+        // Tab đang xem luôn thấy trọn, chuyển bằng phím hay mở cũng vậy.
+        AssertWhole(files.Tabs.IndexOf(files.Current));
+        foreach (int index in new[] { 0, 11, 5 }) { files.Activate(files.Tabs[index]); Host.Settle(); AssertWhole(index); }
+
+        // Lăn chuột cuộn dải, dừng ở hai đầu.
+        void Wheel(double by) { host.Window.MouseWheel(strip.TranslatePoint(new Point(60, 20), host.Window)!.Value, new Vector(0, by)); Host.Settle(); }
+        for (int i = 0; i < 40; i++) Wheel(1);
+        Assert.Equal(0, Place(0).Left, 0.5);
+        for (int i = 0; i < 40; i++) Wheel(-1);
+        Assert.Equal(strip.Bounds.Width, Place(11).Right, 0.5);
+        // Đóng tab nền khi đang cuộn thì dải không nhảy về tab đang xem.
+        files.CloseTab(files.Tabs[10]);
+        Host.Settle();
+        Assert.Equal(strip.Bounds.Width, Place(10).Right, 0.5);
+        Assert.True(Place(5).Left < 0);
+        // Đủ chỗ trở lại thì không còn khoảng lệch.
+        while (files.Tabs.Count > 2) files.CloseTab(files.Tabs[^1]);
+        Host.Settle();
+        Assert.Equal(0, Place(0).Left, 0.5);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Kéo tab tới mép thì dải cuộn theo, tab đang kéo luôn trong tầm nhìn.</summary>
+    [Fact]
+    public Task Dragging_a_tab_past_the_edge_scrolls_the_strip() => Run((host, _) =>
+    {
+        var files = host.Model.Files;
+        for (int i = 0; i < 11; i++) files.NewTab();
+        files.Activate(files.Tabs[0]);
+        Host.Settle();
+        var first = files.Current;
+        var strip = host.Find<ItemsControl>("Tabs");
+        var from = strip.TranslatePoint(new Point(60, 20), host.Window)!.Value;
+        host.Window.MouseDown(from, MouseButton.Left);
+        double end = strip.Bounds.Width + 70;
+        for (double x = 60; x < end; x += 15) { host.Window.MouseMove(from.WithX(from.X - 60 + x)); Host.Settle(); }
+        for (int i = 0; i < 30; i++) { host.Window.MouseMove(from.WithX(from.X - 60 + end + i % 2)); Host.Settle(); }
+        Assert.Same(first, files.Tabs[^1]);
+        var last = strip.ContainerFromIndex(11)!;
+        Assert.Equal(strip.Bounds.Width, last.TranslatePoint(new Point(last.Bounds.Width, 0), strip)!.Value.X, 0.5);
+        host.Window.MouseUp(from.WithX(from.X - 60 + end), MouseButton.Left);
         return Task.CompletedTask;
     });
 
@@ -432,7 +480,8 @@ public class FilesTests
         for (int i = 0; i < 11; i++) files.NewTab();
         Host.Settle();
         var strip = host.Find<ItemsControl>("Tabs");
-        Assert.True(strip.ContainerFromIndex(3)!.Bounds.Width < 72);
+        for (int i = 0; i < 40; i++) host.Window.MouseWheel(strip.TranslatePoint(new Point(60, 20), host.Window)!.Value, new Vector(0, 1));
+        Host.Settle();
         Click(host, strip.ContainerFromIndex(3)!);
         Assert.Equal((12, 3), (files.Tabs.Count, files.Tabs.IndexOf(files.Current)));
         // Tab đang xem đủ rộng nên vẫn có nút đóng.
@@ -868,19 +917,23 @@ public class FilesTests
         host.Find<ListBox>("List").GetRealizedContainers().OfType<ListBoxItem>().FirstOrDefault(row => (row.DataContext as FileItem)?.Name == name);
 
     /// <summary>
-    /// Ô đổi tên phải nằm ngang dòng của tệp, hoặc ngang chỗ ghi tên dưới ảnh. Gần mép phải cửa sổ thì ô mở sang trái.
+    /// Ô đổi tên nằm đè đúng tên tệp: ở danh sách thì chữ trong ô trùng chỗ với tên, ở lưới thì ô nằm gọn trong thẻ.
     /// Dòng bị mép trên danh sách che một phần thì ô dừng ở mép đó.
     /// </summary>
     static void AssertBoxOn(Host host, string name)
     {
         Assert.True(RenamePopup(host).IsOpen);
+        Rect On(Control control) => new(control.TranslatePoint(default, host.Window)!.Value, control.Bounds.Size);
+        bool tiles = host.Model.Files.Tiles;
         var row = RowOf(host, name)!;
-        var box = RenamePopup(host).Child!;
-        var file = row.TranslatePoint(new Point(0, host.Model.Files.Tiles ? XEnterprise.Controls.TilePanel.NameTop : 0), host.Window)!.Value;
-        var at = box.TranslatePoint(default, host.Window)!.Value;
-        bool fromLeft = Math.Abs(at.X - file.X) < 2, toRight = Math.Abs(at.X + box.Bounds.Width - file.X - row.Bounds.Width) < 2;
-        double top = Math.Max(file.Y, host.Find<ListBox>("List").TranslatePoint(default, host.Window)!.Value.Y);
-        Assert.True((fromLeft || toRight) && Math.Abs(top - at.Y) < 2, $"tệp ở {file}, ô ở {at}");
+        var words = row.GetVisualDescendants().OfType<Control>().First(control => tiles ? control is XEnterprise.Controls.TileName : control is TextBlock);
+        var box = (TextBox)((Border)RenamePopup(host).Child!).Child!;
+        Rect card = On(row), label = On(words), frame = On(box), typed = On(box.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.TextPresenter>().Single());
+        string where = $"thẻ ở {card}, tên ở {label}, ô ở {frame}, chữ ở {typed}";
+        Assert.True(frame.Left >= card.Left - 1 && frame.Right <= card.Right + 1, where);
+        Assert.True(tiles ? Math.Abs(frame.Center.X - label.Center.X) < 1 : Math.Abs(typed.Left - label.Left) < 1, where);
+        double off = tiles ? typed.Top - label.Top : typed.Center.Y - label.Center.Y;
+        Assert.True(Math.Abs(off) < 2 || off > 0 && Math.Abs(frame.Top - On(host.Find<ListBox>("List")).Top) < 2, where);
     }
 
     static async Task Many(Host host, string root, bool tiles)
@@ -942,6 +995,22 @@ public class FilesTests
         host.Press(Key.Enter);
         await Host.Until(() => Names(host).Contains("nua.txt"));
         Assert.False(File.Exists(Path.Combine(root, name)));
+    });
+
+    /// <summary>Tên dài trong lưới thì ô xuống dòng ngay trong thẻ, không tràn sang thẻ bên.</summary>
+    [Fact]
+    public Task A_long_name_wraps_inside_its_tile() => Run(async (host, root) =>
+    {
+        const string name = "a biên bản họp giao ban tuần 51 về tiến độ lắp đặt ống gió.docx";
+        File.WriteAllText(Path.Combine(root, name), "");
+        host.Model.Files.Tiles = true;
+        await host.Model.Files.RefreshAsync();
+        await Loaded(host);
+        Host.Settle();
+        await BeginRename(host, name);
+        AssertBoxOn(host, name);
+        Assert.InRange(RenamePopup(host).Child!.Bounds.Height, 50, 140);
+        host.Shot("tep-doi-ten-dai");
     });
 
     /// <summary>Tệp ra khỏi khung nhìn thì danh sách cuộn lại tới nó. Đóng ô giữa lúc gõ thì phím kế tiếp thành lệnh của danh sách.</summary>

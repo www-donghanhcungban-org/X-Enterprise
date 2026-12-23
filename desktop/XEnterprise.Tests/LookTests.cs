@@ -77,6 +77,45 @@ public class LookTests
         host.Shot("smallest-studio");
     }, width: 560, height: 480, page: AppPage.Studio);
 
+    /// <summary>Đường kẻ chân thanh bên và chân trang là một đường liền, ở mọi trang có chân một hàng.</summary>
+    [Fact]
+    public Task Footers_share_one_line() => Host.Run(async host =>
+    {
+        void Look(string where, bool footer = true)
+        {
+            Host.Settle();
+            var tops = host.Window.GetVisualDescendants().OfType<Border>().Where(b => b.IsEffectivelyVisible && b.BorderThickness == new Thickness(0, 1, 0, 0) && b.Bounds.Height > 30 && !b.Classes.Contains("item"))
+                .Select(b => b.TranslatePoint(default, host.Window)!.Value.Y).ToArray();
+            Assert.True(tops.Length == (footer ? 2 : 1) && tops.Distinct().Count() == 1, $"{where}: {string.Join(", ", tops)}");
+        }
+
+        await Host.Until(() => host.Model.IsOnline);
+        Look("Trò chuyện", footer: false);
+        host.Model.ShowPage(AppPage.Files);
+        Look("Tệp");
+        host.Model.ShowPage(AppPage.Studio);
+        await Host.Until(() => host.Model.Studio.IsReady);
+        host.Model.Studio.Show(StudioSection.Video);
+        Look("Dựng video");
+        host.Model.Studio.NewLesson();
+        Look("Soạn bài");
+        host.Model.ShowPage(AppPage.Launch);
+        host.Model.Launch.Add();
+        Look("Thêm dự án");
+    }, prepare: host => { host.Studio.Folder = Path.Combine(host.Folder, "Video"); Directory.CreateDirectory(host.Studio.Folder); });
+
+    [Theory]
+    [InlineData(1180)]
+    [InlineData(560)]
+    public Task Fields_of_a_project_end_at_the_same_edge(double width) => Host.Run(host =>
+    {
+        host.Model.Launch.Add();
+        Host.Settle();
+        Control Named(string name) => host.Window.GetVisualDescendants().OfType<Control>().First(c => c is TextBox or ComboBox && c.IsEffectivelyVisible && AutomationProperties.GetName(c) == name);
+        Assert.Equal(Right(host, Named("Mô tả")), Right(host, Named("Bản Linux")), 0.5);
+        Assert.Equal(Named("Cách mở mặc định").Bounds.Width, Named("Bản Linux").Bounds.Width, 0.5);
+    }, width: width, page: AppPage.Launch);
+
     [Fact]
     public Task Pages_share_the_left_edge() => Host.Run(async host =>
     {
