@@ -71,6 +71,7 @@ sealed class Host : IDisposable
     public FakeChat Chat { get; }
     public FakeSystem System { get; } = new();
     public FakeFiles Files { get; } = new();
+    public FakeStudio Studio { get; } = new();
     public string Folder { get; }
     public MainViewModel Model { get; }
     public MainWindow Window { get; }
@@ -82,7 +83,7 @@ sealed class Host : IDisposable
         Folder = folder ?? Directory.CreateTempSubdirectory("xe-test-").FullName;
         Chat = new FakeChat();
         prepare?.Invoke(this);
-        Model = ((App)Application.Current!).Compose(Chat, new Storage(Folder), System, Files);
+        Model = ((App)Application.Current!).Compose(Chat, new Storage(Folder), System, Files, Studio);
         Model.ShowPage(page);
         Window = new MainWindow { DataContext = Model, Width = width, Height = height };
         if (Environment.GetEnvironmentVariable("XE_SHOTS_SCALE") == "2") Window.SetRenderScaling(2);

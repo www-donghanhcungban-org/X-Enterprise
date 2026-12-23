@@ -121,6 +121,10 @@
     <Setter Property="Background" Value="{DynamicResource Line}" />
     <Setter Property="Foreground" Value="{DynamicResource Ink}" />
   </Style>
+  <Style Selector="Button.flat:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.pill:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource LineStrong}" />
+  </Style>
   <Style Selector="Button.current /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Picked}" />
     <Setter Property="Foreground" Value="{DynamicResource Ink}" />

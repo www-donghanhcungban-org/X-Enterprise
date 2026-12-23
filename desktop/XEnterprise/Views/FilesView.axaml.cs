@@ -103,6 +103,8 @@ public sealed partial class FilesView : UserControl
         if (watched.Reveal is not null && found.Length > 0)
         {
             watched.Reveal = null;
+            // Danh sách có thể đọc lại lần nữa ngay sau đó; phải nhớ mục này như thể người dùng tự chọn.
+            chosen = [.. found.Select(item => item.Path)];
             List.ScrollIntoView(found[0]);
         }
         // Dòng đang giữ tiêu điểm bị thay khi đọc lại; không trả về danh sách thì bàn phím mất tác dụng.

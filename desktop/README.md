@@ -1,11 +1,12 @@
 # Explorer
 
-Ứng dụng desktop của X-Enterprise, viết bằng C# và Avalonia. Không dùng Electron hay WebView. Một cửa sổ có hai trang:
+Ứng dụng desktop của X-Enterprise, viết bằng C# và Avalonia. Không dùng Electron hay WebView. Một cửa sổ có ba trang:
 
 - **Tệp**: trình duyệt tệp nhiều tab.
 - **Trò chuyện**: hỏi đáp với model chạy trên máy qua LM Studio, bộ gõ X-Typing nằm sẵn trong ô nhập.
+- **Studio**: đọc văn bản thành tiếng, nhân bản giọng và dựng video hướng dẫn.
 
-Đây là bản mẫu để thử. AI-Launch trong [launcher/](../launcher/README.md) vẫn là ứng dụng chính và không bị thay đổi. Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md) và [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md).
+Đây là bản mẫu để thử. AI-Launch trong [launcher/](../launcher/README.md) vẫn là ứng dụng chính và không bị thay đổi. Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md) và [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md).
 
 ## Chạy
 
@@ -41,7 +42,7 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 | Ctrl+L, Ctrl+F | Nhập đường dẫn, lọc |
 | Enter, Ctrl+Enter | Mở, mở trong tab mới |
 | F2, Delete, Ctrl+Shift+N | Đổi tên, đưa vào Thùng rác, thư mục mới |
-| Ctrl+Shift+E, Ctrl+Shift+A | Sang trang Tệp, trang Trò chuyện |
+| Ctrl+Shift+E, Ctrl+Shift+A, Ctrl+Shift+G | Sang trang Tệp, Trò chuyện, Studio |
 
 ## Trang Trò chuyện
 
@@ -54,6 +55,16 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 | Ctrl+R, Esc | Tạo lại, dừng câu trả lời |
 | Ctrl+N, Ctrl+K, Ctrl+M | Hội thoại mới, tìm, chọn model |
 | Ctrl+B, Ctrl+`,`, F1 | Ẩn thanh bên, Cài đặt, xem mọi phím tắt |
+
+## Trang Studio
+
+Cần [cài giọng đọc](../launcher/README.md#giọng-đọc-và-video-hướng-dẫn) một lần. Ứng dụng phải nằm trong thư mục X-Enterprise, vì nó gọi bộ máy ở `launcher/` bằng `.venv` của dự án.
+
+- **Đọc**: gõ hoặc dán văn bản, chọn giọng, nhấn Ctrl+Enter. Kết quả là tệp MP3 nghe được ngay.
+- **Video**: chọn bài và một trong năm thể loại, xem khung hình thử rồi dựng. Video 52 giây mất khoảng một phút rưỡi trên máy phát triển.
+- **Giọng**: nghe thử, thêm giọng khi chủ giọng đã đồng ý, xoá giọng.
+
+Thanh bên liệt kê tệp đã tạo, mới nhất trước. Bấm **Dừng** thì phần dở dang được xoá. Mỗi lúc chạy một việc, để không tranh GPU với nhau.
 
 ## Gõ tiếng Việt
 

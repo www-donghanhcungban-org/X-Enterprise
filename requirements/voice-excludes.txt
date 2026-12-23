@@ -1,0 +1,2 @@
+# Giao diện web của vieneu, dự án không dùng. Bỏ đi thì mất luôn Pillow và orjson bản cũ có lỗ hổng.
+gradio

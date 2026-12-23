@@ -197,3 +197,24 @@
 - Chọn: Trang Tệp trong ứng dụng Avalonia, hiển thị Explorer, tệp chạy X-Explorer.exe
 - Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu tên Explorer và mọi tính năng chạy trong ứng dụng của dự án. Không phải mở API xoá tệp qua HTTP. Tên tệp chạy không trùng tiến trình của Windows.
 - Đường lùi: Hoàn nguyên PR. Thư mục dữ liệu và không gian tên không đổi nên không mất hội thoại.
+
+### D-029 · 2026-12-23T00:01:08+00:00 · Bộ máy giọng đọc và nhân bản giọng Việt, Anh nào chạy được trên GPU 6 GB?
+
+- Phương án: (1) VieNeu-TTS v3 Turbo, máy nghe lại bằng Whisper large-v3-turbo · (2) VoxCPM2 · (3) F5-TTS-VN hoặc viXTTS · (4) Dịch vụ giọng trên mạng
+- Chọn: VieNeu-TTS v3 Turbo, máy nghe lại bằng Whisper large-v3-turbo
+- Lý do (tiêu chí chất lượng cuối): Giấy phép Apache-2.0 và MIT dùng được cho công việc, đọc cả hai ngôn ngữ, chỉ cần 0,7 GB bộ nhớ GPU, mẫu giọng không rời máy. Các lựa chọn khác vướng giấy phép, bộ nhớ hoặc phải gửi giọng ra ngoài.
+- Đường lùi: Xoá %LOCALAPPDATA%/XMCP/voice và hoàn nguyên PR. Hub không phụ thuộc phần này.
+
+### D-030 · 2026-12-23T00:01:14+00:00 · Dùng X-Studio thế nào để dựng video hướng dẫn mà không sửa repo đó?
+
+- Phương án: (1) Chạy bằng môi trường của X-Studio, dùng lại phần thời lượng, phụ đề, FFmpeg và tự vẽ hình bằng Pillow · (2) Sửa thẳng thẻ cảnh trong X-Studio · (3) Remotion hoặc trình duyệt để vẽ hoạt cảnh
+- Chọn: Chạy bằng môi trường của X-Studio, dùng lại phần thời lượng, phụ đề, FFmpeg và tự vẽ hình bằng Pillow
+- Lý do (tiêu chí chất lượng cuối): X-Studio là repo riêng, dự án này chỉ quản lý đường dẫn và cách chạy. Thẻ cảnh có sẵn là ảnh tĩnh nên phải tự vẽ máy quay, con trỏ và phụ đề. Không thêm Node hay Chromium.
+- Đường lùi: Hoàn nguyên PR. X-Studio không đổi.
+
+### D-031 · 2026-12-23T00:01:22+00:00 · Đặt tính năng giọng và video ở đâu trong ứng dụng?
+
+- Phương án: (1) Trang Studio trong Explorer, gọi lệnh Python ở nền qua luồng JSON · (2) Ứng dụng riêng · (3) Trang trong AI-Launch qua HTTP cục bộ
+- Chọn: Trang Studio trong Explorer, gọi lệnh Python ở nền qua luồng JSON
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án yêu cầu mọi tính năng chạy trong ứng dụng của dự án. Gọi tiến trình nền không mở cổng mạng, dừng giữa chừng thì xoá được trọn phần dở dang.
+- Đường lùi: Hoàn nguyên phần desktop, các lệnh Python vẫn dùng được.

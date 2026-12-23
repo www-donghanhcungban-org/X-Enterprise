@@ -24,7 +24,7 @@ public sealed class StoredChat
 
 public enum TypingMode { Auto, BuiltIn, Off }
 public enum ThemeChoice { Dark, Light, System }
-public enum AppPage { Files, Chat }
+public enum AppPage { Files, Chat, Studio }
 
 public sealed class Settings
 {
@@ -47,6 +47,9 @@ public sealed class Settings
     public int Tab { get; set; }
     public List<string> Pins { get; set; } = [];
     public bool ShowHidden { get; set; }
+    public string? StudioVoice { get; set; }
+    public bool StudioCheck { get; set; } = true;
+    public bool StudioEffects { get; set; } = true;
 }
 
 /// <summary>Tệp JSON trong hồ sơ người dùng. Ghi qua tệp tạm nên mất điện không làm hỏng bản cũ.</summary>

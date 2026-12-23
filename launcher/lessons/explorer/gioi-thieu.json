@@ -1,0 +1,39 @@
+{
+  "title": "Giới thiệu Explorer",
+  "lang": "vi",
+  "kind": "gioi-thieu",
+  "size": [
+    1180,
+    780
+  ],
+  "scenes": [
+    {
+      "title": "Explorer",
+      "tip": "Tệp và trợ lý AI trong một cửa sổ",
+      "say": "Đây là Explorer, nơi tệp dự án và trợ lý AI ở chung một cửa sổ."
+    },
+    {
+      "image": "thu-muc.webp",
+      "title": "Hồ sơ dự án trong tầm mắt",
+      "tip": "Trang Tệp",
+      "say": "Mở nhiều thư mục cùng lúc, chuyển qua lại chỉ bằng một cú bấm."
+    },
+    {
+      "image": "tro-chuyen.webp",
+      "title": "Hỏi trợ lý chạy ngay trên máy",
+      "tip": "Trang Trò chuyện",
+      "say": "Cần hỏi, chuyển sang trang Trò chuyện. Mô hình chạy trên máy của bạn, dữ liệu không rời khỏi máy."
+    },
+    {
+      "image": "sang.webp",
+      "title": "Sáng hay tối đều dễ đọc",
+      "tip": "Đổi trong Cài đặt",
+      "say": "Giao diện sáng và tối đều được đo độ tương phản, nên đọc lâu vẫn dễ chịu."
+    },
+    {
+      "title": "Mở Explorer và bắt đầu",
+      "tip": "Ctrl+Shift+E mở trang Tệp",
+      "say": "Mở Explorer và bắt đầu ngay hôm nay."
+    }
+  ]
+}

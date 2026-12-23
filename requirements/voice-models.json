@@ -1,0 +1,182 @@
+{
+  "pnnbao-ump/VieNeu-TTS-v3-Turbo": {
+    "revision": "b5daee790bf7f94da74232259b4d8388dd2b80a7",
+    "files": {
+      "LICENSE": {
+        "size": 11357,
+        "hash": "git:261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
+      },
+      "NOTICE": {
+        "size": 171,
+        "hash": "git:38f2424593ded3b2a8341be47c07dcc6855f667b"
+      },
+      "config.json": {
+        "size": 1553,
+        "hash": "git:aa9c4e4550e8b9cf06ee47ad16009ef9609c8928"
+      },
+      "denoiser.onnx": {
+        "size": 42661414,
+        "hash": "sha256:b7621953291cfe05e695a9c0ff4255aa2f93239fc17c26627e18b7b6b8f72f0b"
+      },
+      "onnx_update/config.json": {
+        "size": 2152,
+        "hash": "git:9d6c81dbafafaf833371207f5efe35664cb917ba"
+      },
+      "onnx_update/tokenizer.json": {
+        "size": 22320,
+        "hash": "git:5c9785c19639481f69f407f8b96859f0ea0d65af"
+      },
+      "onnx_update/vieneu_acoustic_cached.onnx": {
+        "size": 7207223,
+        "hash": "sha256:f631e3387c788c3d8b9a5ac5df94952af5bc4c4d1049ff8a751e76a246fff2d4"
+      },
+      "onnx_update/vieneu_backbone_shared.data": {
+        "size": 415319040,
+        "hash": "sha256:c7c072193db33d0542457e2612c7272c44c4279d1cafaf0aa4c379964911db2f"
+      },
+      "onnx_update/vieneu_decode_step.onnx": {
+        "size": 306134,
+        "hash": "sha256:bedc379cea61ea5d616312750d95ad3924e055856662d19187a889a5edc24ceb"
+      },
+      "onnx_update/vieneu_prefill.onnx": {
+        "size": 324499,
+        "hash": "sha256:27f8b064f6b57b5448e95d095f1959588c005d614678045c2b97ecccf3b7a0f7"
+      },
+      "onnx_update/vieneu_v3_heads.npz": {
+        "size": 52219622,
+        "hash": "sha256:fb22484baa424bbb775133a6e5f0d00d6299b2b256fbe3312a864b85b9aed01e"
+      },
+      "speaker_encoder.onnx": {
+        "size": 28303423,
+        "hash": "sha256:a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73"
+      },
+      "update/config.json": {
+        "size": 2152,
+        "hash": "git:0f5d73f1779b514b9cd5692faeeb438898aeb36f"
+      },
+      "update/model.safetensors": {
+        "size": 247974928,
+        "hash": "sha256:119003a9e121760d1c3b9b50bd675bfde8d5f3de2b12641cf97a17d3883a5da7"
+      },
+      "update/special_tokens_map.json": {
+        "size": 1108,
+        "hash": "git:7857da5dcab823f7487da44c8c91b73692da3a62"
+      },
+      "update/tokenizer.json": {
+        "size": 22320,
+        "hash": "git:5c9785c19639481f69f407f8b96859f0ea0d65af"
+      },
+      "update/tokenizer_config.json": {
+        "size": 8617,
+        "hash": "git:90be93d49d1629f8f1f802a9e8150447fff6d1a6"
+      }
+    }
+  },
+  "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano": {
+    "revision": "6aa02b01e445cc585582cf0ba480bc3ea6c8dd68",
+    "files": {
+      "__init__.py": {
+        "size": 52,
+        "hash": "git:be87d805388ff76659c35e7273e8c3687b55eeff"
+      },
+      "config.json": {
+        "size": 7385,
+        "hash": "git:1789fbb15e81a782e83a726998b7c910aade93cf"
+      },
+      "configuration_moss_audio_tokenizer.py": {
+        "size": 19249,
+        "hash": "git:2efd84a7f1b9682d530616e434b13b8dec560136"
+      },
+      "model-00001-of-00001.safetensors": {
+        "size": 87922568,
+        "hash": "sha256:34d9880d805eecb21bde975202b1c256dbd0eb98c8680b9d3aeffd2bc6ac2f67"
+      },
+      "model.safetensors.index.json": {
+        "size": 34346,
+        "hash": "git:c1e82d52cc62a951fa73edf0df3980215c516832"
+      },
+      "modeling_moss_audio_tokenizer.py": {
+        "size": 138814,
+        "hash": "git:17fc9d059a1dc0fede4cfd1dfed2cffaef70a4c1"
+      }
+    }
+  },
+  "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX": {
+    "revision": "ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae",
+    "files": {
+      "codec_browser_onnx_meta.json": {
+        "size": 17036,
+        "hash": "git:886953a56489516b847b7c1c953bde063eb78faa"
+      },
+      "moss_audio_tokenizer_decode_full.onnx": {
+        "size": 681902,
+        "hash": "sha256:0fbbafe3fd4afa2a019af5c5ced204af6e2d1db044fa40f021525d2aee95b4ac"
+      },
+      "moss_audio_tokenizer_decode_shared.data": {
+        "size": 44198912,
+        "hash": "sha256:e69d52e0f4e84ca27850557ee54face46632d3a5a16c89bd246c7c408466dcad"
+      },
+      "moss_audio_tokenizer_decode_step.onnx": {
+        "size": 351400,
+        "hash": "sha256:9527c86a29e1837edec1f74db57d5eeaadb3a715af3382703566460afed25855"
+      },
+      "moss_audio_tokenizer_encode.data": {
+        "size": 44507136,
+        "hash": "sha256:aa751265b2bab2887eac224484546b194875aa7494b607115439b3dc6b228a2c"
+      },
+      "moss_audio_tokenizer_encode.onnx": {
+        "size": 815775,
+        "hash": "sha256:eadea4a645abdcf98714c7aead122ee2ce7da6e080f9f80b977cd1ca8e19473a"
+      }
+    }
+  },
+  "openai/whisper-large-v3-turbo": {
+    "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+    "files": {
+      "added_tokens.json": {
+        "size": 34648,
+        "hash": "git:1b33526d33aaa60d79f78ae8651dae50b730185a"
+      },
+      "config.json": {
+        "size": 1256,
+        "hash": "git:ad2f44ff1ed66e12765b2392dc041469db91a462"
+      },
+      "generation_config.json": {
+        "size": 3772,
+        "hash": "git:cbe752958dc3e4671b0e0220aa1c545423a6d5f5"
+      },
+      "merges.txt": {
+        "size": 493869,
+        "hash": "git:6038932a2a1f09a66991b1c2adae0d14066fa29e"
+      },
+      "model.safetensors": {
+        "size": 1617824864,
+        "hash": "sha256:542566a422ae4f3fd23f1ba11add198fca01bbf82e66e6a2857b3f608b1eb9d1"
+      },
+      "normalizer.json": {
+        "size": 52666,
+        "hash": "git:dd6ae819ad738ac1a546e9f9282ef325c33b9ea0"
+      },
+      "preprocessor_config.json": {
+        "size": 340,
+        "hash": "git:931c77a740890c46365c7ae0c9d350ba3cca908f"
+      },
+      "special_tokens_map.json": {
+        "size": 2186,
+        "hash": "git:312bc106291bb51bf2cc1648df070bef963a0639"
+      },
+      "tokenizer.json": {
+        "size": 2710337,
+        "hash": "git:17456db595adc78a973f97d69d8cb50bc87c0b1c"
+      },
+      "tokenizer_config.json": {
+        "size": 282843,
+        "hash": "git:06ffdc8308eae6bb7bd1fdd81e94b0a881a539ab"
+      },
+      "vocab.json": {
+        "size": 1036558,
+        "hash": "git:0f3456460629e21d559c6daa23ab6ce3644e8271"
+      }
+    }
+  }
+}
