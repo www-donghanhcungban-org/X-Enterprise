@@ -77,7 +77,7 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
 - **Kiểm tra** cho biết thư mục còn đó và lệnh nào chưa cài trong Linux, không chạy lệnh nào.
 - Nút lối tắt ở mỗi lệnh tạo biểu tượng ngoài Desktop, bấm vào là chạy thẳng lệnh đó. Giữ `X-Explorer.exe` nguyên chỗ để lối tắt còn dùng được.
 - Chọn Windows Terminal hay console, và có giữ cửa sổ khi lệnh xong không, ở **Cài đặt**.
-- Thanh bên có thêm máy chủ và công cụ trên máy: máy chủ trong `~/.ssh/config`, Qwen trong terminal, trợ lý hồ sơ. Bấm là mở. Thứ thiếu tệp thì không hiện.
+- Thanh bên có thêm máy chủ và công cụ trên máy: ba máy chủ có tập lệnh kết nối ở `C:\VPS`, các máy chủ trong `~/.ssh/config` (mỗi dòng `Host` một tên, không đọc `Include`), Qwen, trợ lý hồ sơ. Bấm là mở. Thứ thiếu tệp thì không hiện.
 - Bỏ nhầm dự án thì bấm Hoàn tác. Thư mục trên máy không bị xoá.
 - **Dọn nhánh đã merge** ở cuối thanh bên tìm mọi kho mã trong Windows và Ubuntu, rồi liệt kê nhánh đã merge cùng thư mục làm việc và dung lượng. Bấm Xoá rồi Xoá hẳn thì mới xoá. Chỉ xoá trên máy, không đụng GitHub. Nhánh gộp kiểu squash cần `gh` đã đăng nhập mới nhận ra được.
   - Luôn giữ: nhánh còn commit chưa merge, thư mục còn thay đổi chưa commit, thư mục đang khoá hoặc đang có chương trình dùng, thư mục chính của kho, các nhánh `main`, `develop`, `release/…`.
@@ -85,7 +85,7 @@ Cần WSL với Ubuntu. Danh sách dự án lấy từ bản X-Launch riêng, kh
   - Chỗ xoá trong Ubuntu chỉ về lại Windows sau khi thu gọn ổ ảo của WSL. Trang có ghi ổ ảo đang chiếm bao nhiêu.
 - Khi bản X-Launch riêng đang mở, trang này vẫn mở được dự án nhưng không lưu thay đổi, để hai bên không ghi đè nhau.
 
-Nhập và xuất cấu hình vẫn ở bản riêng.
+Nhập và xuất cấu hình, sao chép lệnh khởi chạy, đổi thư mục mặc định cho dự án mới vẫn ở bản riêng.
 
 | Phím | Việc |
 |---|---|

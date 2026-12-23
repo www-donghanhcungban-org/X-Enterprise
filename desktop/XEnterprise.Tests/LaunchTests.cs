@@ -400,13 +400,32 @@ public class LaunchTests
         await launch.OpenToolAsync(Server("web"));
         Assert.Equal("Chưa mở được ssh.exe.", host.Model.Toast);
         Assert.Null(launch.Working);
+
+        // Đang bận thì nói ra, không im lặng.
+        host.Launcher.Problem = null;
+        host.Launcher.Gate = new TaskCompletionSource();
+        var testing = launch.TestAsync();
+        await launch.OpenToolAsync(Server("web"));
+        Assert.Contains("Đợi xong", host.Model.Toast);
+        host.Launcher.Gate.SetResult();
+        await testing;
     });
 
     [Fact]
     public Task Tools_show_even_without_projects() => Run((host, launch) =>
     {
         Assert.True(launch.IsEmpty);
-        Assert.Single(launch.Rows.OfType<ToolRow>());
+        var row = Assert.Single(launch.Rows.OfType<ToolRow>());
+        // Đọc lại khi không có gì đổi thì danh sách giữ nguyên, để không mất tiêu điểm bàn phím.
+        launch.Reload();
+        Assert.Same(row, launch.Rows.OfType<ToolRow>().Single());
+        host.Model.IsSettingsOpen = true;
+        Host.Settle();
+        var edit = Button(host, "Sửa tệp");
+        edit.BringIntoView();
+        Host.Settle();
+        Click(host, edit);
+        Assert.Equal(["sửa máy chủ"], host.Launcher.Opened);
     }, host => host.Launcher.Local.Add(Server("web")));
 
     static void Outside(Host host, Action<JsonNode> change)
@@ -679,7 +698,9 @@ public class LaunchTests
     public void Only_plain_host_names_become_servers()
     {
         var found = LocalTools.Find(path => path.EndsWith("ssh.exe", StringComparison.Ordinal), SshLines, null);
-        Assert.Equal(["ssh:web", "ssh:Kho-2"], found.Select(tool => tool.Id));
+        // Không có tập lệnh ở C:\VPS thì Host DHCB vẫn là một máy chủ SSH bình thường.
+        Assert.Equal(["ssh:web", "ssh:Kho-2", "ssh:DHCB"], found.Select(tool => tool.Id));
+        Assert.DoesNotContain(LocalTools.Find(_ => true, SshLines, null), tool => tool.Id == "ssh:DHCB");
         Assert.Equal(["-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", "web"], found[0].Arguments);
         Assert.Empty(LocalTools.Find(_ => false, SshLines, null));
     }
@@ -690,17 +711,47 @@ public class LaunchTests
     [InlineData(".env", "qwen,ho-so")]
     [InlineData("AI.ps1", "dhcb,vps-cu,instabox,ho-so")]
     [InlineData("chat.py", "dhcb,vps-cu,instabox,ho-so")]
+    [InlineData("lmstudio-9b.enabled", "dhcb,vps-cu,instabox,ho-so")]
+    [InlineData("Qwen3.5-9B-Q5_K_M.gguf", "dhcb,vps-cu,instabox,ho-so")]
+    [InlineData("pwsh.exe", "dhcb,vps-cu,instabox,ho-so")]
+    [InlineData("powershell.exe", "qwen,ho-so")]
+    [InlineData("ssh.exe", "qwen,ho-so")]
     [InlineData("python.exe", "dhcb,vps-cu,instabox,qwen")]
     [InlineData("khong thieu gi", "dhcb,vps-cu,instabox,qwen,ho-so")]
     public void A_tool_with_a_missing_file_is_not_offered(string gone, string left)
     {
         var found = LocalTools.Find(path => !path.EndsWith(gone, StringComparison.Ordinal), [], "goc");
         Assert.Equal(left, string.Join(",", found.Select(tool => tool.Id)));
-        foreach (var tool in found.Where(tool => tool.Group == "Máy chủ"))
-            Assert.Equal(["-NoProfile", "-NoExit", "-File"], tool.Arguments.Take(3));
-        Assert.Equal(tool_argument(found, "instabox"), found.Any(tool => tool.Id == "instabox") ? "Shell" : null);
+    }
 
-        static string? tool_argument(IReadOnlyList<LocalTool> tools, string id) => tools.FirstOrDefault(tool => tool.Id == id)?.Arguments[^1];
+    [Fact]
+    public void Every_tool_opens_exactly_its_own_thing()
+    {
+        string vps = @"C:\VPS", connect = Path.Combine(vps, "Connect-Vps.ps1"), agent = Path.Combine(vps, "INSTABOX.SH", "XAgent.ps1");
+        string qwen = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "LocalAI9B");
+        var found = LocalTools.Find(_ => true, [], "goc").ToDictionary(tool => tool.Id);
+        Is("dhcb", "powershell.exe", Path.GetDirectoryName(connect)!, "-NoProfile", "-NoExit", "-File", connect, "dhcb");
+        Is("vps-cu", "powershell.exe", Path.GetDirectoryName(connect)!, "-NoProfile", "-NoExit", "-File", connect, "vps-cu");
+        Is("instabox", "powershell.exe", Path.GetDirectoryName(agent)!, "-NoProfile", "-NoExit", "-File", agent, "Shell");
+        Is("qwen", "pwsh.exe", qwen, "-NoProfile", "-File", Path.Combine(qwen, "AI.ps1"), "Max", "-Interactive");
+        Is("ho-so", "python.exe", "goc", "-X", "utf8", "-m", "launcher.knowledge");
+
+        void Is(string id, string program, string folder, params string[] arguments)
+        {
+            Assert.Equal((program, folder), (Path.GetFileName(found[id].Program), found[id].Folder));
+            Assert.Equal(arguments, found[id].Arguments);
+        }
+    }
+
+    [Fact]
+    public void A_tab_starts_in_the_folder_and_a_semicolon_means_no_tab()
+    {
+        Assert.Equal(["-w", "new", "new-tab", "--title", "a·b", "--suppressApplicationTitle", "-d", @"C:\Dự án"], SystemLauncher.TabArguments("a;b", @"C:\Dự án"));
+        Assert.DoesNotContain("-d", SystemLauncher.TabArguments("a", null));
+        Assert.False(SystemLauncher.Splits("a.exe", ["b"], null));
+        Assert.True(SystemLauncher.Splits("a.exe", ["b;c"], null));
+        Assert.True(SystemLauncher.Splits("a;.exe", [], null));
+        Assert.True(SystemLauncher.Splits("a.exe", [], @"C:\a;b"));
     }
 
     // ---- Tải kho mã ----

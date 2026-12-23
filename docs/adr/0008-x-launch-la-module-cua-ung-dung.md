@@ -15,7 +15,7 @@ X-Launch là ứng dụng riêng, viết bằng .NET Framework với giao diện
 5. **Thư mục dự án mở trong trang Tệp**, không mở File Explorer.
 6. **Chuyển dần từng phần.** Đã chuyển: danh sách dự án, bốn cách mở, thêm, sửa, bỏ dự án, tải kho mã từ Git, kiểm tra lệnh, lối tắt, tuỳ chọn terminal, máy chủ, Qwen trong terminal và trợ lý hồ sơ. Bản riêng chỉ được gỡ khi các phần còn lại đã chuyển xong và bộ cài mang bản Avalonia.
 
-Còn ở bản riêng: nhập và xuất cấu hình. Không chuyển: 12 giao diện màu, nút mở AI cùng lúc với SSH, trò chuyện bằng Qwen 4B, vì ứng dụng mới đã có chủ đề và trang Trò chuyện riêng.
+Còn ở bản riêng: nhập và xuất cấu hình, sao chép lệnh khởi chạy, đổi thư mục mặc định cho dự án mới. Không chuyển: 12 giao diện màu, nút mở AI cùng lúc với SSH, trò chuyện bằng Qwen 4B, vì ứng dụng mới đã có chủ đề và trang Trò chuyện riêng.
 
 ## Phương án đã loại
 
