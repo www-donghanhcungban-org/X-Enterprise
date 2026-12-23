@@ -181,6 +181,9 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     Task ShowAsync(string path)
     {
         Path = path;
+        // Quãng nghỉ của lượt tìm ở thư mục cũ không liên quan tới thư mục này.
+        settle?.Stop();
+        took = default;
         Filter = "";
         all = [];
         Arrange();
@@ -630,8 +633,8 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
 
     // ---- Thao tác tệp ----
 
-    /// <summary>Đường dẫn các mục đang chọn, trừ ổ đĩa.</summary>
-    public string[] Movable() => [.. Current.Selected.Where(item => item.Kind != FileKind.Drive).Select(item => item.Path)];
+    /// <summary>Đường dẫn các mục đang chọn, trừ ổ đĩa và trừ những gì đã nằm trong một thư mục cũng đang chọn.</summary>
+    public string[] Movable() => FileText.Outermost(Current.Selected.Where(item => item.Kind != FileKind.Drive).Select(item => item.Path));
 
     public void Say(string text) => toast(text, null, null);
 
@@ -646,6 +649,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     /// <summary>Chép hoặc chuyển vào một thư mục bất kỳ. Chuyển xong thì cho hoàn tác, vì kéo thả dễ lỡ tay.</summary>
     public async Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, bool tell = true)
     {
+        paths = FileText.Outermost(paths);
         // Chuyển vào đúng chỗ cũ là không làm gì.
         if (move && paths.All(p => string.Equals(Path.GetDirectoryName(p), folder, StringComparison.OrdinalIgnoreCase))) return false;
         bool done = false;

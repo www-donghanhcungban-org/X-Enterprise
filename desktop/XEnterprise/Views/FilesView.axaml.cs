@@ -86,32 +86,40 @@ public sealed partial class FilesView : UserControl
 
     // ---- Lựa chọn ----
 
-    IReadOnlyList<string> chosen = [];
+    HashSet<string> chosen = [];
+    /// <summary>Danh sách mà lựa chọn hiện tại thuộc về.</summary>
+    object? restored;
     bool restoring;
 
     void OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (model is null || restoring) return;
+        // Danh sách vừa được thay, ví dụ ứng dụng khác vừa ghi vào tệp: ListBox bỏ cả nhóm rồi chỉ chọn lại những dòng y như cũ.
+        // Đây không phải người dùng bỏ chọn; Restore sẽ chọn lại theo đường dẫn. Coi là bỏ chọn thì lệnh chép
+        // hoặc xoá sau đó âm thầm thiếu tệp.
+        if (!ReferenceEquals(model.Current.Items, restored) && e.AddedItems.OfType<FileItem>().All(item => chosen.Contains(item.Path))) return;
         model.Current.Selected = [.. List.SelectedItems!.OfType<FileItem>()];
-        chosen = [.. model.Current.Selected.Select(item => item.Path)];
+        chosen = Paths(model.Current.Selected);
     }
+
+    static HashSet<string> Paths(IEnumerable<FileItem> items) => items.Select(item => item.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Danh sách đọc lại thì giữ nguyên các mục đang chọn, theo đường dẫn.</summary>
     void Restore() => Dispatcher.UIThread.Post(() =>
     {
         if (model is null || watched is null) return;
-        var wanted = (watched.Reveal is { } reveal ? [reveal] : chosen).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var found = watched.Items.Where(item => wanted.Contains(item.Path)).ToArray();
+        var found = watched.Items.Where(item => watched.Reveal is { } reveal
+            ? string.Equals(item.Path, reveal, StringComparison.OrdinalIgnoreCase) : chosen.Contains(item.Path)).ToArray();
+        restored = watched.Items;
         restoring = true;
         List.SelectedItems!.Clear();
         foreach (var item in found) List.SelectedItems.Add(item);
         restoring = false;
         watched.Selected = found;
+        chosen = Paths(found);
         if (watched.Reveal is not null && found.Length > 0)
         {
             watched.Reveal = null;
-            // Danh sách có thể đọc lại lần nữa ngay sau đó; phải nhớ mục này như thể người dùng tự chọn.
-            chosen = [.. found.Select(item => item.Path)];
             List.ScrollIntoView(found[0]);
         }
         // Dòng đang giữ tiêu điểm bị thay khi đọc lại; không trả về danh sách thì bàn phím mất tác dụng.
@@ -258,7 +266,8 @@ public sealed partial class FilesView : UserControl
         }
         else if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) chosen.Deselect(at);
         else List.SelectedIndex = at;
-        FocusList();
+        // Phím mũi tên đi tiếp từ dòng vừa bấm.
+        List.ContainerFromIndex(at)?.Focus();
     }
 
     /// <summary>Những tệp sẽ mang đi nếu bắt đầu kéo ngay lúc này.</summary>

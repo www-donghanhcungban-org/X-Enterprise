@@ -98,6 +98,22 @@ public static class FileText
         return move && paths.All(path => string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase)) ? null : move;
     }
 
+    /// <summary>
+    /// Bỏ những mục nằm trong một thư mục cũng đang được chọn, vì chúng đi theo thư mục đó.
+    /// Giữ lại thì Windows báo lỗi giữa chừng, và hoàn tác không trả được tệp về đúng chỗ.
+    /// </summary>
+    public static string[] Outermost(IEnumerable<string> paths)
+    {
+        string[] each = [.. paths.Distinct(StringComparer.OrdinalIgnoreCase)];
+        var all = each.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. each.Where(path =>
+        {
+            for (string? up = Path.GetDirectoryName(path); up is not null; up = Path.GetDirectoryName(up))
+                if (all.Contains(up)) return false;
+            return true;
+        })];
+    }
+
     static readonly HashSet<string> Reserved = new(
         ["CON", "PRN", "AUX", "NUL", .. Enumerable.Range(1, 9).SelectMany(i => new[] { "COM" + i, "LPT" + i })],
         StringComparer.OrdinalIgnoreCase);

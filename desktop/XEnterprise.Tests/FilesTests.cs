@@ -50,7 +50,7 @@ sealed class FakeFiles : IFiles
     {
         Transfers.Add(([.. paths], folder, move));
         foreach (string path in ReallyMoves ? paths : [])
-            if (move) File.Move(path, Path.Combine(folder, Path.GetFileName(path)));
+            if (move) Directory.Move(path, Path.Combine(folder, Path.GetFileName(path)));
             else File.Copy(path, Path.Combine(folder, Path.GetFileName(path)));
         return Task.FromResult(true);
     }
