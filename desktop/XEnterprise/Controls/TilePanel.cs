@@ -12,7 +12,7 @@ namespace XEnterprise.Controls;
 /// </summary>
 public sealed class TilePanel : VirtualizingPanel
 {
-    public const double Narrowest = 148, Tall = 173, NameTop = 104;
+    public const double Narrowest = 148, Tall = 173, NameTop = 102;
 
     readonly Dictionary<int, Control> shown = [];
     readonly Stack<Control> spare = new();

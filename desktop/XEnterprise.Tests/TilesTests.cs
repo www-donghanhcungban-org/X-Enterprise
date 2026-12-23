@@ -45,6 +45,17 @@ public class TilesTests(ITestOutputHelper output)
         }
     }, width: width, page: AppPage.Files);
 
+    /// <summary>Hàng tiêu đề cột vẫn ở lại khi xem lưới, vì đó là chỗ duy nhất để đổi cách sắp.</summary>
+    [Fact]
+    public Task Column_headers_sort_the_tiles() => Run((host, _) =>
+    {
+        string First() => ((FileItem)List(host).ContainerFromIndex(1)!.DataContext!).Name;
+        Assert.Equal("ảnh.png", First());
+        host.Click(host.Window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && button.Tag as string == "Tên"));
+        Assert.Equal("tệp 0004.txt", First());
+        return Task.CompletedTask;
+    }, files: 5);
+
     static TilePanel Grid(Host host) => host.Window.GetVisualDescendants().OfType<TilePanel>().First();
     static ListBox List(Host host) => host.Find<ListBox>("List");
     static string? Chosen(Host host) => host.Model.Files.Current.Selected is [var only] ? only.Name : null;

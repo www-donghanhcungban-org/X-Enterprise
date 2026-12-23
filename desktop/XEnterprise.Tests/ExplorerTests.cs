@@ -749,6 +749,27 @@ public class ExplorerTests
     });
 
     [Fact]
+    public Task Dragging_files_to_the_end_of_the_tabs_scrolls_to_hidden_ones() => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        for (int i = 0; i < 11; i++) files.OpenTab(root, activate: false);
+        Host.Settle();
+        var strip = host.Find<ItemsControl>("Tabs");
+        double Right() => strip.ContainerFromIndex(11)!.TranslatePoint(new Point(strip.ContainerFromIndex(11)!.Bounds.Width, 0), strip)!.Value.X;
+        Assert.True(Right() > strip.Bounds.Width + 100, "Cần có tab bị khuất");
+        var data = await Carry(host, Path.Combine(root, "ghi chú.txt"));
+        var edge = strip.TranslatePoint(new Point(strip.Bounds.Width - 6, strip.Bounds.Height / 2), host.Window)!.Value;
+        host.Window.DragDrop(edge, RawDragEventType.DragEnter, data, DragDropEffects.Move, RawInputModifiers.None);
+        for (int i = 0; i < 100; i++)
+        {
+            host.Window.DragDrop(edge, RawDragEventType.DragOver, data, DragDropEffects.Move, RawInputModifiers.None);
+            Host.Settle();
+        }
+        Assert.Equal(strip.Bounds.Width, Right(), 0.5);
+        host.Window.DragDrop(edge, RawDragEventType.DragLeave, data, DragDropEffects.Move, RawInputModifiers.None);
+    });
+
+    [Fact]
     public Task Holding_files_over_a_tab_opens_it() => Run(async (host, root) =>
     {
         var files = host.Model.Files;

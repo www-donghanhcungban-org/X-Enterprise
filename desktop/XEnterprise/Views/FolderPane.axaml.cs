@@ -248,7 +248,8 @@ public sealed partial class FolderPane : UserControl
         e.Handled = true;
     }
 
-    const double RowHeight = 34;
+    /// <summary>NameLeft là mép trái của ô đổi tên trong một dòng, để chữ trong ô trùng chỗ với tên tệp.</summary>
+    const double RowHeight = 34, NameLeft = 31;
 
     void Turn(bool down)
     {
@@ -413,11 +414,14 @@ public sealed partial class FolderPane : UserControl
     {
         if (renaming is not { } item) return;
         var row = List.GetRealizedContainers().FirstOrDefault(row => row.DataContext is FileItem other && other.Path == item.Path);
-        // Trong lưới, tên nằm dưới ảnh.
-        if (row?.TranslatePoint(new Point(0, List.Classes.Contains("tiles") ? TilePanel.NameTop : 0), List) is { } corner &&
+        // Trong lưới, tên nằm dưới ảnh và ô rộng bằng thẻ.
+        bool tiles = List.Classes.Contains("tiles");
+        if (row?.TranslatePoint(tiles ? new Point(0, TilePanel.NameTop) : new Point(NameLeft, 0), List) is { } corner &&
             corner.Y >= -RowHeight / 2 && corner.Y <= List.Bounds.Height - RowHeight / 2)
         {
-            RenamePopup.PlacementRect = new Rect(corner, new Size(row.Bounds.Width, RowHeight));
+            RenameBox.Classes.Set("tile", tiles);
+            RenameBox.Width = tiles ? row.Bounds.Width : Math.Min(340, row.Bounds.Width - NameLeft);
+            RenamePopup.PlacementRect = new Rect(corner, new Size(RenameBox.Width, RowHeight));
             return;
         }
         // Không cuộn được ngay giữa lượt xếp chỗ.

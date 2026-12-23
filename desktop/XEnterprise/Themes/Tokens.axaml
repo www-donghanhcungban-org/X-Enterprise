@@ -37,7 +37,7 @@
       <SolidColorBrush x:Key="MintHover" Color="#07553E" />
       <SolidColorBrush x:Key="MintTint" Color="#DDF3E9" />
       <SolidColorBrush x:Key="OnMint" Color="#FFFFFF" />
-      <SolidColorBrush x:Key="Warn" Color="#7A5200" />
+      <SolidColorBrush x:Key="Warn" Color="#A35200" />
       <SolidColorBrush x:Key="WarnTint" Color="#FBF1DA" />
       <SolidColorBrush x:Key="Danger" Color="#AE2A1D" />
       <SolidColorBrush x:Key="Scrim" Color="#66101A16" />

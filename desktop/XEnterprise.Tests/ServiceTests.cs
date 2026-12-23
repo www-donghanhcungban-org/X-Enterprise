@@ -204,6 +204,33 @@ public class ServiceTests
 [Collection("ui")]
 public class ContrastTests
 {
+    static double Ratio(Color front, Color back)
+    {
+        double a = Luminance(front), b = Luminance(back);
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
+
+    /// <summary>Chữ đang bôi chọn cũng phải đọc được: theme gốc giữ màu chữ cũ trên nền màu nhấn.</summary>
+    [Theory]
+    [InlineData(ThemeChoice.Dark)]
+    [InlineData(ThemeChoice.Light)]
+    public Task Selected_text_meets_wcag_aa(ThemeChoice theme) => Host.Run(host =>
+    {
+        host.Model.Options.ThemeIndex = (int)theme;
+        host.Model.Launch.Add();
+        host.Model.ToggleSettings();
+        Host.Settle();
+        var boxes = host.Window.GetVisualDescendants().OfType<TextBox>().ToArray();
+        Assert.True(boxes.Length > 5);
+        Assert.All(boxes, box =>
+        {
+            var back = Assert.IsType<ISolidColorBrush>(box.SelectionBrush, exactMatch: false);
+            var front = Assert.IsType<ISolidColorBrush>(box.SelectionForegroundBrush ?? box.Foreground, exactMatch: false);
+            Assert.Equal(1, back.Opacity);
+            Assert.True(Ratio(front.Color, back.Color) >= 4.5, $"{AutomationProperties.GetName(box)}: {front.Color} trên {back.Color}");
+        });
+    });
+
     static double Luminance(Color c)
     {
         static double Part(byte v) { double s = v / 255.0; return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
@@ -222,8 +249,7 @@ public class ContrastTests
                 ? ((ISolidColorBrush)value!).Color : throw new KeyNotFoundException(key);
             void Check(string front, string back, double least)
             {
-                double a = Luminance(Of(front)), b = Luminance(Of(back));
-                double ratio = (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+                double ratio = Ratio(Of(front), Of(back));
                 Assert.True(ratio >= least, $"{theme}: {front} trên {back} chỉ đạt {ratio:0.00}, cần {least}");
             }
             foreach (string back in new[] { "Page", "Side", "Raised", "Hover", "Picked" })
@@ -232,7 +258,7 @@ public class ContrastTests
             Check("OnMint", "MintHover", 4.5);
             Check("Mint", "MintTint", 4.5);
             Check("OnMint", "Danger", 4.5);
-            Check("Warn", "WarnTint", 4.5);
+            foreach (string back in new[] { "WarnTint", "Page", "Raised" }) Check("Warn", back, 4.5);
             Check("Warn", "Side", 3);
             Check("LineStrong", "Page", 3);
             Check("LineStrong", "Raised", 3);

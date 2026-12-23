@@ -5,6 +5,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using XEnterprise.Controls;
 using XEnterprise.Services;
 using XEnterprise.ViewModels;
 
@@ -19,6 +20,11 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // Nghe ở cả dải: giữa hai tab có khe hở, chỉ nghe ở tab thì dải ngừng cuộn khi điểm kéo rơi vào khe.
+        Tabs.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            if (Tabs.ItemsPanelRoot is TabPanel strip) strip.ScrollNearEdge(e.GetPosition(strip).X);
+        }, handledEventsToo: true);
         // Windows vẽ ba nút cửa sổ đè lên góc phải của thanh trên.
         if (OperatingSystem.IsWindows()) TopBar.Margin = new Thickness(8, 0, 142, 0);
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
@@ -186,11 +192,6 @@ public sealed partial class MainWindow : Window
     // ---- Tab: bấm để chọn, bấm giữa để đóng, kéo ngang để đổi chỗ ----
 
     FolderTab? dragged;
-
-    /// <summary>Dưới mức này nút đóng chiếm gần hết tab, bấm để chuyển tab lại thành đóng tab.</summary>
-    const double TightTab = 72;
-
-    void OnTabSized(object? sender, SizeChangedEventArgs e) => ((StyledElement)sender!).Classes.Set("tight", e.NewSize.Width < TightTab);
 
     static FolderTab? TabOf(object? sender) => (sender as StyledElement)?.DataContext as FolderTab;
 

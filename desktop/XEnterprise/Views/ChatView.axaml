@@ -19,8 +19,7 @@
                 <Grid ColumnDefinitions="30,*">
                   <c:Icon Data="{StaticResource IconPrompt}" Weight="2.4" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,2,0,0"
                           TextElement.Foreground="{DynamicResource Mint}" AutomationProperties.Name="Bạn" />
-                  <SelectableTextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" LineSpacing="5"
-                                       SelectionBrush="{DynamicResource LineStrong}" />
+                  <SelectableTextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" LineSpacing="5" />
                 </Grid>
               </Border>
               <!-- Trợ lý: _ -->

@@ -130,8 +130,8 @@
     </Grid>
 
     <!-- Trạng thái và thao tác theo mục đang chọn -->
-    <Border Grid.Row="2" Grid.ColumnSpan="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="16,0,8,0" Height="40">
-      <Grid ColumnDefinitions="*,Auto">
+    <Border Grid.Row="2" Grid.ColumnSpan="2" Classes="footer" Padding="16,0,8,0">
+      <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
         <TextBlock Classes="faint" Text="{Binding Current.Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
           <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding Current.Selected.Count}">
