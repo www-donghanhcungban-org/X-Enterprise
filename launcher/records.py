@@ -32,6 +32,8 @@ PROBLEMS = (OSError, ValueError, ImportError, BadZipFile, sqlite3.Error, subproc
 def explain(problem):
     """One Vietnamese sentence. Text written by a library goes to stderr, never to the person."""
     # UnicodeError và JSONDecodeError cũng là ValueError, nhưng chữ của chúng là của thư viện.
+    if problem.__cause__:  # Câu cho người dùng che mất nguyên nhân, nên ghi nó ra stderr.
+        traceback.print_exception(problem.__cause__, file=sys.stderr)
     if isinstance(problem, ValueError) and not isinstance(problem, (UnicodeError, json.JSONDecodeError)):
         return str(problem)
     if isinstance(problem, subprocess.TimeoutExpired):
@@ -80,8 +82,8 @@ def read(root, project, name, question):
     picture = Path(name).suffix.lower() in PICTURES
     try:
         return knowledge.attached(root, project, name, question, picture)
-    except FileNotFoundError as problem:
-        if not picture:
+    except (FileNotFoundError, NotADirectoryError) as problem:
+        if not picture or not (root / project / name).is_file():
             raise
         # Tệp ảnh đã được kiểm là có, nên thứ còn thiếu là bộ chạy Qwen.
         raise ValueError(NO_QWEN) from problem
@@ -166,7 +168,9 @@ class JsonArguments(argparse.ArgumentParser):
 def arguments(as_json):
     # Các lệnh con dùng cùng lớp với parser gốc.
     parser = (JsonArguments if as_json else argparse.ArgumentParser)(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        allow_abbrev=False,  # `--js` mà được nhận thì lỗi không còn ra JSON.
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--json", action="store_true", help="mỗi dòng kết quả là một JSON, dành cho Explorer")
     commands = parser.add_subparsers(dest="command", required=True)
