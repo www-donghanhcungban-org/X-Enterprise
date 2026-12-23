@@ -117,12 +117,13 @@ public class ExplorerTests
     public Task A_file_that_is_not_listed_never_steals_the_selection_later() => Run(async (host, root) =>
     {
         var files = host.Model.Files;
-        string folder = Path.Combine(root, "Bản vẽ", "Tầng 6"), hidden = Path.Combine(folder, "an.txt");
+        string folder = Path.Combine(root, "Bản vẽ", "Tầng 6"), hidden = Path.Combine(folder, ".an.txt");
         File.WriteAllText(hidden, "ẩn");
-        File.SetAttributes(hidden, FileAttributes.Hidden);
+        // Windows ẩn theo thuộc tính, Linux ẩn theo dấu chấm đầu tên.
+        if (OperatingSystem.IsWindows()) File.SetAttributes(hidden, FileAttributes.Hidden);
         Assert.True(await files.GoToTextAsync(hidden));
         await Host.Until(() => files.Current.Items.Count > 0);
-        Assert.DoesNotContain(files.Current.Items, item => item.Name == "an.txt");
+        Assert.DoesNotContain(files.Current.Items, item => item.Name == ".an.txt");
         Assert.Null(files.Current.Reveal);
     });
 
