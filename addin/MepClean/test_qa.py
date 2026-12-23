@@ -97,6 +97,8 @@ class Checks(unittest.TestCase):
     def test_scope_and_block(self):
         self.assertEqual(qa.scope("XREF_2F$0$M-HVAC"), "BACKGROUND")
         self.assertEqual(qa.scope("P-PIPE-CNTR-1"), "MEP")
+        for name in ("SEAD", "TEAD", "FAD", "PAD", "SAD", "RAD", "EAD", "PAF", "FAF", "EAF"):
+            self.assertEqual(qa.scope(f"2F_{name}_DUCTWORK"), "MEP")
         block = dict(name="FCU", position=[1, 2, 3], array=False, attributes=[], transform=[1, 0])
         items = [
             dict(handle=h, type="BlockReference", hidden=False, layer="M-EQPM", shape=block)

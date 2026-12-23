@@ -128,7 +128,7 @@ def parse(path: Path) -> DxfSummary:
         out.total += 1
         out.by_type[entity["type"]] += 1
         out.by_layer[entity.get("layer", "0")] += 1
-        if entity["type"] == "INSERT" and entity.get("block"):
+        if entity["type"] == "INSERT" and entity.get("block") and not entity.get("paper"):
             # Mảng MINSERT: một phần tử, hàng × cột block.
             out.inserts[entity["block"]] += entity.get("cols", 1) * entity.get("rows", 1)
         if entity["type"] in ("TEXT", "MTEXT") and entity.get("text") is not None:
@@ -189,6 +189,8 @@ def parse(path: Path) -> DxfSummary:
         elif section == "ENTITIES" and entity is not None:
             if code == 8:
                 entity["layer"] = value
+            elif code == 67:
+                entity["paper"] = _as_int(value) == 1  # khung tên ở layout, không phải vật tư
             elif code == 2 and entity["type"] == "INSERT":
                 entity["block"] = value
             elif code in (70, 71) and entity["type"] == "INSERT":

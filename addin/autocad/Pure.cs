@@ -130,6 +130,12 @@ public static class Pure
                     output.Append(contents, i, stop - i);
                     i = stop;
                 }
+                else if (next is 'U' or 'M' && i + 2 < contents.Length && contents[i + 2] == '+')
+                {
+                    var stop = Math.Min(contents.Length, i + (next == 'U' ? 7 : 8)); // \U+2205, \M+1826F: mã ký tự
+                    output.Append(contents, i, stop - i);
+                    i = stop;
+                }
                 else
                 {
                     output.Append(ch).Append(next); // \P \L \O \~ \\ \{ \} …

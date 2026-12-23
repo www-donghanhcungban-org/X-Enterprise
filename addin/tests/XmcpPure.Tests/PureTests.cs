@@ -151,6 +151,14 @@ public class MTextTests
     }
 
     [Fact]
+    public void CharacterCodesAreUntouched()
+    {
+        var result = Pure.ReplaceInMText(@"\U+2205200 \M+1826F2 \U+22", "2", "3", out var count);
+        Assert.Equal(@"\U+2205300 \M+1826F3 \U+22", result);
+        Assert.Equal(2, count);
+    }
+
+    [Fact]
     public void FindNeverSpansAcrossACode()
     {
         var result = Pure.ReplaceInMText(@"AB\PCD", @"B\PC", "X", out var count);

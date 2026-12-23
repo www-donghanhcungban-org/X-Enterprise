@@ -28,10 +28,10 @@
 
 ### Fixed
 
-- `text_replace` giữ nguyên mã thụt lề và tab trong MText. Trước đây số nằm trong mã cũng bị thay.
-- `block_quantity` và lệnh đọc DXF đếm đủ số block trong mảng MINSERT. Trước đây mỗi mảng chỉ tính là một.
-- Đơn vật tư ghi `1.110` dạng chữ được gắn cờ để kiểm, không còn đọc thành 1,11. Dòng chỉ có kích thước mà một ô đọc không ra cũng được gắn cờ thay vì bị bỏ qua.
-- Đối soát khối lượng nhận đủ các hệ gió, gồm khung EAD và chữ ghi PAF, FAF, EAF.
+- `text_replace` giữ nguyên mã thụt lề, tab và mã ký tự như `\U+2205` trong MText. Trước đây số nằm trong mã cũng bị thay.
+- `block_quantity` và lệnh đọc DXF đếm đủ số block trong mảng MINSERT. Trước đây mỗi mảng chỉ tính là một. Cần cài lại add-in; kết quả không có `minsertArrays` là từ add-in cũ. Lệnh đọc DXF không còn đếm block nằm ở layout giấy.
+- Đơn vật tư ghi `1.110` dạng chữ, ở cột hay trong mô tả, được gắn cờ để kiểm, không còn đọc thành 1,11 hay 1. Thân ống có cạnh dưới 50 mm và dòng chỉ có kích thước mà một ô đọc không ra cũng được gắn cờ.
+- Đối soát khối lượng nhận đủ các hệ gió, gồm khung EAD và chữ ghi PAF, FAF, EAF. Bản vẽ chỉ có một khung ghi EAD nay được hiểu là khung hệ như FAD, nên cần khai `frame`.
 - `layer_translate` và `entity_layer_assign` từ chối layer nguồn đang đóng băng, đúng như mô tả lệnh.
 - Bản xem trước lệnh ghi CAD nêu số dòng chưa hiện. Đơn sai cột được báo trước khi AutoCAD chạy.
 - Page Up và Page Down trong trang Tệp chuyển mục đang chọn. Trước đây chỉ cuộn danh sách.

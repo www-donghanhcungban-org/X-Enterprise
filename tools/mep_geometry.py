@@ -291,7 +291,8 @@ def arrows(items):
         if "annotation" not in s:
             continue
         m = re.search(rf"\b({SYSTEMS})\s*[-:]?\s*(\d+)\s*[x×]\s*(\d+)", s["annotation"], re.I)
-        if m:
+        # PAF, FAF, EAF cũng là mã quạt: "PAF-1 x 5.5kW", "EAF-01 x 2 SETS" không phải cỡ ống.
+        if m and min(int(m[2]), int(m[3])) >= 50:
             texts.append((r["handle"], m[1].upper(), int(m[2]), int(m[3]), s))
     # An arrow point is shared by its two sides and the shaft.
     graph = {}
