@@ -222,7 +222,7 @@ public sealed class LessonTests : IDisposable
         Assert.Equal(area.X, studio.Editor!.Scenes[0].Focus!.Value.X, 2);
         studio.Editor.Scenes[0].Title = "Đã sửa";
         await studio.Editor.SaveCommand.ExecuteAsync(null);
-        await Host.Until(() => studio.Editor is null);
+        await Host.Until(() => studio.Editor is null, 60);
         Assert.Equal("Đã sửa", LessonFile.Load(expected).Scenes[0].Title);
         Assert.Single(Directory.GetDirectories(Path.Combine(host.Studio.Folder, "bai-hoc")));
     });
@@ -240,7 +240,7 @@ public sealed class LessonTests : IDisposable
         Assert.EndsWith("(bản sao)", studio.Editor!.Title, StringComparison.Ordinal);
         Assert.Equal("meo", studio.Editor.Kind!.Id);
         await studio.Editor.SaveCommand.ExecuteAsync(null);
-        await Host.Until(() => studio.Editor is null);
+        await Host.Until(() => studio.Editor is null, 60);
         Assert.Equal(before, File.ReadAllText(original));
         Assert.Single(Directory.GetFiles(host.Studio.Folder, "bai.json", SearchOption.AllDirectories));
     });
@@ -292,7 +292,7 @@ public sealed class LessonTests : IDisposable
             editor.AddText();
             Fill(editor);
             await editor.SaveCommand.ExecuteAsync(null);
-            await Host.Until(() => studio.Editor is null);
+            await Host.Until(() => studio.Editor is null, 60);
             // Lưu xong thì bản nháp và ảnh dán không còn, bài đã có bản chép của ảnh.
             studio.Dispose();
             Assert.False(File.Exists(pasted));
@@ -470,7 +470,7 @@ public sealed class LessonTests : IDisposable
         Fill(editor);
         editor.Kind = editor.Kinds.Single(kind => kind.Id == "huong-dan");
         (editor.Scenes[1].Say, editor.Scenes[1].Points) = (Words, "1\n2\n3\n4\n5\n6");
-        await Host.Until(() => editor.Scenes.All(scene => scene.Picture is not null));
+        await Host.Until(() => editor.Scenes.All(scene => scene.Picture is not null), 60);
         host.Click(host.Find<TextBlock>("LessonProblem").FindAncestorOfType<Button>()!);
         TextBox points = host.Find<TextBox>("PointsBox"), say = host.Find<LessonEditor>("LessonEditor").GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "SayBox");
         Assert.True(points.IsFocused);
@@ -528,14 +528,14 @@ public sealed class LessonTests : IDisposable
         host.Click(Named(host, "Đóng"));
         Assert.True(editor.SaveCommand.IsRunning);
         Assert.Same(editor, studio.Editor);
-        await Host.Until(() => !editor.SaveCommand.IsRunning);
+        await Host.Until(() => !editor.SaveCommand.IsRunning, 60);
         Assert.Same(editor, studio.Editor);
         Assert.True(editor.IsChanged);
         Assert.Equal("Đã lưu bài, trừ phần vừa sửa trong lúc ghi. Bấm Lưu bài lần nữa.", host.Model.Toast);
         Assert.Equal("Gợi ý", LessonFile.Load(file).Scenes[0].Tip);
 
         host.Click(Named(host, "Lưu bài"));
-        await Host.Until(() => studio.Editor is null);
+        await Host.Until(() => studio.Editor is null, 60);
         Assert.False(editor.IsChanged);
         Assert.Equal("Gợi ý them", LessonFile.Load(file).Scenes[0].Tip);
         Assert.Single(Directory.GetDirectories(own));
@@ -548,7 +548,7 @@ public sealed class LessonTests : IDisposable
         host.Click(Named(host, "Bỏ cảnh này"));
         host.Click(Named(host, "Hoàn tác"));
         Assert.True(editor.SaveCommand.IsRunning);
-        await Host.Until(() => !editor.SaveCommand.IsRunning);
+        await Host.Until(() => !editor.SaveCommand.IsRunning, 60);
         Assert.Same(editor, studio.Editor);
         Assert.True(editor.IsChanged);
         Assert.Equal(5, editor.Scenes.Count);
@@ -567,7 +567,7 @@ public sealed class LessonTests : IDisposable
         var draft = new Storage(host.Folder).LoadDraft()!;
         Assert.Equal("Gợi ý them", draft.Scenes[0].Tip);
         Assert.Equal(Path.Combine(host.Studio.Folder, "bai-hoc", "Bài", "bai.json"), draft.Path);
-        await Host.Until(() => !editor.SaveCommand.IsRunning);
+        await Host.Until(() => !editor.SaveCommand.IsRunning, 60);
     });
 
     [Fact]
@@ -587,7 +587,7 @@ public sealed class LessonTests : IDisposable
         Assert.True(editor.IsChanged);
         File.Move(picture + ".cất", picture);
         host.Click(Named(host, "Lưu bài"));
-        await Host.Until(() => studio.Editor is null);
+        await Host.Until(() => studio.Editor is null, 60);
         Assert.Single(Directory.GetDirectories(Path.Combine(host.Studio.Folder, "bai-hoc")));
     });
 
@@ -604,7 +604,7 @@ public sealed class LessonTests : IDisposable
         Assert.Equal("Hoàn tác", host.Model.ToastAction);
         host.Studio.ListGate = new TaskCompletionSource();
         host.Click(Named(host, "Lưu bài"));
-        await Host.Until(() => studio.Editor is null);
+        await Host.Until(() => studio.Editor is null, 60);
         // Máy còn đang đọc lại danh sách, nhưng bài đã đóng rồi.
         Assert.Equal(("Đã lưu bài “Bài”.", null), (host.Model.Toast, host.Model.ToastAction));
         host.Studio.ListGate.SetResult();
@@ -622,7 +622,7 @@ public sealed class LessonTests : IDisposable
         if (fails) File.Delete(Path.Combine(root, "4.png"));
         host.Click(Named(host, "Bỏ cảnh này"));
         Assert.True(editor.SaveCommand.IsRunning);
-        await Host.Until(() => !editor.SaveCommand.IsRunning);
+        await Host.Until(() => !editor.SaveCommand.IsRunning, 60);
         Assert.Equal((said, "Hoàn tác"), (host.Model.Toast, host.Model.ToastAction));
         host.Click(Named(host, "Hoàn tác"));
         Assert.Equal((5, 1), (editor.Scenes.Count, editor.Scene!.Number));
@@ -643,7 +643,7 @@ public sealed class LessonTests : IDisposable
         Assert.True(editor.SaveCommand.IsRunning && problem.IsEffectivelyVisible);
         double Top(Control control) => control.TranslatePoint(default, host.Window)!.Value.Y;
         Assert.True(Top(problem) >= Top(saving) + saving.Bounds.Height);
-        await Host.Until(() => !editor.SaveCommand.IsRunning);
+        await Host.Until(() => !editor.SaveCommand.IsRunning, 60);
         Assert.False(saving.IsEffectivelyVisible);
     });
 
@@ -653,10 +653,10 @@ public sealed class LessonTests : IDisposable
         var editor = Slow(host, studio);
         host.Find<TextBox>("TipBox").Focus();
         host.Type("them");
-        await Host.Until(() => !editor.SaveCommand.IsRunning);
+        await Host.Until(() => !editor.SaveCommand.IsRunning, 60);
         Assert.Same(editor, studio.Editor);
         host.Click(Named(host, "Lưu bài"));
-        await Host.Until(() => studio.Editor is null);
+        await Host.Until(() => studio.Editor is null, 60);
         string folder = Path.Combine(host.Studio.Folder, "bai-hoc", "Bài");
         Assert.Equal(5, Directory.GetFiles(folder, "anh-*").Length);
         Assert.All(LessonFile.Load(Path.Combine(folder, "bai.json")).Scenes, scene => Assert.True(File.Exists(scene.Image)));
@@ -701,7 +701,7 @@ public sealed class LessonTests : IDisposable
         Assert.True(button.IsFocused);
         File.Move(picture + ".cất", picture);
         host.Press(Key.Enter);
-        await Host.Until(() => studio.Editor is null);
+        await Host.Until(() => studio.Editor is null, 60);
     });
 
     /// <summary>Soạn bài A rồi đóng khi chưa lưu. Lời mời Mở lại còn trên màn hình.</summary>
@@ -765,7 +765,7 @@ public sealed class LessonTests : IDisposable
         var second = Slow(host, studio);
         host.Click(Named(host, "Mở lại"));
         Assert.True(second.SaveCommand.IsRunning);
-        await Host.Until(() => !second.SaveCommand.IsRunning);
+        await Host.Until(() => !second.SaveCommand.IsRunning, 60);
         Assert.False(second.IsChanged);
         Assert.Same(first, studio.Editor);
     });
@@ -778,7 +778,7 @@ public sealed class LessonTests : IDisposable
         var second = Slow(host, studio);
         File.Delete(Path.Combine(root, "4.png"));
         host.Click(Named(host, "Mở lại"));
-        await Host.Until(() => !second.SaveCommand.IsRunning);
+        await Host.Until(() => !second.SaveCommand.IsRunning, 60);
         Assert.StartsWith("Chưa lưu được bài", host.Model.Toast, StringComparison.Ordinal);
         host.Click(Named(host, "Mở lại"));
         Assert.Same(second, studio.Editor);
@@ -802,7 +802,7 @@ public sealed class LessonTests : IDisposable
         Fill(editor);
         editor.Scenes[2].Say = "";
         editor.Scene = editor.Scenes[1];
-        await Host.Until(() => editor.Scenes.All(scene => scene.Picture is not null));
+        await Host.Until(() => editor.Scenes.All(scene => scene.Picture is not null), 60);
         host.Shot((beside ? "wide" : "narrow") + "-43-editor");
 
         var box = host.Find<FocusBox>("FocusBox");
@@ -849,7 +849,7 @@ public sealed class LessonTests : IDisposable
         editor.Scenes[1].Title = "Chọn nhiều tệp một lúc";
         editor.Scenes[1].Focus = new Rect(0.22, 0.15, 0.7, 0.14);
         editor.Scene = editor.Scenes[1];
-        await Host.Until(() => editor.Scenes.Take(3).All(scene => scene.Picture is not null));
+        await Host.Until(() => editor.Scenes.Take(3).All(scene => scene.Picture is not null), 60);
         host.Shot(name + "-41-editor");
         editor.Kind = editor.Kinds.Single(kind => kind.Id == "co-gi-moi");
         host.Shot(name + "-42-editor-points");

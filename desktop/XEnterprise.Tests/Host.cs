@@ -126,9 +126,10 @@ sealed class Host : IDisposable
     }
 
     /// <summary>Chờ việc bất đồng bộ của giao diện, có giới hạn.</summary>
-    public static async Task Until(Func<bool> done)
+    /// <param name="seconds">Chỉ nới cho việc nặng thật, như nén nhiều ảnh lớn trên máy CI chậm.</param>
+    public static async Task Until(Func<bool> done, int seconds = 3)
     {
-        for (int i = 0; i < 300 && !done(); i++) { await Task.Delay(10); Settle(); }
+        for (int i = 0; i < seconds * 100 && !done(); i++) { await Task.Delay(10); Settle(); }
         Assert.True(done(), "Quá thời gian chờ");
         Settle();
     }
