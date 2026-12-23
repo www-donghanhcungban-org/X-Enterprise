@@ -17,6 +17,10 @@ public sealed record Lesson(string Path, string Title, string Lang, string Kind)
     public override string ToString() => Title;
 }
 
+/// <summary>Một từ trong từ điển phát âm.</summary>
+/// <param name="Own">Do người dùng thêm. Các từ còn lại đi kèm ứng dụng.</param>
+public sealed record WordInfo(string Word, string Say, bool Own);
+
 /// <summary>Lỗi của bộ máy giọng và video, đã viết thành câu cho người dùng.</summary>
 public sealed class StudioProblem(string message) : Exception(message);
 

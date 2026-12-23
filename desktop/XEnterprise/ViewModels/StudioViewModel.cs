@@ -9,7 +9,7 @@ using XEnterprise.Services;
 
 namespace XEnterprise.ViewModels;
 
-public enum StudioSection { Read, Video, Voices }
+public enum StudioSection { Read, Video, Voices, Words }
 
 /// <summary>Thể loại video: tên ngắn để chọn, một câu nói rõ nó trông thế nào.</summary>
 public sealed partial class VideoKind(string id, string about) : ObservableObject
@@ -62,11 +62,12 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     // ---- Mục ----
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsRead), nameof(IsVideo), nameof(IsVoices), nameof(ShowBuild), nameof(ShowLesson), nameof(ShowEditor))]
+    [NotifyPropertyChangedFor(nameof(IsRead), nameof(IsVideo), nameof(IsVoices), nameof(IsWords), nameof(ShowBuild), nameof(ShowLesson), nameof(ShowEditor))]
     public partial StudioSection Section { get; set; }
     public bool IsRead => Section == StudioSection.Read;
     public bool IsVideo => Section == StudioSection.Video;
     public bool IsVoices => Section == StudioSection.Voices;
+    public bool IsWords => Section == StudioSection.Words;
     public bool ShowBuild => ShowLesson && !IsBusy;
     public bool ShowLesson => IsVideo && Editor is null;
     public bool ShowEditor => IsVideo && Editor is not null;
@@ -75,6 +76,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public void Show(StudioSection section)
     {
         Section = section;
+        if (IsWords && IsReady) _ = ReadWordsAsync();
         if (!IsVideo) return;
         if (Picture is null) _ = PreviewAsync();
         if (IsReady) _ = RefreshAsync(lessons: true);
@@ -115,7 +117,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsReady), nameof(HasProblem), nameof(CanWork))]
-    [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(BuildCommand), nameof(EnrollCommand), nameof(TryVoiceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(BuildCommand), nameof(EnrollCommand), nameof(TryVoiceCommand), nameof(TeachCommand), nameof(HearCommand))]
     public partial string? Problem { get; private set; } = "Đang kiểm tra giọng đọc…";
     public bool HasProblem => Problem is not null;
     public bool IsReady => Problem is null;
@@ -155,6 +157,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             Lesson ??= Lessons.FirstOrDefault();
             if (Editor is null && storage.LoadDraft() is { } draft) Edit(LessonEditorViewModel.Restore(draft, OwnLessons, storage.Pasted, Kinds));
             Problem = null;
+            if (IsWords) await ReadWordsAsync();
         }
         catch (StudioProblem ex)
         {
@@ -197,7 +200,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public partial string Script { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(BuildCommand), nameof(TryVoiceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(BuildCommand), nameof(TryVoiceCommand), nameof(HearCommand))]
     public partial VoiceInfo? Voice { get; set; }
     partial void OnVoiceChanged(VoiceInfo? value)
     {
@@ -482,11 +485,68 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         if (lastFile is { } made) PlayFile(made);
     }
 
+    // ---- Từ điển phát âm ----
+
+    /// <summary>Từ của người dùng đứng trước, rồi tới các từ đi kèm.</summary>
+    public ObservableCollection<WordInfo> Words { get; } = [];
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TeachCommand))]
+    public partial string NewWord { get; set; } = "";
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TeachCommand), nameof(HearCommand))]
+    public partial string NewSay { get; set; } = "";
+
+    async Task ReadWordsAsync()
+    {
+        try { Fill(Words, (await AllAsync("voice", ["words"])).Select(l => new WordInfo(Text(l, "word"), Text(l, "say"), l.GetProperty("own").GetBoolean()))); }
+        catch (StudioProblem ex) { Failure = ex.Message; }
+    }
+
+    bool CanTeach => CanWork && NewWord.Trim().Length > 0 && NewSay.Trim().Length > 0;
+
+    [RelayCommand(CanExecute = nameof(CanTeach))]
+    public async Task TeachAsync()
+    {
+        string word = NewWord.Trim(), say = NewSay.Trim();
+        if (!await KeepWordAsync(word, say)) return;
+        NewWord = NewSay = "";
+        toast("Từ nay “" + word + "” đọc là “" + say + "”.", null, null);
+    }
+
+    async Task<bool> KeepWordAsync(string word, string say)
+    {
+        // Viết liền dấu bằng, để từ bắt đầu bằng dấu trừ không bị hiểu thành tên tùy chọn.
+        if (!await WorkAsync("Đang lưu cách đọc", "voice", ["teach", "--word=" + word, "--say=" + say], null, keep: false)) return false;
+        await ReadWordsAsync();
+        return true;
+    }
+
+    /// <summary>Đưa một từ lên ô nhập để sửa. Sửa từ đi kèm thì thành từ riêng, bản gốc vẫn còn.</summary>
+    public void EditWord(WordInfo word) => (NewWord, NewSay) = (word.Word, word.Say);
+
+    [RelayCommand]
+    public async Task DropWordAsync(WordInfo word)
+    {
+        if (!word.Own || !await WorkAsync("Đang bỏ cách đọc", "voice", ["unteach", "--word=" + word.Word], null, keep: false)) return;
+        await ReadWordsAsync();
+        toast("Đã bỏ cách đọc riêng của “" + word.Word + "”.", "Hoàn tác", () => _ = KeepWordAsync(word.Word, word.Say));
+    }
+
+    bool CanHear(WordInfo? word) => CanWork && Voice is not null && (word?.Say ?? NewSay).Trim().Length > 0;
+
+    /// <summary>Nghe một cách đọc bằng giọng đang chọn, kể cả khi chưa lưu.</summary>
+    [RelayCommand(CanExecute = nameof(CanHear))]
+    public async Task HearAsync(WordInfo? word)
+    {
+        await WorkAsync("Đang chuẩn bị giọng", "voice", ["try", Voice!.Id, "--text=" + (word?.Say ?? NewSay).Trim()], null, keep: false);
+        if (lastFile is { } made) PlayFile(made);
+    }
+
     // ---- Việc đang chạy ----
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanWork), nameof(ShowBuild))]
-    [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(BuildCommand), nameof(EnrollCommand), nameof(TryVoiceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReadCommand), nameof(BuildCommand), nameof(EnrollCommand), nameof(TryVoiceCommand), nameof(TeachCommand), nameof(HearCommand))]
     public partial bool IsBusy { get; private set; }
     [ObservableProperty] public partial string Note { get; private set; } = "";
     [ObservableProperty] public partial double Progress { get; private set; }

@@ -21,16 +21,28 @@ RATE = 48_000
 # Khoảng nghỉ giữa hai câu trong một đoạn đọc.
 PAUSE = 0.32
 LISTENER = "openai/whisper-large-v3-turbo"
+# Cỡ ống và cấp áp đọc tên chữ cái rồi tới số.
+CODES = {"DN": "đê en", "PN": "pê en"}
 # Trả các dòng {"said", "of"} trong lúc làm và kết quả ở dòng cuối.
 type Work = Callable[[dict[str, Any]], Iterator[dict[str, Any]]]
 
 
 def readings(text: str, words: dict[str, str], lang: str | None) -> dict[str, str]:
-    """In English, “Ctrl+L” is “control L”. The Vietnamese text rules would say “cộng” for the plus sign."""
-    if lang != "en":
-        return words
-    shortcuts = re.findall(r"\b[^\W_]+(?:\+[^\W_]+)+", text)
-    return words | {keys: " ".join(words.get(key, key) for key in keys.split("+")) for keys in shortcuts}
+    """How to say this one sentence: the dictionary, plus pipe sizes and units that a fixed list cannot cover."""
+    # Không có quy tắc này thì “DN400” thành “đê nờ bốn không không”.
+    sizes = re.findall(r"\b((DN|PN) ?(\d+))\b", text)
+    found = {written: f"{CODES[code]} {size}" for written, code, size in sizes}
+    # Từ điển chỉ khớp đơn vị đứng riêng, còn “5m3/h” viết liền số thì thành “mét khối trên hát”.
+    units = "|".join(re.escape(unit) for unit in sorted(words, key=len, reverse=True) if "/" in unit)
+    if units:
+        joined = re.findall(rf"(?<![\w.,])(\d+(?:[.,]\d+)*)({units})(?!\w)", text)
+        found |= {number + unit: f"{number} {words[unit]}" for number, unit in joined}
+    found |= words
+    if lang == "en":
+        # “Ctrl+L” là “control L”. Quy tắc tiếng Việt đọc dấu cộng thành “cộng”.
+        shortcuts = re.findall(r"\b[^\W_]+(?:\+[^\W_]+)+", text)
+        found |= {keys: " ".join(words.get(key, key) for key in keys.split("+")) for keys in shortcuts}
+    return found
 
 
 def spoken(text: str, words: dict[str, str]) -> list[str]:
