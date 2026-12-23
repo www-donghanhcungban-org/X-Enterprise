@@ -1,6 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using XEnterprise.Services;
@@ -64,5 +66,17 @@ public sealed partial class StudioView : UserControl
 
     static VoiceInfo? VoiceOf(object? sender) => (sender as Control)?.DataContext as VoiceInfo;
     void OnTryClick(object? sender, RoutedEventArgs e) { if (VoiceOf(sender) is { } voice) Model?.TryVoiceCommand.Execute(voice); }
-    void OnForgetClick(object? sender, RoutedEventArgs e) { if (VoiceOf(sender) is { } voice) Model?.ForgetCommand.Execute(voice); }
+    // Mặc định tiêu điểm vào nút đầu tiên, tức Xoá hẳn.
+    void OnForgetOpened(object? sender, EventArgs e) =>
+        Dispatcher.UIThread.Post(() => ((sender as Flyout)?.Content as ILogical)?.GetLogicalDescendants().OfType<Button>().Last().Focus());
+
+    void OnForgetClick(object? sender, RoutedEventArgs e)
+    {
+        var voice = VoiceOf(sender);
+        OnKeepClick(sender, e);
+        if (voice is not null) Model?.ForgetCommand.Execute(voice);
+    }
+    void OnKeepClick(object? sender, RoutedEventArgs e) => (sender as ILogical)?.FindLogicalAncestorOfType<Popup>()?.Close();
+
+    void OnProblemClick(object? sender, RoutedEventArgs e) => LessonEditor.FocusProblem();
 }

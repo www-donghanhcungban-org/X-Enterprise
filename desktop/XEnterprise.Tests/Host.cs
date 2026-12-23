@@ -35,13 +35,14 @@ sealed class FakeChat : IChatClient
     public List<ModelInfo> Models { get; } =
         [new("qwen-a", "Qwen3.5 9B", "9B  ·  Q5_K_M  ·  6,6 GB", true), new("gemma-b", "Gemma 4 26B A4B", "26B-A4B  ·  Q4_K_M  ·  18 GB", false)];
     public string? Problem { get; set; }
+    public bool Unreachable { get; set; } = true;
     public List<IReadOnlyList<ChatTurn>> Requests { get; } = [];
     public List<string> RequestedModels { get; } = [];
     public Channel<ChatChunk> Answer { get; private set; } = Channel.CreateUnbounded<ChatChunk>();
 
     public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(string server, CancellationToken cancel) =>
         Problem is null ? Task.FromResult<IReadOnlyList<ModelInfo>>([.. Models])
-            : Task.FromException<IReadOnlyList<ModelInfo>>(new ChatException(Problem));
+            : Task.FromException<IReadOnlyList<ModelInfo>>(new ChatException(Problem) { Unreachable = Unreachable });
 
     public async IAsyncEnumerable<ChatChunk> ChatAsync(string server, string model, IReadOnlyList<ChatTurn> turns,
         [EnumeratorCancellation] CancellationToken cancel)
@@ -54,9 +55,9 @@ sealed class FakeChat : IChatClient
 
     public void Say(string text) => Answer.Writer.TryWrite(new ChatChunk(Text: text));
     public void Think(string text) => Answer.Writer.TryWrite(new ChatChunk(Reasoning: text));
-    public void End(int tokens = 100)
+    public void End(int tokens = 100, string finish = "stop")
     {
-        Answer.Writer.TryWrite(new ChatChunk(Finish: "stop", Tokens: tokens));
+        Answer.Writer.TryWrite(new ChatChunk(Finish: finish, Tokens: tokens));
         Answer.Writer.Complete();
     }
     public void Fail(string message) => Answer.Writer.Complete(new ChatException(message));
@@ -152,6 +153,16 @@ sealed class Host : IDisposable
     {
         Window.KeyPress(key, modifiers, PhysicalKey.None, null);
         Window.KeyRelease(key, modifiers, PhysicalKey.None, null);
+        Settle();
+    }
+
+    /// <summary>Bấm chuột thật vào giữa một thứ đang hiện.</summary>
+    public void Click(Control control)
+    {
+        var root = TopLevel.GetTopLevel(control)!;
+        var point = control.TranslatePoint(new(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
+        root.MouseDown(point, MouseButton.Left);
+        root.MouseUp(point, MouseButton.Left);
         Settle();
     }
 

@@ -57,6 +57,11 @@ public sealed partial class LaunchViewModel : ObservableObject
     /// <summary>Trang giữa đang là phần dọn nhánh thay cho dự án.</summary>
     [ObservableProperty]
     public partial bool IsCleaning { get; private set; }
+    partial void OnIsCleaningChanged(bool value) => Mark();
+
+    /// <summary>Rời phần dọn nhánh, về lại dự án đang chọn.</summary>
+    [RelayCommand]
+    public void ShowProjects() => IsCleaning = false;
 
     [RelayCommand]
     public void Clean()
@@ -126,6 +131,7 @@ public sealed partial class LaunchViewModel : ObservableObject
             Rows.Add(new GroupHeader(group.Key));
             foreach (var tool in group) Rows.Add(new ToolRow(tool));
         }
+        Mark();
         OnPropertyChanged(nameof(NothingFound));
 
         void Add(string title, IEnumerable<Project> group)
@@ -135,9 +141,16 @@ public sealed partial class LaunchViewModel : ObservableObject
             {
                 if (first) Rows.Add(new GroupHeader(title));
                 first = false;
-                Rows.Add(new ProjectRow(project) { IsSelected = project.Id == Selected?.Id });
+                Rows.Add(new ProjectRow(project));
             }
         }
+    }
+
+    /// <summary>Tô dòng của dự án đang hiện ở trang giữa. Đang thêm dự án mới hoặc dọn nhánh thì không dòng nào được tô.</summary>
+    void Mark()
+    {
+        string? shown = IsCleaning || Editor is { IsNew: true } ? null : Selected?.Id;
+        foreach (var row in Rows.OfType<ProjectRow>()) row.IsSelected = row.Project.Id == shown;
     }
 
     // ---- Dự án đang chọn ----
@@ -150,10 +163,7 @@ public sealed partial class LaunchViewModel : ObservableObject
     {
         if (oldValue is null || newValue is null || oldValue.Id != newValue.Id || !oldValue.Commands.SequenceEqual(newValue.Commands)) missing = [];
     }
-    partial void OnSelectedChanged(Project? value)
-    {
-        foreach (var row in Rows.OfType<ProjectRow>()) row.IsSelected = row.Project.Id == value?.Id;
-    }
+    partial void OnSelectedChanged(Project? value) => Mark();
 
     public bool ShowProject => !HasProblem && Selected is not null && Editor is null;
     public string ShownPath => ProjectPath.Show(Selected?.Path ?? "");
@@ -394,10 +404,17 @@ public sealed partial class LaunchViewModel : ObservableObject
         Show(id);
     }
 
-    bool Try(Action change, string? show)
+    /// <param name="editor">Biểu mẫu đang lưu, nơi hiện lỗi. Không có thì lỗi hiện ở thông báo nổi.</param>
+    bool Try(Action change, string? show, ProjectEditor? editor = null)
     {
         try { change(); }
-        catch (LaunchProblem ex) { toast(ex.Message, null, null); Reload(); return false; }
+        catch (LaunchProblem ex)
+        {
+            if (editor is null) toast(ex.Message, null, null);
+            else editor.Problem = ex.Message;
+            Reload();
+            return false;
+        }
         Reload();
         Show(show);
         return true;
@@ -406,7 +423,11 @@ public sealed partial class LaunchViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditing), nameof(ShowEditor), nameof(ShowProject), nameof(IsEmpty))]
     public partial ProjectEditor? Editor { get; private set; }
-    partial void OnEditorChanged(ProjectEditor? value) { if (value is not null) IsCleaning = false; }
+    partial void OnEditorChanged(ProjectEditor? value)
+    {
+        if (value is not null) IsCleaning = false;
+        Mark();
+    }
     public bool IsEditing => Editor is not null;
     public bool ShowEditor => IsEditing && !HasProblem;
 
@@ -425,9 +446,10 @@ public sealed partial class LaunchViewModel : ObservableObject
     public Task StoreAsync()
     {
         if (Editor is not { } editor) return Task.CompletedTask;
+        editor.Problem = null;
         var project = editor.Read();
         if (editor.IsNew && editor.Url.Trim() is { Length: > 0 } url) return DownloadAsync(editor, project, url);
-        if (Try(() => { if (editor.IsNew) book.Add(project); else book.Update(editor.Start, project); }, project.Id)) Editor = null;
+        if (Try(() => { if (editor.IsNew) book.Add(project); else book.Update(editor.Start, project); }, project.Id, editor)) Editor = null;
         return Task.CompletedTask;
     }
 
@@ -445,7 +467,7 @@ public sealed partial class LaunchViewModel : ObservableObject
             ProjectBook.Check(project);
             RepoClone.Check(url, project.Path);
         }
-        catch (LaunchProblem ex) { toast(ex.Message, null, null); return; }
+        catch (LaunchProblem ex) { editor.Problem = ex.Message; return; }
         Editor = null;
         Downloading = "Đang tải " + project.Name + " về. Kho lớn có thể mất vài phút.";
         try
@@ -460,6 +482,8 @@ public sealed partial class LaunchViewModel : ObservableObject
         }
         catch (LaunchProblem ex)
         {
+            // Người dùng có thể đang ở trang khác nên vẫn báo nổi. Lý do cũng nằm lại trong biểu mẫu.
+            editor.Problem = ex.Message;
             if (Editor is null) { Editor = editor; toast(ex.Message, null, null); }
             // Đang sửa dự án khác thì không chen ngang.
             else toast(ex.Message, "Mở lại", () => { Cancel(); Editor = editor; });
@@ -494,6 +518,10 @@ public sealed partial class ProjectEditor : ObservableObject
     readonly Project start, untouched;
     readonly string parent;
     internal Project Start => start;
+
+    /// <summary>Lý do chưa lưu được, hiện cạnh nút Lưu tới lần bấm Lưu sau.</summary>
+    [ObservableProperty]
+    public partial string? Problem { get; internal set; }
 
     internal ProjectEditor(Project? project, string parent)
     {

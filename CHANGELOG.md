@@ -6,6 +6,7 @@
 
 - X-Launch thành một trang trong ứng dụng desktop: danh sách dự án, mở terminal, chạy lệnh, mở VS Code, xem tệp, thêm và sửa dự án, tải kho mã từ Git, kiểm tra lệnh đã cài, tạo lối tắt trên màn hình nền, mở máy chủ SSH và trợ lý trên máy, nhập và xuất danh sách, sao chép lệnh để chạy trong PowerShell. Dùng chung danh sách với bản X-Launch riêng.
 - Giao diện ứng dụng desktop dùng chung một bộ kiểu: cùng bề rộng nội dung, tiêu đề, thẻ, lời báo và ô chọn ở mọi trang. Mọi nút có tên cho trình đọc màn hình, nút chính có khung tiêu điểm thấy rõ, và bấm đúp vào Xoá… ở trang Dọn nhánh không xoá gì.
+- Trang Studio dừng được mọi tiếng đang phát bằng nút hoặc Esc, soạn cảnh thấy ảnh và chữ cạnh nhau, hỏi trước khi xoá giọng và hoàn tác được khi bỏ cảnh. Trang X-Launch có Dọn nhánh trên thanh tiêu đề, câu hỏi xoá nhắc lại cảnh báo, nhánh vừa xoá lấy lại được tới khi đóng ứng dụng, lỗi khi lưu dự án nằm cạnh nút Lưu. Đổi bài lúc đang ở mục khác của Studio thì quay lại Video không còn thấy khung hình của bài cũ. Sửa bài trong lúc đang lưu thì phần sửa được giữ lại cho lần lưu sau, cảnh vừa bỏ vẫn hoàn tác được, và lưu lần nữa không chép ảnh thêm lần nữa. Mở lại bài đã đóng không làm mất bài khác đang soạn. Lấy lại nhánh dừng ngay ở nơi không trả lời.
 - Bộ cài Windows mang cả ứng dụng desktop, kèm giấy phép của mọi gói bên trong. Mục X-Launch trong Start và lệnh `xmcp launcher open` mở thẳng trang X-Launch của nó. Lối tắt cũ vẫn chạy.
 - Mở ứng dụng desktop lần nữa thì cửa sổ đang có hiện lên, thay vì có hai cửa sổ ghi đè cài đặt của nhau.
 - Trang X-Launch dọn được nhánh đã merge và thư mục làm việc của chúng, trên cả Windows và Ubuntu. Trang Tệp có thêm ổ Ubuntu.
@@ -26,6 +27,8 @@
 
 ### Changed
 
+- Trang Trò chuyện không còn làm mất câu trả lời: sửa câu hỏi, tạo lại dở dang hay xoá hội thoại đều lấy lại được bằng Hoàn tác hoặc Ctrl+Z. Tạo lại dở dang nhiều lần liên tiếp thì mỗi lần Hoàn tác lấy lại một câu, tới câu trọn vẹn gần nhất. Đóng ứng dụng khi đang sửa câu hỏi cuối không còn làm mất lượt đó. Model đã chọn được giữ nguyên khi có hai bản trùng tên, kể cả trùng mô tả.
+- Ở ô tìm hội thoại và ô tìm dự án, ↑ ↓ đi giữa các kết quả. Mở một mục trong Cài đặt rồi lăn chuột hay nhấn mũi tên thì chỉ cuộn trang, không đổi thiết lập.
 - Trang Tệp không còn đứng hơn 20 giây khi máy có ổ mạng đang mất kết nối.
 - Các tool của hub trả mỗi câu trả lời một lần, không kèm bản JSON trùng và lược đồ đầu ra. `cad_query` trả JSON gọn.
 - `msg_inbox` và `handoff_read` có trần 6.000 ký tự, tăng bằng `max_chars`. Chỉ tin hiện trọn mới được đánh dấu đã đọc. Tin chưa đọc đứng trước.
@@ -53,6 +56,8 @@
 - Đối soát khối lượng nhận đủ các hệ gió, gồm khung EAD và chữ ghi PAF, FAF, EAF. Bản vẽ chỉ có một khung ghi EAD nay được hiểu là khung hệ như FAD, nên cần khai `frame`.
 - `layer_translate` và `entity_layer_assign` từ chối layer nguồn đang đóng băng, đúng như mô tả lệnh.
 - Bản xem trước lệnh ghi CAD nêu số dòng chưa hiện. Đơn sai cột được báo trước khi AutoCAD chạy.
+- Trang Trò chuyện không còn làm mất chữ đang soạn khi mở hội thoại khác, và lấy lại được câu trả lời sau khi sửa câu hỏi hoặc tạo lại hỏng. Ctrl+Z bấm nút Hoàn tác của thông báo ở mọi trang, Esc ở trang khác không còn dừng câu trả lời, lỗi LM Studio nêu đúng lý do, Cài đặt và Phím tắt mở đúng phần của trang đang đứng.
+- Hoàn tác xoá hội thoại trả lại cả tệp đã lưu khi đang tắt lưu hội thoại. Đổi tên một hội thoại đang sửa câu hỏi đầu không còn làm trống tệp của nó. Ctrl+K, Ctrl+M và Ctrl+R không còn chạy ngầm sau Cài đặt và Phím tắt. Mở Cài đặt, Phím tắt hoặc sang trang khác thì danh sách model đóng lại, không còn nằm đè lên.
 - Ứng dụng không còn bị đóng khi mở nhiều tab hơn bề ngang của thanh tab.
 - Page Up và Page Down trong trang Tệp chuyển mục đang chọn. Trước đây chỉ cuộn danh sách.
 - `prime` đọc được trạng thái git của repo nằm trong WSL khi hub chạy trên Windows. Khi không đọc được thì nêu lý do, không đếm được tệp thay đổi thì ghi không rõ, và cảnh báo khi nhánh đang đứng thiếu commit của main.

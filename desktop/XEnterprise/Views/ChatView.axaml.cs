@@ -24,10 +24,14 @@ public sealed partial class ChatView : UserControl
         Thread.ScrollChanged += OnScroll;
     }
 
-    public void FocusComposer()
+    public void FocusComposer() => FocusComposer(Composer.Text?.Length ?? 0);
+
+    void FocusComposer(int caret)
     {
         Composer.Focus();
-        Composer.CaretIndex = Composer.Text?.Length ?? 0;
+        // Chữ vừa được thay cả ô thì TextBox vẽ con trỏ ở chỗ cũ, tới khi vị trí thật sự đổi.
+        Composer.CaretIndex = 0;
+        Composer.CaretIndex = caret;
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -41,6 +45,7 @@ public sealed partial class ChatView : UserControl
             if (change.PropertyName is nameof(MainViewModel.SlashIndex) or nameof(MainViewModel.IsSlashOpen))
                 Dispatcher.UIThread.Post(MarkSlash, DispatcherPriority.Loaded);
         };
+        model.PlaceCaret += at => Dispatcher.UIThread.Post(() => FocusComposer(at));
         model.SendCommand.PropertyChanged += (_, _) => { if (model.Current.IsBusy) Follow(); };
     }
 

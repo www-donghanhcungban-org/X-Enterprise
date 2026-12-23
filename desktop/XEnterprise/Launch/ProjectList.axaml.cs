@@ -3,13 +3,18 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using XEnterprise.Typing;
 
 namespace XEnterprise.Launch;
 
 /// <summary>Danh sách dự án ở thanh bên.</summary>
 public sealed partial class ProjectList : UserControl
 {
-    public ProjectList() => InitializeComponent();
+    public ProjectList()
+    {
+        InitializeComponent();
+        SearchKeys.Link(ProjectSearch, Results);
+    }
 
     /// <summary>Đã chọn xong ở đây, tiêu điểm chuyển sang trang bên cạnh.</summary>
     public event EventHandler? Picked;
@@ -20,8 +25,6 @@ public sealed partial class ProjectList : UserControl
     public void FocusSearch() => Dispatcher.UIThread.Post(() => { ProjectSearch.Focus(); ProjectSearch.SelectAll(); });
 
     void OnAdd(object? sender, RoutedEventArgs e) => Picked?.Invoke(this, EventArgs.Empty);
-
-    void OnClean(object? sender, RoutedEventArgs e) => Picked?.Invoke(this, EventArgs.Empty);
 
     void OnSelect(object? sender, RoutedEventArgs e)
     {
