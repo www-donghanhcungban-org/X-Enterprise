@@ -24,6 +24,7 @@ Máy nghe lại là Whisper large-v3-turbo (MIT). MMS_FA bị loại vì giấy 
 | Đọc bằng GPU | 6,48 giây âm thanh trong 0,92 giây, 702 MiB bộ nhớ GPU |
 | Đọc bằng CPU | 6,56 giây âm thanh trong 3,09 giây |
 | Nghe lại | Đỉnh 4.812 MiB bộ nhớ GPU |
+| Đọc và nghe lại 2.815 ký tự, bốn đoạn | 166 giây âm thanh trong 90 giây, lệch 2,2%, cả máy dùng tới 5.831 MiB bộ nhớ GPU |
 | Dựng video 52 giây, 1080p, 30 khung/giây | 99 giây từ đầu đến cuối |
 | Âm lượng sáu video mẫu | −15,9 đến −16,2 LUFS, mục tiêu −16 |
 
