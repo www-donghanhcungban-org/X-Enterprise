@@ -1,0 +1,140 @@
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using XEnterprise.Services;
+using XEnterprise.ViewModels;
+using XEnterprise.Views;
+
+namespace XEnterprise.Tests;
+
+/// <summary>
+/// Cửa sổ Windows thật, để thử điều mà bản không màn hình làm khác: menu là cửa sổ riêng, và ai nhận bàn phím khi nó đóng.
+/// Chỉ chạy khi đặt XE_REAL_WINDOW=1. Phím và chuột gửi thẳng vào cửa sổ của bài, không động tới của người dùng.
+/// </summary>
+public class RealWindowTests(ITestOutputHelper output)
+{
+    [DllImport("user32")] static extern nint GetFocus();
+    [DllImport("user32")] static extern bool PostMessageW(nint window, uint message, nint wide, nint lengthy);
+    const int Escape = 0x1B, Delete = 0x2E;
+
+    static async Task Beat() { for (int i = 0; i < 3; i++) await Task.Delay(60); }
+
+    static async Task Key(int code)
+    {
+        PostMessageW(GetFocus(), 0x100, code, 1);
+        PostMessageW(GetFocus(), 0x101, code, unchecked((nint)0xC0000001));
+        await Beat();
+    }
+
+    static async Task Mouse(Control target, bool right = false)
+    {
+        var top = TopLevel.GetTopLevel(target)!;
+        var at = target.TranslatePoint(new Point(40, target.Bounds.Height / 2), top)!.Value * top.RenderScaling;
+        nint place = (int)at.Y << 16 | (int)at.X & 0xFFFF, window = top.TryGetPlatformHandle()!.Handle;
+        PostMessageW(window, 0x200, 0, place);
+        PostMessageW(window, right ? 0x204u : 0x201u, right ? 2 : 1, place);
+        PostMessageW(window, right ? 0x205u : 0x202u, 0, place);
+        await Beat();
+    }
+
+    /// <summary>Avalonia chỉ nhận một nền tảng cho mỗi tiến trình, nên cả bài nằm trong một luồng giao diện riêng.</summary>
+    [Fact]
+    public void A_menu_never_sends_the_keys_to_the_wrong_half()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("XE_REAL_WINDOW") == "1", "Cần XE_REAL_WINDOW=1");
+        Exception? problem = null;
+        bool finished = false;
+        string root = Directory.CreateTempSubdirectory("xe-that-").FullName, store = Directory.CreateTempSubdirectory("xe-that-").FullName;
+        var thread = new Thread(() =>
+        {
+            AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            Dispatcher.UIThread.Post(async () =>
+            {
+                try { await Try(root, store); finished = true; }
+                catch (Exception ex) { problem = ex; }
+                finally { stop.Cancel(); }
+            });
+            Dispatcher.UIThread.MainLoop(stop.Token);
+        });
+        if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Directory.Delete(root, true);
+        Directory.Delete(store, true);
+        Assert.Null(problem);
+        Assert.True(finished, "Quá 45 giây mà chưa xong");
+    }
+
+    async Task Try(string root, string store)
+    {
+        var disk = new FakeFiles();
+        var model = ((App)Application.Current!).Compose(new FakeChat(), new Storage(store), new FakeSystem(), disk, new FakeStudio());
+        model.ShowPage(AppPage.Files);
+        var window = new MainWindow { DataContext = model, Width = 1180, Height = 780 };
+        try
+        {
+            foreach (string folder in (string[])["Trái", "Phải"])
+            {
+                Directory.CreateDirectory(Path.Combine(root, folder));
+                for (int i = 0; i < 6; i++) File.WriteAllText(Path.Combine(root, folder, $"{folder} {i}.txt"), folder);
+            }
+            window.Show();
+            var files = model.Files;
+            await files.GoAsync(Path.Combine(root, "Phải"));
+            files.OpenTab(Path.Combine(root, "Trái"));
+            files.IsSplit = true;
+            await Beat();
+            await Beat();
+
+            FolderPane Pane(string name) => window.GetVisualDescendants().OfType<FolderPane>().First(pane => pane.Name == name);
+            ListBox List(string pane) => Pane(pane).FindControl<ListBox>("List")!;
+            Control Row(string pane, int index) => List(pane).ContainerFromIndex(index)!;
+            Task Pick(string name) => Mouse(List("RightPane").ContextMenu!.Items.OfType<MenuItem>().First(item => item.Name == name));
+            void Expect(string step, string title, string chosen, string recycled = "")
+            {
+                string now = $"{files.Current.Title} | {string.Join(",", files.Current.Selected.Select(item => item.Name))} | {string.Join(",", disk.Recycled)}";
+                output.WriteLine(step + ": " + now);
+                Assert.Equal($"{title} | {chosen} | {recycled}", now);
+            }
+
+            await Mouse(Row("RightPane", 2));
+            await Mouse(Row("LeftPane", 1));
+            Expect("sẵn sàng", "Trái", "Trái 1.txt");
+
+            await Mouse(Row("LeftPane", 1), right: true);
+            Assert.IsType<PopupRoot>(TopLevel.GetTopLevel(List("LeftPane").ContextMenu!));
+            await Key(Escape);
+            Assert.False(List("LeftPane").ContextMenu!.IsOpen);
+            Expect("Esc chỉ đóng menu", "Trái", "Trái 1.txt");
+
+            // Mở menu ở khung này, đổi ý, chuột phải thẳng sang khung kia.
+            await Mouse(Row("LeftPane", 1), right: true);
+            await Mouse(Row("RightPane", 4), right: true);
+            Assert.Equal((false, true), (List("LeftPane").ContextMenu!.IsOpen, List("RightPane").ContextMenu!.IsOpen));
+            // Không dùng các mục sao chép: chúng ghi đè clipboard thật của người dùng.
+            await Pick("MenuOpen");
+            Assert.Equal(["Phải 4.txt"], disk.Opened);
+            Expect("chọn trong menu", "Phải", "Phải 4.txt");
+            await Key(Delete);
+            Expect("Delete", "Phải", "", "Phải 4.txt");
+
+            await Mouse(Row("LeftPane", 1));
+            await Mouse(Row("LeftPane", 1), right: true);
+            await Mouse(Row("RightPane", 3), right: true);
+            await Pick("MenuRename");
+            Assert.Equal((false, true), (Pane("LeftPane").FindControl<Popup>("RenamePopup")!.IsOpen, Pane("RightPane").FindControl<Popup>("RenamePopup")!.IsOpen));
+            await Key(Escape);
+            Expect("Esc ở ô đổi tên", "Phải", "Phải 3.txt", "Phải 4.txt");
+        }
+        finally
+        {
+            window.Close();
+            model.Shutdown();
+            await Beat();
+        }
+    }
+}

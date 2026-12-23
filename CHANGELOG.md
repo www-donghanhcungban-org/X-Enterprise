@@ -5,6 +5,7 @@
 ### Added
 
 - Trang Tệp tìm được trong mọi thư mục con, có khung xem trước cho ảnh, bản vẽ, PDF, Excel, video và văn bản, kéo thả tệp giữa thư mục, tab và File Explorer, và hoàn tác khi chuyển nhầm.
+- Trang Tệp hiện được hai thư mục cạnh nhau (Ctrl+\), kéo tệp thẳng từ khung này sang khung kia.
 - Trang Tệp có kiểu xem lưới ảnh: thấy ngay hình của bản vẽ, PDF, ảnh, Word và video trong thư mục.
 - Explorer có trang Studio: đọc văn bản tiếng Việt và tiếng Anh, nhân bản giọng khi chủ giọng đồng ý, dựng video hướng dẫn với năm thể loại. Chạy trên máy bằng GPU, tự chuyển sang CPU khi GPU bận.
 - Trang Studio soạn được bài hướng dẫn ngay trong ứng dụng: thêm nhiều ảnh một lúc hoặc dán ảnh vừa chụp, khoanh chỗ cần nhấn bằng chuột, gõ lời đọc, sắp xếp cảnh.
@@ -28,6 +29,7 @@
 
 ### Fixed
 
+- Ứng dụng không còn bị đóng khi mở nhiều tab hơn bề ngang của thanh tab.
 - Page Up và Page Down trong trang Tệp chuyển mục đang chọn. Trước đây chỉ cuộn danh sách.
 - `prime` đọc được trạng thái git của repo nằm trong WSL khi hub chạy trên Windows. Khi không đọc được thì nêu lý do, không đếm được tệp thay đổi thì ghi không rõ, và cảnh báo khi nhánh đang đứng thiếu commit của main.
 - Nhảy tới một tệp trong trang Tệp giữ đúng tệp được chọn khi danh sách đọc lại ngay sau đó, kể cả khi thư mục chứa tệp đang mở sẵn.

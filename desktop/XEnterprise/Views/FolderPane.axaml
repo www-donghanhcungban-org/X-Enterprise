@@ -1,0 +1,99 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:XEnterprise.Controls"
+             xmlns:s="using:XEnterprise.Services"
+             xmlns:t="using:XEnterprise.Typing"
+             xmlns:vm="using:XEnterprise.ViewModels"
+             x:Class="XEnterprise.Views.FolderPane"
+             x:Name="Root"
+             x:DataType="vm:FilesViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox.files">
+      <Setter Property="ItemTemplate">
+        <DataTemplate DataType="s:FileItem">
+          <Grid Classes="columns" ColumnDefinitions="*,Auto,Auto,Auto" Opacity="{Binding Hidden, Converter={x:Static c:FileIcons.Faded}}">
+            <c:Icon Data="{Binding Kind, Converter={x:Static c:FileIcons.Shape}}" Classes.folder="{Binding IsFolder}" Classes="file"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" />
+            <TextBlock Margin="30,0,12,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                       ><Run Text="{Binding Name}" /><Run Text="{Binding PlaceText}" FontSize="12.5" Foreground="{DynamicResource InkFaint}" /></TextBlock>
+            <TextBlock Grid.Column="1" Classes="cell date" Text="{Binding ModifiedText}" />
+            <TextBlock Grid.Column="2" Classes="cell kind" Text="{Binding Type}" />
+            <TextBlock Grid.Column="3" Classes="cell size" Text="{Binding SizeText}" />
+          </Grid>
+        </DataTemplate>
+      </Setter>
+    </Style>
+    <!-- Trình đọc màn hình đọc tên tệp, không đọc cả bản ghi. -->
+    <Style Selector="ListBox.files ListBoxItem" x:DataType="s:FileItem">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+    </Style>
+    <Style Selector="ListBox.files.tiles">
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate><c:TilePanel /></ItemsPanelTemplate>
+      </Setter>
+      <Setter Property="ItemTemplate">
+        <DataTemplate DataType="s:FileItem">
+          <Grid RowDefinitions="*,Auto" Background="Transparent" Opacity="{Binding Hidden, Converter={x:Static c:FileIcons.Faded}}"
+                ToolTip.Tip="{Binding Path}" ToolTip.ShowDelay="900">
+            <c:Thumb Item="{Binding}" Shelf="{Binding $parent[ListBox].((vm:FilesViewModel)DataContext).Thumbs}" Classes.folder="{Binding IsFolder}" />
+            <c:TileName Grid.Row="1" Text="{Binding Name}" Margin="0,8,0,0" AutomationProperties.Name="{Binding Name}" />
+          </Grid>
+        </DataTemplate>
+      </Setter>
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto,*">
+    <!-- Có hai khung thì mỗi khung ghi tên thư mục của mình; khung đang dùng có màu. -->
+    <TextBlock x:Name="Heading" Classes="half" Text="{Binding #Root.Tab.Title}" ToolTip.Tip="{Binding #Root.Tab.Path}" IsVisible="{Binding IsSplit}" />
+
+    <!-- Tiêu đề cột: bấm để sắp xếp -->
+    <Grid Grid.Row="1" x:Name="Header" Classes="columns" Margin="12,0,24,2" ColumnDefinitions="*,Auto,Auto,Auto">
+      <Button Classes="column" CommandParameter="{x:Static vm:SortKey.Name}" Command="{Binding SortByCommand}" Tag="Tên" />
+      <Button Grid.Column="1" Classes="column date" CommandParameter="{x:Static vm:SortKey.Modified}" Command="{Binding SortByCommand}" Tag="Sửa lúc" />
+      <Button Grid.Column="2" Classes="column kind" CommandParameter="{x:Static vm:SortKey.Type}" Command="{Binding SortByCommand}" Tag="Loại" />
+      <Button Grid.Column="3" Classes="column size" CommandParameter="{x:Static vm:SortKey.Size}" Command="{Binding SortByCommand}" Tag="Kích thước" />
+    </Grid>
+
+    <Panel Grid.Row="2" x:Name="Body" Background="Transparent" DragDrop.AllowDrop="True">
+      <!-- Danh sách đọc lại vì ổ đĩa đổi thì chỗ đang cuộn phải đứng yên; nơi cần cuộn tới mục chọn đều tự gọi. -->
+      <c:FileList x:Name="List" Classes="files" AutoScrollToSelectedItem="False" ItemsSource="{Binding #Root.Tab.Items}" SelectionMode="Multiple" Focusable="True"
+               SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTapped"
+               AutomationProperties.Name="Danh sách tệp">
+        <ListBox.ContextMenu>
+          <ContextMenu x:Name="Menu" Opening="OnMenuOpening">
+            <MenuItem x:Name="MenuOpen" Header="Mở" InputGesture="Enter" Click="OnOpenClick" />
+            <MenuItem x:Name="MenuOpenTab" Header="Mở trong tab mới" InputGesture="Ctrl+Enter" Click="OnOpenTabClick" />
+            <MenuItem x:Name="MenuPlace" Header="Mở thư mục chứa" Click="OnPlaceClick" />
+            <MenuItem x:Name="MenuPin" Header="Ghim vào thanh bên" Click="OnPinClick" />
+            <MenuItem x:Name="MenuCopyPath" Header="Sao chép đường dẫn" InputGesture="Ctrl+Shift+C" Click="OnCopyPathClick" />
+            <Separator />
+            <MenuItem x:Name="MenuCut" Header="Cắt" InputGesture="Ctrl+X" Click="OnCutClick" />
+            <MenuItem x:Name="MenuCopy" Header="Sao chép" InputGesture="Ctrl+C" Click="OnCopyClick" />
+            <MenuItem x:Name="MenuPaste" Header="Dán" InputGesture="Ctrl+V" Click="OnPasteClick" />
+            <Separator />
+            <MenuItem x:Name="MenuNew" Header="Thư mục mới" InputGesture="Ctrl+Shift+N" Click="OnNewFolderClick" />
+            <MenuItem x:Name="MenuRename" Header="Đổi tên" InputGesture="F2" Click="OnRenameClick" />
+            <MenuItem x:Name="MenuDelete" Header="Đưa vào Thùng rác" InputGesture="Delete" Click="OnDeleteClick" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+      </c:FileList>
+
+      <TextBlock Classes="faint" Text="{Binding #Root.Tab.EmptyText}" IsVisible="{Binding #Root.Tab.IsEmpty, FallbackValue=False}" IsHitTestVisible="False"
+                 HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24,72,24,0" TextWrapping="Wrap" />
+      <StackPanel IsVisible="{Binding #Root.Tab.Problem, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" Spacing="12"
+                  HorizontalAlignment="Center" VerticalAlignment="Top" Margin="24,64,24,0" MaxWidth="460">
+        <TextBlock Classes="soft" Text="{Binding #Root.Tab.Problem}" TextWrapping="Wrap" TextAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite" />
+        <Button Classes="main" Content="Thử lại" Command="{Binding RefreshCommand}" HorizontalAlignment="Center" />
+      </StackPanel>
+
+      <Popup x:Name="RenamePopup" Placement="AnchorAndGravity" PlacementAnchor="TopLeft" PlacementGravity="BottomRight"
+             IsLightDismissEnabled="True">
+        <Border Classes="sheet" Padding="4">
+          <TextBox x:Name="RenameBox" Classes="field" Width="340" Padding="9,6" MaxLength="255" t:TelexInput.Enabled="True"
+                   AutomationProperties.Name="Tên mới" KeyDown="OnRenameKey" />
+        </Border>
+      </Popup>
+    </Panel>
+  </Grid>
+</UserControl>

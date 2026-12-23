@@ -702,7 +702,7 @@ public class ExplorerTests
 
     static ListBoxItem Row(Host host, string name) => (ListBoxItem)host.Find<ListBox>("List").ContainerFromItem(Item(host, name))!;
 
-    static async Task DropOn(Host host, Visual target, RawInputModifiers keys, params string[] paths)
+    internal static async Task DropOn(Host host, Visual target, RawInputModifiers keys, params string[] paths)
     {
         var at = Middle(host, target);
         const DragDropEffects both = DragDropEffects.Copy | DragDropEffects.Move;
@@ -807,7 +807,7 @@ public class ExplorerTests
     }
 
     static string Chosen(Host host) => string.Join(" ", host.Model.Files.Current.Selected.Select(item => item.Name).Order(StringComparer.Ordinal));
-    static string Cargo(Host host) => string.Join(" ", host.Window.GetVisualDescendants().OfType<FilesView>().Single().Cargo.Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    static string Cargo(Host host) => string.Join(" ", host.Window.GetVisualDescendants().OfType<FolderPane>().First().Cargo.Select(Path.GetFileName).Order(StringComparer.Ordinal));
 
     static Task RunLetters(Func<Host, string, Task> test) => Run(async (host, root) =>
     {

@@ -70,6 +70,9 @@ public sealed class Settings
     /// <summary>Thư mục của từng tab; chuỗi rỗng là trang Máy này.</summary>
     public List<string> Tabs { get; set; } = [];
     public int Tab { get; set; }
+    /// <summary>Tab ở khung bên cạnh, -1 khi chỉ có một khung.</summary>
+    public int Beside { get; set; } = -1;
+    public bool BesideIsLeft { get; set; }
     public List<string> Pins { get; set; } = [];
     public bool ShowHidden { get; set; }
     /// <summary>Danh sách tệp hiện thành lưới ảnh.</summary>
