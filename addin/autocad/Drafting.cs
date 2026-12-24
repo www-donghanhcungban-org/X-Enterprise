@@ -69,6 +69,17 @@ public static partial class Writes
             return string.Join(',', reference.BlockTransform.ToArray().Select(Num));
         }
 
+        // Tia và đường dựng dài vô hạn nên không có khung bao: thiếu nhánh này thì dời rồi mà xem trước cũ vẫn hợp lệ.
+        if (entity is Xline line)
+        {
+            return Along(line.BasePoint, line.UnitDir);
+        }
+
+        if (entity is Ray ray)
+        {
+            return Along(ray.BasePoint, ray.UnitDir);
+        }
+
         try
         {
             var box = entity.GeometricExtents;
@@ -76,8 +87,10 @@ public static partial class Writes
         }
         catch (Autodesk.AutoCAD.Runtime.Exception)
         {
-            return "-"; // phần tử không có khung bao (tia, chữ rỗng…)
+            return entity is DBText text ? Along(text.Position, text.Normal) : "-"; // không có khung bao (chữ rỗng…)
         }
+
+        static string Along(Point3d at, Vector3d way) => $"{Num(at.X)},{Num(at.Y)},{Num(at.Z)};{Num(way.X)},{Num(way.Y)},{Num(way.Z)}";
     }
 
     private static string? UsableLayer(string name, Database db, Transaction tr, out ObjectId id)
@@ -177,6 +190,8 @@ public static partial class Writes
         var plan = new List<(Target Target, string Name)>();
         var lines = new List<string>();
         var notes = new List<string>();
+        var lost = new List<string>(); // thuộc tính ẩn có giá trị: phá block thì mất
+        var clipped = new List<string>();
         var pieces = 0;
         foreach (var handle in handles)
         {
@@ -208,12 +223,17 @@ public static partial class Writes
             }
 
             // CHỈ đọc định nghĩa, không phá thử: phá thử block chứa block động có thể sinh block ẩn danh mới ngay lúc xem trước.
-            var count = CountPieces(reference, definition, tr, out var contents);
+            var count = CountPieces(reference, definition, tr, out var contents, out var tags);
+            lost.AddRange(tags.Select(tag => $"{target.Handle}: {tag}"));
+            if (HasClip(reference, tr))
+            {
+                clipped.Add(target.Handle);
+            }
+
             pieces += count;
             plan.Add((target, original.Name));
             lines.Add($"explode:{target.Handle}:{target.Layer}:{target.Shape}:{definition.Handle}:{contents}");
-            notes.Add($"{target.Handle}: \"{original.Name}\" @ {target.Layer}, khoảng {count} mảnh"
-                + (HasClip(reference, tr) ? "; block đang bị XCLIP, phần bị che SẼ HIỆN sau khi phá" : ""));
+            notes.Add($"{target.Handle}: \"{original.Name}\" @ {target.Layer}, khoảng {count} mảnh");
         }
 
         if (problems.Count > 0)
@@ -232,10 +252,32 @@ public static partial class Writes
             return changed;
         }
 
+        // Cảnh báo đứng ĐẦU danh sách: hub và add-in đều cắt bớt ghi chú, không được để mất chúng.
+        List<string> Warnings(string verb, string shows)
+        {
+            var warnings = new List<string>();
+            if (lost.Count > 0)
+            {
+                warnings.Add($"{verb} MẤT {lost.Count} thuộc tính ẩn có giá trị (phá block không giữ): {Some(lost)}");
+            }
+
+            if (clipped.Count > 0)
+            {
+                warnings.Add($"{clipped.Count} block đang bị XCLIP, phần bị che {shows} sau khi phá: {Some(clipped)}");
+            }
+
+            return warnings;
+
+            static string Some(List<string> items) => string.Join(", ", items.Take(10)) + (items.Count > 10 ? $", … còn {items.Count - 10}" : "");
+        }
+
         if (!commit)
         {
+            notes.InsertRange(0, Warnings("SẼ", "SẼ HIỆN"));
             return Done($"Sẽ phá {plan.Count} block thành khoảng {pieces} mảnh", plan.Count, plan.Select(p => p.Target.Handle), digest, notes);
         }
+
+        notes.InsertRange(0, Warnings("ĐÃ", "ĐÃ HIỆN"));
 
         var created = new List<string>();
         var hidden = 0;
@@ -305,8 +347,9 @@ public static partial class Writes
         return DoneCreated($"Đã phá {plan.Count} block thành {created.Count} mảnh", created, digest, notes);
     }
 
-    private static int CountPieces(BlockReference reference, BlockTableRecord definition, Transaction tr, out string contents)
+    private static int CountPieces(BlockReference reference, BlockTableRecord definition, Transaction tr, out string contents, out List<string> lost)
     {
+        lost = [];
         var count = 0;
         var text = new StringBuilder();
         foreach (ObjectId id in definition)
@@ -317,20 +360,35 @@ public static partial class Writes
             {
                 count++;
             }
+
+            if (entity is AttributeDefinition { Constant: true, Invisible: true, TextString.Length: > 0 } constant)
+            {
+                lost.Add(Valued(constant.Tag, constant.TextString));
+                text.Append(constant.TextString).Append(' ');
+            }
         }
 
         foreach (ObjectId id in reference.AttributeCollection)
         {
-            if (tr.GetObject(id, OpenMode.ForRead) is AttributeReference { Invisible: false, TextString.Length: > 0 } attribute)
+            if (tr.GetObject(id, OpenMode.ForRead) is AttributeReference { TextString.Length: > 0 } attribute)
             {
                 text.Append(id.Handle).Append('=').Append(attribute.TextString).Append(' ');
-                count++;
+                if (attribute.Invisible)
+                {
+                    lost.Add(Valued(attribute.Tag, attribute.TextString));
+                }
+                else
+                {
+                    count++;
+                }
             }
         }
 
         contents = Pure.Sha256(text.ToString());
         return count;
     }
+
+    private static string Valued(string tag, string value) => $"{tag}=\"{(value.Length > 40 ? value[..40] + "…" : value)}\"";
 
     private static bool HasClip(BlockReference reference, Transaction tr) =>
         !reference.ExtensionDictionary.IsNull

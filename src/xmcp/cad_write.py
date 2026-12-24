@@ -145,13 +145,9 @@ def record_preview(
         )
     lines = [f"xem trước {app}:{command}: {result.get('summary') or '(không có tóm tắt)'}"]
     lines.append(f"ảnh hưởng: {result.get('affectedCount', '?')} phần tử")
-    for key, label in (("messages", "ghi chú"), ("errors", "lỗi")):
-        shown = as_list(result.get(key))
-        lines += [f"{label}: {m}" for m in shown[:5]]
-        count = result.get("messageCount") if key == "messages" else None
-        rest = max(len(shown), count if isinstance(count, int) else 0) - 5
-        if rest > 0:  # người duyệt phải biết danh sách chưa đủ
-            lines.append(f"{label}: … còn {rest} dòng chưa hiện")
+    if document_id:
+        lines.append(_drawing(document_id))
+    lines += _notes(result, "messages", "ghi chú") + _notes(result, "errors", "lỗi")
     if not ok:
         lines.append(
             "KHÔNG có previewToken (xem trước lỗi hoặc chưa đủ): chưa thể ghi. Sửa config rồi xem trước lại."
@@ -244,25 +240,43 @@ def record_commit(
             "UPDATE cad_op SET result = ?, job_id = ? WHERE id = ?", (text, job_id, pending.op_id)
         )
         store.append_event(agent.name, "cad.commit.end", f"{app}:{pending.command}", _stamp(now), text[:200])
+    where = f"\n{_drawing(pending.document_id)}" if pending.document_id else ""
     if error is not None:
-        where = f" (job {job_id}: hỏi cad_job)" if job_id else ""
+        job = f" (job {job_id}: hỏi cad_job)" if job_id else ""
         return (
-            f"KẾT QUẢ CHƯA RÕ cho {app}:{pending.command}: {error.kind}{where}. Lệnh có thể đã chạy. "
+            f"KẾT QUẢ CHƯA RÕ cho {app}:{pending.command}: {error.kind}{job}. Lệnh có thể đã chạy. "
             "KHÔNG gọi lại cad_commit với token này; kiểm bằng cad_job hoặc cad_query rồi xem trước lại nếu cần."
+            + where
         )
     result = result or {}
-    changed = as_list(result.get("changedIds"))
     if result.get("success"):
-        tail = f"; đã đổi {len(changed)} phần tử" if changed else ""
-        text = f"ĐÃ GHI {app}:{pending.command}: {result.get('summary') or ''} (ảnh hưởng {result.get('affectedCount', '?')}{tail})"
-        return text + _created(result)
+        # Không đếm `changedIds`: add-in cắt danh sách đó, chỉ `affectedCount` là số đủ.
+        text = f"ĐÃ GHI {app}:{pending.command}: {result.get('summary') or ''} (ảnh hưởng {result.get('affectedCount', '?')})"
+        return "\n".join([text + where, *_notes(result, "messages", "ghi chú")]) + _created(result)
     errors = "; ".join(str(e) for e in as_list(result.get("errors"))[:3]) or str(
         result.get("summary") or "không rõ lý do"
     )
     return (
         f"KHÔNG ghi được {app}:{pending.command}: {errors}. "
-        "Token đã bị đánh dấu dùng; sửa nguyên nhân rồi gọi cad_preview lại."
+        "Token đã bị đánh dấu dùng; sửa nguyên nhân rồi gọi cad_preview lại." + where
     )
+
+
+def _drawing(document_id: str) -> str:
+    """Bỏ `document_id` thì lệnh chạy trên bản vẽ đang mở: người duyệt phải thấy đó là bản nào."""
+    # Đường dẫn dài thì bỏ phần đầu: tên tệp mới là thứ phân biệt hai bản vẽ.
+    return f"bản vẽ: {document_id if len(document_id) <= 200 else '…' + document_id[-200:]}"
+
+
+def _notes(result: dict[str, Any], key: str, label: str) -> list[str]:
+    """Vài dòng đầu của `messages`/`errors`, kèm số dòng chưa hiện để người duyệt biết danh sách chưa đủ."""
+    shown = as_list(result.get(key))
+    lines = [f"{label}: {m}" for m in shown[:5]]
+    count = result.get("messageCount") if key == "messages" else None
+    rest = max(len(shown), count if isinstance(count, int) else 0) - 5
+    if rest > 0:
+        lines.append(f"{label}: … còn {rest} dòng chưa hiện")
+    return lines
 
 
 def _created(result: dict[str, Any]) -> str:

@@ -93,7 +93,7 @@ public static partial class Writes
         (
             "block_explode",
             "Phá tham chiếu block (handles, tối đa 100) một cấp, trả handle các mảnh. Mảnh ở layer 0/ByBlock nhận layer, màu, nét của block; "
-            + "thuộc tính thành TEXT giữ giá trị; bỏ mảnh đang ẩn của block động. Từ chối xref, MINSERT, block đặt không cho phá",
+            + "thuộc tính HIỆN thành TEXT giữ giá trị, thuộc tính ẩn MẤT (xem trước có cảnh báo); bỏ mảnh đang ẩn của block động. Từ chối xref, MINSERT, block đặt không cho phá",
             Schema(("handles", "array"))),
         (
             "block_place",

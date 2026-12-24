@@ -112,6 +112,15 @@ class LogicTest(unittest.TestCase):
         self.assertIn("top[]: 100 mục, chỉ giữ 2", text)  # danh sách trong danh sách cũng bị cắt
         self.assertNotIn("99", text)
 
+    def test_clip_keeps_whole_coordinates(self) -> None:
+        """`limit=1` để đọc một phần tử không được làm cụt toạ độ `[x,y,z]` và đỉnh `[x,y,bulge]`."""
+        row = {"start": [1000, 2000, 0], "vertices": [[1.5, 2.5, -0.5], [3, 4, 0]]}
+        self.bridge.query_handler = lambda body: (200, {"entities": [row, row], "counts": list(range(9))})
+        text = cad_tools.run_query(self.client, "entity_geometry", limit=1)
+        self.assertIn('"start":[1000,2000,0]', text)
+        self.assertIn('"vertices":[[1.5,2.5,-0.5]]', text)  # số đỉnh vẫn bị giới hạn
+        self.assertIn('"counts":[0]', text)  # danh sách số dài vẫn bị cắt
+
     def test_clip_stops_at_max_depth(self) -> None:
         nested: Any = list(range(100))
         for _ in range(cad_tools.MAX_CLIP_DEPTH + 2):

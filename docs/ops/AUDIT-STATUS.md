@@ -1,24 +1,24 @@
 # AUDIT-STATUS — X-MCP
 
-> Cập nhật ngày 2026-12-20 · [Báo cáo](AUDIT-REPORT-2026-12-20.md)
+> Cập nhật ngày 2026-12-24 · [Báo cáo](AUDIT-REPORT-2026-12-20.md)
 
 ## Nhóm
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 1e718df | 2026-12-20 | ranh giới hub, launcher và cầu CAD |
-| 2 | SEC | Bảo mật | rút gọn | 1e718df | 2026-12-20 | quyền ghi, DPAPI và gỡ cài đặt |
-| 3 | CODE | Chất lượng mã | rút gọn | 1e718df | 2026-12-20 | so khớp mã và Unicode |
-| 4 | TEST | Kiểm thử | rút gọn | 1e718df | 2026-12-20 | hồi quy hub, launcher, Office, C# |
-| 5 | PERF | Hiệu năng | rút gọn | 1e718df | 2026-12-20 | giới hạn trích và hai truy vấn giả lập |
-| 6 | A11Y | A11y & UX | rút gọn | 1e718df | 2026-12-20 | bàn phím và tương phản trên Edge, chưa thử trình đọc màn hình |
-| 7 | DEP | Phụ thuộc | rút gọn | 1e718df | 2026-12-20 | hash Python nhúng, thiếu khoá toàn cây |
-| 8 | CI | CI/CD | rút gọn | 1e718df | 2026-12-20 | sáu kiểm tra bắt buộc và cấu hình CI |
-| 9 | DOC | Tài liệu | rút gọn | 1e718df | 2026-12-20 | hướng dẫn nâng cấp, giới hạn CAD |
-| 10 | DATA | Dữ liệu | rút gọn | 1e718df | 2026-12-20 | phát lại, sao lưu và chuẩn hoá |
-| 11 | CFG | Cấu hình & bí mật | rút gọn | 1e718df | 2026-12-20 | chế độ cài thử và bí mật lúc chạy |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 1e718df | 2026-12-20 | đối chiếu phiên bản hub và add-in |
-| 13 | HAR | Harness & quy trình agent | rút gọn | 1e718df | 2026-12-20 | chạy gate qua Git Bash trên Windows |
+| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 3c16354 | 2026-12-24 | ranh giới hub, launcher và cầu CAD |
+| 2 | SEC | Bảo mật | rút gọn | 3c16354 | 2026-12-24 | quyền ghi, DPAPI và gỡ cài đặt |
+| 3 | CODE | Chất lượng mã | rút gọn | 3c16354 | 2026-12-24 | so khớp mã và Unicode |
+| 4 | TEST | Kiểm thử | rút gọn | 3c16354 | 2026-12-24 | hồi quy hub, launcher, Office, C# |
+| 5 | PERF | Hiệu năng | rút gọn | 3c16354 | 2026-12-24 | launcher.bench_routes trong cổng, chưa đo tải |
+| 6 | A11Y | A11y & UX | rút gọn | 3c16354 | 2026-12-24 | bài tự động về tên nút và bàn phím của desktop, chưa thử trình đọc màn hình |
+| 7 | DEP | Phụ thuộc | rút gọn | 3c16354 | 2026-12-24 | hash Python nhúng, thiếu khoá toàn cây |
+| 8 | CI | CI/CD | rút gọn | 3c16354 | 2026-12-24 | sáu kiểm tra bắt buộc và cấu hình CI |
+| 9 | DOC | Tài liệu | rút gọn | 3c16354 | 2026-12-24 | hướng dẫn nâng cấp, giới hạn CAD |
+| 10 | DATA | Dữ liệu | rút gọn | 3c16354 | 2026-12-24 | phát lại, sao lưu và chuẩn hoá |
+| 11 | CFG | Cấu hình & bí mật | rút gọn | 3c16354 | 2026-12-24 | chế độ cài thử và bí mật lúc chạy |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 3c16354 | 2026-12-24 | đối chiếu phiên bản hub và add-in |
+| 13 | HAR | Harness & quy trình agent | rút gọn | 3c16354 | 2026-12-24 | rà phần dự án; chưa so .xtemplates/scripts với bản phát hành gốc |
 
 ## Phát hiện
 
@@ -48,6 +48,35 @@
 | AUD-CFG-001 | 🟠 | đã sửa | Chuỗi mô tả cấu hình có thể chứa token | đo được: kiểm tra repr của BridgeClient và biến doctor với dấu hiệu giả | `.venv/Scripts/python.exe -m unittest tests.test_release` | ee6beed |
 | AUD-CODE-005 | 🟠 | đã sửa | Mất kết quả D21.dwg | đo được: D21 bị loại khi có đuôi tệp | `.venv/Scripts/python.exe -m unittest tests.test_memory tests.test_project_search` | PR #94 |
 | AUD-XFEAT-005 | 🟠 | đã sửa | Đường dẫn tương đối của slide | đo được: ./slides/slide2.xml không khớp tên trong ZIP | `python scripts/check_project.py --extras-only` | PR #94 |
-| AUD-DEP-003 | 🟠 | mở | Xóa phụ thuộc trực tiếp chưa làm đỏ cổng | đo được: bỏ Pillow trong bộ nhớ trên 8d184c1 vẫn qua kiểm tra | `.venv/Scripts/python.exe -m unittest tests.test_locks` | nợ-review: #95, chờ CI xác nhận đối chiếu hai chiều |
+| AUD-DEP-003 | 🟠 | đã sửa | Xóa phụ thuộc trực tiếp chưa làm đỏ cổng | đo được: bỏ Pillow trong bộ nhớ trên 8d184c1 vẫn qua kiểm tra | `.venv/Scripts/python.exe -m unittest tests.test_locks` | PR #95; đối chiếu hai chiều đã chứng minh bằng đột biến ở 3c16354 |
 | AUD-CI-004 | 🟠 | đã sửa | Công cụ quét có thể thay đổi môi trường đích | đo được: job 156284361629 tải pip-audit từ khoảng phiên bản | `gh pr checks 139` | PR #139: công cụ ở môi trường riêng, ghim kèm mã băm |
 | AUD-CI-005 | 🟠 | đã sửa | Quét NuGet khôi phục gói lần hai | đo được: job 156284361629 chạy restore hai lần | `gh pr checks 139` | PR #139: khôi phục một lần theo tệp khoá rồi quét |
+| AUD-CODE-006 | 🟠 | đã sửa | Gửi lại khoá của claim đã nhả, đã chuyển hoặc hết hạn giờ báo lỗi thay vì trả lời như còn giữ. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `.venv/Scripts/python.exe -m unittest tests.test_idempotency.IdempotencyTest.test_claim_replay_never_revives_a_dead_claim` | PR #139 |
+| AUD-XFEAT-006 | 🟠 | đã sửa | prime liệt kê mọi bàn giao đang mở và handoff_read đọc được từng bản theo handoff_id. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `.venv/Scripts/python.exe -m unittest tests.test_prime.ToolsTest.test_prime_lists_every_open_handoff` | PR #139 |
+| AUD-DEP-004 | 🔴 | đã sửa | pypdf được ghim trong phụ thuộc dev kèm mã băm, đọc được PDF thật, và thiếu thư viện thì báo đúng tên. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/check_project.py --extras-only` | PR #139 |
+| AUD-DATA-006 | 🟠 | đã sửa | Xoá giọng đổi tên cả thư mục trước, nên tệp đang mở thì không mất gì, và ứng dụng dừng tiếng trước khi xoá. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/check_project.py --extras-only` | PR #139 |
+| AUD-CODE-007 | 🟠 | đã sửa | Tab, ngắt dòng và gạch nối cứng trong Word được đổi thành dấu ngăn cách nên số và mã không còn dính nhau. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/check_project.py --extras-only` | PR #139 |
+| AUD-CODE-008 | 🟠 | đã sửa | Trích đoạn cắt ở khoảng trắng hoặc dấu ngăn cách và đánh dấu … nên nửa mã hay nửa số không trông như đủ. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/check_project.py --extras-only` | PR #139 |
+| AUD-CODE-009 | 🟠 | đã sửa | Có nhiều hơn bốn đoạn khớp thì câu trả lời nói rõ còn đoạn chưa hiện. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/check_project.py --extras-only` | PR #139 |
+| AUD-DATA-007 | 🔴 | đã sửa | Đóng ứng dụng khi đang chép, chuyển hay xoá tệp thì phải bấm lần hai, và tiến trình chờ luồng chép của Windows xong mới thoát. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/test_desktop.py` | PR #139 |
+| AUD-DATA-008 | 🟠 | đã sửa | Tệp riêng nằm trong thư mục công cụ được nhận ra dù Git liệt kê từng tệp hay cả thư mục, nên không bị xoá im lặng. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/test_desktop.py` | PR #139 |
+| AUD-SEC-003 | 🟠 | đã sửa | Kho tự khai lệnh lọc thì trang dọn dẹp không xem trạng thái, và kho không thể đòi chạy chương trình kiểm chữ ký. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/test_desktop.py` | PR #139 |
+| AUD-CODE-010 | 🟠 | đã sửa | Clipboard bị chương trình khác giữ khi dán trong trình soạn bài thì hiện lời báo thay vì làm sập ứng dụng. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/test_desktop.py` | PR #139 |
+| AUD-DATA-009 | 🟠 | đã sửa | Cài đặt hỏng được cứu từng trường, bản cũ được giữ lại và người dùng được báo thay vì mất tab, thư mục ghim và chỉ dẫn. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/test_desktop.py` | PR #139 |
+| AUD-CODE-011 | 🟠 | đã sửa | Đang hỏi dở đúng địa chỉ thì lần kiểm định kỳ không hỏi chồng, nên máy chủ chậm vẫn trả được danh sách model. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/test_desktop.py` | PR #139 |
+| AUD-TEST-001 | 🟠 | đã sửa | Lời gọi rơi vào ống đang đóng được hỏi lại tới hết giờ, và năm lượt CI gần nhất từ 2feccee đến HEAD đều xanh, dù số lượt còn ít để kết luận hết hẳn chập chờn. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `python scripts/test_desktop.py` | PR #139 |
+| AUD-SEC-004 | 🟠 | đã sửa | Số nguyên vượt trần SQLite ở mọi tham số tool giờ báo số nguyên quá lớn thay vì Lỗi nội bộ. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `.venv/Scripts/python.exe -m unittest tests.test_entrypoint_inputs.ToolInputsTest.test_every_parameter_rejects_bad_values` | PR #139 |
+| AUD-SEC-005 | 🟠 | đã sửa | Tham số lạ bị từ chối ở mọi máy chủ MCP nên gõ sai to không còn thành tin gửi cho mọi AI. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `.venv/Scripts/python.exe -m unittest tests.test_entrypoint_inputs.ToolInputsTest.test_unknown_parameter_never_widens_the_audience` | PR #139 |
+| AUD-SEC-006 | 🟠 | đã sửa | claim acquire kiểm task_ref, branch, worktree và vùng file là một dòng đúng dạng, nên không chèn được dòng vào prime của AI khác. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `.venv/Scripts/python.exe -m unittest tests.test_entrypoint_inputs.ToolInputsTest.test_broken_relations_and_unknown_parameters` | PR #139 |
+| AUD-SEC-007 | 🟠 | đã sửa | Tên AI được chuẩn hoá NFC và giới hạn ký tự, sổ repo từ chối slug, distro và đường dẫn vô nghĩa. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `.venv/Scripts/python.exe -m unittest tests.test_auth.AgentNameTest.test_names_are_readable_and_never_look_alike` | PR #139 |
+| AUD-SEC-008 | 🟠 | đã sửa | Các mẫu đã nêu đều dùng fullmatch và [0-9], nên xuống dòng cuối và chữ số của hệ chữ khác bị từ chối. | suy luận: phát hiện ở 41e0f07, đối chiếu lại mã ở 3c16354 | `.venv/Scripts/python.exe -m unittest tests.test_entrypoint_inputs.ToolInputsTest.test_a_trailing_newline_is_refused_by_the_format_check_itself` | PR #139 |
+| AUD-CI-006 | 🟠 | đã sửa | Bài desktop chỉ chạy trên Windows chưa từng chạy ở CI | đo được: run 51522708803 bỏ qua 47 bài trên Linux, gồm bài chỉ chạy trên Windows và bài cần công cụ thật | `gh pr checks 141` | PR #141 thêm job test-desktop-windows |
+| AUD-XFEAT-007 | 🟠 | đã sửa | Xem trước và kết quả ghi CAD không nêu bản vẽ sẽ bị ghi | đo được: bài mới đỏ trước khi sửa | `.venv/Scripts/python.exe -m unittest tests.test_cad_write` | PR #141, có từ #138 |
+| AUD-DATA-010 | 🟠 | đã sửa | block_explode làm mất giá trị thuộc tính ẩn mà không báo | đo được: AcadConsole 2 ca đỏ trước khi sửa | `dotnet build addin/tests/AcadConsole -c Release -o .build/acad-console && python addin/tests/AcadConsole/chay.py` | PR #141, có từ #138; chỉ chạy được trên máy có AutoCAD |
+| AUD-HAR-001 | 🟠 | đã sửa | Lần nâng khung ghi đè bản vá khoá Windows nên không ghi được trạng thái vòng lặp | đo được: bài mới đỏ, hook-stop.log ghi không có fcntl | `.venv/Scripts/python.exe -m unittest tests.test_xt_lock` | PR #141, FB-001 |
+| AUD-CODE-012 | 🟢 | đã sửa | Tia và đường dựng dời được hai lần bằng xem trước cũ; kết quả ghi đếm danh sách handle bị cắt; limit nhỏ làm cụt toạ độ | đo được: bài hub đỏ trước khi sửa | `.venv/Scripts/python.exe -m unittest tests.test_cad_tools tests.test_cad_write` | PR #141; ca tia và đường dựng chỉ kiểm ở AcadConsole |
+| AUD-SEC-009 | 🟢 | chấp nhận | torch 2.8.0+cu128 của phần giọng nói có 4 cảnh báo Dependabot (1 high: chạy mã qua checkpoint pickle), pip-audit không quét được bản +cu128; kho chỉ tải model không pickle (launcher/test_voice.py) | đo được: GHSA-63cw-57p8-fm3p, GHSA-vgrw-7cvw-pwgx, GHSA-qfhq-4f3w-5fph, GHSA-rrmf-rvhw-rf47 |  | D-040, chủ: X-MCP, hạn: 2027-01-24 |
+| AUD-CI-007 | 🟢 | chấp nhận | audit, new-dependencies, readme-smoke, test-desktop-windows chạy nhưng chưa nằm trong kiểm tra bắt buộc của main | đo được: gh api rulesets chỉ có sáu kiểm tra cũ |  | cần chủ dự án sửa ruleset (FB-006); D-040, chủ: chủ dự án, hạn: 2027-01-24 |
+| AUD-CODE-013 | 🟢 | chấp nhận | Lỗi nhỏ còn lại: phá block làm đổi màu mảnh ByBlock ngoài layer 0 (đổi hình hiển thị, không mất dữ liệu), FFmpeg cụt vẫn coi là đã cài, voice_worker và tutorial_render đọc stdin không kiểm dạng, tutorial --out ghi đè PNG có sẵn, đường dẫn Windows nhận xuống dòng cuối | suy luận: rà 41e0f07 và 3c16354 |  | D-040, chủ: X-MCP, hạn: 2027-01-24 |
+| AUD-TEST-002 | 🟢 | chấp nhận | Tầng HTTP của add-in chưa có bài kiểm; LaunchTests từng đỏ một lần khi dựng phiên headless | suy luận: rà 3c16354 |  | D-040, chủ: X-MCP, hạn: 2027-01-24 |
+| AUD-DEP-005 | 🟢 | chấp nhận | Cổng license chỉ quét Python, ngoại lệ license không giới hạn phạm vi, newdeps bỏ sót gói chuyển giữa các tệp khoá | suy luận: scripts/supply_chain.py ở 3c16354 |  | D-040, chủ: X-MCP, hạn: 2027-01-24 |

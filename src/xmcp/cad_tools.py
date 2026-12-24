@@ -97,6 +97,7 @@ def catalog(
 
 
 MAX_CLIP_DEPTH = 20  # sâu hơn nữa thì để trần ký tự chặn
+MAX_COORDINATE = 4
 
 
 def _clip_lists(value: Any, limit: int, notes: list[str], path: str = "", depth: int = 0) -> Any:
@@ -104,6 +105,9 @@ def _clip_lists(value: Any, limit: int, notes: list[str], path: str = "", depth:
     if depth >= MAX_CLIP_DEPTH:
         return value
     if isinstance(value, list):
+        # Toạ độ `[x,y]`, `[x,y,z]`, đỉnh `[x,y,bulge]` là MỘT giá trị: cắt nó làm kết quả vô nghĩa.
+        if len(value) <= MAX_COORDINATE and all(type(v) in (int, float) for v in value):
+            return value
         if len(value) > limit:
             notes.append(f"{path or 'gốc'}: {len(value)} mục, chỉ giữ {limit}")
         return [_clip_lists(v, limit, notes, f"{path}[]", depth + 1) for v in value[:limit]]

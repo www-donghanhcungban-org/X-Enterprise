@@ -60,6 +60,31 @@ jobs:
       - name: test desktop
         run: .venv/bin/python scripts/test_desktop.py
 
+  # Ứng dụng chạy trên Windows: chép, chuyển, xoá tệp thật chỉ có ở đó, nên các bài ấy bị bỏ qua trong job `gate`.
+  test-desktop-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      # Bài Studio, Trợ lý hồ sơ và soạn bài gọi `.venv\Scripts\python.exe`; không có thì chúng tự bỏ qua.
+      - name: setup
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r requirements/build.txt -r requirements/dev.txt
+          .venv\Scripts\python.exe -m pip install --no-index --no-build-isolation -e .[dev]
+      - name: test desktop
+        run: python scripts/test_desktop.py
+
   # Python mới nhất (máy dev chạy 3.15; `gate` ở trên giữ sàn 3.13). Job riêng để không đổi tên check bắt buộc `gate`.
   test-py-latest:
     runs-on: ubuntu-latest

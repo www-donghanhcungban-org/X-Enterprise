@@ -267,3 +267,10 @@
 - Chọn: Git bên trong distro qua wsl.exe --exec với tham số cố định
 - Lý do (tiêu chí chất lượng cuối): Đúng trước: trên repo thật, cách 1 đếm 24 tệp sửa trong 2,1 giây, cách 2 đếm đúng 8 trong 0,16 giây. Không đụng cấu hình git của người dùng, không nới kiểm tra chủ sở hữu.
 - Đường lùi: Hoàn nguyên PR #117, prime trở lại báo không đọc được repo trong WSL
+
+### D-040 · 2026-12-24T08:14:13+00:00 · Các phát hiện mức thấp còn lại trước 0.5.0 (torch của phần giọng nói, ba kiểm tra chưa bắt buộc ở ruleset, lỗi nhỏ add-in, launcher, chuỗi cung ứng) xử lý thế nào?
+
+- Phương án: (1) Chấp nhận có chủ và hạn 2027-01-24, ghi sổ rà; sửa sau 0.5.0 · (2) Sửa hết trước khi ký 0.5.0
+- Chọn: Chấp nhận có chủ và hạn 2027-01-24, ghi sổ rà; sửa sau 0.5.0
+- Lý do (tiêu chí chất lượng cuối): Không mục nào làm sai hay mất dữ liệu trong đường dùng thường; torch: kho chỉ tải onnx/safetensors/npz ghim mã băm, không nạp checkpoint pickle; sửa gấp nhiều nơi trước phát hành tăng rủi ro hồi quy
+- Đường lùi: Đổi trạng thái dòng AUD tương ứng về mở rồi sửa bằng PR riêng
