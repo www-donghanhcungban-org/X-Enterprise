@@ -46,6 +46,7 @@
 | AUD-XFEAT-003 | 🟠 | đã sửa | Thứ tự slide khác thứ tự tệp | đo được: mẫu PPTX có slide 2 đứng đầu | `python scripts/check_project.py --extras-only` | ee6beed |
 | AUD-XFEAT-004 | 🟠 | đã sửa | Số layer thay đổi giữa hai trang | đo được: đổi tổng 32 thành 31 hoặc trang sau rỗng | `python scripts/check_project.py --extras-only` | ee6beed |
 | AUD-CFG-001 | 🟠 | đã sửa | Chuỗi mô tả cấu hình có thể chứa token | đo được: kiểm tra repr của BridgeClient và biến doctor với dấu hiệu giả | `.venv/Scripts/python.exe -m unittest tests.test_release` | ee6beed |
+| AUD-CFG-009 | 🟠 | đã sửa | Bộ cài chép đè để lại gói Python của bản trước | đo được: máy chủ dự án còn x-mcp 0.0.1 cạnh 0.5.0, hai bản starlette; tái hiện bằng cài đè với /SKIPSYSTEM=1 | `.venv/Scripts/python.exe -m unittest tests.test_release` | PR #149 |
 | AUD-CODE-005 | 🟠 | đã sửa | Mất kết quả D21.dwg | đo được: D21 bị loại khi có đuôi tệp | `.venv/Scripts/python.exe -m unittest tests.test_memory tests.test_project_search` | PR #94 |
 | AUD-XFEAT-005 | 🟠 | đã sửa | Đường dẫn tương đối của slide | đo được: ./slides/slide2.xml không khớp tên trong ZIP | `python scripts/check_project.py --extras-only` | PR #94 |
 | AUD-DEP-003 | 🟠 | đã sửa | Xóa phụ thuộc trực tiếp chưa làm đỏ cổng | đo được: bỏ Pillow trong bộ nhớ trên 8d184c1 vẫn qua kiểm tra | `.venv/Scripts/python.exe -m unittest tests.test_locks` | PR #95; đối chiếu hai chiều đã chứng minh bằng đột biến ở 3c16354 |

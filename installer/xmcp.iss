@@ -30,6 +30,8 @@ UninstallLogMode=overwrite
 Uninstallable=TouchSystem
 CreateUninstallRegKey=TouchSystem
 CloseApplications=no
+; Gói Python cũ bị xoá trước khi chép. Huỷ giữa chừng thì hub mất gói, nên không cho huỷ lúc đang chép.
+AllowCancelDuringInstall=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -44,6 +46,8 @@ Source: "{#Stage}\dang-ky-tac-vu.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\addin\XmcpBridge.bundle\*"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\XmcpBridge.bundle"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: TouchSystem
 
 [InstallDelete]
+; Chép đè không xoá gói của bản trước. Chỉ xoá thư mục gói, bộ cài chép lại đầy đủ ngay sau đó.
+Type: filesandordirs; Name: "{app}\python\Lib\site-packages"; Check: UpgradingXmcp
 ; Giao diện của bản X-Launch riêng ở các bộ cài trước.
 Type: files; Name: "{app}\launcher\ui\*"
 Type: dirifempty; Name: "{app}\launcher\ui"
@@ -67,6 +71,34 @@ var
 function TouchSystem: Boolean;
 begin
   Result := ExpandConstant('{param:SKIPSYSTEM|0}') <> '1';
+end;
+
+// Chỉ đúng khi thư mục cài đã có bản X-MCP: ai chọn nhầm thư mục đang chứa Python khác thì không mất gì.
+function UpgradingXmcp: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\chay_hub.pyw'));
+end;
+
+// Tiến trình khác còn dùng Python đã cài (ví dụ `xmcp stdio`) thì xoá gói được mà chép đè thì không.
+// Hub do chính bộ cài tắt ở bước sau, nên chỉ được bỏ qua khi bộ cài thật sự tắt nó.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Folder, Query: String;
+  Code: Integer;
+begin
+  Result := '';
+  if not UpgradingXmcp then exit;
+  Folder := ExpandConstant('{app}\python\');
+  StringChangeEx(Folder, '''', '''''', True);
+  Query := '$f = ''' + Folder + '''; $busy = Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {' +
+    ' $_.ExecutablePath -and $_.ExecutablePath.StartsWith($f, [StringComparison]::OrdinalIgnoreCase) }';
+  if TouchSystem then
+    Query := Query + ' | Where-Object { $_.CommandLine -notmatch ''chay_hub\.pyw|-m xmcp serve'' }';
+  Query := Query + '; if ($busy) { exit 1 }';
+  if not Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "' + Query + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Result := 'Còn chương trình đang dùng Python của X-MCP, hoặc không kiểm tra được. ' +
+      'Hãy đóng các công cụ AI đang nối X-MCP rồi chạy lại bộ cài.';
 end;
 
 function Running(Name: String): Boolean;
@@ -120,6 +152,8 @@ begin
     // Tắt tác vụ trước, nếu không lịch lặp 5 phút bật lại hub giữa lúc đang chép.
     HubDisabled := Exec('schtasks.exe', '/Change /TN XMCP-Hub /DISABLE', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) and WasEnabled;
     Exec('schtasks.exe', '/End /TN XMCP-Hub', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    // Tiến trình hub cần vài giây mới nhả tệp. Xoá gói ngay thì còn tệp bị khoá ở lại.
+    Sleep(3000);
   end;
 end;
 

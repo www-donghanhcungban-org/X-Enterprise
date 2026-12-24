@@ -52,6 +52,7 @@
 
 ### Fixed
 
+- Cài đè không còn để lại gói Python của bản trước, và bộ cài từ chối khi Python đó đang được dùng.
 - Xem trước và kết quả ghi CAD nêu tên bản vẽ sẽ bị ghi.
 - `block_explode` báo trước thuộc tính ẩn có giá trị sẽ mất, và đưa cảnh báo XCLIP lên đầu ghi chú.
 - `entity_move` không còn chạy hai lần được trên tia và đường dựng bằng một bản xem trước cũ.
