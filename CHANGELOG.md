@@ -4,10 +4,6 @@
 
 ## [0.5.0] - 2026-12-24
 
-### Sửa bộ cài
-
-- Cài đè lên bản cũ không còn để lại gói Python của bản trước.
-
 ### Added
 
 - Trang Trò chuyện có nút **Khởi động Qwen 9B** (hoặc lệnh `/khoidong`) ở mọi chỗ báo chưa nối được LM Studio hay chưa có model. Bấm là LM Studio được mở và model được nạp ngầm, xong thì tự nối và chọn đúng model. Không được thì hiện đúng lý do.
@@ -56,6 +52,7 @@
 
 ### Fixed
 
+- Cài đè không còn để lại gói Python của bản trước, và bộ cài từ chối khi Python đó đang được dùng.
 - Xem trước và kết quả ghi CAD nêu tên bản vẽ sẽ bị ghi.
 - `block_explode` báo trước thuộc tính ẩn có giá trị sẽ mất, và đưa cảnh báo XCLIP lên đầu ghi chú.
 - `entity_move` không còn chạy hai lần được trên tia và đường dựng bằng một bản xem trước cũ.

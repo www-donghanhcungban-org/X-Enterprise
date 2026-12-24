@@ -115,7 +115,21 @@ class ReleaseTest(unittest.TestCase):
         """Chép đè không xoá gói cũ: 0.0.1 và 0.5.0 từng nằm chung. Thư mục lạ có sẵn python thì không được đụng."""
         script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")
         guard = script.split("function UpgradingXmcp: Boolean;", 1)[1].split("\nend;", 1)[0]
-        self.assertIn(r"FileExists(ExpandConstant('{app}\chay_hub.pyw'))", guard)
+        self.assertEqual(
+            guard.split("begin", 1)[1].strip(), r"Result := FileExists(ExpandConstant('{app}\chay_hub.pyw'));"
+        )
+        # Xoá được vì bộ cài chép lại đủ: dòng nguồn không được thêm Excludes hay Check.
+        self.assertIn(
+            r'Source: "{#Stage}\python\*"; DestDir: "{app}\python"; Flags: recursesubdirs createallsubdirs ignoreversion'
+            "\n",
+            script,
+        )
+        self.assertIn("AllowCancelDuringInstall=no", script)
+        ready = script.split("function PrepareToInstall", 1)[1].split("\nend;", 1)[0]
+        self.assertIn("if not UpgradingXmcp then exit;", ready)
+        self.assertIn("Win32_Process", ready)
+        # Chỉ bỏ qua hub khi chính bộ cài sẽ tắt nó.
+        self.assertLess(ready.index("if TouchSystem then"), ready.index("-notmatch"))
 
     def test_installer_ships_the_desktop_app(self) -> None:
         script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")

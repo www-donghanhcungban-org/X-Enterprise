@@ -30,6 +30,8 @@ UninstallLogMode=overwrite
 Uninstallable=TouchSystem
 CreateUninstallRegKey=TouchSystem
 CloseApplications=no
+; Gói Python cũ bị xoá trước khi chép. Huỷ giữa chừng thì hub mất gói, nên không cho huỷ lúc đang chép.
+AllowCancelDuringInstall=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -75,6 +77,28 @@ end;
 function UpgradingXmcp: Boolean;
 begin
   Result := FileExists(ExpandConstant('{app}\chay_hub.pyw'));
+end;
+
+// Tiến trình khác còn dùng Python đã cài (ví dụ `xmcp stdio`) thì xoá gói được mà chép đè thì không.
+// Hub do chính bộ cài tắt ở bước sau, nên chỉ được bỏ qua khi bộ cài thật sự tắt nó.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Folder, Query: String;
+  Code: Integer;
+begin
+  Result := '';
+  if not UpgradingXmcp then exit;
+  Folder := ExpandConstant('{app}\python\');
+  StringChangeEx(Folder, '''', '''''', True);
+  Query := '$f = ''' + Folder + '''; $busy = Get-CimInstance Win32_Process | Where-Object {' +
+    ' $_.ExecutablePath -and $_.ExecutablePath.StartsWith($f, [StringComparison]::OrdinalIgnoreCase) }';
+  if TouchSystem then
+    Query := Query + ' | Where-Object { $_.CommandLine -notmatch ''chay_hub\.pyw|-m xmcp serve'' }';
+  Query := Query + '; if ($busy) { exit 1 }';
+  if not Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "' + Query + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Result := 'Còn chương trình đang dùng Python của X-MCP, hoặc không kiểm tra được. ' +
+      'Hãy đóng các công cụ AI đang nối X-MCP rồi chạy lại bộ cài.';
 end;
 
 function Running(Name: String): Boolean;
