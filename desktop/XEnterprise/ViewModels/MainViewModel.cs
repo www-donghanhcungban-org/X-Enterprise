@@ -19,6 +19,7 @@ public sealed record Starter(string Title, string Hint, string Before, string Af
 public sealed partial class MainViewModel : ObservableObject
 {
     readonly IChatClient client;
+    readonly ILauncher launcher;
     readonly Storage storage;
     readonly Settings settings;
     readonly SlashCommand[] commands;
@@ -31,6 +32,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         this.client = client;
         this.storage = storage;
+        this.launcher = launcher;
         this.settings = settings;
         Typing = typing;
         Options = new SettingsViewModel(settings, typing);
@@ -39,7 +41,11 @@ public sealed partial class MainViewModel : ObservableObject
             Save(storage.Save(settings));
             OnPropertyChanged(nameof(TextSize));
         };
-        Options.ServerChanged += () => _ = RefreshModelsAsync();
+        Options.ServerChanged += () =>
+        {
+            StartProblem = null;
+            _ = RefreshModelsAsync();
+        };
         typing.Changed += () =>
         {
             OnPropertyChanged(nameof(TypingLabel));
@@ -50,6 +56,7 @@ public sealed partial class MainViewModel : ObservableObject
         [
             new("/moi", "Hội thoại mới", "Ctrl+N", NewChat),
             new("/model", "Chọn model", "Ctrl+M", () => IsModelMenuOpen = true),
+            new(StartCommand, "Khởi động Qwen 9B", "", () => _ = StartQwenAsync()),
             new("/taolai", "Tạo lại câu trả lời cuối", "Ctrl+R", () => _ = RegenerateAsync()),
             new("/sua", "Sửa câu hỏi cuối", "↑", EditLast),
             new("/saochep", "Sao chép cả hội thoại", "", CopyChat),
@@ -277,15 +284,16 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LinkLabel), nameof(ModelLabel), nameof(IsOnline), nameof(IsOffline),
         nameof(HasNoModel), nameof(IsBlocked), nameof(LinkAdvice))]
+    [NotifyPropertyChangedFor(nameof(CanRetry), nameof(HasSteps), nameof(NeedsModel), nameof(HasGuide), nameof(GuideTitle), nameof(GuideReason), nameof(HasStart))]
     public partial Link Link { get; set; } = Link.Connecting;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LinkAdvice), nameof(OfflineTitle))]
+    [NotifyPropertyChangedFor(nameof(LinkAdvice), nameof(GuideTitle), nameof(GuideReason))]
     public partial string LinkProblem { get; set; } = "";
 
     /// <summary>Không có gì ở địa chỉ LM Studio. Chỉ khi đó mới hướng dẫn bật máy chủ.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LinkLabel), nameof(LinkAdvice), nameof(OfflineTitle))]
+    [NotifyPropertyChangedFor(nameof(LinkLabel), nameof(LinkAdvice), nameof(HasSteps), nameof(GuideTitle), nameof(GuideReason), nameof(HasStart))]
     public partial bool IsUnreachable { get; set; }
 
     [ObservableProperty]
@@ -299,19 +307,22 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsBlocked => IsOffline || HasNoModel;
     public string ModelLabel => Model?.Name ?? Link switch
     {
+        _ when IsStarting => StartLabel,
         Link.Connecting => "Đang tìm model…",
         Link.Offline => "Chưa nối LM Studio",
         _ => "Chưa có model",
     };
-    public string OfflineTitle => IsUnreachable ? "Bật LM Studio để bắt đầu" : LinkProblem;
     public string LinkAdvice => Link switch
     {
+        _ when IsStarting => "Đang mở LM Studio và nạp model, có thể mất vài phút.",
+        _ when StartProblem is not null => StartProblem,
         Link.Offline => LinkProblem + (IsUnreachable ? " Mở LM Studio rồi bật máy chủ ở mục Developer." : ""),
         Link.NoModel => "LM Studio đang chạy nhưng chưa có model. Tải một model trong LM Studio.",
         _ => LinkLabel,
     };
     public string LinkLabel => Link switch
     {
+        _ when IsStarting => "Đang khởi động Qwen 9B",
         Link.Connecting => "Đang kết nối LM Studio",
         Link.Online => "LM Studio · " + Models.Count + " model",
         Link.NoModel => "LM Studio chưa có model",
@@ -324,13 +335,23 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public async Task RefreshModelsAsync()
     {
+        // Máy chủ mở trước khi nạp xong. Nối lúc này thì câu hỏi gửi sớm làm LM Studio nạp thêm một model nữa.
+        if (IsStarting && LocalTools.IsQwenServer(settings.Server)) Disconnect();
+        else await LoadModelsAsync();
+    }
+
+    /// <summary>Trả về false khi câu trả lời bị bỏ vì đã có yêu cầu mới hơn hoặc địa chỉ đã đổi.</summary>
+    async Task<bool> LoadModelsAsync()
+    {
         // Yêu cầu mới nhất thắng khi đổi địa chỉ giữa lúc đang hỏi địa chỉ cũ.
         int number = ++refreshing;
+        string server = settings.Server;
         try
         {
-            var found = await client.ListModelsAsync(settings.Server, CancellationToken.None);
-            if (number != refreshing) return;
-            var chosen = Same(found, Model ?? new(settings.ModelId ?? "", settings.Model ?? "", settings.ModelDetail ?? "", null))
+            var found = await client.ListModelsAsync(server, CancellationToken.None);
+            if (number != refreshing || server != settings.Server) return false;
+            var started = found.FirstOrDefault(m => m.Id == wanted);
+            var chosen = started ?? Same(found, Model ?? new(settings.ModelId ?? "", settings.Model ?? "", settings.ModelDetail ?? "", null))
                 ?? found.FirstOrDefault(m => m.IsLoaded) ?? found.FirstOrDefault();
             if (!found.SequenceEqual(Models))
             {
@@ -338,20 +359,90 @@ public sealed partial class MainViewModel : ObservableObject
                 foreach (var model in found) Models.Add(model);
             }
             Model = chosen;
+            if (started is not null)
+            {
+                StartProblem = null;
+                Remember(started);
+            }
             LinkProblem = "";
             Link = found.Count > 0 ? Link.Online : Link.NoModel;
         }
         catch (ChatException ex)
         {
-            if (number != refreshing) return;
+            if (number != refreshing || server != settings.Server) return false;
             Models.Clear();
             Model = null;
             LinkProblem = ex.Message;
             IsUnreachable = ex.Unreachable;
             Link = Link.Offline;
         }
+        qwen = LocalTools.IsQwenServer(settings.Server) ? launcher.Tools().FirstOrDefault(tool => tool.Id == LocalTools.Qwen && tool.IsReady) : null;
+        OnPropertyChanged(nameof(HasStart));
         OnPropertyChanged(nameof(LinkLabel));
         NotifySend();
+        return true;
+    }
+
+    /// <summary>Chưa cho gửi tới khi có danh sách model mới.</summary>
+    void Disconnect()
+    {
+        Models.Clear();
+        Model = null;
+        if (IsOnline) Link = Link.NoModel;
+        NotifySend();
+    }
+
+    // ---- Khởi động Qwen 9B ----
+
+    const string StartCommand = "/khoidong";
+    LocalTool? qwen;
+    // Model người dùng vừa đòi, chọn nó ngay khi thấy trong danh sách, kể cả khi nó được nạp bằng đường khác.
+    string? wanted;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StartLabel), nameof(LinkLabel), nameof(LinkAdvice), nameof(ModelLabel), nameof(CanRetry), nameof(NeedsModel), nameof(HasSteps), nameof(GuideTitle), nameof(GuideReason))]
+    public partial bool IsStarting { get; private set; }
+
+    /// <summary>Lý do lần khởi động gần nhất không được. Giữ cả khi máy chủ đã lên, vì model chưa được nạp.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LinkAdvice), nameof(HasGuide), nameof(GuideTitle), nameof(GuideReason), nameof(HasStart))]
+    public partial string? StartProblem { get; private set; }
+
+    /// <summary>Máy có đủ Qwen 9B và bật nó thì hết bế tắc. Máy chủ đang đòi mã truy cập thì bật lại không giúp được.</summary>
+    public bool HasStart => qwen is not null && (HasNoModel || IsOffline && IsUnreachable || StartProblem is not null
+        // Máy chủ đã mở nhưng chưa nạp gì. Có model khác đang nạp thì AI.ps1 từ chối, nên không mời.
+        || IsOnline && Models.All(m => m.Loaded == false));
+    public string StartLabel => IsStarting ? "Đang khởi động Qwen 9B…" : "Khởi động Qwen 9B";
+
+    public bool CanRetry => IsBlocked && !IsStarting;
+    public bool NeedsModel => HasNoModel && !IsStarting;
+    public bool HasSteps => IsOffline && IsUnreachable && !IsStarting;
+    public bool HasGuide => IsBlocked || StartProblem is not null;
+    public string GuideTitle => IsStarting ? "Đang khởi động Qwen 9B" : StartProblem is not null ? "Chưa khởi động được Qwen 9B"
+        : HasNoModel ? "LM Studio đang chạy nhưng chưa có model" : IsUnreachable ? "Bật LM Studio để bắt đầu" : LinkProblem;
+    public string? GuideReason => IsStarting ? null : StartProblem ?? (IsOffline && IsUnreachable ? LinkProblem : null);
+
+    [RelayCommand]
+    public async Task StartQwenAsync()
+    {
+        if (IsStarting || !HasStart || qwen is not { } tool) return;
+        // Bỏ câu trả lời của lần hỏi danh sách đang dở.
+        refreshing++;
+        IsStarting = true;
+        StartProblem = null;
+        IsModelMenuOpen = false;
+        Disconnect();
+        FocusComposer?.Invoke();
+        try
+        {
+            try { await launcher.StartQwenAsync(tool); }
+            catch (LaunchProblem ex) { StartProblem = ex.Message; }
+            wanted = LocalTools.QwenModel;
+            // Còn tính là đang khởi động tới khi có danh sách, để không ai bấm thêm lần nữa. Đổi địa chỉ rồi đổi về thì hỏi lại.
+            while (!await LoadModelsAsync() && LocalTools.IsQwenServer(settings.Server)) { }
+        }
+        finally { IsStarting = false; }
+        if (StartProblem is { } problem && !IsChat) ShowToast("Chưa khởi động được Qwen 9B. " + problem, "Xem", () => ShowPage(AppPage.Chat));
     }
 
     /// <summary>Tìm lại một model. Hai bản có thể trùng tên, trùng cả mô tả, còn mã thì có thể đổi khi model được nạp.</summary>
@@ -364,13 +455,20 @@ public sealed partial class MainViewModel : ObservableObject
     public void PickModel(ModelInfo model)
     {
         Model = model;
+        StartProblem = null;
+        Remember(model);
+        IsModelMenuOpen = false;
+        NotifySend();
+        FocusComposer?.Invoke();
+    }
+
+    void Remember(ModelInfo model)
+    {
+        wanted = null;
         settings.Model = model.Name;
         settings.ModelDetail = model.Detail;
         settings.ModelId = model.Id;
         Save(storage.Save(settings));
-        IsModelMenuOpen = false;
-        NotifySend();
-        FocusComposer?.Invoke();
     }
 
     // ---- Ô soạn ----
@@ -394,6 +492,7 @@ public sealed partial class MainViewModel : ObservableObject
         var chat = Current;
         string text = chat.Draft;
         chat.Draft = "";
+        StartProblem = wanted = null;
         await chat.SendAsync(text, settings.Server, model, settings.Instructions);
         AfterAnswer(model, chat.Messages.LastOrDefault() is { HasNotice: true });
     }
@@ -402,6 +501,8 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task RegenerateAsync()
     {
         if (Current.IsBusy || Model is not { } model) return;
+        // Đi tiếp với model đang chọn, như khi gửi câu mới: bỏ câu lỗi khởi động và ý định đổi sang Qwen.
+        StartProblem = wanted = null;
         var chat = Current;
         string? problem = await chat.RegenerateAsync(settings.Server, model, settings.Instructions);
         // Hội thoại vừa bị xoá thì để nguyên thông báo có nút Hoàn tác.
@@ -485,8 +586,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         string draft = Current.Draft;
         var matches = draft.StartsWith('/') && !draft.Contains(' ') && !draft.Contains('\n')
-            ? commands.Where(c => c.Name.StartsWith(Vietnamese.Fold(draft), StringComparison.Ordinal) ||
-                (draft.Length > 1 && Vietnamese.Fold(c.Title).Contains(Vietnamese.Fold(draft[1..]), StringComparison.Ordinal)))
+            ? commands.Where(c => (c.Name != StartCommand || HasStart && !IsStarting) && (c.Name.StartsWith(Vietnamese.Fold(draft), StringComparison.Ordinal) ||
+                (draft.Length > 1 && Vietnamese.Fold(c.Title).Contains(Vietnamese.Fold(draft[1..]), StringComparison.Ordinal))))
             : [];
         Slash.Clear();
         foreach (var command in matches) Slash.Add(command);
