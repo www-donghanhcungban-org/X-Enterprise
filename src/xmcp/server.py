@@ -24,7 +24,7 @@ from . import __version__, branch_lease, claims, handoff, inputs, messages, tool
 from .auth import LOCAL_READER, Agent, AuthError, authenticate, bearer_token, check_request
 from .config import env as read_env
 from .config import is_lan, validate_listen
-from .logs import report_unexpected
+from .logs import get_logger, report_unexpected
 from .repo_reader import RepoSnapshot, local_path, snapshot
 from .repos import find_repo
 from .store import Store
@@ -53,6 +53,11 @@ class ToolFailure(ToolError):
 
 class HubServer(MCPServer):
     """Máy chủ MCP của hub. Mọi lời gọi tool qua `call_tool`, nên tool mới tự có phép kiểm tên tham số."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # SDK ghi nguyên văn câu lỗi của tool, trong đó có thể có token mà AI gửi nhầm: cho đi qua bộ che của hub.
+        get_logger("mcp")
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None

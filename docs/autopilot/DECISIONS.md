@@ -253,3 +253,17 @@
 - Chọn: Trang riêng trong X-Launch cho từng máy chủ và cho trợ lý hồ sơ, trợ lý gọi launcher.knowledge qua JSON như Studio gọi bộ máy giọng
 - Lý do (tiêu chí chất lượng cuối): Người dùng yêu cầu chuyển nốt. Dùng lại lõi tra cứu và kiểm quyền đã có, không viết lại bằng C#. Hỏi hồ sơ là từng câu độc lập và không lưu ra đĩa, khác hội thoại ở trang Trò chuyện. Mở SSH kèm Qwen nay được chuyển, thay cho phần không chuyển ghi ở ADR-0008.
 - Đường lùi: Bỏ hai trang mới, dòng công cụ lại mở terminal như trước
+
+### D-038 · 2026-12-24T01:47:01+00:00 · BASE-GATE-009 đòi người duyệt khi sửa cấu hình cổng, repo chỉ có một người bảo trì. Xử lý thế nào?
+
+- Phương án: (1) Miễn có hạn 6 tháng, giữ CI bắt buộc và lượt rà độc lập cho PR chạm workflow, hook · (2) Bật CODEOWNERS bắt chủ repo duyệt · (3) Để mục mở
+- Chọn: Miễn có hạn 6 tháng, giữ CI bắt buộc và lượt rà độc lập cho PR chạm workflow, hook
+- Lý do (tiêu chí chất lượng cuối): Chủ dự án chọn trong phiên ngày 2026-12-24. Một người bảo trì không tự duyệt được PR của mình nên CODEOWNERS làm kẹt mọi PR cấu hình.
+- Đường lùi: Bỏ dòng miễn ở BASE-GATE-009, thêm CODEOWNERS và bật require_code_owner_review khi có người duyệt thứ hai
+
+### D-039 · 2026-12-24T01:47:15+00:00 · Hub trên Windows đọc git của repo nằm trong WSL bằng cách nào? (ghi lại D-032 ngày 2026-12-23, mục này chưa vào main)
+
+- Phương án: (1) Git của Windows kèm safe.directory cho đúng đường dẫn đã đăng ký · (2) Git bên trong distro qua wsl.exe --exec với tham số cố định
+- Chọn: Git bên trong distro qua wsl.exe --exec với tham số cố định
+- Lý do (tiêu chí chất lượng cuối): Đúng trước: trên repo thật, cách 1 đếm 24 tệp sửa trong 2,1 giây, cách 2 đếm đúng 8 trong 0,16 giây. Không đụng cấu hình git của người dùng, không nới kiểm tra chủ sở hữu.
+- Đường lùi: Hoàn nguyên PR #117, prime trở lại báo không đọc được repo trong WSL

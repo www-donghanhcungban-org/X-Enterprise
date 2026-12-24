@@ -80,8 +80,8 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(body, ensure_ascii=False, default=str)
 
 
-def get_logger() -> logging.Logger:
-    log = logging.getLogger(LOGGER)
+def get_logger(name: str = LOGGER) -> logging.Logger:
+    log = logging.getLogger(name)
     if not log.handlers:
         handler = logging.StreamHandler(sys.stderr)
         handler.setFormatter(JsonFormatter())

@@ -26,6 +26,7 @@ public sealed class App : Application
             desktop.MainWindow = window;
             var closing = new CancellationTokenSource();
             _ = SingleWindow.ListenAsync(SingleWindow.Name, page => { model.ShowPage(page); SingleWindow.Raise(window); }, closing.Token);
+            window.Opened += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => SingleWindow.Opened(SingleWindow.Name), Avalonia.Threading.DispatcherPriority.Background);
             desktop.Exit += (_, _) => { closing.Cancel(); model.Shutdown(); client.Dispose(); };
         }
         base.OnFrameworkInitializationCompleted();

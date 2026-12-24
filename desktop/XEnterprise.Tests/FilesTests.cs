@@ -407,6 +407,19 @@ public class FilesTests
         Assert.DoesNotContain("Makefile", Names(host));
     });
 
+    /// <summary>Trong Linux, đổi tên thư mục “a” không được kéo khung đang mở thư mục “A” theo. Trên ổ Windows thì hai cách viết là một.</summary>
+    [Theory]
+    [InlineData(@"\\wsl.localhost\Ubuntu\home\", false)]
+    [InlineData(@"C:\khong-co\", true)]
+    public Task Renaming_a_folder_moves_only_the_tabs_inside_it(string parent, bool follows) => Run(async (host, root) =>
+    {
+        host.Files.BeforeList = _ => Task.FromException(new FileProblem("không đọc đĩa trong bài này"));
+        await host.Model.Files.Current.GoAsync(parent + "A");
+        host.Model.Files.Current.Renamed(parent + "a", parent + "moi");
+        await Host.Until(() => !host.Model.Files.Current.IsLoading);
+        Assert.Equal(parent + (follows ? "moi" : "A"), host.Model.Files.Current.Path);
+    });
+
     [Fact]
     public Task Cut_then_paste_moves_and_copy_then_paste_copies() => Run(async (host, root) =>
     {

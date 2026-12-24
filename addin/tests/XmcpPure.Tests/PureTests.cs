@@ -621,6 +621,8 @@ public class RequestParsingTests
     [InlineData("""{"config":"dryRun"}""", "config")]
     [InlineData("""{"config":[]}""", "config")]
     [InlineData("""{"config":{},"documentId":7}""", "documentId")]
+    [InlineData("""{"config":{},"documentId":""}""", "documentId")]
+    [InlineData("""{"config":{},"documentId":"  "}""", "documentId")]
     public void WrongTypedExecuteTargetIsRejected(string json, string key)
     {
         var error = Pure.ParseTarget(Pure.ParseObject(json)!, "config", out _, out _);

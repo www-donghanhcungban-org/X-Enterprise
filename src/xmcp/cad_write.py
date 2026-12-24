@@ -114,6 +114,8 @@ def require_writing_command(client: Bridge, command: str) -> str:
 def run_preview(
     client: Bridge, command: str, config: dict[str, Any], document_id: str | None
 ) -> dict[str, Any]:
+    if document_id is not None and not document_id.strip():
+        raise CadWriteError("document_id trống; bỏ hẳn nếu muốn dùng bản vẽ đang mở")
     return client.execute(require_writing_command(client, command), config, document_id=document_id)
 
 

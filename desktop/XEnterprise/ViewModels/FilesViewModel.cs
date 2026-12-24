@@ -95,16 +95,18 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     /// </summary>
     internal void Renamed(string from, string to)
     {
-        string Now(string path) => IsIn(path, from) ? to + path[from.Length..] : path;
+        // Trong Linux, “a” và “A” là hai thư mục khác nhau.
+        var same = from.StartsWith(@"\\wsl", StringComparison.OrdinalIgnoreCase) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        string Now(string path) => IsIn(path, from, same) ? to + path[from.Length..] : path;
         foreach (var trail in (Stack<string>[])[back, forward])
         {
             string[] places = [.. trail.Reverse().Select(Now)];
             trail.Clear();
             foreach (string place in places) trail.Push(place);
         }
-        if (IsIn(from)) { _ = ShowAsync(Now(Path)); return; }
+        if (IsIn(Path, from, same)) { _ = ShowAsync(Now(Path)); return; }
         // Có đúng tên đó thì chỉ đổi nó. Tab mở bằng đường dẫn gõ tay có thể viết hoa thường khác đi, lúc đó mới bỏ qua khác biệt này.
-        var how = all.Concat(found).Any(item => IsIn(item.Path, from, StringComparison.Ordinal)) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        var how = all.Concat(found).Any(item => IsIn(item.Path, from, StringComparison.Ordinal)) ? StringComparison.Ordinal : same;
         if (!Items.Any(item => IsIn(item.Path, from, how))) return;
         IReadOnlyList<FileItem> Follow(IReadOnlyList<FileItem> items) => [.. items.Select(item =>
         {

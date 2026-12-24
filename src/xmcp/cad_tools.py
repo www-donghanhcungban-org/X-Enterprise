@@ -127,6 +127,8 @@ def run_query(
     """Chạy truy vấn chỉ đọc. `limit` bắt buộc trong [1, 500]."""
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIMIT:
         raise CadToolError(f"limit bắt buộc, là số nguyên trong [1, {MAX_LIMIT}]")
+    if document_id is not None and not document_id.strip():
+        raise CadToolError("document_id trống; bỏ hẳn nếu muốn dùng bản vẽ đang mở")
     if not _QUERY_NAME.fullmatch(query):
         raise CadToolError("tên truy vấn chỉ gồm chữ thường, số, '_' (tra bằng cad_catalog)")
     sent = dict(params or {})

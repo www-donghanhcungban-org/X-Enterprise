@@ -206,6 +206,11 @@ public static partial class Pure
             return error;
         }
 
+        if (documentId is not null && string.IsNullOrWhiteSpace(documentId))
+        {
+            return "E-ARGS: documentId trống; bỏ hẳn nếu muốn dùng bản vẽ đang mở";
+        }
+
         if (input[key] is { } node)
         {
             body = node as JsonObject;

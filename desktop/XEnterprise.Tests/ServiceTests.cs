@@ -378,13 +378,16 @@ public class ContrastTests
         List<string> asked = [];
         using var stop = new CancellationTokenSource();
         var listening = SingleWindow.ListenAsync(name, asked.Add, stop.Token);
+        SingleWindow.Opened(name);
         // Chạy ở luồng khác như một tiến trình khác. Gọi được nhiều lần, không chỉ lần đầu.
         foreach (string page in new[] { "launch", "", "files" }) Assert.True(await Task.Run(() => SingleWindow.Hand(name, page), TestContext.Current.CancellationToken));
         Assert.Equal(["launch", "", "files"], asked);
         stop.Cancel();
         await listening;
-        // Cửa sổ cũ treo, không trả lời: vẫn mở cửa sổ mới.
+        // Cửa sổ cũ treo, không trả lời: vẫn mở cửa sổ mới, và không bắt chờ như khi có cửa sổ đang khởi động.
+        long since = Environment.TickCount64;
         Assert.False(await Task.Run(() => SingleWindow.Hand(name, ""), TestContext.Current.CancellationToken));
+        Assert.InRange(Environment.TickCount64 - since, 0, 15000);
     }
 
     /// <summary>Trên Linux, lời gọi có thể rơi vào ống vừa phục vụ xong và sắp đóng. Phải gọi lại, không mở cửa sổ thứ hai.</summary>
@@ -431,8 +434,10 @@ public class ContrastTests
     }
 
     /// <summary>Tiến trình cũ còn chờ chép mà người dùng bấm mở hai lần liền: chỉ được ra một cửa sổ.</summary>
-    [Fact]
-    public async Task Two_quick_starts_beside_a_leaving_window_open_only_one()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4000)] // máy chậm: cửa sổ mới khởi động lâu hơn một lượt hỏi
+    public async Task Two_quick_starts_beside_a_leaving_window_open_only_one(int startup)
     {
         string name = "X-Explorer-bai-" + Guid.NewGuid().ToString("N")[..8];
         List<string> asked = [];
@@ -442,6 +447,7 @@ public class ContrastTests
             Task<bool>[] starts = [.. new[] { "a", "b" }.Select(page => Task.Run(() => SingleWindow.Hand(name, page), TestContext.Current.CancellationToken))];
             var winner = await Task.WhenAny(starts);
             Assert.False(await winner);
+            await Task.Delay(startup, TestContext.Current.CancellationToken);
             Task listening = SingleWindow.ListenAsync(name, asked.Add, stop.Token);
             Assert.True(await starts.Single(start => start != winner));
             // Lượt hỏi đầu có thể hết giờ đúng lúc bên kia vừa nghe, nên cửa sổ được gọi lên hai lần. Vẫn chỉ một cửa sổ.
@@ -449,6 +455,30 @@ public class ContrastTests
             stop.Cancel();
             await listening;
         }
+    }
+
+    /// <summary>Cửa sổ đã nhận ống nhưng còn bận vẽ khung đầu thì chưa trả lời. Lần bấm thứ hai phải chờ, không mở thêm.</summary>
+    [Fact]
+    public async Task A_window_busy_with_its_first_frame_is_waited_for()
+    {
+        string name = "X-Explorer-bai-" + Guid.NewGuid().ToString("N")[..8];
+        Assert.False(SingleWindow.Hand(name, ""));
+        List<string> asked = [];
+        using var stop = new CancellationTokenSource();
+        Task<bool> calling;
+        // Ống đã có mà không ai đọc, lâu hơn một lượt hỏi.
+        using (new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
+        {
+            calling = Task.Run(() => SingleWindow.Hand(name, "files"), TestContext.Current.CancellationToken);
+            await Task.Delay(4500, TestContext.Current.CancellationToken);
+            Assert.False(calling.IsCompleted);
+        }
+        Task listening = SingleWindow.ListenAsync(name, asked.Add, stop.Token);
+        SingleWindow.Opened(name);
+        Assert.True(await calling);
+        Assert.Equal(["files"], asked.Distinct());
+        stop.Cancel();
+        await listening;
     }
 
     /// <summary>Luồng giao diện đã dừng thì việc hẹn lại không bao giờ chạy, nên ống phải đóng mà không cần nó.</summary>
