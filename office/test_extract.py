@@ -133,7 +133,7 @@ class ExtractionTests(unittest.TestCase):
         either = (
             '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
             f'<mc:Choice Requires="wps"><w:drawing>{box}</w:drawing></mc:Choice>'
-            "<mc:Fallback><w:pict><w:binData/></w:pict></mc:Fallback></mc:AlternateContent>"
+            "<mc:Fallback><w:pict><w:binData/><w:t> </w:t></w:pict></mc:Fallback></mc:AlternateContent>"
         )
         self.assertEqual(self.word(f"<w:p><w:r><w:t>Ong</w:t>{either}</w:r></w:p>"), ["Ong", "DN150 L=30 m"])
 

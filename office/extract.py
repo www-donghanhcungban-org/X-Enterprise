@@ -80,7 +80,9 @@ def walk(node, closed=None):
         if part.tag == CHOICES:
             # mc:Fallback đứng cuối và dùng thẻ thường; lấy mc:Choice khi không có nó hoặc nó chỉ là ảnh.
             branches = [branch for branch in reversed(part) if len(branch)]
-            worded = (branch for branch in branches if any(t.text for t in branch.iter(WORD + "t")))
+            worded = (
+                branch for branch in branches if any((t.text or "").strip() for t in branch.iter(WORD + "t"))
+            )
             waiting.extend(reversed(next(worded, branches[0] if branches else ())))
         elif part.tag not in SKIPPED:
             yield part
