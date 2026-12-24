@@ -409,7 +409,9 @@ public sealed partial class MainViewModel : ObservableObject
     public partial string? StartProblem { get; private set; }
 
     /// <summary>Máy có đủ Qwen 9B và bật nó thì hết bế tắc. Máy chủ đang đòi mã truy cập thì bật lại không giúp được.</summary>
-    public bool HasStart => qwen is not null && (HasNoModel || IsOffline && IsUnreachable || StartProblem is not null);
+    public bool HasStart => qwen is not null && (HasNoModel || IsOffline && IsUnreachable || StartProblem is not null
+        // Máy chủ đã mở nhưng chưa nạp gì. Có model khác đang nạp thì AI.ps1 từ chối, nên không mời.
+        || IsOnline && Models.All(m => m.Loaded == false));
     public string StartLabel => IsStarting ? "Đang khởi động Qwen 9B…" : "Khởi động Qwen 9B";
 
     public bool CanRetry => IsBlocked && !IsStarting;
@@ -499,6 +501,8 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task RegenerateAsync()
     {
         if (Current.IsBusy || Model is not { } model) return;
+        // Đi tiếp với model đang chọn, như khi gửi câu mới: bỏ câu lỗi khởi động và ý định đổi sang Qwen.
+        StartProblem = wanted = null;
         var chat = Current;
         string? problem = await chat.RegenerateAsync(settings.Server, model, settings.Instructions);
         // Hội thoại vừa bị xoá thì để nguyên thông báo có nút Hoàn tác.

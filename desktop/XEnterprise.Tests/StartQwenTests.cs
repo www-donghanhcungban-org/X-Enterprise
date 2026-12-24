@@ -85,6 +85,21 @@ public class StartQwenTests
         Assert.Equal(2, Buttons(host, Start).Length);
     });
 
+    [Fact]
+    public Task A_running_server_with_nothing_loaded_still_offers_it_in_the_model_menu() => Host.Run(async host =>
+    {
+        host.Chat.Problem = null;
+        for (int i = 0; i < host.Chat.Models.Count; i++) host.Chat.Models[i] = host.Chat.Models[i] with { Loaded = false };
+        await host.Model.RefreshModelsAsync();
+        Host.Settle();
+        Assert.Empty(Buttons(host, Start));
+        host.Model.IsModelMenuOpen = true;
+        Host.Settle();
+        host.Click(Assert.Single(Buttons(host, Start)));
+        Assert.Equal(1, host.Launcher.Starts);
+        host.Launcher.Gate!.SetResult();
+    }, prepare: Offline);
+
     // ---- Trong lúc chạy ----
 
     [Fact]
@@ -255,6 +270,28 @@ public class StartQwenTests
         host.Chat.Problem = null;
         host.Launcher.Gate!.SetResult();
         await Ask(host);
+        host.Chat.Models.Add(new(LocalTools.QwenModel, "Qwen3.5 9B", "9B", true));
+        await host.Model.RefreshModelsAsync();
+        Assert.Equal("qwen-a", host.Model.Model!.Id);
+    }, prepare: Offline);
+
+    [Fact]
+    public Task Regenerating_with_another_model_after_a_failure_keeps_that_model() => Host.Run(async host =>
+    {
+        host.Chat.Problem = null;
+        await host.Model.RefreshModelsAsync();
+        await Ask(host);
+        host.Chat.Problem = Stopped;
+        await host.Model.RefreshModelsAsync();
+        host.Launcher.Problem = Memory;
+        var starting = host.Model.StartQwenAsync();
+        host.Chat.Problem = null;
+        host.Launcher.Gate!.SetResult();
+        await starting;
+        var again = host.Model.RegenerateAsync();
+        host.Chat.End();
+        await again;
+        Assert.False(host.Model.HasGuide);
         host.Chat.Models.Add(new(LocalTools.QwenModel, "Qwen3.5 9B", "9B", true));
         await host.Model.RefreshModelsAsync();
         Assert.Equal("qwen-a", host.Model.Model!.Id);

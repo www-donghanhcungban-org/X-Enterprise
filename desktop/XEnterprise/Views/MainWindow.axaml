@@ -117,7 +117,10 @@
                Opened="OnModelMenuOpened">
           <Border Classes="sheet" Width="400" Padding="6" MaxHeight="420" Margin="32,8,32,44">
             <Panel>
-              <ScrollViewer IsVisible="{Binding HasModel}">
+              <DockPanel IsVisible="{Binding HasModel}">
+              <Button DockPanel.Dock="Bottom" Classes="flat" Margin="8" HorizontalAlignment="Left"
+                      Content="{Binding StartLabel}" Command="{Binding StartQwenCommand}" IsVisible="{Binding HasStart}" />
+              <ScrollViewer>
                 <ItemsControl x:Name="ModelList" ItemsSource="{Binding Models}" GotFocus="OnModelFocus">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="s:ModelInfo">
@@ -134,6 +137,7 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </ScrollViewer>
+              </DockPanel>
               <StackPanel Margin="12" Spacing="10" IsVisible="{Binding !HasModel}">
                 <!-- Lý do và cách sửa đã nằm sẵn trên trang Trò chuyện. -->
                 <TextBlock Classes="soft" Text="{Binding ModelLabel}" />
