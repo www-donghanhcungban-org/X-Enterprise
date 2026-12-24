@@ -90,7 +90,7 @@ begin
   if not UpgradingXmcp then exit;
   Folder := ExpandConstant('{app}\python\');
   StringChangeEx(Folder, '''', '''''', True);
-  Query := '$f = ''' + Folder + '''; $busy = Get-CimInstance Win32_Process | Where-Object {' +
+  Query := '$f = ''' + Folder + '''; $busy = Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {' +
     ' $_.ExecutablePath -and $_.ExecutablePath.StartsWith($f, [StringComparison]::OrdinalIgnoreCase) }';
   if TouchSystem then
     Query := Query + ' | Where-Object { $_.CommandLine -notmatch ''chay_hub\.pyw|-m xmcp serve'' }';
@@ -152,6 +152,8 @@ begin
     // Tắt tác vụ trước, nếu không lịch lặp 5 phút bật lại hub giữa lúc đang chép.
     HubDisabled := Exec('schtasks.exe', '/Change /TN XMCP-Hub /DISABLE', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) and WasEnabled;
     Exec('schtasks.exe', '/End /TN XMCP-Hub', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    // Tiến trình hub cần vài giây mới nhả tệp. Xoá gói ngay thì còn tệp bị khoá ở lại.
+    Sleep(3000);
   end;
 end;
 

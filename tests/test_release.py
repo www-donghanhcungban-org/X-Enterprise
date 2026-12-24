@@ -124,12 +124,16 @@ class ReleaseTest(unittest.TestCase):
             "\n",
             script,
         )
-        self.assertIn("AllowCancelDuringInstall=no", script)
+        self.assertIn("\nAllowCancelDuringInstall=no\n", script)
         ready = script.split("function PrepareToInstall", 1)[1].split("\nend;", 1)[0]
         self.assertIn("if not UpgradingXmcp then exit;", ready)
-        self.assertIn("Win32_Process", ready)
+        self.assertIn("Win32_Process -ErrorAction Stop", ready)
+        self.assertIn("if ($busy) { exit 1 }", ready)
+        self.assertIn("or (Code <> 0) then", ready)
         # Chỉ bỏ qua hub khi chính bộ cài sẽ tắt nó.
         self.assertLess(ready.index("if TouchSystem then"), ready.index("-notmatch"))
+        copying = script.split("procedure CurStepChanged", 1)[1].split("\nend;", 1)[0]
+        self.assertLess(copying.index("/End /TN XMCP-Hub"), copying.index("Sleep(3000);"))
 
     def test_installer_ships_the_desktop_app(self) -> None:
         script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")
