@@ -98,13 +98,24 @@ class ReleaseTest(unittest.TestCase):
 
     def test_uninstall_preserves_user_data(self) -> None:
         script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8").lower()
-        self.assertNotIn("filesandordirs", script)
+        # Đệ quy chỉ được đúng một chỗ: gói Python của bản X-MCP cũ, thứ bộ cài chép lại đầy đủ. Dữ liệu nằm cạnh đó.
+        recursive = [line for line in script.splitlines() if "filesandordirs" in line]
+        self.assertEqual(
+            recursive, [r'type: filesandordirs; name: "{app}\python\lib\site-packages"; check: upgradingxmcp']
+        )
+        self.assertNotIn("deltree", script)
         self.assertIn("uninstalllogmode=overwrite", script)
         self.assertIn("uninstallable=touchsystem", script)
         self.assertIn("createuninstallregkey=touchsystem", script)
         for line in script.splitlines():
             if line.startswith('name: "{userprograms}') or 'destdir: "{userappdata}' in line:
                 self.assertIn("check: touchsystem", line)
+
+    def test_upgrade_drops_old_packages_only_in_an_xmcp_folder(self) -> None:
+        """Chép đè không xoá gói cũ: 0.0.1 và 0.5.0 từng nằm chung. Thư mục lạ có sẵn python thì không được đụng."""
+        script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")
+        guard = script.split("function UpgradingXmcp: Boolean;", 1)[1].split("\nend;", 1)[0]
+        self.assertIn(r"FileExists(ExpandConstant('{app}\chay_hub.pyw'))", guard)
 
     def test_installer_ships_the_desktop_app(self) -> None:
         script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")

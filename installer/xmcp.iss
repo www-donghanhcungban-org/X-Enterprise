@@ -44,6 +44,8 @@ Source: "{#Stage}\dang-ky-tac-vu.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\addin\XmcpBridge.bundle\*"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\XmcpBridge.bundle"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: TouchSystem
 
 [InstallDelete]
+; Chép đè không xoá gói của bản trước. Chỉ xoá thư mục gói, bộ cài chép lại đầy đủ ngay sau đó.
+Type: filesandordirs; Name: "{app}\python\Lib\site-packages"; Check: UpgradingXmcp
 ; Giao diện của bản X-Launch riêng ở các bộ cài trước.
 Type: files; Name: "{app}\launcher\ui\*"
 Type: dirifempty; Name: "{app}\launcher\ui"
@@ -67,6 +69,12 @@ var
 function TouchSystem: Boolean;
 begin
   Result := ExpandConstant('{param:SKIPSYSTEM|0}') <> '1';
+end;
+
+// Chỉ đúng khi thư mục cài đã có bản X-MCP: ai chọn nhầm thư mục đang chứa Python khác thì không mất gì.
+function UpgradingXmcp: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\chay_hub.pyw'));
 end;
 
 function Running(Name: String): Boolean;
