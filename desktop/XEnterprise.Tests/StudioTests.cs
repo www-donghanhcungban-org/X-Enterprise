@@ -191,6 +191,27 @@ public class StudioTests
         }
     }
 
+    /// <summary>Thư viện bên trong bộ máy có thể tự in một số hay một chữ, vẫn là JSON hợp lệ.</summary>
+    [Fact]
+    public async Task A_printed_line_that_is_not_an_object_is_passed_over()
+    {
+        Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
+        string home = Directory.CreateTempSubdirectory("xe-dong-").FullName;
+        Directory.CreateDirectory(Path.Combine(home, "launcher"));
+        File.WriteAllText(Path.Combine(home, "launcher", "__init__.py"), "");
+        File.WriteAllText(Path.Combine(home, "launcher", "dong.py"), """
+            for line in ["123", "null", "[1]", '"a"', "khong phai JSON", '{"xong": true}']:
+                print(line)
+            """);
+        try
+        {
+            List<string> lines = [];
+            await foreach (var line in new LocalStudio { Home = home }.RunAsync("dong", [], null, TestContext.Current.CancellationToken)) lines.Add(line.GetRawText());
+            Assert.Equal(["{\"xong\": true}"], lines);
+        }
+        finally { Directory.Delete(home, recursive: true); }
+    }
+
     [Fact]
     public async Task The_text_leaves_with_the_byte_that_starts_the_engine()
     {
@@ -977,6 +998,23 @@ public class StudioTests
         await Host.Until(() => !studio.IsBusy);
         Assert.DoesNotContain(made, studio.Voices);
         Assert.Equal("Ngọc Huyền", studio.Voice!.Id);
+    });
+
+    /// <summary>Windows giữ tệp đang phát, nên bộ máy không xoá được mẫu giọng nếu tiếng chưa tắt.</summary>
+    [Fact]
+    public Task Removing_a_voice_first_stops_the_sound() => Run(async (host, studio) =>
+    {
+        studio.Open(studio.Outputs.OfType<StudioOutput>().Single());
+        Assert.True(host.Studio.IsPlaying);
+        studio.ForgetCommand.Execute(studio.Voices.Single(voice => voice.Id == "an"));
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        Assert.False(host.Studio.IsPlaying || studio.IsPlaying);
+        host.Studio.End();
+        await Host.Until(() => !studio.IsBusy);
+    }, host =>
+    {
+        host.Studio.MoreVoices.Add("""{"id": "an", "about": "Nhân bản · An", "cloned": true}""");
+        File.WriteAllText(Path.Combine(host.Studio.Folder, "loi doc.mp3"), "");
     });
 
     [Fact]

@@ -38,6 +38,8 @@ public interface IFiles
     void Open(string path);
     string CreateFolder(string parent);
     string Rename(string path, string name);
+    /// <summary>Nơi này có Thùng rác. Không có thì <see cref="RecycleAsync"/> xoá hẳn.</summary>
+    bool HasBin(string path);
     /// <summary>Đưa vào Thùng rác. False khi người dùng bấm Hủy.</summary>
     Task<bool> RecycleAsync(IReadOnlyList<string> paths, nint owner);
     Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, nint owner);
@@ -118,8 +120,11 @@ public static class FileText
     /// </summary>
     public static string[] Outermost(IEnumerable<string> paths)
     {
-        string[] each = [.. paths.Distinct(StringComparer.OrdinalIgnoreCase)];
-        var all = each.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Trong Linux, “a” và “A” là hai tệp khác nhau.
+        string[] every = [.. paths];
+        var same = every.All(path => path.StartsWith(@"\\wsl", StringComparison.OrdinalIgnoreCase)) ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+        string[] each = [.. every.Distinct(same)];
+        var all = each.ToHashSet(same);
         return [.. each.Where(path =>
         {
             for (string? up = Path.GetDirectoryName(path); up is not null; up = Path.GetDirectoryName(up))
@@ -127,6 +132,24 @@ public static class FileText
             return true;
         })];
     }
+
+    /// <summary>
+    /// Windows cắt mọi dấu chấm và dấu cách ở cuối đường dẫn, và một dấu chấm lẻ ở cuối mỗi cấp bên trong.
+    /// Tên như vậy chỉ do Linux hoặc công cụ khác tạo ra, và mọi lệnh nhắm vào nó sẽ rơi vào mục có tên đã cắt.
+    /// </summary>
+    internal static bool IsShortened(string path)
+    {
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) return false;
+        string[] parts = path.Split('\\', '/');
+        // Tên máy chủ và tên chia sẻ thì Windows giữ nguyên, ví dụ “\\nas.local.\du-an”.
+        if (parts is ["", "", ..]) parts = parts[Math.Min(4, parts.Length)..];
+        if (parts.Length == 0) return false;
+        return parts[^1] is not ("." or "..") && parts[^1].EndsWith('.') || parts[^1].EndsWith(' ')
+            || parts[..^1].Any(part => part != "." && part.EndsWith('.') && !part.EndsWith("..", StringComparison.Ordinal));
+    }
+
+    /// <summary>Câu báo sau khi xoá: nói đúng là còn lấy lại được hay không.</summary>
+    public static string Deleted(string what, bool bin) => bin ? "Đã đưa " + what + " vào Thùng rác." : "Đã xoá hẳn " + what + ".";
 
     static readonly HashSet<string> Reserved = new(
         ["CON", "PRN", "AUX", "NUL", .. Enumerable.Range(1, 9).SelectMany(i => new[] { "COM" + i, "LPT" + i })],
@@ -159,6 +182,13 @@ public sealed partial class LocalFiles : IFiles
                 throw new InvalidOperationException("Bài kiểm định ghi ra ngoài thư mục tạm: " + path);
     }
 
+    /// <summary>Gọi trước mọi việc nhắm vào một tên cụ thể, để không làm nhầm sang mục nằm cạnh.</summary>
+    internal static void Exact(params IEnumerable<string> paths)
+    {
+        if (OperatingSystem.IsWindows() && paths.FirstOrDefault(FileText.IsShortened) is { } path)
+            throw new FileProblem("“" + path + "” có tên kết thúc bằng dấu chấm hoặc dấu cách. Windows sẽ nhầm nó với tên không có phần đuôi đó, nên chưa làm gì cả.");
+    }
+
     /// <summary>Lỗi hay gặp thì nói cách xử lý. .NET không có lời báo tiếng Việt, nên câu gốc chỉ dùng cho lỗi lạ.</summary>
     /// <param name="failed">Mở đầu câu khi gặp lỗi lạ. Bỏ trống là đọc không được.</param>
     static string Explain(Exception ex, string path, string? failed = null) =>
@@ -178,6 +208,7 @@ public sealed partial class LocalFiles : IFiles
     {
         try
         {
+            Exact(folder);
             var items = new List<FileItem>();
             var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false };
             foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
@@ -226,6 +257,7 @@ public sealed partial class LocalFiles : IFiles
     public void Open(string path)
     {
         Writable(path);
+        Exact(path);
         try { using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) ?? "" }); }
         catch (Exception ex) when (Expected(ex) || ex is InvalidOperationException) { throw new FileProblem(Explain(ex, Path.GetFileName(path), "Chưa mở được “" + Path.GetFileName(path) + "”")); }
     }
@@ -233,6 +265,7 @@ public sealed partial class LocalFiles : IFiles
     public string CreateFolder(string parent)
     {
         Writable(parent);
+        Exact(parent);
         try
         {
             // Tạo thư mục sẽ tạo luôn cả thư mục cha đã bị đổi tên hoặc xoá.
@@ -250,6 +283,7 @@ public sealed partial class LocalFiles : IFiles
         string target = Path.Combine(Path.GetDirectoryName(path)!, name);
         if (target == path) return path;
         Writable(path, target);
+        Exact(path);
         // Chỉ đổi hoa thường thì đích chính là tệp này trên Windows, không phải trùng tên.
         if (!string.Equals(target, path, StringComparison.OrdinalIgnoreCase) && Path.Exists(target))
             throw new FileProblem("Đã có “" + name + "” trong thư mục này.");
@@ -263,6 +297,14 @@ public sealed partial class LocalFiles : IFiles
         catch (IOException ex) when ((ex.HResult & 0xFFFF) == 5 && Directory.Exists(path))
         { throw new FileProblem("Chưa đổi được tên “" + Path.GetFileName(path) + "”. Có thể một tệp bên trong đang mở. Đóng tệp đó rồi thử lại."); }
         catch (Exception ex) when (Expected(ex)) { throw new FileProblem(Explain(ex, Path.GetFileName(path), "Chưa đổi được tên")); }
+    }
+
+    public bool HasBin(string path)
+    {
+        // Linux trong WSL và máy khác trong mạng.
+        if (path.StartsWith(@"\\", StringComparison.Ordinal)) return false;
+        try { return new DriveInfo(Path.GetPathRoot(path) ?? "").DriveType == DriveType.Fixed; }
+        catch (ArgumentException) { return true; }
     }
 
     public Task<bool> RecycleAsync(IReadOnlyList<string> paths, nint owner) => Shell(Delete, paths, null, owner);
@@ -288,7 +330,9 @@ public sealed partial class LocalFiles : IFiles
 
     static Task<bool> Shell(uint action, IReadOnlyList<string> paths, string? folder, nint owner)
     {
-        Writable(folder is null ? paths : paths.Append(folder));
+        var touched = folder is null ? paths : paths.Append(folder);
+        Writable(touched);
+        Exact(touched);
         if (!OperatingSystem.IsWindows()) throw new FileProblem("Thao tác này chỉ chạy trên Windows.");
         ushort flags = AllowUndo;
         if (action == Delete) flags |= WarnIfPermanent;
@@ -296,7 +340,7 @@ public sealed partial class LocalFiles : IFiles
         else if (action == Copy && paths.All(p => string.Equals(Path.GetDirectoryName(p), folder, StringComparison.OrdinalIgnoreCase)))
             flags |= RenameOnCollision;
         var done = new TaskCompletionSource<bool>();
-        var thread = new Thread(() =>
+        var thread = Worker(() =>
         {
             var from = Marshal.StringToHGlobalUni(string.Join('\0', paths) + "\0\0");
             var to = folder is null ? 0 : Marshal.StringToHGlobalUni(folder + "\0\0");
@@ -309,11 +353,14 @@ public sealed partial class LocalFiles : IFiles
                 else done.SetException(new FileProblem("Windows chưa làm được thao tác này (mã " + code + ")."));
             }
             finally { Marshal.FreeHGlobal(from); Marshal.FreeHGlobal(to); }
-        }) { IsBackground = true };
+        });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return done.Task;
     }
+
+    /// <summary>Tiến trình chỉ thoát khi luồng này xong. Cắt ngang thì tệp đích có thể đủ kích thước mà sai nội dung.</summary>
+    internal static Thread Worker(ThreadStart work) => new(work) { IsBackground = false };
 
     [StructLayout(LayoutKind.Sequential)]
     struct Operation

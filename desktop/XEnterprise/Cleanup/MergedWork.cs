@@ -58,7 +58,13 @@ sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> p
 
     // Loại tệp người dùng hay cất nhờ trong thư mục kết quả dựng.
     [GeneratedRegex(@"(?:(?:\A|/)\.env[^/]*|\.(?:dwg|dxf|rvt|rfa|ifc|xlsx?|xlsm|docx?|pptx?|pdf|db|sqlite3?|mp4|mov|psd|key|pem|pfx|rar|7z|zip|csv|txt|md|nwd|nwf|nwc|dgn|step|stp|msg|bak))\z", RegexOptions.IgnoreCase)]
-    private static partial Regex Personal { get; }
+    private static partial Regex Kept { get; }
+
+    // pytest luôn ghi tệp này vào thư mục nhớ tạm của nó.
+    [GeneratedRegex(@"(?:\A|/)\.pytest_cache/README\.md\z")]
+    private static partial Regex Generated { get; }
+
+    static bool Personal(string path) => Kept.IsMatch(path) && !Generated.IsMatch(path);
 
     // Dấu hiệu một thao tác Git đang dừng giữa chừng. Phần tự cất (autostash) nằm trong đó và mất theo thư mục.
     static readonly string[] Unfinished = ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "index.lock"];
@@ -160,6 +166,13 @@ sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> p
         if (tree.Branch is not null && trees.Count(other => other.Branch == tree.Branch) > 1) return Keep("Nhánh đang mở ở nhiều thư mục.");
         if (trees.Any(other => other != tree && Tidy(other.Folder).StartsWith(Tidy(tree.Folder), StringComparison.OrdinalIgnoreCase))) return Keep("Có thư mục làm việc khác nằm bên trong.");
 
+        // Xem trạng thái là chạy các lệnh lọc đang khai. Do người dùng hay máy khai (như Git LFS) thì tin được, do chính kho khai thì không.
+        var filters = await host.GitAsync(tree.Folder, "config", "--show-scope", "--name-only", "-z", "--get-regexp", @"^filter\..*\.(clean|process)$");
+        string[][] declared = [.. filters.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Chunk(2)];
+        // Mã 1 là không khai gì.
+        if (filters.Code is not (0 or 1) || declared.Any(pair => pair.Length < 2)) return Keep("Không đọc được cấu hình của kho. " + filters.Error);
+        if (declared.FirstOrDefault(pair => pair[0] is not ("system" or "global" or "command")) is { } foreign) return Keep("Kho tự khai lệnh " + foreign[1] + ". Xem trạng thái là chạy lệnh đó, nên không xem.");
+
         var place = await host.GitAsync(tree.Folder, "rev-parse", "--absolute-git-dir");
         if (!place.Ok) return Keep("Git không nhận ra thư mục này. " + place.Error);
         if (await host.HasAnyAsync(place.Output.Trim(), Unfinished)) return Keep("Đang có thao tác Git dở dang.");
@@ -185,6 +198,8 @@ sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> p
         List<string> own = [.. ignored.Except(outputs).Where(path => !Rebuildable.IsMatch(path))];
         string[] tools = [.. ignored.Where(path => path.EndsWith('/') && Rebuildable.IsMatch(path))];
         string along = string.Join(", ", outputs.Concat(tools).Take(4)) + (outputs.Length + tools.Length > 4 ? "…" : "");
+        // Mẫu “node_modules/*”, hoặc .venv tự mang .gitignore, làm Git kể từng tệp ngay trong thư mục công cụ thay vì cả thư mục.
+        own.AddRange(ignored.Where(path => !path.EndsWith('/') && Rebuildable.IsMatch(path) && Personal(path)));
         // Thư mục kết quả dựng thì soi hết. Thư mục gói cài như node_modules chỉ soi cấp đầu, vì tệp bên trong là của gói.
         // Tên có ký tự đại diện thì Git không hiểu đúng, nên coi là của người dùng.
         own.AddRange(tools.Where(path => path.AsSpan().IndexOfAny("*?[\\") >= 0));
@@ -192,7 +207,7 @@ sealed partial class MergedWork(Func<string, Task<IReadOnlyList<MergedPull>?>> p
         {
             var inside = await host.GitAsync(tree.Folder, ["ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", .. outputs.Select(path => ":(literal)" + path), .. tools.Except(own).Select(path => ":(glob)" + path + "*")]);
             if (!inside.Ok) return Keep("Không đọc được danh sách tệp. " + inside.Error);
-            own.AddRange(inside.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(path => Personal.IsMatch(path)));
+            own.AddRange(inside.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Where(Personal));
         }
         if (own.Count > 0) return new(Fate.Look, "Có tệp ngoài Git, xoá là mất: " + string.Join(", ", own.Take(4)) + (own.Count > 4 ? " và " + (own.Count - 4) + " mục khác" : "") + ".", files, along);
         if (tree.Branch is null) return new(Fate.Look, "Không nằm trên nhánh nào.", files, along);

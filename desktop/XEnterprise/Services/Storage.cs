@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Unicode;
 
 namespace XEnterprise.Services;
@@ -133,9 +135,63 @@ public sealed class Storage(string folder)
         catch (Exception ex) when (IsFileProblem(ex)) { return false; }
     }
 
+    /// <summary>Tệp cài đặt, bản nháp cũ có chỗ không đọc được, nên phải cất đi trước lần ghi đầu.</summary>
+    bool keep, keepDraft;
+
+    /// <summary>Câu báo khi cài đặt cũ không đọc được trọn vẹn.</summary>
+    public string? Problem { get; private set; }
+
+    /// <summary>Null khi chưa có tệp. Tệp vẫn bị giữ sau nửa giây thì ném lỗi.</summary>
+    static string? ReadText(string path)
+    {
+        for (int tries = 0; ; tries++)
+            try { return File.Exists(path) ? File.ReadAllText(path) : null; }
+            // Phần mềm diệt virus hay sao lưu thường chỉ giữ tệp một nhịp.
+            catch (Exception ex) when (tries < 10 && ex is IOException or UnauthorizedAccessException) { Thread.Sleep(50); }
+    }
+
+    /// <summary>Đổi tên tệp cũ để giữ lại. False khi chưa cất được, lúc đó cũng không được ghi đè.</summary>
+    static bool SetAside(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Move(path, Path.ChangeExtension(path, ".hong-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + ".json"));
+            return true;
+        }
+        catch (Exception ex) when (IsFileProblem(ex)) { return false; }
+    }
+
+    Settings ReadSettings()
+    {
+        string? text;
+        try { text = ReadText(SettingsFile); }
+        catch (Exception ex) when (IsFileProblem(ex)) { keep = true; return new(); }
+        if (text is null) return new();
+        try { if (JsonSerializer.Deserialize<Settings>(text, Json) is { } whole) return whole; }
+        catch (JsonException) { }
+        keep = true;
+        return Salvage(text);
+    }
+
+    /// <summary>Bỏ riêng những trường không đọc được, ví dụ trang mà chỉ bản mới hơn mới có.</summary>
+    static Settings Salvage(string text)
+    {
+        try
+        {
+            if (JsonNode.Parse(text) is not JsonObject root) return new();
+            foreach (string name in root.Select(pair => pair.Key).ToArray())
+                try { new JsonObject { [name] = root[name]?.DeepClone() }.Deserialize<Settings>(Json); }
+                catch (JsonException) { root.Remove(name); }
+            return root.Deserialize<Settings>(Json) ?? new();
+        }
+        // Tệp cụt, hoặc một tên xuất hiện hai lần.
+        catch (Exception ex) when (ex is JsonException or ArgumentException) { return new(); }
+    }
+
     public Settings LoadSettings()
     {
-        var settings = Read<Settings>(SettingsFile) ?? new Settings();
+        var settings = ReadSettings();
+        if (keep) Problem = "Cài đặt cũ có chỗ không đọc được nên chỗ đó về mặc định. Tệp cũ được giữ lại với tên settings.hong-….json trong " + Folder + ".";
         settings.Server = LmStudioClient.ParseServer(settings.Server)?.ToString().TrimEnd('/')
             ?? LmStudioClient.DefaultServer;
         settings.TextSize = double.IsFinite(settings.TextSize) ? Math.Clamp(settings.TextSize, 12, 22) : 15;
@@ -150,7 +206,12 @@ public sealed class Storage(string folder)
     static List<string> Folders(List<string>? saved, bool home) =>
         [.. (saved ?? []).Select(path => home && path == "" ? path : FileText.Clean(path)).OfType<string>()];
 
-    public bool Save(Settings settings) => Write(SettingsFile, settings);
+    public bool Save(Settings settings)
+    {
+        if (keep && !SetAside(SettingsFile)) return false;
+        keep = false;
+        return Write(SettingsFile, settings);
+    }
 
     /// <summary>Tệp hỏng được bỏ qua và giữ nguyên trên đĩa để còn khôi phục.</summary>
     public IReadOnlyList<StoredChat> LoadChats()
@@ -168,14 +229,36 @@ public sealed class Storage(string folder)
 
     public bool Save(StoredChat chat) => Write(ChatFile(chat.Id), chat);
 
-    public StoredDraft? LoadDraft() =>
-        Read<StoredDraft>(DraftFile) is { Title: not null, Lang: not null, Scenes: not null } draft && draft.Size is null or { Length: 2 } &&
-        draft.Scenes.TrueForAll(scene => scene is { Title: not null, Tip: not null, Say: not null, Points: not null, Focus: null or { Length: 4 } }) ? draft : null;
+    /// <summary>Câu báo khi bản nháp cũ không đọc được.</summary>
+    public string? DraftProblem { get; private set; }
 
-    public bool Save(StoredDraft draft) => Write(DraftFile, draft);
+    public StoredDraft? LoadDraft()
+    {
+        keepDraft = false;
+        DraftProblem = null;
+        try
+        {
+            if (ReadText(DraftFile) is not { } text) return null;
+            if (JsonSerializer.Deserialize<StoredDraft>(text, Json) is { Title: not null, Lang: not null, Scenes: not null, Size: null or { Length: 2 } } draft &&
+                draft.Scenes.TrueForAll(scene => scene is { Title: not null, Tip: not null, Say: not null, Points: not null, Focus: null or { Length: 4 } })) return draft;
+        }
+        catch (Exception ex) when (IsFileProblem(ex)) { }
+        keepDraft = true;
+        DraftProblem = "Chưa đọc được bài đang soạn dở lần trước. Tệp đó không bị xoá, khi soạn bài khác nó được giữ lại với tên bai-dang-soan.hong-….json trong " + Folder + ".";
+        return null;
+    }
+
+    public bool Save(StoredDraft draft)
+    {
+        if (keepDraft && !SetAside(DraftFile)) return false;
+        keepDraft = false;
+        return Write(DraftFile, draft);
+    }
 
     public void DeleteDraft()
     {
+        // Bản nháp chưa đọc được không phải của bài vừa đóng.
+        if (keepDraft) { keepDraft = !SetAside(DraftFile); return; }
         try { File.Delete(DraftFile); }
         catch (Exception ex) when (IsFileProblem(ex)) { }
     }

@@ -71,7 +71,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Title), nameof(Crumbs), nameof(IsHome), nameof(CanGoUp))]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(Crumbs), nameof(IsHome), nameof(CanGoUp), nameof(DeleteLabel))]
     public partial string Path { get; private set; }
 
     [ObservableProperty]
@@ -86,7 +86,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     internal bool Paused { get; set { field = value; Watch(); } }
 
     internal bool IsIn(string folder) => IsIn(Path, folder);
-    static bool IsIn(string path, string folder) => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) &&
+    static bool IsIn(string path, string folder, StringComparison how = StringComparison.OrdinalIgnoreCase) => path.StartsWith(folder, how) &&
         (path.Length == folder.Length || path[folder.Length] is '\\' or '/');
 
     /// <summary>
@@ -103,10 +103,12 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
             foreach (string place in places) trail.Push(place);
         }
         if (IsIn(from)) { _ = ShowAsync(Now(Path)); return; }
-        if (!Items.Any(item => IsIn(item.Path, from))) return;
+        // Có đúng tên đó thì chỉ đổi nó. Tab mở bằng đường dẫn gõ tay có thể viết hoa thường khác đi, lúc đó mới bỏ qua khác biệt này.
+        var how = all.Concat(found).Any(item => IsIn(item.Path, from, StringComparison.Ordinal)) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        if (!Items.Any(item => IsIn(item.Path, from, how))) return;
         IReadOnlyList<FileItem> Follow(IReadOnlyList<FileItem> items) => [.. items.Select(item =>
         {
-            if (!IsIn(item.Path, from)) return item;
+            if (!IsIn(item.Path, from, how)) return item;
             string path = Now(item.Path), name = NameOf(path);
             var (kind, type) = item.IsFolder ? (item.Kind, item.Type) : FileText.Describe(name);
             return item with { Path = path, Name = name, Kind = kind, Type = type };
@@ -170,6 +172,8 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     /// <summary>Mọi mục đang chọn đều cắt, chép và xoá được. Ổ đĩa thì không.</summary>
     public bool CanMove => Selected.Count > 0 && Selected.All(item => item.Kind != FileKind.Drive);
     public bool CanRename => CanMove && Selected.Count == 1;
+    /// <summary>Xoá ở đây thì còn lấy lại được hay không.</summary>
+    public string DeleteLabel => files.HasBin(Path) ? "Đưa vào Thùng rác" : "Xoá hẳn";
 
     bool Filters => Filter.Trim().Length > 0;
     bool Allowed(FileItem item) => showHidden || !item.Hidden;
@@ -849,6 +853,40 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
 
     // ---- Thao tác tệp ----
 
+    int working;
+    /// <summary>Windows đang chép, chuyển hoặc xoá. Đóng ứng dụng lúc này thì phải hỏi lại.</summary>
+    public bool IsWorking => working > 0;
+
+    async Task<bool> ShellAsync(Func<Task<bool>> act)
+    {
+        working++;
+        OnPropertyChanged(nameof(IsWorking));
+        try { return await act(); }
+        finally
+        {
+            working--;
+            OnPropertyChanged(nameof(IsWorking));
+        }
+    }
+
+    /// <summary>
+    /// Thôi theo dõi mọi chỗ trong thư mục này, vì nơi khác trong ứng dụng sắp xoá nó và Windows từ chối khi còn chỗ đang được theo dõi.
+    /// Gọi hàm trả về khi xong việc: các tab theo dõi và đọc lại.
+    /// </summary>
+    internal Action LetGo(string folder)
+    {
+        FolderTab[] paused = [.. Tabs.Where(tab => tab.IsShown && tab.IsIn(folder))];
+        foreach (var tab in paused) tab.Paused = true;
+        return () =>
+        {
+            foreach (var tab in paused)
+            {
+                tab.Paused = false;
+                _ = tab.RefreshAsync();
+            }
+        };
+    }
+
     /// <summary>Đường dẫn các mục đang chọn, trừ ổ đĩa và trừ những gì đã nằm trong một thư mục cũng đang chọn.</summary>
     public string[] Movable() => FileText.Outermost(Current.Selected.Where(item => item.Kind != FileKind.Drive).Select(item => item.Path));
 
@@ -875,7 +913,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             // Trùng tên thì người dùng có thể chọn ghi đè; lúc đó chuyển ngược lại không trả được tệp đã bị đè.
             // Hai tệp trùng tên từ hai thư mục cũng vậy.
             bool simple = move && targets.Distinct(StringComparer.OrdinalIgnoreCase).Count() == targets.Length && !await Task.Run(() => targets.Any(Exists));
-            done = await files.TransferAsync(paths, folder, move, Owner);
+            done = await ShellAsync(() => files.TransferAsync(paths, folder, move, Owner));
             if (!done || !(tell || move)) return;
             string what = paths.Count == 1 ? "“" + Path.GetFileName(paths[0]) + "”" : paths.Count + " mục";
             string text = (move ? "Đã chuyển " : "Đã chép ") + what + " vào “" + (Path.GetFileName(folder) is { Length: > 0 } name ? name : folder) + "”.";
@@ -896,7 +934,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         {
             bool back = false;
             string[] these = [.. home.Select(pair => pair.First)];
-            await Try(async () => back = await files.TransferAsync(these, home.Key, move: true, Owner), these);
+            await Try(async () => back = await ShellAsync(() => files.TransferAsync(these, home.Key, move: true, Owner)), these);
             all &= back;
         }
         if (all) Say("Đã trả về chỗ cũ.");
@@ -913,8 +951,8 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         if (paths.Length == 0) return;
         await Try(async () =>
         {
-            if (await files.RecycleAsync(paths, Owner))
-                toast("Đã đưa " + (paths.Length == 1 ? "“" + Path.GetFileName(paths[0]) + "”" : paths.Length + " mục") + " vào Thùng rác.", null, null);
+            if (await ShellAsync(() => files.RecycleAsync(paths, Owner)))
+                toast(FileText.Deleted(paths.Length == 1 ? "“" + Path.GetFileName(paths[0]) + "”" : paths.Length + " mục", paths.All(files.HasBin)), null, null);
         }, paths);
         await RefreshShownAsync();
     }

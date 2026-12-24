@@ -53,6 +53,31 @@ public class ChatTests
         Assert.True(host.Model.IsOffline);
     });
 
+    /// <summary>Cửa sổ hỏi lại mỗi ba giây, còn máy chủ được chờ tới tám giây.</summary>
+    [Fact]
+    public Task A_slow_model_list_is_not_dropped_by_the_next_check()
+    {
+        var first = new TaskCompletionSource();
+        return Host.Run(async host =>
+        {
+            Assert.False(host.Model.IsOnline);
+            var second = host.Chat.Gate = new();
+            host.Model.CheckModels();
+            host.Model.CheckModels();
+            first.SetResult();
+            await Host.Until(() => host.Model.IsOnline);
+            // Trả lời xong thì lại hỏi được, và đổi địa chỉ thì không phải chờ câu trả lời của địa chỉ cũ.
+            host.Model.CheckModels();
+            host.Chat.Gate = null;
+            host.Chat.Models.RemoveAt(1);
+            host.Model.Options.Server = "http://127.0.0.1:4321";
+            await Host.Until(() => host.Model.Models.Count == 1);
+            second.SetResult();
+            host.Chat.Models.RemoveAt(0);
+            await Host.Until(() => { host.Model.CheckModels(); return host.Model.HasNoModel; });
+        }, prepare: host => host.Chat.Gate = first);
+    }
+
     [Fact]
     public Task Reasoning_is_folded_and_not_sent_back() => Host.Run(async host =>
     {

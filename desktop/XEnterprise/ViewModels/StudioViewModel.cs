@@ -45,7 +45,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     readonly Action<string, string?, Action?> toast;
     CancellationTokenSource? job, preview;
     string folder = "";
-    bool loaded;
+    bool loaded, toldDraft;
 
     internal StudioViewModel(IStudio studio, IFiles files, Storage storage, Settings settings, Action save, Action<string, string?, Action?> toast)
     {
@@ -192,7 +192,15 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             Fill(Lessons, found[1].Select(ToLesson));
             Fill(Kinds, found[2].Select(k => new VideoKind(Text(k, "id"), Text(k, "about"))));
             Lesson ??= Lessons.FirstOrDefault();
-            if (Editor is null && storage.LoadDraft() is { } draft) Edit(LessonEditorViewModel.Restore(draft, OwnLessons, storage.Pasted, Kinds));
+            if (Editor is null)
+            {
+                if (storage.LoadDraft() is { } draft) Edit(LessonEditorViewModel.Restore(draft, OwnLessons, storage.Pasted, Kinds));
+                else if (storage.DraftProblem is { } unread && !toldDraft)
+                {
+                    toldDraft = true;
+                    toast(unread, null, null);
+                }
+            }
             Problem = null;
             if (IsWords) await ReadWordsAsync();
         }
@@ -548,6 +556,8 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public async Task ForgetAsync(VoiceInfo voice)
     {
         if (!voice.Cloned || IsBusy) return;
+        // Tệp đang phát thì Windows không cho xoá.
+        StopSound();
         if (!await WorkAsync("Đang xoá giọng", "voice", ["forget", voice.Id], null)) return;
         SetVoices(Named(Voices.Where(other => other.Id != voice.Id)), Voice?.Id);
         toast("Đã xoá mẫu và hồ sơ của giọng " + voice.Name + ".", null, null);
@@ -810,7 +820,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         {
             if (!await files.RecycleAsync([output.Path, .. Beside(output.Path).Where(files.FileExists)], Owner)) return;
             if (Result?.Path == output.Path) Result = null;
-            toast("Đã đưa “" + output.Name + "” vào Thùng rác.", null, null);
+            toast(FileText.Deleted("“" + output.Name + "”", files.HasBin(output.Path)), null, null);
         }
         catch (FileProblem ex) { toast(ex.Message, null, null); }
         ReadOutputs();

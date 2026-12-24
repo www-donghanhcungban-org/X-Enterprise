@@ -39,8 +39,8 @@ public interface IGitHost
 
 static class GitHosts
 {
-    // Không chạy hook hay chương trình theo dõi mà một kho lạ khai báo, và không giành khoá với phiên Git khác.
-    internal static readonly string[] Quiet = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false", "-c", "core.longPaths=true"];
+    // Không chạy hook, chương trình theo dõi hay chương trình xem chữ ký mà một kho lạ khai báo, và không giành khoá với phiên Git khác.
+    internal static readonly string[] Quiet = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "log.showSignature=false", "-c", "core.quotePath=false", "-c", "core.longPaths=true"];
     const int Seconds = 120;
 
     public static Task<GitResult> GitAsync(this IGitHost host, string folder, params string[] arguments) => host.GitAsync(folder, arguments, Seconds);

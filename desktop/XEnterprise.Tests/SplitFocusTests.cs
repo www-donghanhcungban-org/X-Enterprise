@@ -120,7 +120,7 @@ public partial class SplitTests
         async Task<IAsyncDataTransfer?> LateAsync() { await Gate.Task; return await Real.TryGetDataAsync(); }
     }
 
-    static void Use(IClipboard clipboard)
+    internal static void Use(IClipboard clipboard)
     {
         var locator = typeof(AvaloniaObject).Assembly.GetType("Avalonia.AvaloniaLocator")!;
         object bound = locator.GetMethod("Bind")!.MakeGenericMethod(typeof(IClipboard)).Invoke(locator.GetProperty("CurrentMutable")!.GetValue(null), null)!;

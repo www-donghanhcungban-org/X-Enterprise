@@ -36,12 +36,13 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 - Ctrl+Shift+2 đổi giữa danh sách và lưới ảnh: hình của bản vẽ DWG, trang đầu PDF, ảnh, Word và video, cỡ vừa đủ để nhận ra tệp. Tên dài bỏ phần giữa để còn thấy số tầng và đuôi tệp. Ảnh nào cuộn tới mới đọc.
 - Alt+P mở khung xem trước: ảnh, bản vẽ DWG, trang đầu PDF kèm khổ giấy, 60 dòng đầu của trang tính Excel đang mở sẵn, video, văn bản, và thông tin tệp. PDF và Excel không cần cài Acrobat hay Office. Các loại khác lấy hình từ bộ tạo ảnh thu nhỏ của Windows, máy chưa có thì chỉ hiện thông tin. Tệp còn nằm trên OneDrive không bị tải về để xem trước.
 - Kéo tệp bằng chuột vào thư mục, tab hoặc thanh bên, cả từ và sang File Explorer. Cùng ổ đĩa thì chuyển, khác ổ thì chép. Giữ Ctrl để chép, giữ Shift để chuyển. Dừng chuột trên một tab thì tab đó mở ra. Chuyển nhầm thì bấm Hoàn tác, trừ khi nơi đến đã có tệp trùng tên. Đang xem kết quả tìm sâu thì chỉ thả được lên một thư mục.
-- Ubuntu và các bản Linux khác của WSL nằm cạnh các ổ đĩa. Xoá tệp trong đó là xoá hẳn, vì Linux không có Thùng rác của Windows.
+- Ubuntu và các bản Linux khác của WSL nằm cạnh các ổ đĩa. Xoá tệp trong đó, trên ổ mạng hoặc trên USB là xoá hẳn, vì những nơi đó không có Thùng rác của Windows. Nút xoá và câu báo ở đó ghi **Xoá hẳn**.
 - Chọn nhiều tệp rồi nhấn Enter để mở cùng lúc, tối đa 15 tệp. Thư mục trong số đó mở ở tab nền.
 - Khi đổi tên, nhấn Enter hoặc bấm chuột vào chỗ khác trong cửa sổ là ghi, Esc là bỏ. Dùng phím tắt để sang thư mục, tab, trang khác, lọc hay đổi kiểu xem thì tên cũ giữ nguyên. Kéo thanh tiêu đề hoặc sang chương trình khác cũng vậy. Các dòng dịch chỗ thì ô đi theo tệp, tệp ra khỏi khung nhìn thì danh sách tự cuộn tới nó. Tệp bị xoá hoặc chuyển đi thì ô đóng. Ghi xong là tên mới hiện ngay, không chờ đọc lại thư mục.
 - Đường dẫn dài thì các cấp đầu nằm trong nút **…**. Thanh bên tô mục đang mở.
 - Bấm vào thanh đường dẫn để dán đường dẫn. Dán đường dẫn của một tệp thì mở thư mục chứa nó và chọn tệp đó.
-- Chép, chuyển và xoá do Windows thực hiện, nên có hộp tiến độ, hỏi khi trùng tên, và xoá luôn vào Thùng rác. Cắt và dán dùng chung clipboard với File Explorer.
+- Chép, chuyển và xoá do Windows thực hiện, nên có hộp tiến độ, hỏi khi trùng tên, và xoá luôn vào Thùng rác. Cắt và dán dùng chung clipboard với File Explorer. Đóng ứng dụng lúc Windows đang làm dở thì ứng dụng hỏi lại.
+- Tên kết thúc bằng dấu chấm hoặc dấu cách, thường do Linux tạo ra, thì ứng dụng không mở, đổi tên, chép, chuyển hay xoá. Windows bỏ phần đuôi đó nên sẽ làm nhầm sang tệp nằm cạnh.
 - Danh sách tự cập nhật khi thư mục thay đổi. Ổ mạng không báo thay đổi thì nhấn F5.
 
 | Phím | Việc |
@@ -110,8 +111,8 @@ Cần WSL với Ubuntu. Danh sách dự án của bản X-Launch riêng trước
 - Thanh bên còn có **Qwen**, bấm là mở trong terminal, và **Trợ lý hồ sơ**. Máy chưa cài thì hai dòng này không hiện.
 - Bỏ nhầm dự án thì bấm Hoàn tác. Thư mục trên máy không bị xoá.
 - **Dọn nhánh** trên thanh tiêu đề tìm mọi kho mã trong Windows và Ubuntu, rồi liệt kê nhánh đã merge cùng thư mục làm việc và dung lượng. Bấm Xoá rồi Xoá hẳn thì mới xoá. Chỉ xoá trên máy, không đụng GitHub. Nhánh gộp kiểu squash cần `gh` đã đăng nhập mới nhận ra được.
-  - Luôn giữ: nhánh còn commit chưa merge, thư mục còn thay đổi chưa commit, thao tác Git dở dang, thư mục đang khoá hoặc đang có chương trình dùng, thư mục có kho Git khác bên trong, thư mục chính của kho, các nhánh sống lâu như `main`, `develop`, `release/…`.
-  - Không chọn sẵn, phải tự đánh dấu: thư mục có tệp ngoài Git như `.env` hay bản vẽ để nhờ trong `build`, thư mục vừa dùng trong ngày.
+  - Luôn giữ: nhánh còn commit chưa merge, thư mục còn thay đổi chưa commit, thao tác Git dở dang, thư mục đang khoá hoặc đang có chương trình dùng, thư mục có kho Git khác bên trong, kho tự khai lệnh lọc `filter.*` trong cấu hình của nó (xem trạng thái là chạy lệnh đó), thư mục chính của kho, các nhánh sống lâu như `main`, `develop`, `release/…`.
+  - Không chọn sẵn, phải tự đánh dấu: thư mục có tệp ngoài Git như `.env` hay bản vẽ để nhờ trong `build`, `node_modules` hay `.venv`, thư mục vừa dùng trong ngày.
   - Ngay trước khi xoá, ứng dụng kiểm lại từng thư mục. Có tệp nào đổi so với lúc quét thì dừng.
   - Nhánh vừa xoá nằm trên trang kèm mã commit, bấm **Lấy lại nhánh** để dựng lại, tới khi đóng ứng dụng. Nhánh đã có lại trong kho thì không còn trong danh sách này. Nếu tên cũ nay dùng cho việc khác, mã commit cũ vẫn ở lại để bạn tự dựng dưới tên khác. Thư mục thì không lấy lại được. Nơi nào không trả lời, ví dụ Ubuntu đang treo, thì ứng dụng báo và bỏ qua các nhánh còn lại ở đó, bạn bấm lại sau.
   - Chỗ xoá trong Ubuntu có thể chưa về lại Windows ngay, vì nó nằm trong ổ ảo của WSL. Trang có ghi ổ ảo đang chiếm bao nhiêu. Ứng dụng không tự thu gọn ổ ảo, vì việc đó có báo cáo làm hỏng đĩa ([WSL #42545](https://github.com/microsoft/WSL/issues/42545)). Sao lưu trước khi tự làm.
@@ -179,7 +180,7 @@ Bản tích hợp đọc từ điển riêng `%LOCALAPPDATA%\X-Typing\words.txt`
 
 ## Dữ liệu và quyền riêng tư
 
-- Hội thoại, cài đặt, các tab đang mở, thư mục đã ghim và bài hướng dẫn đang soạn dở là tệp JSON ở `%LOCALAPPDATA%\X-Enterprise\desktop`, không mã hóa. Có thể tắt lưu hội thoại trong Cài đặt. Đổi thư mục bằng biến `XE_DESKTOP_DATA`.
+- Hội thoại, cài đặt, các tab đang mở, thư mục đã ghim và bài hướng dẫn đang soạn dở là tệp JSON ở `%LOCALAPPDATA%\X-Enterprise\desktop`, không mã hóa. Có thể tắt lưu hội thoại trong Cài đặt. Đổi thư mục bằng biến `XE_DESKTOP_DATA`. Tệp cài đặt có chỗ không đọc được thì chỉ chỗ đó về mặc định, và tệp cũ được giữ lại với tên `settings.hong-….json`. Bản nháp bài hướng dẫn không đọc được cũng được giữ, với tên `bai-dang-soan.hong-….json`.
 - Trang Tệp không gửi gì ra ngoài. Tên và nội dung tệp không được đưa cho model.
 - Chỉ nối tới `http` trên chính máy này. Địa chỉ khác bị từ chối, chuyển hướng không được theo.
 - Ảnh từ xa trong câu trả lời bị chặn, vì một câu trả lời bị cài cắm có thể dùng địa chỉ ảnh để gửi dữ liệu ra ngoài. Liên kết chỉ mở khi bấm.

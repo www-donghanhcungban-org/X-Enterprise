@@ -23,21 +23,44 @@ static partial class SingleWindow
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool IsIconic(nint window);
 
-    /// <summary>True khi cửa sổ đang có đã nhận lời. Không ai trả lời thì cứ mở cửa sổ mới, không để người dùng bấm mà không thấy gì.</summary>
+    /// <summary>
+    /// True khi cửa sổ đang có đã nhận lời. Không ai trả lời thì cứ mở cửa sổ mới, không để người dùng bấm mà không thấy gì.
+    /// Cửa sổ mới đó giữ tên luôn, vì tiến trình cũ có thể chỉ đang chờ chép xong rồi thoát.
+    /// </summary>
     public static bool Hand(string name, string page)
     {
         try
         {
             var mutex = new Mutex(false, @"Local\" + name, out bool first);
-            if (first) { held = mutex; return false; }
-            mutex.Dispose();
+            if (!first && Answered(name, page)) { mutex.Dispose(); return true; }
+            held = mutex;
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    static bool Answered(string name, string page)
+    {
+        try
+        {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             return Task.Run(() => AskAsync(name, page, limit.Token)).GetAwaiter().GetResult();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or TimeoutException) { return false; }
     }
 
+    /// <summary>Hỏi tới khi có trả lời hoặc hết giờ. Lời gọi có thể rơi vào ống mà cửa sổ kia vừa dùng xong và đang đóng.</summary>
     static async Task<bool> AskAsync(string name, string page, CancellationToken limit)
+    {
+        while (true)
+        {
+            try { if (await AskOnceAsync(name, page, limit)) return true; }
+            catch (IOException) { }
+            await Task.Delay(20, limit);
+        }
+    }
+
+    static async Task<bool> AskOnceAsync(string name, string page, CancellationToken limit)
     {
         await using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         await pipe.ConnectAsync(limit);
@@ -53,6 +76,8 @@ static partial class SingleWindow
             try
             {
                 await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                // Luồng giao diện dừng rồi thì phần sau await không chạy nữa; ống phải đóng ngay khi huỷ.
+                using var cut = stop.Register(pipe.Dispose);
                 await pipe.WaitForConnectionAsync(stop);
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
                 limit.CancelAfter(TimeSpan.FromSeconds(3));
@@ -65,6 +90,7 @@ static partial class SingleWindow
                 read = await pipe.ReadAsync(said, limit.Token);
             }
             catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) when (stop.IsCancellationRequested) { }
             // Bên gọi bỏ ngang, hoặc một cửa sổ khác đang giữ tên này. Nghỉ một nhịp để không quay vòng vô ích.
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { await Task.Delay(1000, CancellationToken.None); }
     }

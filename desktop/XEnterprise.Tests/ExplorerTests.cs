@@ -899,6 +899,27 @@ public class ExplorerTests
         return Task.CompletedTask;
     });
 
+    /// <summary>Gói kéo cắt đuôi tên như Windows, nên kéo “a.” sẽ thả nhầm “a” nằm cạnh.</summary>
+    [Fact]
+    public Task A_name_windows_would_shorten_is_not_dragged() => RunLetters(async (host, folder) =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Chỉ Windows cắt đuôi tên");
+        string raw = @"\\?\" + Path.Combine(folder, "a.");
+        File.WriteAllText(raw, "đang chọn");
+        try
+        {
+            await host.Model.Files.RefreshAsync();
+            await Host.Until(() => host.Model.Files.Current.Items.Count == 5);
+            var at = Middle(host, Row(host, "a."));
+            Press(host, "a.");
+            host.Window.MouseMove(at + new Point(30, 0), RawInputModifiers.LeftMouseButton);
+            await Host.Until(() => host.Model.HasToast);
+            Assert.Contains("dấu chấm hoặc dấu cách", host.Model.Toast, StringComparison.Ordinal);
+            host.Window.MouseUp(at, MouseButton.Left);
+        }
+        finally { File.Delete(raw); }
+    });
+
     [Theory]
     [InlineData(PointerType.Pen)]
     [InlineData(PointerType.Touch)]

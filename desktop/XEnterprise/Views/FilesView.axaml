@@ -138,7 +138,7 @@
             <Button Classes="square" Click="OnCutClick" IsEnabled="{Binding Current.CanMove}" ToolTip.Tip="Cắt (Ctrl+X)" AutomationProperties.Name="Cắt"><c:Icon Data="{StaticResource IconCut}" /></Button>
             <Button Classes="square" Click="OnCopyClick" IsEnabled="{Binding Current.CanMove}" ToolTip.Tip="Sao chép (Ctrl+C)" AutomationProperties.Name="Sao chép"><c:Icon Data="{StaticResource IconCopy}" /></Button>
             <Button Classes="square" Click="OnRenameClick" IsEnabled="{Binding Current.CanRename}" ToolTip.Tip="Đổi tên (F2)" AutomationProperties.Name="Đổi tên"><c:Icon Data="{StaticResource IconEdit}" /></Button>
-            <Button Classes="square danger" Click="OnDeleteClick" IsEnabled="{Binding Current.CanMove}" ToolTip.Tip="Đưa vào Thùng rác (Delete)" AutomationProperties.Name="Đưa vào Thùng rác"><c:Icon Data="{StaticResource IconTrash}" /></Button>
+            <Button Classes="square danger" Click="OnDeleteClick" IsEnabled="{Binding Current.CanMove}" ToolTip.Tip="{Binding Current.DeleteLabel, StringFormat='{}{0} (Delete)'}" AutomationProperties.Name="{Binding Current.DeleteLabel}"><c:Icon Data="{StaticResource IconTrash}" /></Button>
             <Border Width="1" Height="18" Margin="6,0" Background="{DynamicResource Line}" />
           </StackPanel>
           <Button Classes="square" Click="OnPasteClick" ToolTip.Tip="Dán (Ctrl+V)" AutomationProperties.Name="Dán" IsEnabled="{Binding !Current.IsHome}"><c:Icon Data="{StaticResource IconPaste}" /></Button>

@@ -18,6 +18,13 @@ sealed class FakeFiles : IFiles
     public List<string> Recycled { get; } = [];
     public List<(string[] Paths, string Folder, bool Move)> Transfers { get; } = [];
     public Func<string, Task>? BeforeList { get; set; }
+    /// <summary>Mục có thêm trong danh sách. Windows không tạo được hai tên chỉ khác hoa thường, còn thư mục trong WSL thì có.</summary>
+    public List<FileItem> Twins { get; } = [];
+    /// <summary>Đặt vào để việc chép, chuyển hay xoá còn chạy tới khi bài kiểm cho phép.</summary>
+    public Func<Task>? BeforeShell { get; set; }
+    /// <summary>Nơi này có Thùng rác. Ổ mạng, USB và WSL thì không.</summary>
+    public bool Bin { get; set; } = true;
+    public bool HasBin(string path) => Bin;
     public Func<Task>? BeforeFind { get; set; }
     public int Finds { get; private set; }
     /// <summary>Chuyển và chép thật trong thư mục tạm, thay cho hộp thoại của Windows.</summary>
@@ -26,7 +33,7 @@ sealed class FakeFiles : IFiles
     public async Task<IReadOnlyList<FileItem>> ListAsync(string folder, CancellationToken cancel)
     {
         if (BeforeList is { } wait) await wait(folder);
-        return await disk.ListAsync(folder, cancel);
+        return [.. await disk.ListAsync(folder, cancel), .. Twins.Where(twin => Path.GetDirectoryName(twin.Path) == folder)];
     }
     public async IAsyncEnumerable<IReadOnlyList<FileItem>> FindAsync(string folder, string name, bool hidden, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel)
     {
@@ -53,20 +60,22 @@ sealed class FakeFiles : IFiles
     public void Open(string path) => Opened.Add(Path.GetFileName(path));
     public string CreateFolder(string parent) => disk.CreateFolder(parent);
     public string Rename(string path, string name) => disk.Rename(path, name);
-    public Task<bool> RecycleAsync(IReadOnlyList<string> paths, nint owner)
+    public async Task<bool> RecycleAsync(IReadOnlyList<string> paths, nint owner)
     {
         LocalFiles.Writable(paths);
+        if (BeforeShell is { } wait) await wait();
         foreach (string path in paths) { Recycled.Add(Path.GetFileName(path)); File.Delete(path); }
-        return Task.FromResult(true);
+        return true;
     }
-    public Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, nint owner)
+    public async Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, nint owner)
     {
         if (ReallyMoves) LocalFiles.Writable(paths.Append(folder));
         Transfers.Add(([.. paths], folder, move));
+        if (BeforeShell is { } wait) await wait();
         foreach (string path in ReallyMoves ? paths : [])
             if (move) Directory.Move(path, Path.Combine(folder, Path.GetFileName(path)));
             else File.Copy(path, Path.Combine(folder, Path.GetFileName(path)));
-        return Task.FromResult(true);
+        return true;
     }
 }
 
@@ -333,6 +342,71 @@ public class FilesTests
         Assert.Empty(host.Model.Files.Movable());
     });
 
+    /// <summary>Đóng lúc Windows đang chép thì tệp đích có thể đủ kích thước mà sai nội dung.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Closing_while_files_are_being_worked_on_asks_first(bool delete) => Run(async (host, root) =>
+    {
+        await Pick(host, "ảnh.png");
+        // Lần thứ hai là việc khác, nên phải hỏi lại chứ không đóng luôn vì đã hỏi một lần.
+        foreach (string target in new[] { "Hồ sơ", "Bản vẽ" })
+        {
+            var gate = new TaskCompletionSource();
+            host.Files.BeforeShell = () => gate.Task;
+            var work = delete ? host.Model.Files.RecycleAsync() : host.Model.Files.TransferAsync([Path.Combine(root, "ảnh.png")], Path.Combine(root, target), move: false);
+            host.Window.Close();
+            Assert.True(host.Window.IsVisible);
+            Assert.StartsWith("Đang chép, chuyển hoặc xoá tệp", host.Model.Toast, StringComparison.Ordinal);
+            gate.SetResult();
+            await work;
+            host.Files.BeforeShell = null;
+            if (delete) await Pick(host, "ghi chú.txt");
+        }
+    });
+
+    [Theory]
+    [InlineData(true, "Đã đưa “ảnh.png” vào Thùng rác.", "Đưa vào Thùng rác")]
+    [InlineData(false, "Đã xoá hẳn “ảnh.png”.", "Xoá hẳn")]
+    public Task Deleting_says_whether_it_can_be_taken_back(bool bin, string told, string label) => Run(async (host, root) =>
+    {
+        host.Files.Bin = bin;
+        await host.Model.Files.GoAsync(Path.Combine(root, "Hồ sơ"));
+        await host.Model.Files.GoAsync(root);
+        await Loaded(host);
+        await Pick(host, "ảnh.png");
+        Assert.True(Named(host, label).IsEffectivelyEnabled);
+        host.Press(Key.Delete);
+        await Host.Until(() => host.Model.Toast == told);
+    });
+
+    /// <summary>Linux coi “Makefile” và “makefile” là hai tệp. Chọn một mà xoá cả hai là mất tệp.</summary>
+    [Fact]
+    public Task A_name_differing_only_in_case_is_not_chosen_too() => Run(async (host, root) =>
+    {
+        FileItem Twin(string name) => new(name, Path.Combine(root, name), FileKind.Other, "Tệp", 1, null);
+        host.Files.Twins.AddRange([Twin("Makefile"), Twin("makefile")]);
+        await host.Model.Files.RefreshAsync();
+        await Pick(host, "Makefile");
+        host.Files.Twins.Add(Twin("khác"));
+        await host.Model.Files.RefreshAsync();
+        await Host.Until(() => Names(host).Contains("khác"));
+        Host.Settle();
+        Assert.Equal(["Makefile"], host.Model.Files.Current.Selected.Select(item => item.Name));
+        // Tới đúng một tệp cũng vậy.
+        await host.Model.Files.ShowPlaceAsync(Twin("makefile"));
+        Host.Settle();
+        Assert.Equal(["makefile"], host.Model.Files.Current.Selected.Select(item => item.Name));
+        // Cả hai cùng được chọn thì cả hai cùng đi.
+        string[] linux = [@"\\wsl.localhost\Ubuntu\home\Makefile", @"\\wsl.localhost\Ubuntu\home\makefile"];
+        Assert.Equal(linux, FileText.Outermost(linux));
+        // Đổi tên một tệp thì tệp kia giữ tên.
+        host.Model.Files.Current.Renamed(Path.Combine(root, "Makefile"), Path.Combine(root, "Build"));
+        Assert.Contains("makefile", Names(host));
+        Assert.Contains("Build", Names(host));
+        Assert.DoesNotContain("Makefile", Names(host));
+    });
+
     [Fact]
     public Task Cut_then_paste_moves_and_copy_then_paste_copies() => Run(async (host, root) =>
     {
@@ -361,7 +435,7 @@ public class FilesTests
     [Fact]
     public Task Hidden_files_show_only_on_request() => Run((host, _) =>
     {
-        if (!OperatingSystem.IsWindows()) return Task.CompletedTask;
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Thuộc tính ẩn của Windows");
         Assert.DoesNotContain(".nhap.tmp", Names(host));
         host.Press(Key.H, RawInputModifiers.Control);
         Assert.Contains(".nhap.tmp", Names(host));
@@ -798,7 +872,7 @@ public class FilesTests
         if (how == "về danh sách") files.Tiles = true;
         if (how == "ẩn tệp ẩn")
         {
-            if (!OperatingSystem.IsWindows()) return;
+            Assert.SkipUnless(OperatingSystem.IsWindows(), "Thuộc tính ẩn của Windows");
             files.ShowHidden = true;
             File.SetAttributes(path, FileAttributes.Hidden);
             await files.RefreshAsync();
@@ -1000,7 +1074,7 @@ public class FilesTests
             case "thu cửa sổ": host.Window.Width = 900; break;
             case "cuộn": Scroll(host, 40); break;
             case "hiện tệp ẩn":
-                if (!OperatingSystem.IsWindows()) return;
+                Assert.SkipUnless(OperatingSystem.IsWindows(), "Thuộc tính ẩn của Windows");
                 host.Press(Key.H, RawInputModifiers.Control);
                 await Host.Until(() => Names(host).Contains("an 0.txt"));
                 break;
@@ -1309,7 +1383,7 @@ public class FilesTests
     [Fact]
     public void A_file_open_elsewhere_says_what_to_do()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Linux cho đổi tên tệp đang mở");
         string root = Seed(), path = Path.Combine(root, "Tầng 2.dwg");
         try
         {
@@ -1384,11 +1458,79 @@ public class FilesTests
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>Windows cắt dấu chấm và dấu cách cuối tên, nên lệnh nhắm vào “ho-so.” từng rơi vào “ho-so” nằm cạnh.</summary>
+    [Theory]
+    [InlineData(".")]
+    [InlineData(" ")]
+    public async Task A_name_windows_would_shorten_never_hits_its_neighbour(string tail)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Chỉ Windows cắt đuôi tên");
+        // Tiền tố này cho tạo và xoá đúng tên đã ghi, kể cả tên có đuôi lạ.
+        string root = Directory.CreateTempSubdirectory("xe-files-").FullName, raw = @"\\?\" + root + @"\";
+        try
+        {
+            File.WriteAllText(raw + "ho-so", "nằm cạnh");
+            File.WriteAllText(raw + "ho-so" + tail, "đang chọn");
+            Directory.CreateDirectory(raw + "muc");
+            Directory.CreateDirectory(raw + "muc" + tail);
+            var disk = new LocalFiles();
+            var items = await disk.ListAsync(root, TestContext.Current.CancellationToken);
+            string file = items.Single(item => item.Name == "ho-so" + tail).Path, folder = items.Single(item => item.Name == "muc" + tail).Path;
+            Assert.Contains("dấu chấm hoặc dấu cách", Assert.Throws<FileProblem>(() => disk.Rename(file, "ten-moi")).Message, StringComparison.Ordinal);
+            await Assert.ThrowsAsync<FileProblem>(() => disk.ListAsync(folder, TestContext.Current.CancellationToken));
+            Assert.Throws<FileProblem>(() => disk.CreateFolder(folder));
+            Assert.Throws<FileProblem>(() => disk.Open(file));
+            await Assert.ThrowsAsync<FileProblem>(() => disk.TransferAsync([file], Path.Combine(root, "muc"), move: true, 0));
+            await Assert.ThrowsAsync<FileProblem>(() => disk.TransferAsync([Path.Combine(root, "ho-so")], folder, move: true, 0));
+            await Assert.ThrowsAsync<FileProblem>(() => disk.RecycleAsync([file], 0));
+            Assert.Equal(("nằm cạnh", "đang chọn"), (File.ReadAllText(raw + "ho-so"), File.ReadAllText(raw + "ho-so" + tail)));
+        }
+        finally { Directory.Delete(raw, true); }
+    }
+
+    [Theory]
+    [InlineData(@"C:\a\b.txt", false)]
+    [InlineData(@"C:\", false)]
+    [InlineData(@"C:\a\.gitignore", false)]
+    [InlineData(@"C:\a\b.", true)]
+    [InlineData(@"C:\a\b...", true)]
+    [InlineData(@"C:\a\b ", true)]
+    [InlineData(@"C:\a.\b", true)]
+    [InlineData(@"C:\a \b", false)]
+    [InlineData(@"C:\a..\b", false)]
+    [InlineData(@"\\may\chung\a.", true)]
+    [InlineData(@"\\nas.local.\du-an", false)]
+    [InlineData(@"\\nas.local.\du-an\x", false)]
+    [InlineData(@"\\nas\share.\x", false)]
+    [InlineData(@"\\nas\share\a.\x", true)]
+    [InlineData(@"\\nas.local.\share\x.", true)]
+    [InlineData(@"\\?\C:\a\b.", false)]
+    public void Names_windows_would_shorten_are_known(string path, bool shortened)
+    {
+        Assert.Equal(shortened, FileText.IsShortened(path));
+        // Đúng như chính Windows sẽ làm.
+        if (OperatingSystem.IsWindows()) Assert.Equal(shortened, Path.GetFullPath(path) != path);
+    }
+
+    [Fact]
+    public void Only_a_fixed_drive_has_a_recycle_bin()
+    {
+        var files = new LocalFiles();
+        Assert.False(files.HasBin(@"\\wsl.localhost\Ubuntu\home\a"));
+        Assert.False(files.HasBin(@"\\may\chung"));
+        Assert.True(files.HasBin(""));
+        if (OperatingSystem.IsWindows()) Assert.True(files.HasBin(Environment.SystemDirectory));
+    }
+
+    /// <summary>Người dùng vẫn chọn thoát thì tiến trình chờ Windows chép xong tệp đang dở.</summary>
+    [Fact]
+    public void The_process_waits_for_windows_to_finish() => Assert.False(LocalFiles.Worker(() => { }).IsBackground);
+
     /// <summary>Thao tác thật của Windows trên thư mục tạm riêng: chép rồi chuyển, kiểm nội dung còn nguyên.</summary>
     [Fact]
     public async Task Windows_copies_and_moves_real_files()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Bộ chép tệp của Windows");
         string root = Seed();
         try
         {

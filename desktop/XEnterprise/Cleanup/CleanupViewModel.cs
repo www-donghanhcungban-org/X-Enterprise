@@ -191,6 +191,9 @@ public sealed partial class CleanupViewModel : ObservableObject
 
     bool stopping;
 
+    /// <summary>Báo cho phần còn lại của ứng dụng thôi theo dõi một thư mục sắp xoá. Hàm trả về được gọi khi xoá xong.</summary>
+    internal Func<string, Action>? LetGo { get; set; }
+
     /// <summary>Dừng sau mục đang xoá, không cắt ngang nó.</summary>
     [RelayCommand(CanExecute = nameof(IsDeleting))]
     public void Stop()
@@ -213,8 +216,10 @@ public sealed partial class CleanupViewModel : ObservableObject
                 if (stopping) break;
                 Working = "Đang xoá " + (results.Count + 1) + "/" + rows.Length + ": " + row.Name;
                 Removal result;
+                var resume = row.Item.Folder is { } folder ? LetGo?.Invoke(row.Item.Host.Show(folder)) : null;
                 try { result = await work.DeleteAsync(row.Item); }
                 catch (Exception ex) { result = new(false, false, ex.Message); }
+                finally { resume?.Invoke(); }
                 results[row] = result;
                 // Mới nhất đứng trước: một tên có hai bản thì bản mới giành được tên, bản cũ còn mã trên trang.
                 if (result.BranchGone) Lost = [row.Item, .. Lost];

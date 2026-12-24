@@ -1,6 +1,7 @@
 using Avalonia.Automation;
 using Avalonia.Headless;
 using Avalonia.Input;
+using System.IO.Pipes;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -22,7 +23,8 @@ sealed class TinyServer : IDisposable
     public List<string> Requests { get; } = [];
     public string Address => "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port;
 
-    public TinyServer(Func<string, (int Status, string Body)> reply)
+    /// <param name="missing">Số byte hứa mà không gửi, như máy chủ tắt giữa lúc đang trả lời.</param>
+    public TinyServer(Func<string, (int Status, string Body)> reply, int missing = 0)
     {
         listener.Start();
         _ = Task.Run(async () =>
@@ -50,7 +52,7 @@ sealed class TinyServer : IDisposable
                     lock (Requests) Requests.Add(text.ToString());
                     var (status, body) = reply(text.ToString().Split(' ')[1]);
                     byte[] data = Encoding.UTF8.GetBytes(body);
-                    await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} X\r\nContent-Length: {data.Length}\r\nConnection: close\r\n\r\n"));
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} X\r\nContent-Length: {data.Length + missing}\r\nConnection: close\r\n\r\n"));
                     await stream.WriteAsync(data);
                 }
             }
@@ -160,6 +162,94 @@ public class ServiceTests
     {
         using var server = new TinyServer(_ => (status, body));
         Assert.Contains(expected, (await Assert.ThrowsAsync<ChatException>(() => Read(server))).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(400)]
+    [InlineData(500)]
+    public async Task An_error_answer_cut_short_is_still_an_error(int status)
+    {
+        using var server = new TinyServer(_ => (status, "{\"error\":"), missing: 50);
+        Assert.Contains("Mất kết nối với LM Studio", (await Assert.ThrowsAsync<ChatException>(() => Read(server))).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Máy chủ tương thích để trống số đo bằng null, hoặc trả phần tử không phải object.</summary>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"6600000000\"")]
+    [InlineData("[]")]
+    public void A_measure_that_is_not_a_number_is_left_out(string value)
+    {
+        Assert.Equal([new("a", "A", "", false)], LmStudioClient.ParseNative("{\"models\":[7,null,{\"type\":\"llm\",\"key\":\"a\",\"display_name\":\"A\",\"size_bytes\":" + value + "}]}")!);
+        Assert.Equal(new ChatChunk(Text: "chào"), LmStudioClient.ParseChunk("{\"choices\":[{\"delta\":{\"content\":\"chào\"}}],\"usage\":{\"completion_tokens\":" + value + "}}"));
+        Assert.Equal(new ChatChunk(), LmStudioClient.ParseChunk("{\"choices\":[" + value + "]}"));
+    }
+
+    /// <summary>Tệp cài đặt giữ tab, thư mục ghim và lời dặn. Không đọc được thì cũng không được ghi đè mất.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("{")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("{\"Pins\":\"C:/A\"}")]
+    public void Unreadable_settings_are_kept_before_the_first_save(string text)
+    {
+        string folder = Directory.CreateTempSubdirectory("xe-test-").FullName, file = Path.Combine(folder, "settings.json");
+        try
+        {
+            File.WriteAllText(file, text);
+            var storage = new Storage(folder);
+            var settings = storage.LoadSettings();
+            Assert.Equal(text, File.ReadAllText(file));
+            Assert.True(storage.Save(settings));
+            Assert.True(storage.Save(settings));
+            Assert.Equal(text, File.ReadAllText(Assert.Single(Directory.GetFiles(folder, "settings.hong-*.json"))));
+            // Tệp mới đọc được, nên lần mở sau không giữ thêm bản nào.
+            storage = new Storage(folder);
+            Assert.True(storage.Save(storage.LoadSettings()));
+            Assert.Single(Directory.GetFiles(folder, "settings.hong-*.json"));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void One_bad_setting_does_not_drop_the_others()
+    {
+        string folder = Directory.CreateTempSubdirectory("xe-test-").FullName;
+        try
+        {
+            // Bản mới hơn có trang mà bản này chưa biết.
+            File.WriteAllText(Path.Combine(folder, "settings.json"), """{"Page":"TrangMoi","Instructions":"giữ lời dặn","TextSize":18,"Tiles":true}""");
+            var settings = new Storage(folder).LoadSettings();
+            Assert.Equal((AppPage.Files, "giữ lời dặn", 18, true), (settings.Page, settings.Instructions, settings.TextSize, settings.Tiles));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public async Task Settings_held_by_another_program_are_waited_for_and_never_overwritten()
+    {
+        string folder = Directory.CreateTempSubdirectory("xe-test-").FullName, file = Path.Combine(folder, "settings.json");
+        try
+        {
+            new Storage(folder).Save(new Settings { Instructions = "giữ" });
+            // Phần mềm diệt virus giữ tệp một nhịp rồi thả.
+            var held = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            var letting = Task.Run(async () => { await Task.Delay(60); held.Dispose(); }, Cancel);
+            Assert.Equal("giữ", new Storage(folder).LoadSettings().Instructions);
+            await letting;
+
+            var storage = new Storage(folder);
+            Settings settings;
+            using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                settings = storage.LoadSettings();
+                if (OperatingSystem.IsWindows()) Assert.False(storage.Save(settings));
+            }
+            storage.Save(settings);
+            Assert.Contains("giữ", File.ReadAllText(Assert.Single(Directory.GetFiles(folder, "settings.hong-*.json"))), StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     [Fact]
@@ -296,6 +386,85 @@ public class ContrastTests
         // Cửa sổ cũ treo, không trả lời: vẫn mở cửa sổ mới.
         Assert.False(await Task.Run(() => SingleWindow.Hand(name, ""), TestContext.Current.CancellationToken));
     }
+
+    /// <summary>Trên Linux, lời gọi có thể rơi vào ống vừa phục vụ xong và sắp đóng. Phải gọi lại, không mở cửa sổ thứ hai.</summary>
+    [Fact]
+    public async Task A_call_dropped_by_the_first_window_is_made_again()
+    {
+        string name = "X-Explorer-bai-" + Guid.NewGuid().ToString("N")[..8];
+        Assert.False(SingleWindow.Hand(name, ""));
+        List<string> asked = [];
+        using var stop = new CancellationTokenSource();
+        Task<bool> calling;
+        using (var closing = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
+        {
+            calling = Task.Run(() => SingleWindow.Hand(name, "launch"), TestContext.Current.CancellationToken);
+            await closing.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+        }
+        var listening = SingleWindow.ListenAsync(name, asked.Add, stop.Token);
+        Assert.True(await calling);
+        Assert.Equal(["launch"], asked);
+        stop.Cancel();
+        await listening;
+    }
+
+    /// <summary>
+    /// Cửa sổ cũ đã đóng nhưng tiến trình còn chờ Windows chép xong, nên vẫn giữ tên mà không trả lời.
+    /// Cửa sổ mở trong lúc đó phải giữ tên tiếp, không thì tiến trình cũ thoát là lần mở sau ra thêm một cửa sổ.
+    /// </summary>
+    [Fact]
+    public async Task A_window_opened_beside_a_leaving_one_takes_over_the_name()
+    {
+        string name = "X-Explorer-bai-" + Guid.NewGuid().ToString("N")[..8];
+        List<string> asked = [];
+        using var stop = new CancellationTokenSource();
+        Task listening;
+        using (new Mutex(false, @"Local\" + name))
+        {
+            Assert.False(await Task.Run(() => SingleWindow.Hand(name, ""), TestContext.Current.CancellationToken));
+            listening = SingleWindow.ListenAsync(name, asked.Add, stop.Token);
+        }
+        Assert.True(await Task.Run(() => SingleWindow.Hand(name, "files"), TestContext.Current.CancellationToken));
+        Assert.Equal(["files"], asked);
+        stop.Cancel();
+        await listening;
+    }
+
+    /// <summary>Luồng giao diện đã dừng thì việc hẹn lại không bao giờ chạy, nên ống phải đóng mà không cần nó.</summary>
+    [Fact]
+    public async Task A_window_that_stopped_listening_frees_the_pipe_at_once()
+    {
+        string name = "X-Explorer-bai-" + Guid.NewGuid().ToString("N")[..8];
+        using var gone = new CancellationTokenSource();
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DeadContext());
+        try { _ = SingleWindow.ListenAsync(name, _ => { }, gone.Token); }
+        finally { SynchronizationContext.SetSynchronizationContext(before); }
+        gone.Cancel();
+
+        List<string> asked = [];
+        using var stop = new CancellationTokenSource();
+        Task listening = SingleWindow.ListenAsync(name, asked.Add, stop.Token);
+        // Hand chỉ hỏi ống khi đã có người giữ tên.
+        using (new Mutex(false, @"Local\" + name))
+            Assert.True(await Task.Run(() => SingleWindow.Hand(name, "files"), TestContext.Current.CancellationToken));
+        Assert.Equal(["files"], asked);
+        stop.Cancel();
+        await listening;
+    }
+
+    sealed class DeadContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) { }
+    }
+
+    [Fact]
+    public Task Settings_that_could_not_be_read_are_reported() => Host.Run(host =>
+    {
+        Assert.Contains("settings.hong-", host.Model.Toast, StringComparison.Ordinal);
+        Assert.Contains(host.Folder, host.Model.Toast, StringComparison.Ordinal);
+        Assert.Single(Directory.GetFiles(host.Folder, "settings.hong-*.json"));
+    }, prepare: host => File.WriteAllText(Path.Combine(host.Folder, "settings.json"), "{"));
 
     [Theory]
     [InlineData("launch", AppPage.Launch)]

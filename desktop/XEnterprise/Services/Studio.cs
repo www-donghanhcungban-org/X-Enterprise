@@ -138,6 +138,8 @@ public sealed partial class LocalStudio : IStudio
                 JsonElement found;
                 try { found = JsonDocument.Parse(line).RootElement; }
                 catch (JsonException) { continue; }
+                // Thư viện bên trong có thể tự in một số hay một chữ, vẫn là JSON hợp lệ.
+                if (found.ValueKind != JsonValueKind.Object) continue;
                 if (found.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
                     throw new StudioProblem(error.GetString()!);
                 yield return found;
