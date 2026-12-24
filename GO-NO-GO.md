@@ -1,19 +1,18 @@
 # GO/NO-GO — X-MCP · phát hành v0.5.0 · 2026-12-24
 
-> Commit ứng viên: `6abc8e9` · Blueprint: `xt.py blueprint-status BLUEPRINT.md --strict --run` → exit 1 (MUST mở: 2, lệnh kiểm đỏ: 0, MUST tick không có lệnh kiểm: 10) · CI trên `6abc8e9`: ci, codeql, dependency-audit, readme-smoke, secret-scan đều xanh
+> Commit ứng viên: `d1b8912` · Blueprint: `xt.py blueprint-status BLUEPRINT.md --strict --run` → exit 1 (MUST mở: 1, lệnh kiểm đỏ: 0, MUST tick không có lệnh kiểm: 10) · CI trên `d1b8912`: ci, codeql, dependency-audit, readme-smoke, secret-scan đều xanh
 > Người kiểm: agent (report-only) · Phạm vi: CLI, hub MCP, add-in AutoCAD, ứng dụng desktop Windows. Bỏ web và mobile (không có).
 
-subject: content 903cec83eea595ad4730e4bf9982e71be5dab78ad9606f3447c83cb0bdecfc1b
+subject: content f1711c3c7b032f38a134f9477f5678eaf7b680d920ea0ba948b5092e9680b208
 
 ## Việc đang chờ chủ dự án
 
 Kết luận hiện tại là **NO-GO**. Làm lần lượt:
 
-1. **Ruleset của `main`:** thêm `audit`, `new-dependencies`, `readme-smoke`, `test-desktop-windows` vào kiểm tra bắt buộc. Guard không cho agent sửa ruleset. Lệnh soạn sẵn, chỉ thêm chứ không bỏ quy tắc nào: `python C:\X-Enterprise\X-Enterprise-phat-hanh-050\.build\them_kiem_tra_bat_buoc.py`
-2. **Cài thử thật:** `C:\X-Enterprise\X-Enterprise-phat-hanh-050\.build\installer\XMCP-Setup-0.5.0.exe` (SHA-256 `61c2a4a2d122b1d4897e878fba9220f8beda7793bc68ae02fac060a4c21f731e`). Sao lưu dữ liệu X-MCP, đóng AutoCAD và X-Explorer trước. Bản cài này thay tác vụ `XMCP-Hub` đang chạy từ `X-Enterprise-hub` và add-in đang dùng.
-3. **Cho phép tạo tag `v0.5.0`.** `BASE-REPO-006` chỉ đạt khi tag có thật. Sau việc 1–2, nhắn agent tạo tag annotated; agent tick hai mục còn mở, chạy lại mọi Gate và lập lại `subject` ở trên. Lúc đó mới ký mục 5.
+1. **Cài thử thật:** `C:\X-Enterprise\X-Enterprise-phat-hanh-050\.build\installer\XMCP-Setup-0.5.0.exe` (SHA-256 `61c2a4a2d122b1d4897e878fba9220f8beda7793bc68ae02fac060a4c21f731e`, dựng tại `6abc8e9`; tệp đóng gói không đổi tới `d1b8912`). Sao lưu dữ liệu X-MCP, đóng AutoCAD và X-Explorer trước. Bản cài này thay tác vụ `XMCP-Hub` đang chạy từ `X-Enterprise-hub` và add-in đang dùng.
+2. **Cho phép tạo tag `v0.5.0`.** `BASE-REPO-006` chỉ đạt khi tag có thật. Sau việc 1, nhắn agent tạo tag annotated; agent tick mục đó, chạy lại mọi Gate và lập lại `subject` ở trên. Lúc đó mới ký mục 5.
 
-Đã xong: cảnh báo `torch` mức high (CVE-2026-24747) có ngoại lệ tới 2027-01-24 do chủ dự án duyệt ngày 2026-12-24 (#145).
+Đã xong: ngoại lệ `torch` high (CVE-2026-24747) tới 2027-01-24 do chủ dự án duyệt ngày 2026-12-24 (#145); chủ dự án đã thêm `audit`, `new-dependencies`, `readme-smoke`, `test-desktop-windows` vào kiểm tra bắt buộc của `main` (#147).
 
 ## 1. Đếm
 
@@ -29,10 +28,10 @@ Dòng 20 chưa có kết quả nên không nằm trong bảng đếm.
 
 | # | Mức | Mục | Máy đã chạy: kết quả | Nhãn bằng chứng | Máy đã chạy: bằng chứng | Người đã đọc (tên · ngày) |
 |---|---|---|---|---|---|---|
-| 1 | BLOCKER | Dựng được từ checkout sạch, không lỗi kiểu hay lint | PASS | real-path | job `gate` trên `6abc8e9`; `scripts/build-installer.py` ra `XMCP-Setup-0.5.0.exe`; cài với `/SKIPSYSTEM=1` vào thư mục tạm: exit 0, hub đã cài báo 0.5.0 đúng commit, yêu cầu không token nhận 401 | |
-| 2 | BLOCKER | Toàn bộ test xanh | PASS | real-path | `loop verify --all`: 5 Gate và 56 lệnh kiểm blueprint xanh; CI `ci` xanh | |
-| 3 | BLOCKER | Blueprint: 0 MUST mở | FAIL | real-path | còn `BASE-DEP-004`, `BASE-REPO-006` | |
-| 4 | BLOCKER | Không bí mật trong repo và lịch sử git | PASS | real-path | `secret-scan` trên `6abc8e9` xanh | |
+| 1 | BLOCKER | Dựng được từ checkout sạch, không lỗi kiểu hay lint | PASS | real-path | job `gate` trên `d1b8912`; `scripts/build-installer.py` ra `XMCP-Setup-0.5.0.exe`; cài với `/SKIPSYSTEM=1` vào thư mục tạm: exit 0, hub đã cài báo 0.5.0 đúng commit, yêu cầu không token nhận 401 | |
+| 2 | BLOCKER | Toàn bộ test xanh | PASS | real-path | `loop verify --all`: 5 Gate và 57 lệnh kiểm blueprint xanh; CI `ci` xanh | |
+| 3 | BLOCKER | Blueprint: 0 MUST mở | FAIL | real-path | còn `BASE-REPO-006` | |
+| 4 | BLOCKER | Không bí mật trong repo và lịch sử git | PASS | real-path | `secret-scan` trên `d1b8912` xanh | |
 | 5 | BLOCKER | Phụ thuộc: 0 lỗ hổng mức cao chưa xử lý; license trong allowlist | PASS | real-path | `torch` high có ngoại lệ CVE-2026-24747 tới 2027-01-24; cảnh báo vừa và thấp theo D-040; `dependency-audit` và bước `licenses` đạt | |
 | 6 | BLOCKER | Kiểm quyền phía server, có test vượt quyền | PASS | faithful-fixture | `tests.test_auth`, `tests.test_cad_write`, `HttpTests` (add-in) | |
 | 7 | BLOCKER | Threat model cho mối đe doạ mức cao | N/A | — | quy mô S, blueprint không đòi; chưa lập `docs/THREAT-MODEL.md` | |
@@ -48,7 +47,7 @@ Dòng 20 chưa có kết quả nên không nằm trong bảng đếm.
 | 17 | SHOULD | Tài liệu khớp mã | PASS | faithful-fixture | bài kiểm tài liệu trong `tests/`, nhóm DOC của sổ rà | |
 | 18 | BLOCKER | Đề xuất "Khi chạy thật" đã quyết | PASS | real-path | `release-check` hàng `prod_switch` | |
 | 19 | NICE | Rà mã và phụ thuộc thừa | N/A | — | chưa đo | |
-| 20 | SHOULD | Người dùng thử luồng chính trên ứng viên | — | real-path | bộ cài ở việc 2 | |
+| 20 | SHOULD | Người dùng thử luồng chính trên ứng viên | — | real-path | bộ cài ở việc 1 | |
 
 ## 2b. Bằng chứng chưa chứng minh
 
@@ -73,7 +72,7 @@ Dòng 20 chưa có kết quả nên không nằm trong bảng đếm.
 
 | # | Mức | Mục | Bằng chứng | Cách sửa đề xuất | Ticket / chủ / hạn |
 |---|---|---|---|---|---|
-| 3 | BLOCKER | 2 MUST mở | `blueprint-status --strict` | việc 1 và 3 ở trên | |
+| 3 | BLOCKER | 1 MUST mở | `blueprint-status --strict` | việc 2 ở trên | |
 | 15 | SHOULD | Runbook chưa ai chạy thử | — | nhờ một người làm theo `docs/ops/RUNBOOK.md` | chủ: chủ dự án · hạn: 2027-01-24 |
 
 ## 4. Kết luận
