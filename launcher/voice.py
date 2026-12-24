@@ -157,11 +157,29 @@ def presets() -> list[dict[str, str]]:
     ]
 
 
+def profile_in(folder: Path) -> dict[str, Any]:
+    """The profile kept in a folder. Anything but a complete one is a ValueError."""
+    try:
+        profile = json.loads((folder / "profile.json").read_text(encoding="utf-8"))
+    except RecursionError:
+        raise ValueError("lồng quá sâu") from None
+    if (
+        not isinstance(profile, dict)
+        or profile.get("id") != folder.name
+        or not all(isinstance(profile.get(key), str) for key in ("owner", "sample_sha256"))
+    ):
+        raise ValueError("thiếu thông tin")
+    return profile
+
+
 def profiles() -> list[dict[str, Any]]:
     found = []
     for path in sorted(VOICES.glob("*/profile.json")):
+        # Thư mục có dấu chấm ở đầu là phần đang tạo dở hoặc đang xoá.
+        if path.parent.name.startswith("."):
+            continue
         try:
-            found.append(json.loads(path.read_text(encoding="utf-8")))
+            found.append(profile_in(path.parent))
         except (OSError, ValueError):
             print(f"Bỏ qua hồ sơ giọng hỏng: {path.parent.name}", file=sys.stderr)
     return found
@@ -296,6 +314,9 @@ def sweep() -> None:
         with contextlib.suppress(OSError):
             if time.time() - left.stat().st_mtime > 3600:
                 shutil.rmtree(left, ignore_errors=True)
+    # Chủ giọng đã rút lại đồng ý, nên phần còn sót được xoá ngay lần đầu có thể.
+    for left in VOICES.glob(".xoa-*"):
+        shutil.rmtree(left, ignore_errors=True)
 
 
 def forget(name: str) -> None:
@@ -304,7 +325,21 @@ def forget(name: str) -> None:
     sweep()
     if not folder.is_dir():
         raise VoiceError(f"Không có giọng {name}.")
-    shutil.rmtree(folder)
+    # Đổi tên cả thư mục trước: Windows từ chối khi có tệp đang mở, lúc đó chưa mất tệp nào.
+    gone = VOICES / f".xoa-{name}-{time.time_ns()}"
+    try:
+        folder.rename(gone)
+    except OSError as problem:
+        raise VoiceError(
+            f"Chưa xoá được giọng {name} vì có tệp đang phát hoặc đang mở. Dừng tiếng rồi xoá lại."
+        ) from problem
+    try:
+        shutil.rmtree(gone)
+    except OSError as problem:
+        raise VoiceError(
+            f"Giọng {name} đã được gỡ, nhưng chưa xoá hết tệp trong {gone}. "
+            "Ứng dụng xoá tiếp ở lần tạo hoặc xoá giọng sau, hoặc bạn tự xoá thư mục đó."
+        ) from problem
 
 
 def speaker(name: str) -> dict[str, str]:
@@ -314,8 +349,15 @@ def speaker(name: str) -> dict[str, str]:
     folder = profile_folder(name)
     if not (folder / "profile.json").is_file():
         raise VoiceError(f"Không có giọng “{name}”. Xem danh sách bằng lệnh voices.")
-    profile = json.loads((folder / "profile.json").read_text(encoding="utf-8"))
-    if digest(folder / "sample.wav") != profile["sample_sha256"]:
+    try:
+        profile, sample = profile_in(folder), digest(folder / "sample.wav")
+    except (FileNotFoundError, ValueError) as problem:
+        raise VoiceError(f"Hồ sơ của giọng {name} bị hỏng. Xoá và tạo lại.") from problem
+    except OSError as problem:
+        raise VoiceError(
+            f"Chưa đọc được mẫu của giọng {name}. Tệp có thể đang bị khoá, thử lại."
+        ) from problem
+    if sample != profile["sample_sha256"]:
         raise VoiceError(f"Mẫu của giọng {name} đã bị thay sau khi chủ giọng đồng ý. Xoá và tạo lại.")
     return {"sample": str(folder / "sample.wav")}
 
@@ -818,8 +860,13 @@ def main() -> None:
             for line in trial(args.id, text=TRIAL if args.text is None else saying(args.text)):
                 emit(line)
         elif args.command == "read":
+            # Một ký tự UTF-8 dài tối đa 4 byte, cộng 3 byte BOM.
+            most = 4 * MOST_TEXT + 3
+            given = sys.stdin.buffer.read(most + 1)
+            if len(given) > most:
+                raise VoiceError(f"Văn bản dài hơn mức tối đa {MOST_TEXT} ký tự. Chia thành nhiều tệp.")
             for line in read(
-                sys.stdin.buffer.read().decode("utf-8-sig"),
+                given.decode("utf-8-sig"),
                 args.voice,
                 args.out.resolve(),
                 args.device,

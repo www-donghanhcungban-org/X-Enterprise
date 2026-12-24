@@ -151,7 +151,7 @@ def exact_table_row(question, rows):
     return found
 
 
-def retrieve(question, rows):
+def retrieve(question, rows, limit=4):
     q = normalized(question)
     codes = identifiers(q)
     words = set(re.findall(r"[a-z]{2,}", q)) - set(
@@ -175,7 +175,7 @@ def retrieve(question, rows):
         if not hit:
             return []
         first.append(hit)
-    return list(dict.fromkeys(first + ordered))[:4]
+    return list(dict.fromkeys(first + ordered))[:limit]
 
 
 def ask(
