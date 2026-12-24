@@ -47,13 +47,13 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
   - `entity_move`, `entity_copy`: dời hoặc chép theo `groups` [{`handles`, `dx`, `dy`, `dz`?}], tổng tối đa 5000 phần tử. Dời thì mỗi handle chỉ
     ở một nhóm; chép thì một handle tới được nhiều chỗ, hai bản chồng khít là lỗi. Từ chối cả lệnh nếu có phần tử ở layer khoá/đóng băng.
   - `block_explode`: phá tham chiếu block một cấp (`handles`, tối đa 100 block, 20.000 mảnh). Mảnh ở layer 0 hoặc ByBlock nhận layer, màu, nét của
-    block; thuộc tính thành TEXT giữ giá trị; bỏ mảnh đang ẩn của block động. Từ chối xref, MINSERT, block đặt không cho phá; cảnh báo khi block
+    block; thuộc tính hiện thành TEXT giữ giá trị, thuộc tính ẩn **mất** (bản xem trước nêu tên thẻ); bỏ mảnh đang ẩn của block động. Từ chối xref, MINSERT, block đặt không cho phá; cảnh báo khi block
     có XCLIP. Mảnh mới nằm trên cùng thứ tự vẽ. Xem trước chỉ đọc định nghĩa, không phá thử, vì phá thử block chứa block động có thể đổi bảng block.
   - `block_place`: đặt block đã có định nghĩa trong bản vẽ (`name`, `x`, `y`, `z`?, `rotationDeg`?, `scale`?, `layer` đã có), kèm thuộc tính mặc định.
     Block của kho MEP dùng `block_insert`.
   - `dimension_create`: vẽ DIM thẳng, `dimensions` [{`x1`, `y1`, `x2`, `y2`, `px`, `py`, `layer`, `style`?, `rotationDeg`?, `text`?}] (tối đa 500).
     (`px`, `py`) là điểm đường kích thước đi qua; thiếu `rotationDeg` thì đo dọc theo hai điểm. Layer và DimStyle phải có sẵn.
-  - `drawing_save`: lưu về đúng tệp đang mở, giữ định dạng DWG; không nhận đường dẫn. Kiểm lại giờ ghi và định dạng của tệp sau khi lưu. Lệnh này
+  - `drawing_save`: lưu **trạng thái lúc ghi** (kể cả sửa đổi sau lần xem trước) về đúng tệp đang mở, giữ định dạng DWG; không nhận đường dẫn. Kiểm lại giờ ghi và định dạng của tệp sau khi lưu. Lệnh này
     KHÔNG lùi được và không tự sao lưu: sao lưu tệp trước. Tệp bị chương trình khác ghi sau lần xem trước thì từ chối.
   - Lệnh sinh phần tử mới trả `createdIds` theo đúng thứ tự yêu cầu (tối đa 2000); hub in tối đa 1000 handle ở kết quả `cad_commit`.
   - Truy vấn `entity_geometry`: hình học theo `handles` (tối đa 500), hoặc duyệt không gian mô hình lọc `layer`, `type`; phân trang. Gồm điểm

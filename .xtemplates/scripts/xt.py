@@ -1464,12 +1464,36 @@ class StateRevConflict(OSError):
     cùng đường xử lý với StateLockTimeout (`main` exit 2, Stop hook fail-open)."""
 
 
-def _fcntl() -> Optional[types.ModuleType]:
-    """Module `fcntl` hoặc None khi nền tảng không có — `_state_lock` chặn ghi state (ADR-0054)."""
+class _WinFlock:
+    """Thay `fcntl.flock` trên Windows bằng `msvcrt.locking` (khoá 1 byte ở offset 0, loại trừ giữa các tiến trình).
+    Cùng giao diện phần khung dùng: `LOCK_EX`, `LOCK_NB`, `LOCK_UN`, `flock(fd, op)`; bận → BlockingIOError."""
+
+    LOCK_EX = 2
+    LOCK_NB = 4
+    LOCK_UN = 8
+
+    @staticmethod
+    def flock(fd: int, op: int) -> None:
+        import msvcrt
+
+        os.lseek(fd, 0, os.SEEK_SET)
+        if op & _WinFlock.LOCK_UN:
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            return
+        mode = msvcrt.LK_NBLCK if op & _WinFlock.LOCK_NB else msvcrt.LK_LOCK
+        try:
+            msvcrt.locking(fd, mode, 1)
+        except OSError as exc:
+            raise BlockingIOError(exc.errno, str(exc)) from exc
+
+
+def _fcntl() -> Any:
+    """Module `fcntl` (hoặc `_WinFlock` trên Windows); None khi nền tảng không có — `_state_lock` chặn ghi state
+    (ADR-0054). Bản vá cục bộ FB-001: `xt.py upgrade` ghi đè thì tests/test_xt_lock.py đỏ, áp lại."""
     try:
         import fcntl
     except ImportError:
-        return None
+        return _WinFlock if os.name == "nt" else None
     return fcntl
 
 

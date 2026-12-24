@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Xem trước và kết quả ghi CAD nêu tên bản vẽ sẽ bị ghi.
+- `block_explode` báo trước thuộc tính ẩn có giá trị sẽ mất, và đưa cảnh báo XCLIP lên đầu ghi chú.
+- `entity_move` không còn chạy hai lần được trên tia và đường dựng bằng một bản xem trước cũ.
+- Kết quả ghi không còn đếm danh sách handle bị cắt ở 200. `entity_geometry` với `limit` nhỏ không còn làm cụt toạ độ.
+
 ### Added
 
 - Trang Trò chuyện có nút **Khởi động Qwen 9B** (hoặc lệnh `/khoidong`) ở mọi chỗ báo chưa nối được LM Studio hay chưa có model. Bấm là LM Studio được mở và model được nạp ngầm, xong thì tự nối và chọn đúng model. Không được thì hiện đúng lý do.

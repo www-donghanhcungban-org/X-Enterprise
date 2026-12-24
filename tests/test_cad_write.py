@@ -264,6 +264,26 @@ class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(shown(messages=notes)[5:], ["ghi chú: … còn 15 dòng chưa hiện"])  # add-in bản cũ
         self.assertEqual(len(shown(messages=notes[:5], messageCount=5)), 5)
 
+    def test_preview_and_commit_name_the_drawing(self) -> None:
+        """Người duyệt phải thấy lệnh sẽ ghi vào bản vẽ nào: bỏ `document_id` là bản vẽ đang mở."""
+        token = "a" * 32
+        result = {"success": True, "previewToken": token, "documentId": "T2.dwg", "summary": "Sẽ vẽ 1 DIM"}
+        out = cad_write.record_preview(self.store, self.writer, "autocad", "dimension_create", {}, result)
+        self.assertIn("bản vẽ: T2.dwg", out)
+        pending = cad_write.prepare_commit(self.store, self.writer, "autocad", token)
+        lost = BridgeError("unreachable", "không nối được")
+        for answer, error in (({"success": True}, None), ({"success": False}, None), (None, lost)):
+            done = cad_write.record_commit(self.store, self.writer, "autocad", pending, answer, error)
+            self.assertIn("bản vẽ: T2.dwg", done)
+
+    def test_commit_count_is_not_the_length_of_a_cut_id_list(self) -> None:
+        """Add-in chỉ trả 200 `changedIds`; in độ dài đó làm AI tưởng mới dời 200 rồi dời lại phần còn lại."""
+        pending = cad_write.PendingCommit(1, 1, "entity_move", {}, "")
+        answer = {"success": True, "affectedCount": 3000, "changedIds": ["A"] * 200}
+        out = cad_write.record_commit(self.store, self.writer, "autocad", pending, answer, None)
+        self.assertIn("ảnh hưởng 3000", out)
+        self.assertNotIn("200", out)
+
     def test_commit_returns_handles_of_new_entities_in_order(self) -> None:
         two = {"createdIds": ["1F", "A"], "createdCount": 2}
         self.assertEqual(cad_write._created(two), "\nhandle mới: 1F,A")

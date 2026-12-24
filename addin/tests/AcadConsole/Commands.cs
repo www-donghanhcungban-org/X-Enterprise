@@ -175,6 +175,25 @@ public sealed class Commands
         var lockedMove = Call("entity_move", $$"""{"groups":[{"handles":["{{line}}","{{locked}}"],"dx":1,"dy":0}]}""", null);
         Check("layer khoá: từ chối cả lệnh", Error(lockedMove).Contains("khoá") && lockedMove["previewToken"] is null, Error(lockedMove));
 
+        // Đường dựng không có khung bao: dấu vị trí của nó vẫn phải đổi khi dời, kẻo gửi lại là dời hai lần.
+        string guide;
+        using (var tr = _doc.Database.TransactionManager.StartTransaction())
+        {
+            var space = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(_doc.Database), OpenMode.ForWrite);
+            var xline = new Xline { BasePoint = Point3d.Origin, UnitDir = Vector3d.YAxis, Layer = "XT-ONG" };
+            space.AppendEntity(xline);
+            tr.AddNewlyCreatedDBObject(xline, true);
+            guide = xline.Handle.ToString();
+            tr.Commit();
+        }
+
+        var push = $$"""{"groups":[{"handles":["{{guide}}"],"dx":100,"dy":0}]}""";
+        var old = Call("entity_move", push, null)["previewToken"]!.GetValue<string>();
+        Write("entity_move", push);
+        var again = Call("entity_move", push, old);
+        Check("đường dựng: xem trước cũ bị từ chối", Error(again).StartsWith("E-PREVIEW-CHANGED", StringComparison.Ordinal), Error(again));
+        Check("đường dựng chỉ dời một lần", Read(tr => Near(((Xline)Open(tr, guide)).BasePoint, 100, 0)));
+
         // Đặt block có thuộc tính.
         var placed = Created(Write("block_place", """{"name":"XT_NGOAI","x":1000,"y":500,"rotationDeg":90,"scale":2,"layer":"XT-ONG"}"""))[0];
         Check("đặt block đúng layer, đủ thuộc tính", Read(tr => Open(tr, placed) is BlockReference r && r.Layer == "XT-ONG" && r.AttributeCollection.Count == 2));
@@ -185,7 +204,11 @@ public sealed class Commands
         var extents = Read(tr => Open(tr, placed).GeometricExtents);
         var preview = Call("block_explode", $$"""{"handles":["{{placed}}"]}""", null);
         Check("xem trước phá block không đổi bảng block", Definitions() == definitions);
-        var pieces = Created(Write("block_explode", $$"""{"handles":["{{placed}}"]}"""));
+        static string FirstNote(JsonObject r) => r["messages"] is JsonArray { Count: > 0 } m ? m[0]!.GetValue<string>() : "";
+        Check("xem trước báo trước thuộc tính ẩn sẽ mất", FirstNote(preview).StartsWith("SẼ MẤT 1 thuộc tính ẩn", StringComparison.Ordinal) && FirstNote(preview).Contains("AN"), FirstNote(preview));
+        var exploded = Write("block_explode", $$"""{"handles":["{{placed}}"]}""");
+        Check("kết quả phá cũng báo thuộc tính ẩn đã mất", FirstNote(exploded).StartsWith("ĐÃ MẤT 1 thuộc tính ẩn", StringComparison.Ordinal), FirstNote(exploded));
+        var pieces = Created(exploded);
         Check("số mảnh đúng như xem trước (5)", pieces.Count == 5 && preview["summary"]!.GetValue<string>().Contains("khoảng 5 mảnh"), $"{pieces.Count}; {preview["summary"]}");
         Read(tr =>
         {
