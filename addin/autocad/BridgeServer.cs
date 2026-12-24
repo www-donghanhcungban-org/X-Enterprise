@@ -15,7 +15,6 @@ public sealed class BridgeServer(MainThread main) : IDisposable
 {
     public const int DefaultPort = 8776;
     public const string Version = "0.5.1";
-    private const int MaxBodyBytes = 1 << 20;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ExecuteTimeout = TimeSpan.FromSeconds(60);
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -116,67 +115,35 @@ public sealed class BridgeServer(MainThread main) : IDisposable
     private async Task Route(HttpListenerContext context)
     {
         var request = context.Request;
-        if (request.Headers["Origin"] is not null || request.Headers["Sec-Fetch-Site"] is not null)
-        {
-            TryWrite(context, 403, new JsonObject { ["error"] = "Yêu cầu giống trình duyệt bị từ chối" });
-            return;
-        }
-
-        if (!HostAllowed(request.Headers["Host"]))
-        {
-            TryWrite(context, 421, new JsonObject { ["error"] = "Host không hợp lệ" });
-            return;
-        }
-
         var path = request.Url?.AbsolutePath ?? "/";
-        if (path == "/health")
+        if (PureHttp.Refuse(
+                request.HttpMethod, path, request.Headers["Origin"], request.Headers["Sec-Fetch-Site"], request.Headers["Host"],
+                request.Headers["Authorization"], request.ContentType, request.ContentLength64, _port, _token) is var (status, error))
         {
-            if (request.HttpMethod != "GET")
-            {
-                TryWrite(context, 405, new JsonObject { ["error"] = "Chỉ GET" });
-                return;
-            }
-
-            TryWrite(context, 200, new JsonObject { ["status"] = "ok", ["app"] = "AutoCAD", ["version"] = Version, ["bridge"] = "xmcp" });
-            return;
-        }
-
-        if (!Authorized(request.Headers["Authorization"]))
-        {
-            TryWrite(context, 401, new JsonObject { ["error"] = "Thiếu hoặc sai token" });
+            TryWrite(context, status, new JsonObject { ["error"] = error });
             return;
         }
 
         switch (path)
         {
-            case "/tools" when request.HttpMethod == "GET":
+            case "/health":
+                TryWrite(context, 200, new JsonObject { ["status"] = "ok", ["app"] = "AutoCAD", ["version"] = Version, ["bridge"] = "xmcp" });
+                break;
+            case "/tools":
                 TryWrite(context, 200, ToolsDocument());
                 break;
-            case "/query" when request.HttpMethod == "POST":
+            case "/query":
                 await HandleQuery(context);
                 break;
-            case "/execute" when request.HttpMethod == "POST":
-                await HandleExecute(context);
-                break;
-            case "/tools" or "/query" or "/execute":
-                TryWrite(context, 405, new JsonObject { ["error"] = "Sai phương thức" });
-                break;
             default:
-                TryWrite(context, 404, new JsonObject { ["error"] = "Không có đường dẫn này (bridge xmcp chưa có job/cancel)" });
+                await HandleExecute(context);
                 break;
         }
     }
 
     private async Task HandleExecute(HttpListenerContext context)
     {
-        var request = context.Request;
-        if (request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) != true)
-        {
-            TryWrite(context, 415, new JsonObject { ["error"] = "Cần Content-Type: application/json" });
-            return;
-        }
-
-        if (request.ContentLength64 > MaxBodyBytes || await ReadBody(request) is not { } body)
+        if (await PureHttp.ReadCapped(context.Request.InputStream) is not { } body)
         {
             TryWrite(context, 413, new JsonObject { ["error"] = "Thân yêu cầu quá lớn" });
             return;
@@ -224,21 +191,7 @@ public sealed class BridgeServer(MainThread main) : IDisposable
 
     private async Task HandleQuery(HttpListenerContext context)
     {
-        var request = context.Request;
-        if (request.ContentType?.StartsWith("application/json", StringComparison.OrdinalIgnoreCase) != true)
-        {
-            TryWrite(context, 415, new JsonObject { ["error"] = "Cần Content-Type: application/json" });
-            return;
-        }
-
-        if (request.ContentLength64 > MaxBodyBytes)
-        {
-            TryWrite(context, 413, new JsonObject { ["error"] = "Thân yêu cầu quá lớn" });
-            return;
-        }
-
-        var body = await ReadBody(request);
-        if (body is null)
+        if (await PureHttp.ReadCapped(context.Request.InputStream) is not { } body)
         {
             TryWrite(context, 413, new JsonObject { ["error"] = "Thân yêu cầu quá lớn" });
             return;
@@ -277,40 +230,6 @@ public sealed class BridgeServer(MainThread main) : IDisposable
         {
             TryWrite(context, 500, new JsonObject { ["error"] = "Lỗi khi chạy truy vấn (" + ex.GetType().Name + ")" });
         }
-    }
-
-    private static async Task<string?> ReadBody(HttpListenerRequest request)
-    {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[8192];
-        int read;
-        while ((read = await request.InputStream.ReadAsync(chunk)) > 0)
-        {
-            buffer.Write(chunk, 0, read);
-            if (buffer.Length > MaxBodyBytes)
-            {
-                return null;
-            }
-        }
-
-        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-    }
-
-    private bool HostAllowed(string? host) =>
-        host is not null
-        && (host.Equals($"127.0.0.1:{_port}", StringComparison.OrdinalIgnoreCase)
-            || host.Equals($"localhost:{_port}", StringComparison.OrdinalIgnoreCase));
-
-    private bool Authorized(string? header)
-    {
-        const string Scheme = "Bearer ";
-        if (header is null || !header.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var presented = Encoding.UTF8.GetBytes(header[Scheme.Length..].Trim());
-        return presented.Length == _token.Length && CryptographicOperations.FixedTimeEquals(presented, _token);
     }
 
     private static JsonObject ToolsDocument()
