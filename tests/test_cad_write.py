@@ -276,6 +276,21 @@ class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
             done = cad_write.record_commit(self.store, self.writer, "autocad", pending, answer, error)
             self.assertIn("bản vẽ: T2.dwg", done)
 
+    def test_commit_shows_the_add_in_notes(self) -> None:
+        """ "ĐÃ MẤT … thuộc tính ẩn" chỉ có ích khi tới được AI."""
+        pending = cad_write.PendingCommit(1, 1, "block_explode", {}, "")
+        answer = {"success": True, "affectedCount": 1, "messages": [f"ghi chú {i}" for i in range(8)]}
+        out = cad_write.record_commit(self.store, self.writer, "autocad", pending, answer, None)
+        self.assertIn("ghi chú: ghi chú 0", out)
+        self.assertIn("còn 3 dòng chưa hiện", out)
+
+    def test_long_drawing_path_keeps_the_file_name(self) -> None:
+        """Cắt từ đầu chuỗi thì hai bản vẽ trong cùng thư mục sâu hiện giống hệt nhau."""
+        shown = cad_write._drawing("D:/" + "thu muc/" * 40 + "M-201 Mat bang.dwg")
+        self.assertTrue(shown.endswith("M-201 Mat bang.dwg"), shown)
+        self.assertIn("…", shown)
+        self.assertLess(len(shown), 220)
+
     def test_commit_count_is_not_the_length_of_a_cut_id_list(self) -> None:
         """Add-in chỉ trả 200 `changedIds`; in độ dài đó làm AI tưởng mới dời 200 rồi dời lại phần còn lại."""
         pending = cad_write.PendingCommit(1, 1, "entity_move", {}, "")

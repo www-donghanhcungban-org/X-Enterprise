@@ -23,6 +23,8 @@ class StateLockTest(unittest.TestCase):
         sys.modules[spec.name] = xt  # `dataclass` của 3.13 tra module ở đây lúc định nghĩa lớp
         self.addCleanup(sys.modules.pop, spec.name, None)
         spec.loader.exec_module(xt)
+        # Trên Linux `_fcntl()` luôn có `fcntl`: đòi chính bản vá thì CI mới đỏ khi nó bị ghi đè.
+        self.assertTrue(hasattr(xt, "_WinFlock"), "xt.py mất bản vá FB-001 (_WinFlock); áp lại")
         locks = xt._fcntl()
         self.assertIsNotNone(locks, "xt.py không có khoá tệp trên nền này; áp lại bản vá FB-001")
         with tempfile.TemporaryDirectory() as folder:

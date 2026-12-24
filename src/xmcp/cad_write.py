@@ -147,13 +147,7 @@ def record_preview(
     lines.append(f"ảnh hưởng: {result.get('affectedCount', '?')} phần tử")
     if document_id:
         lines.append(_drawing(document_id))
-    for key, label in (("messages", "ghi chú"), ("errors", "lỗi")):
-        shown = as_list(result.get(key))
-        lines += [f"{label}: {m}" for m in shown[:5]]
-        count = result.get("messageCount") if key == "messages" else None
-        rest = max(len(shown), count if isinstance(count, int) else 0) - 5
-        if rest > 0:  # người duyệt phải biết danh sách chưa đủ
-            lines.append(f"{label}: … còn {rest} dòng chưa hiện")
+    lines += _notes(result, "messages", "ghi chú") + _notes(result, "errors", "lỗi")
     if not ok:
         lines.append(
             "KHÔNG có previewToken (xem trước lỗi hoặc chưa đủ): chưa thể ghi. Sửa config rồi xem trước lại."
@@ -258,7 +252,7 @@ def record_commit(
     if result.get("success"):
         # Không đếm `changedIds`: add-in cắt danh sách đó, chỉ `affectedCount` là số đủ.
         text = f"ĐÃ GHI {app}:{pending.command}: {result.get('summary') or ''} (ảnh hưởng {result.get('affectedCount', '?')})"
-        return text + where + _created(result)
+        return "\n".join([text + where, *_notes(result, "messages", "ghi chú")]) + _created(result)
     errors = "; ".join(str(e) for e in as_list(result.get("errors"))[:3]) or str(
         result.get("summary") or "không rõ lý do"
     )
@@ -270,7 +264,19 @@ def record_commit(
 
 def _drawing(document_id: str) -> str:
     """Bỏ `document_id` thì lệnh chạy trên bản vẽ đang mở: người duyệt phải thấy đó là bản nào."""
-    return f"bản vẽ: {document_id[:200]}"
+    # Đường dẫn dài thì bỏ phần đầu: tên tệp mới là thứ phân biệt hai bản vẽ.
+    return f"bản vẽ: {document_id if len(document_id) <= 200 else '…' + document_id[-200:]}"
+
+
+def _notes(result: dict[str, Any], key: str, label: str) -> list[str]:
+    """Vài dòng đầu của `messages`/`errors`, kèm số dòng chưa hiện để người duyệt biết danh sách chưa đủ."""
+    shown = as_list(result.get(key))
+    lines = [f"{label}: {m}" for m in shown[:5]]
+    count = result.get("messageCount") if key == "messages" else None
+    rest = max(len(shown), count if isinstance(count, int) else 0) - 5
+    if rest > 0:
+        lines.append(f"{label}: … còn {rest} dòng chưa hiện")
+    return lines
 
 
 def _created(result: dict[str, Any]) -> str:

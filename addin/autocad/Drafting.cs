@@ -258,7 +258,7 @@ public static partial class Writes
             var warnings = new List<string>();
             if (lost.Count > 0)
             {
-                warnings.Add($"{verb} MẤT {lost.Count} thuộc tính ẩn có giá trị (phá block không giữ; đọc trước bằng block_attributes): {Some(lost)}");
+                warnings.Add($"{verb} MẤT {lost.Count} thuộc tính ẩn có giá trị (phá block không giữ): {Some(lost)}");
             }
 
             if (clipped.Count > 0)
@@ -363,7 +363,7 @@ public static partial class Writes
 
             if (entity is AttributeDefinition { Constant: true, Invisible: true, TextString.Length: > 0 } constant)
             {
-                lost.Add(constant.Tag);
+                lost.Add(Valued(constant.Tag, constant.TextString));
                 text.Append(constant.TextString).Append(' ');
             }
         }
@@ -375,7 +375,7 @@ public static partial class Writes
                 text.Append(id.Handle).Append('=').Append(attribute.TextString).Append(' ');
                 if (attribute.Invisible)
                 {
-                    lost.Add(attribute.Tag);
+                    lost.Add(Valued(attribute.Tag, attribute.TextString));
                 }
                 else
                 {
@@ -387,6 +387,8 @@ public static partial class Writes
         contents = Pure.Sha256(text.ToString());
         return count;
     }
+
+    private static string Valued(string tag, string value) => $"{tag}=\"{(value.Length > 40 ? value[..40] + "…" : value)}\"";
 
     private static bool HasClip(BlockReference reference, Transaction tr) =>
         !reference.ExtensionDictionary.IsNull

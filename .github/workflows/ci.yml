@@ -76,6 +76,12 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
+      # Bài Studio, Trợ lý hồ sơ và soạn bài gọi `.venv\Scripts\python.exe`; không có thì chúng tự bỏ qua.
+      - name: setup
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r requirements/build.txt -r requirements/dev.txt
+          .venv\Scripts\python.exe -m pip install --no-index --no-build-isolation -e .[dev]
       - name: test desktop
         run: python scripts/test_desktop.py
 

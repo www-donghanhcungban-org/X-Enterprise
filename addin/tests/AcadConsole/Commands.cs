@@ -205,7 +205,7 @@ public sealed class Commands
         var preview = Call("block_explode", $$"""{"handles":["{{placed}}"]}""", null);
         Check("xem trước phá block không đổi bảng block", Definitions() == definitions);
         static string FirstNote(JsonObject r) => r["messages"] is JsonArray { Count: > 0 } m ? m[0]!.GetValue<string>() : "";
-        Check("xem trước báo trước thuộc tính ẩn sẽ mất", FirstNote(preview).StartsWith("SẼ MẤT 1 thuộc tính ẩn", StringComparison.Ordinal) && FirstNote(preview).Contains("AN"), FirstNote(preview));
+        Check("xem trước báo trước thuộc tính ẩn sẽ mất", FirstNote(preview).StartsWith("SẼ MẤT 1 thuộc tính ẩn", StringComparison.Ordinal) && FirstNote(preview).Contains("AN=\"secret\""), FirstNote(preview));
         var exploded = Write("block_explode", $$"""{"handles":["{{placed}}"]}""");
         Check("kết quả phá cũng báo thuộc tính ẩn đã mất", FirstNote(exploded).StartsWith("ĐÃ MẤT 1 thuộc tính ẩn", StringComparison.Ordinal), FirstNote(exploded));
         var pieces = Created(exploded);
