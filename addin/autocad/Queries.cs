@@ -11,7 +11,7 @@ public sealed class ApiException(int status, string message) : Exception(message
 }
 
 /// <summary>Các truy vấn CHỈ ĐỌC. Mọi hàm chạy trên luồng chính (qua MainThread). Hình dạng kết quả khớp bridge hiện có.</summary>
-public static class Queries
+public static partial class Queries
 {
     public const int MaxLimit = 2000;
 
@@ -27,6 +27,7 @@ public static class Queries
         ("xref_audit", "Mọi xref đã gắn: tên, đường dẫn đã lưu, trạng thái nạp (Resolved, FileNotFound, Unloaded…)"),
         ("layer_standard_check", "Kiểm tên layer theo mảng regex patterns (khớp ít nhất một là hợp lệ; mặc định chuẩn AIA); trả layer sai chuẩn"),
         ("block_attributes", "Từng tham chiếu block (handle, tên, layer, vị trí) kèm thuộc tính; lọc nameContains; phân trang"),
+        ("entity_geometry", "Phần tử kèm hình học (điểm đầu/cuối, đỉnh, vị trí, góc, DIM, chữ, khung bao, tham số block động): theo handles (tối đa 500), hoặc duyệt không gian mô hình lọc layer, type (Line, Polyline, BlockReference, RotatedDimension…); phân trang"),
     ];
 
     public static JsonNode Run(string query, JsonObject? args, string? documentId)
@@ -58,13 +59,15 @@ public static class Queries
             "layer_standard_check" => LayerStandardCheck(db, tr, args, limit, offset),
             "block_quantity" => BlockQuantity(db, tr, args, limit, offset),
             "block_attributes" => BlockAttributes(db, tr, args, limit, offset),
+            "entity_geometry" => EntityGeometry(db, tr, args, limit, offset),
             _ => Stats(db, tr),
         };
     }
 
     internal static Document FindDocument(string? documentId)
     {
-        var docs = Application.DocumentManager;
+        // Bản trong accoremgd: chạy được cả ở AutoCAD lẫn accoreconsole (bài thử).
+        var docs = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager;
         if (!string.IsNullOrWhiteSpace(documentId))
         {
             foreach (Document d in docs)
@@ -394,9 +397,7 @@ public static class Queries
         var total = 0;
         foreach (var id in ModelSpace(db, tr))
         {
-            var name = id.ObjectClass.Name;
-            name = name.StartsWith("AcDb", StringComparison.Ordinal) ? name[4..] : name;
-            name = name == "Text" ? "DBText" : name; // cùng tên với bridge hiện có
+            var name = TypeName(id);
             byType[name] = byType.GetValueOrDefault(name) + 1;
             var layer = ((Entity)tr.GetObject(id, OpenMode.ForRead)).Layer;
             byLayer[layer] = byLayer.GetValueOrDefault(layer) + 1;

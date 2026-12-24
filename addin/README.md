@@ -3,7 +3,7 @@
 Bridge HTTP chạy **trong** tiến trình AutoCAD (không COM, không cần Dhcb-Tools). Hub X-MCP tự dùng nó khi nó đang chạy,
 nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=auto|xmcp|dhcb` để ép).
 
-## Trạng thái (bản 0.3.1)
+## Trạng thái (bản 0.5.1)
 
 - **Đọc**: `drawing_info`, `layers`, `blocks`, `text`, `stats`.
   Từ 0.5.0, dùng `drawing_info.documentId` làm `document_id` cho từng trang. Trường `filename` có thể chỉ tới tệp mẫu khi bản vẽ chưa lưu.
@@ -43,7 +43,22 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     Khi có đối tượng cần xoá, add-in đối chiếu handle và loại của từng phần tử trực tiếp trong Model và mọi layout trước và sau khi xoá.
     Nếu danh sách thay đổi, `E-PURGE-CONTENT` huỷ giao dịch. Phép kiểm này không so hình học, nội dung bên trong block hay dữ liệu sau khi lưu DWG.
     Phần kiểm tra mới đã có test thuần, còn cần thử trong AutoCAD.
-  - `entity_delete`: xoá theo handle (tối đa 500); từ chối cả lệnh nếu có handle không thấy hoặc ở layer khoá.
+  - `entity_delete`: xoá theo handle (tối đa 5000); từ chối cả lệnh nếu có handle không thấy hoặc ở layer khoá.
+  - `entity_move`, `entity_copy`: dời hoặc chép theo `groups` [{`handles`, `dx`, `dy`, `dz`?}], tổng tối đa 5000 phần tử. Dời thì mỗi handle chỉ
+    ở một nhóm; chép thì một handle tới được nhiều chỗ, hai bản chồng khít là lỗi. Từ chối cả lệnh nếu có phần tử ở layer khoá/đóng băng.
+  - `block_explode`: phá tham chiếu block một cấp (`handles`, tối đa 100 block, 20.000 mảnh). Mảnh ở layer 0 hoặc ByBlock nhận layer, màu, nét của
+    block; thuộc tính thành TEXT giữ giá trị; bỏ mảnh đang ẩn của block động. Từ chối xref, MINSERT, block đặt không cho phá; cảnh báo khi block
+    có XCLIP. Mảnh mới nằm trên cùng thứ tự vẽ. Xem trước chỉ đọc định nghĩa, không phá thử, vì phá thử block chứa block động có thể đổi bảng block.
+  - `block_place`: đặt block đã có định nghĩa trong bản vẽ (`name`, `x`, `y`, `z`?, `rotationDeg`?, `scale`?, `layer` đã có), kèm thuộc tính mặc định.
+    Block của kho MEP dùng `block_insert`.
+  - `dimension_create`: vẽ DIM thẳng, `dimensions` [{`x1`, `y1`, `x2`, `y2`, `px`, `py`, `layer`, `style`?, `rotationDeg`?, `text`?}] (tối đa 500).
+    (`px`, `py`) là điểm đường kích thước đi qua; thiếu `rotationDeg` thì đo dọc theo hai điểm. Layer và DimStyle phải có sẵn.
+  - `drawing_save`: lưu về đúng tệp đang mở, giữ định dạng DWG; không nhận đường dẫn. Kiểm lại giờ ghi và định dạng của tệp sau khi lưu. Lệnh này
+    KHÔNG lùi được và không tự sao lưu: sao lưu tệp trước. Tệp bị chương trình khác ghi sau lần xem trước thì từ chối.
+  - Lệnh sinh phần tử mới trả `createdIds` theo đúng thứ tự yêu cầu (tối đa 2000); hub in tối đa 1000 handle ở kết quả `cad_commit`.
+  - Truy vấn `entity_geometry`: hình học theo `handles` (tối đa 500), hoặc duyệt không gian mô hình lọc `layer`, `type`; phân trang. Gồm điểm
+    đầu/cuối, đỉnh Polyline (`[x, y, độ cong]`, tối đa 500), block (vị trí, góc, tỉ lệ, tham số động), DIM, chữ và khung bao. `limit` của hub cũng
+    cắt danh sách đỉnh: so với `vertexCount` để biết đã đủ chưa.
   Mặc định `dryRun`: chỉ tính và cấp `previewToken`. Ghi thật cần token còn hạn 10 phút, dùng **một lần** (tiêu thụ trước khi
   ghi), khớp lệnh + cấu hình + tài liệu của lần xem trước; ghi trong một giao dịch, lỗi thì huỷ cả giao dịch.
   Chưa có job dài/`/cancel`; chưa gộp thành một bước UNDO riêng.
@@ -65,7 +80,19 @@ hub (`127.0.0.1:8930`) bật khi đăng nhập Windows, chạy bằng `pythonw.e
 (Task Scheduler không tự chạy lại khi tiến trình con bị giết — đã thử). Nếu cả vòng lặp bị giết (đã gặp một lần: mã thoát
 `0xC000013A`, kiểu Ctrl+C/đóng console, chưa rõ nguyên nhân), trigger lặp mỗi 5 phút của tác vụ chạy lại hub. Log: `%LOCALAPPDATA%\xmcp\hub.log`.
 `cai-dat.ps1` chỉ dùng ASCII vì Windows PowerShell 5.1 đọc UTF-8 không BOM theo ANSI. Bản 0.5.0 là phiên bản gói (bundle).
-`0.4.1-mep-preview` trong `cad_status` là phiên bản giao thức bridge.
+`0.5.1` trong `cad_status` là phiên bản giao thức bridge.
+
+## Thử lệnh vẽ trên AutoCAD thật
+
+Bài thử chạy bằng `accoreconsole` (AutoCAD không giao diện), không cần đóng AutoCAD và không lưu bản vẽ. Chỉ đưa vào bản sao DWG.
+
+```
+dotnet build addin/tests/AcadConsole -c Release -o .build/acad-console
+python addin/tests/AcadConsole/chay.py                      # dữ liệu mẫu, mọi lệnh trừ drawing_save
+python addin/tests/AcadConsole/chay.py ban-sao.dwg 1A2B,3C  # phá các block thật theo handle
+```
+
+`drawing_save` cần AutoCAD có giao diện nên không nằm trong bài thử này.
 
 ## Build và cài thủ công (không cần quyền quản trị)
 

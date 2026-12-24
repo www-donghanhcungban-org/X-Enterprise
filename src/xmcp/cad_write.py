@@ -29,6 +29,7 @@ from .store import Store
 PREVIEW_TTL = timedelta(minutes=10)  # khớp BridgeCommitGuard.Lifetime; bridge vẫn là bên quyết định cuối
 MAX_CONFIG_BYTES = 64 * 1024
 MAX_RESULT_CHARS = 1500
+MAX_CREATED_SHOWN = 1000  # handle của phần tử mới trả cho AI trong một lần ghi
 _COMMAND = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 _TOKEN = re.compile(r"[0-9a-f]{32}")  # định dạng "N" của GUID mà bridge cấp
 _UNKNOWN = "chưa rõ"
@@ -251,7 +252,8 @@ def record_commit(
     changed = as_list(result.get("changedIds"))
     if result.get("success"):
         tail = f"; đã đổi {len(changed)} phần tử" if changed else ""
-        return f"ĐÃ GHI {app}:{pending.command}: {result.get('summary') or ''} (ảnh hưởng {result.get('affectedCount', '?')}{tail})"
+        text = f"ĐÃ GHI {app}:{pending.command}: {result.get('summary') or ''} (ảnh hưởng {result.get('affectedCount', '?')}{tail})"
+        return text + _created(result)
     errors = "; ".join(str(e) for e in as_list(result.get("errors"))[:3]) or str(
         result.get("summary") or "không rõ lý do"
     )
@@ -259,6 +261,18 @@ def record_commit(
         f"KHÔNG ghi được {app}:{pending.command}: {errors}. "
         "Token đã bị đánh dấu dùng; sửa nguyên nhân rồi gọi cad_preview lại."
     )
+
+
+def _created(result: dict[str, Any]) -> str:
+    """Handle của phần tử mới (chép, phá block, vẽ DIM), đúng thứ tự yêu cầu: thiếu chúng thì AI không thao tác tiếp được."""
+    ids = [str(i) for i in as_list(result.get("createdIds"))]
+    if not ids:
+        return ""
+    shown = ids[:MAX_CREATED_SHOWN]
+    count = result.get("createdCount")
+    rest = max(len(ids), count if isinstance(count, int) else 0) - len(shown)
+    more = f" … còn {rest} handle chưa hiện (tra bằng cad_query entity_geometry)" if rest > 0 else ""
+    return "\nhandle mới: " + ",".join(shown) + more
 
 
 # --------------------------------------------------------------------------------------------------------- job

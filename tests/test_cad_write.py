@@ -264,6 +264,17 @@ class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(shown(messages=notes)[5:], ["ghi chú: … còn 15 dòng chưa hiện"])  # add-in bản cũ
         self.assertEqual(len(shown(messages=notes[:5], messageCount=5)), 5)
 
+    def test_commit_returns_handles_of_new_entities_in_order(self) -> None:
+        two = {"createdIds": ["1F", "A"], "createdCount": 2}
+        self.assertEqual(cad_write._created(two), "\nhandle mới: 1F,A")
+        many = cad_write._created({"createdIds": [f"{i:X}" for i in range(1, 2001)], "createdCount": 5000})
+        self.assertEqual(many.count(","), cad_write.MAX_CREATED_SHOWN - 1)
+        self.assertIn("còn 4000 handle chưa hiện", many)
+        self.assertEqual(cad_write._created({}), "")
+        wrong: list[Any] = [[], None, "1F"]
+        for value in wrong:
+            self.assertEqual(cad_write._created({"createdIds": value}), "")
+
     async def test_events_are_logged(self) -> None:
         token = await self.preview()
         await self.call(self.writer, "cad_commit", {"app": "autocad", "preview_token": token})
