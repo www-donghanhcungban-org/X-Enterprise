@@ -43,10 +43,28 @@ public class HttpTests
     public void Browser_like_requests_are_refused(string? origin, string? fetchSite) =>
         Assert.Equal(403, Status(origin: origin, fetchSite: fetchSite));
 
+    /// <summary>Từng đường dẫn một, nhất là đường ghi: bỏ phép kiểm ở riêng một đường thì phải có bài đỏ.</summary>
+    [Theory]
+    [InlineData("GET", "/tools")]
+    [InlineData("POST", "/query")]
+    [InlineData("POST", "/execute")]
+    public void Every_path_checks_browser_host_and_token(string method, string path)
+    {
+        Assert.Null(Status(method, path));
+        Assert.Equal(401, Status(method, path, authorization: null));
+        Assert.Equal(401, Status(method, path, authorization: "Bearer sai"));
+        Assert.Equal(403, Status(method, path, origin: "https://evil.example"));
+        Assert.Equal(421, Status(method, path, host: "evil.example"));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("127.0.0.1")]
     [InlineData("127.0.0.1:1")]
+    [InlineData("127.0.0.1:87760")]
+    [InlineData("localhost")]
+    [InlineData("localhost:1")]
+    [InlineData("evil.localhost:8776")]
     [InlineData("evil.example:8776")]
     [InlineData("127.0.0.1.evil.example:8776")]
     public void Foreign_hosts_are_refused(string? host) => Assert.Equal(421, Status(host: host));

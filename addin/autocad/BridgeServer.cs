@@ -117,8 +117,9 @@ public sealed class BridgeServer(MainThread main) : IDisposable
         var request = context.Request;
         var path = request.Url?.AbsolutePath ?? "/";
         if (PureHttp.Refuse(
-                request.HttpMethod, path, request.Headers["Origin"], request.Headers["Sec-Fetch-Site"], request.Headers["Host"],
-                request.Headers["Authorization"], request.ContentType, request.ContentLength64, _port, _token) is var (status, error))
+                method: request.HttpMethod, path: path, origin: request.Headers["Origin"], fetchSite: request.Headers["Sec-Fetch-Site"],
+                host: request.Headers["Host"], authorization: request.Headers["Authorization"], contentType: request.ContentType,
+                contentLength: request.ContentLength64, port: _port, token: _token) is var (status, error))
         {
             TryWrite(context, status, new JsonObject { ["error"] = error });
             return;
@@ -135,8 +136,11 @@ public sealed class BridgeServer(MainThread main) : IDisposable
             case "/query":
                 await HandleQuery(context);
                 break;
-            default:
+            case "/execute":
                 await HandleExecute(context);
+                break;
+            default: // Refuse chỉ cho bốn đường trên đi qua; đường mới quên nối ở đây không được rơi vào lệnh ghi
+                TryWrite(context, 404, new JsonObject { ["error"] = "Không có đường dẫn này" });
                 break;
         }
     }
