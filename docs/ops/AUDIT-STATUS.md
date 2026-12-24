@@ -6,19 +6,19 @@
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 3c16354 | 2026-12-24 | ranh giới hub, launcher và cầu CAD |
-| 2 | SEC | Bảo mật | rút gọn | 3c16354 | 2026-12-24 | quyền ghi, DPAPI và gỡ cài đặt |
-| 3 | CODE | Chất lượng mã | rút gọn | 3c16354 | 2026-12-24 | so khớp mã và Unicode |
-| 4 | TEST | Kiểm thử | rút gọn | 3c16354 | 2026-12-24 | hồi quy hub, launcher, Office, C# |
-| 5 | PERF | Hiệu năng | rút gọn | 3c16354 | 2026-12-24 | launcher.bench_routes trong cổng, chưa đo tải |
-| 6 | A11Y | A11y & UX | rút gọn | 3c16354 | 2026-12-24 | bài tự động về tên nút và bàn phím của desktop, chưa thử trình đọc màn hình |
-| 7 | DEP | Phụ thuộc | rút gọn | 3c16354 | 2026-12-24 | hash Python nhúng, thiếu khoá toàn cây |
-| 8 | CI | CI/CD | rút gọn | 3c16354 | 2026-12-24 | sáu kiểm tra bắt buộc và cấu hình CI |
-| 9 | DOC | Tài liệu | rút gọn | 3c16354 | 2026-12-24 | hướng dẫn nâng cấp, giới hạn CAD |
-| 10 | DATA | Dữ liệu | rút gọn | 3c16354 | 2026-12-24 | phát lại, sao lưu và chuẩn hoá |
-| 11 | CFG | Cấu hình & bí mật | rút gọn | 3c16354 | 2026-12-24 | chế độ cài thử và bí mật lúc chạy |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 3c16354 | 2026-12-24 | đối chiếu phiên bản hub và add-in |
-| 13 | HAR | Harness & quy trình agent | rút gọn | 3c16354 | 2026-12-24 | rà phần dự án; chưa so .xtemplates/scripts với bản phát hành gốc |
+| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | bdb8e5e | 2026-12-24 | ranh giới hub, launcher và cầu CAD |
+| 2 | SEC | Bảo mật | rút gọn | bdb8e5e | 2026-12-24 | quyền ghi, DPAPI và gỡ cài đặt |
+| 3 | CODE | Chất lượng mã | rút gọn | bdb8e5e | 2026-12-24 | so khớp mã và Unicode |
+| 4 | TEST | Kiểm thử | rút gọn | bdb8e5e | 2026-12-24 | hồi quy hub, launcher, Office, C# |
+| 5 | PERF | Hiệu năng | rút gọn | bdb8e5e | 2026-12-24 | launcher.bench_routes trong cổng, chưa đo tải |
+| 6 | A11Y | A11y & UX | rút gọn | bdb8e5e | 2026-12-24 | bài tự động về tên nút và bàn phím của desktop, chưa thử trình đọc màn hình |
+| 7 | DEP | Phụ thuộc | rút gọn | bdb8e5e | 2026-12-24 | hash Python nhúng, thiếu khoá toàn cây |
+| 8 | CI | CI/CD | rút gọn | bdb8e5e | 2026-12-24 | sáu kiểm tra bắt buộc và cấu hình CI |
+| 9 | DOC | Tài liệu | rút gọn | bdb8e5e | 2026-12-24 | hướng dẫn nâng cấp, giới hạn CAD |
+| 10 | DATA | Dữ liệu | rút gọn | bdb8e5e | 2026-12-24 | phát lại, sao lưu và chuẩn hoá |
+| 11 | CFG | Cấu hình & bí mật | rút gọn | bdb8e5e | 2026-12-24 | chế độ cài thử và bí mật lúc chạy |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | bdb8e5e | 2026-12-24 | đối chiếu phiên bản hub và add-in |
+| 13 | HAR | Harness & quy trình agent | rút gọn | bdb8e5e | 2026-12-24 | rà phần dự án; chưa so .xtemplates/scripts với bản phát hành gốc |
 
 ## Phát hiện
 
