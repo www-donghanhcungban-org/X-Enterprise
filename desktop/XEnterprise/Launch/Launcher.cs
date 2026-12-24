@@ -178,24 +178,31 @@ public sealed partial class SystemLauncher : ILauncher
 
     [GeneratedRegex(@"\x1B\[[0-9;?]*[@-~]")]
     private static partial Regex Colour { get; }
+    /// <summary>PowerShell báo thiếu lệnh bằng hai dòng, tên lệnh chỉ có ở dòng đầu.</summary>
+    [GeneratedRegex(@"^The term '(.+)' is not recognized.*\nCheck the spelling.*\z", RegexOptions.Multiline)]
+    private static partial Regex MissingCommand { get; }
 
     public async Task StartQwenAsync(LocalTool qwen)
     {
         string script = Path.Combine(qwen.Folder, LocalTools.QwenScript);
         LocalFiles.Writable(script);
         // Chạy bằng -File thì PowerShell in theo bảng mã cũ của Windows và chữ tiếng Việt thành dấu hỏi.
-        string command = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; & " + PowerShellText(script) + " Max; if($?){exit 0}else{exit 1}";
+        string command = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; try{& " + PowerShellText(script) + " Max; if($?){exit 0}}catch{Write-Host $_}; exit 1";
         try
         {
             // Không có hạn chờ: dừng giữa lúc nạp thì thiết lập GPU mà AI.ps1 đã đổi không được trả lại.
             var (code, output, error) = await HiddenProcess.FinishAsync(new(qwen.Program, ["-NoProfile", "-Command", command])
                 { WorkingDirectory = qwen.Folder, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 });
-            // AI.ps1 in lý do ở dòng cuối của đầu ra thường. Không chạy nổi tập lệnh thì PowerShell báo ở luồng lỗi.
-            if (code != 0) throw new LaunchProblem(Last(output) ?? Last(error) ?? LocalTools.QwenScript + " dừng với mã " + code + ".");
+            // Lý do ở cuối đầu ra thường, do AI.ps1 hoặc đoạn catch ở trên in. Luồng lỗi chỉ dùng khi PowerShell không in được gì.
+            if (code != 0) throw new LaunchProblem(Reason(output) ?? Reason(error) ?? LocalTools.QwenScript + " dừng với mã " + code + ".");
         }
         catch (Win32Exception ex) { throw new LaunchProblem("Chưa chạy được PowerShell 7. " + ex.Message); }
 
-        static string? Last(string[] lines) => lines.Select(line => Colour.Replace(line, "").Trim()).LastOrDefault(line => line.Length > 0);
+        static string? Reason(string[] lines)
+        {
+            string[] said = [.. lines.Select(line => Colour.Replace(line, "").Trim()).Where(line => line.Length > 0)];
+            return MissingCommand.Match(string.Join('\n', said)) is { Success: true } missing ? "Máy chưa có " + missing.Groups[1].Value + "." : said.LastOrDefault();
+        }
     }
 
     public void EditServers()

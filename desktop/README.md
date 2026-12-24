@@ -64,7 +64,7 @@ Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để �
 - Xoá nhầm hội thoại thì bấm Hoàn tác, tệp đã lưu cũng trở lại kể cả khi đang tắt lưu hội thoại.
 - Khi Cài đặt hoặc Phím tắt đang mở, Ctrl+K, Ctrl+M và Ctrl+R không có tác dụng.
 - Bấm một thẻ gợi ý khi đã có chữ trong ô thì mẫu bao quanh chữ đó, con trỏ đứng ở chỗ cần dán.
-- **Khởi động Qwen 9B** mở LM Studio, bật máy chủ và nạp model mà không hiện cửa sổ nào. Nút có ở khung hướng dẫn, ở dòng báo trên ô soạn, trong bảng chọn model, và là lệnh `/khoidong`. Xong thì ứng dụng tự nối và chọn Qwen 9B. Không được thì câu lỗi của `AI.ps1` ở lại cho tới lần thử sau hoặc khi bạn gửi câu hỏi.
+- **Khởi động Qwen 9B** mở LM Studio, bật máy chủ và nạp model mà không hiện cửa sổ nào. Nút có ở khung hướng dẫn, ở dòng báo trên ô soạn, trong bảng chọn model, và là lệnh `/khoidong`. Xong thì ứng dụng tự nối và chọn Qwen 9B. Không được thì câu lỗi của `AI.ps1` ở lại cho tới lần thử sau, khi bạn gửi câu hỏi, hoặc khi Qwen 9B đã được nạp bằng cách khác, ví dụ lối tắt START AI.
   - Nút chỉ hiện khi chưa nối được hoặc chưa có model, địa chỉ đang đặt là `127.0.0.1:1234` và máy đủ các tệp của mục **Qwen** ở trang X-Launch (`LocalAI9B\AI.ps1`, model, công tắc 9B, PowerShell 7).
   - Ứng dụng không bao giờ dừng `AI.ps1` giữa chừng, kể cả khi bạn đóng cửa sổ, để thiết lập GPU không bị bỏ dở. Đóng cửa sổ trước khi máy chủ mở xong thì lượt đó có thể không nạp được model.
 - Chưa gửi được thì lý do hiện cạnh nút Gửi. Chọn model chưa nạp thì câu trả lời đầu ghi rõ đang nạp.

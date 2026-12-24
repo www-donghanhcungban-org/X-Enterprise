@@ -130,6 +130,52 @@ public class StartQwenTests
         await Host.Until(() => !host.Model.IsStarting);
     }, prepare: Offline);
 
+    [Fact]
+    public Task Coming_back_from_another_address_does_not_keep_its_models() => Host.Run(async host =>
+    {
+        host.Click(Assert.Single(Buttons(host, Start)));
+        host.Chat.Problem = null;
+        host.Model.Options.Server = "http://127.0.0.1:4321";
+        await Host.Until(() => host.Model.IsOnline);
+        // Địa chỉ kia trả lời chậm hơn lúc đổi về thì câu trả lời của nó cũng bị bỏ.
+        var slow = host.Chat.Gate = new();
+        var late = host.Model.RefreshModelsAsync();
+        host.Model.Options.Server = LmStudioClient.DefaultServer;
+        slow.SetResult();
+        await late;
+        host.Type("mootj");
+        host.Press(Key.Enter);
+        Assert.False(host.Model.IsOnline);
+        Assert.Null(host.Model.Model);
+        Assert.Empty(host.Chat.Requests);
+        host.Launcher.Gate!.SetResult();
+        await Host.Until(() => host.Model.IsOnline);
+    }, prepare: Offline);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task It_is_starting_until_the_model_list_has_answered(bool addressChanged) => Host.Run(async host =>
+    {
+        host.Click(Assert.Single(Buttons(host, Start)));
+        host.Chat.Problem = null;
+        host.Chat.Gate = new();
+        host.Launcher.Gate!.SetResult();
+        for (int i = 0; i < 10; i++) { await Task.Delay(10); Host.Settle(); }
+        if (addressChanged)
+        {
+            host.Model.Options.Server = "http://127.0.0.1:4321";
+            host.Model.Options.Server = LmStudioClient.DefaultServer;
+            Host.Settle();
+        }
+        Assert.Empty(Buttons(host, Start));
+        Assert.False(Assert.Single(Buttons(host, Starting)).IsEffectivelyEnabled);
+        host.Chat.Gate.SetResult();
+        await Host.Until(() => !host.Model.IsStarting);
+        Assert.True(host.Model.IsOnline);
+        Assert.Equal(1, host.Launcher.Starts);
+    }, prepare: Offline);
+
     // ---- Khi xong ----
 
     [Fact]
@@ -176,6 +222,42 @@ public class StartQwenTests
         Assert.Equal(2, host.Launcher.Starts);
         host.Launcher.Gate.SetResult();
         await Host.Until(() => !host.Model.IsStarting);
+    }, prepare: Offline);
+
+    [Fact]
+    public Task A_failure_ends_when_the_model_was_loaded_another_way() => Host.Run(async host =>
+    {
+        // START AI đang chạy ở cửa sổ khác. Bấm lại sau khi nó xong thì model đang chạy tốt bị gỡ ra nạp lại.
+        const string busy = "Đang đổi chế độ. Hãy đợi.";
+        host.Launcher.Problem = busy;
+        host.Click(Assert.Single(Buttons(host, Start)));
+        host.Launcher.Gate!.SetResult();
+        await Host.Until(() => !host.Model.IsStarting);
+        Assert.True(Shows(host, busy));
+        host.Chat.Problem = null;
+        host.Chat.Models[0] = new(LocalTools.QwenModel, "Qwen3.5 9B", "9B", true);
+        await host.Model.RefreshModelsAsync();
+        Host.Settle();
+        Assert.False(Shows(host, busy));
+        Assert.Empty(Buttons(host, Start));
+        Assert.Equal(LocalTools.QwenModel, host.Model.Model!.Id);
+    }, prepare: host =>
+    {
+        Offline(host);
+        new Storage(host.Folder).Save(new Settings { Model = "Gemma 4 26B A4B", ModelId = "gemma-b" });
+    });
+
+    [Fact]
+    public Task Sending_to_another_model_after_a_failure_keeps_that_model() => Host.Run(async host =>
+    {
+        host.Launcher.Problem = Memory;
+        host.Click(Assert.Single(Buttons(host, Start)));
+        host.Chat.Problem = null;
+        host.Launcher.Gate!.SetResult();
+        await Ask(host);
+        host.Chat.Models.Add(new(LocalTools.QwenModel, "Qwen3.5 9B", "9B", true));
+        await host.Model.RefreshModelsAsync();
+        Assert.Equal("qwen-a", host.Model.Model!.Id);
     }, prepare: Offline);
 
     [Fact]
@@ -291,6 +373,16 @@ public class StartQwenTests
     public Task The_last_line_of_a_failed_script_is_the_reason_without_colour_codes() => Script(
         "Write-Host 'GPU preferences: Max.'\n[Console]::Error.WriteLine('chi tiết của node')\nWrite-Host \"$([char]27)[31mĐang đổi chế độ. Hãy đợi.$([char]27)[0m\" -ForegroundColor Red\nexit 1", async (tool, _) =>
         Assert.Equal("Đang đổi chế độ. Hãy đợi.", (await Assert.ThrowsAsync<LaunchProblem>(() => new SystemLauncher().StartQwenAsync(tool))).Message));
+
+    [Fact]
+    public Task A_missing_command_is_named() => Script(
+        "$ErrorActionPreference='Stop'\ntry { xe-khong-co load 1 | Out-Null } catch { Write-Host $_ -ForegroundColor Red; exit 1 }", async (tool, _) =>
+        Assert.Equal("Máy chưa có xe-khong-co.", (await Assert.ThrowsAsync<LaunchProblem>(() => new SystemLauncher().StartQwenAsync(tool))).Message));
+
+    [Fact]
+    public Task An_error_while_cleaning_up_is_the_reason_too() => Script(
+        "$ErrorActionPreference='Stop'\ntry { Write-Host 'GPU preferences: Max.'; throw 'Nạp model thất bại.' } catch { throw 'Không trả lại được thiết lập GPU.' }", async (tool, _) =>
+        Assert.Equal("Không trả lại được thiết lập GPU.", (await Assert.ThrowsAsync<LaunchProblem>(() => new SystemLauncher().StartQwenAsync(tool))).Message));
 
     [Fact]
     public Task A_script_that_cannot_be_read_is_an_error_too() => Script("if(", async (tool, _) =>

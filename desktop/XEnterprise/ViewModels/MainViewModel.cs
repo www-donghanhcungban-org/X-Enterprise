@@ -336,13 +336,20 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task RefreshModelsAsync()
     {
         // Máy chủ mở trước khi nạp xong. Nối lúc này thì câu hỏi gửi sớm làm LM Studio nạp thêm một model nữa.
-        if (IsStarting && LocalTools.IsQwenServer(settings.Server)) return;
+        if (IsStarting && LocalTools.IsQwenServer(settings.Server)) Disconnect();
+        else await LoadModelsAsync();
+    }
+
+    /// <summary>Trả về false khi câu trả lời bị bỏ vì đã có yêu cầu mới hơn hoặc địa chỉ đã đổi.</summary>
+    async Task<bool> LoadModelsAsync()
+    {
         // Yêu cầu mới nhất thắng khi đổi địa chỉ giữa lúc đang hỏi địa chỉ cũ.
         int number = ++refreshing;
+        string server = settings.Server;
         try
         {
-            var found = await client.ListModelsAsync(settings.Server, CancellationToken.None);
-            if (number != refreshing) return;
+            var found = await client.ListModelsAsync(server, CancellationToken.None);
+            if (number != refreshing || server != settings.Server) return false;
             var started = found.FirstOrDefault(m => m.Id == wanted);
             var chosen = started ?? Same(found, Model ?? new(settings.ModelId ?? "", settings.Model ?? "", settings.ModelDetail ?? "", null))
                 ?? found.FirstOrDefault(m => m.IsLoaded) ?? found.FirstOrDefault();
@@ -352,13 +359,17 @@ public sealed partial class MainViewModel : ObservableObject
                 foreach (var model in found) Models.Add(model);
             }
             Model = chosen;
-            if (started is not null) Remember(started);
+            if (started is not null)
+            {
+                StartProblem = null;
+                Remember(started);
+            }
             LinkProblem = "";
             Link = found.Count > 0 ? Link.Online : Link.NoModel;
         }
         catch (ChatException ex)
         {
-            if (number != refreshing) return;
+            if (number != refreshing || server != settings.Server) return false;
             Models.Clear();
             Model = null;
             LinkProblem = ex.Message;
@@ -369,13 +380,23 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(HasStart));
         OnPropertyChanged(nameof(LinkLabel));
         NotifySend();
+        return true;
+    }
+
+    /// <summary>Chưa cho gửi tới khi có danh sách model mới.</summary>
+    void Disconnect()
+    {
+        Models.Clear();
+        Model = null;
+        if (IsOnline) Link = Link.NoModel;
+        NotifySend();
     }
 
     // ---- Khởi động Qwen 9B ----
 
     const string StartCommand = "/khoidong";
     LocalTool? qwen;
-    // Model vừa được nạp theo yêu cầu, chọn nó ngay khi thấy trong danh sách.
+    // Model người dùng vừa đòi, chọn nó ngay khi thấy trong danh sách, kể cả khi nó được nạp bằng đường khác.
     string? wanted;
 
     [ObservableProperty]
@@ -403,28 +424,23 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task StartQwenAsync()
     {
         if (IsStarting || !HasStart || qwen is not { } tool) return;
-        // Bỏ câu trả lời của lần hỏi danh sách đang dở, và chưa cho gửi tới khi nạp xong.
+        // Bỏ câu trả lời của lần hỏi danh sách đang dở.
         refreshing++;
-        Models.Clear();
-        Model = null;
-        if (IsOnline) Link = Link.NoModel;
         IsStarting = true;
         StartProblem = null;
         IsModelMenuOpen = false;
-        NotifySend();
+        Disconnect();
         FocusComposer?.Invoke();
         try
         {
-            await launcher.StartQwenAsync(tool);
+            try { await launcher.StartQwenAsync(tool); }
+            catch (LaunchProblem ex) { StartProblem = ex.Message; }
             wanted = LocalTools.QwenModel;
-        }
-        catch (LaunchProblem ex)
-        {
-            StartProblem = ex.Message;
-            if (!IsChat) ShowToast("Chưa khởi động được Qwen 9B. " + ex.Message, "Xem", () => ShowPage(AppPage.Chat));
+            // Còn tính là đang khởi động tới khi có danh sách, để không ai bấm thêm lần nữa. Đổi địa chỉ rồi đổi về thì hỏi lại.
+            while (!await LoadModelsAsync() && LocalTools.IsQwenServer(settings.Server)) { }
         }
         finally { IsStarting = false; }
-        await RefreshModelsAsync();
+        if (StartProblem is { } problem && !IsChat) ShowToast("Chưa khởi động được Qwen 9B. " + problem, "Xem", () => ShowPage(AppPage.Chat));
     }
 
     /// <summary>Tìm lại một model. Hai bản có thể trùng tên, trùng cả mô tả, còn mã thì có thể đổi khi model được nạp.</summary>
@@ -474,7 +490,7 @@ public sealed partial class MainViewModel : ObservableObject
         var chat = Current;
         string text = chat.Draft;
         chat.Draft = "";
-        StartProblem = null;
+        StartProblem = wanted = null;
         await chat.SendAsync(text, settings.Server, model, settings.Instructions);
         AfterAnswer(model, chat.Messages.LastOrDefault() is { HasNotice: true });
     }

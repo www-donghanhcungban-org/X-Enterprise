@@ -40,9 +40,14 @@ sealed class FakeChat : IChatClient
     public List<string> RequestedModels { get; } = [];
     public Channel<ChatChunk> Answer { get; private set; } = Channel.CreateUnbounded<ChatChunk>();
 
-    public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(string server, CancellationToken cancel) =>
-        Problem is null ? Task.FromResult<IReadOnlyList<ModelInfo>>([.. Models])
-            : Task.FromException<IReadOnlyList<ModelInfo>>(new ChatException(Problem) { Unreachable = Unreachable });
+    /// <summary>Đặt vào để danh sách model chỉ trả lời khi bài kiểm cho phép.</summary>
+    public TaskCompletionSource? Gate { get; set; }
+
+    public async Task<IReadOnlyList<ModelInfo>> ListModelsAsync(string server, CancellationToken cancel)
+    {
+        if (Gate is { } gate) await gate.Task;
+        return Problem is null ? [.. Models] : throw new ChatException(Problem) { Unreachable = Unreachable };
+    }
 
     public async IAsyncEnumerable<ChatChunk> ChatAsync(string server, string model, IReadOnlyList<ChatTurn> turns,
         [EnumeratorCancellation] CancellationToken cancel)
