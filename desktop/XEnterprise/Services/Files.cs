@@ -134,7 +134,8 @@ public static class FileText
     }
 
     /// <summary>
-    /// Windows cắt mọi dấu chấm và dấu cách ở cuối đường dẫn, và một dấu chấm lẻ ở cuối mỗi cấp bên trong.
+    /// Windows cắt dấu chấm và dấu cách ở cuối tên. Path.GetFullPath bỏ qua vài kiểu ở cấp bên trong,
+    /// nhưng bộ chép, chuyển, xoá của Windows thì cắt ở mọi cấp, nên cấp nào cũng tính.
     /// Tên như vậy chỉ do Linux hoặc công cụ khác tạo ra, và mọi lệnh nhắm vào nó sẽ rơi vào mục có tên đã cắt.
     /// </summary>
     internal static bool IsShortened(string path)
@@ -143,9 +144,7 @@ public static class FileText
         string[] parts = path.Split('\\', '/');
         // Tên máy chủ và tên chia sẻ thì Windows giữ nguyên, ví dụ “\\nas.local.\du-an”.
         if (parts is ["", "", ..]) parts = parts[Math.Min(4, parts.Length)..];
-        if (parts.Length == 0) return false;
-        return parts[^1] is not ("." or "..") && parts[^1].EndsWith('.') || parts[^1].EndsWith(' ')
-            || parts[..^1].Any(part => part != "." && part.EndsWith('.') && !part.EndsWith("..", StringComparison.Ordinal));
+        return parts.Any(part => part is not ("." or "..") && (part.EndsWith('.') || part.EndsWith(' ')));
     }
 
     /// <summary>Câu báo sau khi xoá: nói đúng là còn lấy lại được hay không.</summary>

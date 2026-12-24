@@ -528,16 +528,22 @@ public sealed partial class FolderPane : UserControl
         if (model is null || Tab is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
         // Clipboard bận thì phải chờ. Đổi khung hay đổi thư mục trong lúc đó, tệp vẫn vào nơi vừa nhấn Dán.
         string folder = Tab.Path;
+        string[] moved = [];
         await Guard(async () =>
         {
             string[] paths = await FilesIn(clipboard);
             if (paths.Length == 0) { model.Say("Clipboard chưa có tệp nào."); return; }
             bool move = await IsCut(clipboard);
+            if (await model.PasteAsync(paths, folder, move) && move) moved = paths;
+        });
+        if (moved.Length == 0) return;
+        // Tệp đã chuyển xong. Clipboard bận lúc dọn thì bỏ qua, không để lời báo bận che mất “Đã chuyển… Hoàn tác”.
+        await ClipboardGuard.RunAsync(async () =>
+        {
             // Tệp lớn chuyển lâu. Trong lúc đó người dùng có thể đã sao chép thứ khác, nên chỉ xoá khi vẫn là lần cắt vừa dán.
             // Tệp đã chuyển đi rồi thì clipboard có thể không đọc ra tên nào nữa.
-            if (await model.PasteAsync(paths, folder, move) && move && await IsCut(clipboard) && !(await FilesIn(clipboard)).Except(paths).Any())
-                await clipboard.ClearAsync();
-        });
+            if (await IsCut(clipboard) && !(await FilesIn(clipboard)).Except(moved).Any()) await clipboard.ClearAsync();
+        }, null);
     }
 
     static async Task<string[]> FilesIn(IClipboard clipboard) =>

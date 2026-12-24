@@ -8,7 +8,8 @@ namespace XEnterprise.Services;
 /// <summary>Mở ứng dụng lần nữa thì gọi cửa sổ đang có lên. Hai cửa sổ cùng ghi một tệp cài đặt sẽ ghi đè nhau.</summary>
 static partial class SingleWindow
 {
-    static Mutex? held;
+    /// <summary>Giữ tới khi tiến trình thoát.</summary>
+    static readonly System.Collections.Concurrent.ConcurrentBag<Mutex> held = [];
 
     /// <summary>Mỗi thư mục dữ liệu một cửa sổ, nên bản thử với dữ liệu riêng vẫn mở được bên cạnh.</summary>
     public static string Name => "X-Explorer-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(Storage.DefaultFolder).ToLowerInvariant())))[..16];
@@ -33,7 +34,12 @@ static partial class SingleWindow
         {
             var mutex = new Mutex(false, @"Local\" + name, out bool first);
             if (!first && Answered(name, page)) { mutex.Dispose(); return true; }
-            held = mutex;
+            held.Add(mutex);
+            if (first) return false;
+            // Tiến trình cũ không trả lời mà người dùng bấm mở vài lần: chỉ một bên được mở, bên kia hỏi lại bên vừa mở.
+            var next = new Mutex(false, @"Local\" + name + "-moi", out bool alone);
+            if (!alone && Answered(name, page)) { next.Dispose(); return true; }
+            held.Add(next);
             return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }

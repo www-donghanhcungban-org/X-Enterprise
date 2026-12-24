@@ -875,14 +875,14 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     /// </summary>
     internal Action LetGo(string folder)
     {
-        FolderTab[] paused = [.. Tabs.Where(tab => tab.IsShown && tab.IsIn(folder))];
+        FolderTab[] paused = [.. Tabs.Where(tab => tab.IsIn(folder))]; // cả tab ẩn: người dùng có thể mở nó ra giữa chừng
         foreach (var tab in paused) tab.Paused = true;
         return () =>
         {
             foreach (var tab in paused)
             {
                 tab.Paused = false;
-                _ = tab.RefreshAsync();
+                if (tab.IsShown) _ = tab.RefreshAsync();
             }
         };
     }

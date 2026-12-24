@@ -430,6 +430,26 @@ public class ContrastTests
         await listening;
     }
 
+    /// <summary>Tiến trình cũ còn chờ chép mà người dùng bấm mở hai lần liền: chỉ được ra một cửa sổ.</summary>
+    [Fact]
+    public async Task Two_quick_starts_beside_a_leaving_window_open_only_one()
+    {
+        string name = "X-Explorer-bai-" + Guid.NewGuid().ToString("N")[..8];
+        List<string> asked = [];
+        using var stop = new CancellationTokenSource();
+        using (new Mutex(false, @"Local\" + name))
+        {
+            Task<bool>[] starts = [.. new[] { "a", "b" }.Select(page => Task.Run(() => SingleWindow.Hand(name, page), TestContext.Current.CancellationToken))];
+            var winner = await Task.WhenAny(starts);
+            Assert.False(await winner);
+            Task listening = SingleWindow.ListenAsync(name, asked.Add, stop.Token);
+            Assert.True(await starts.Single(start => start != winner));
+            Assert.Single(asked);
+            stop.Cancel();
+            await listening;
+        }
+    }
+
     /// <summary>Luồng giao diện đã dừng thì việc hẹn lại không bao giờ chạy, nên ống phải đóng mà không cần nó.</summary>
     [Fact]
     public async Task A_window_that_stopped_listening_frees_the_pipe_at_once()

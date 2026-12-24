@@ -1496,8 +1496,9 @@ public class FilesTests
     [InlineData(@"C:\a\b...", true)]
     [InlineData(@"C:\a\b ", true)]
     [InlineData(@"C:\a.\b", true)]
-    [InlineData(@"C:\a \b", false)]
-    [InlineData(@"C:\a..\b", false)]
+    [InlineData(@"C:\a \b", true)]
+    [InlineData(@"C:\a..\b", true)]
+    [InlineData(@"C:\a\..\b", false)]
     [InlineData(@"\\may\chung\a.", true)]
     [InlineData(@"\\nas.local.\du-an", false)]
     [InlineData(@"\\nas.local.\du-an\x", false)]
@@ -1508,8 +1509,31 @@ public class FilesTests
     public void Names_windows_would_shorten_are_known(string path, bool shortened)
     {
         Assert.Equal(shortened, FileText.IsShortened(path));
-        // Đúng như chính Windows sẽ làm.
-        if (OperatingSystem.IsWindows()) Assert.Equal(shortened, Path.GetFullPath(path) != path);
+        // Chính .NET đã cắt thì chốt phải biết. Bộ chép tệp của Windows còn cắt nhiều hơn, xem bài dưới.
+        if (OperatingSystem.IsWindows() && !path.Contains(@"\..\") && Path.GetFullPath(path) != path) Assert.True(shortened);
+    }
+
+    /// <summary>Tệp nằm trong thư mục “muc ” từng bị nhầm với tệp cùng tên trong thư mục “muc” nằm cạnh.</summary>
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("..")]
+    public async Task A_file_inside_a_folder_windows_would_shorten_is_left_alone(string tail)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Bộ chép tệp của Windows");
+        string root = Seed(), raw = @"\\?\" + root + @"\";
+        try
+        {
+            Directory.CreateDirectory(raw + "muc");
+            Directory.CreateDirectory(raw + "muc" + tail);
+            File.WriteAllText(raw + @"muc\x.txt", "nằm cạnh");
+            File.WriteAllText(raw + "muc" + tail + @"\x.txt", "đang chọn");
+            string target = Path.Combine(root, "Hồ sơ");
+            foreach (bool move in new[] { false, true })
+                await Assert.ThrowsAsync<FileProblem>(() => new LocalFiles().TransferAsync([Path.Combine(root, "muc" + tail, "x.txt")], target, move, 0));
+            Assert.False(File.Exists(Path.Combine(target, "x.txt")));
+            Assert.Equal("nằm cạnh", File.ReadAllText(raw + @"muc\x.txt"));
+        }
+        finally { Directory.Delete(raw, true); }
     }
 
     [Fact]
