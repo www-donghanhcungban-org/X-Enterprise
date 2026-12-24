@@ -1,18 +1,18 @@
 # GO/NO-GO — X-MCP · phát hành v0.5.0 · 2026-12-24
 
-> Commit ứng viên: `d1b8912` · Blueprint: `xt.py blueprint-status BLUEPRINT.md --strict --run` → exit 1 (MUST mở: 1, lệnh kiểm đỏ: 0, MUST tick không có lệnh kiểm: 10) · CI trên `d1b8912`: ci, codeql, dependency-audit, readme-smoke, secret-scan đều xanh
+> Commit ứng viên: `44dc126` · Blueprint: `xt.py blueprint-status BLUEPRINT.md --strict --run` → exit 1 (MUST mở: 1, lệnh kiểm đỏ: 0, MUST tick không có lệnh kiểm: 10) · CI trên `44dc126`: ci, codeql, dependency-audit, readme-smoke, secret-scan đều xanh
 > Người kiểm: agent (report-only) · Phạm vi: CLI, hub MCP, add-in AutoCAD, ứng dụng desktop Windows. Bỏ web và mobile (không có).
 
-subject: content f1711c3c7b032f38a134f9477f5678eaf7b680d920ea0ba948b5092e9680b208
+subject: content 2749b13b45ee38f5dc83a8de715b2d9a45f8990ff6a749b5cdbb290914f3bf46
 
 ## Việc đang chờ chủ dự án
 
 Kết luận hiện tại là **NO-GO**. Làm lần lượt:
 
-1. **Cài thử thật:** `C:\X-Enterprise\X-Enterprise-phat-hanh-050\.build\installer\XMCP-Setup-0.5.0.exe` (SHA-256 `61c2a4a2d122b1d4897e878fba9220f8beda7793bc68ae02fac060a4c21f731e`, dựng tại `6abc8e9`; tệp đóng gói không đổi tới `d1b8912`). Sao lưu dữ liệu X-MCP, đóng AutoCAD và X-Explorer trước. Bản cài này thay tác vụ `XMCP-Hub` đang chạy từ `X-Enterprise-hub` và add-in đang dùng.
-2. **Cho phép tạo tag `v0.5.0`.** `BASE-REPO-006` chỉ đạt khi tag có thật. Sau việc 1, nhắn agent tạo tag annotated; agent tick mục đó, chạy lại mọi Gate và lập lại `subject` ở trên. Lúc đó mới ký mục 5.
+1. **Thử add-in trong AutoCAD:** mở một bản sao bản vẽ rồi nhắn agent thử các lệnh đọc.
+2. **Cho phép tạo tag `v0.5.0`.** `BASE-REPO-006` chỉ đạt khi tag có thật. Nhắn agent tạo tag annotated; agent tick mục đó, chạy lại mọi Gate và lập lại `subject` ở trên. Lúc đó mới ký mục 5.
 
-Đã xong: ngoại lệ `torch` high (CVE-2026-24747) tới 2027-01-24 do chủ dự án duyệt ngày 2026-12-24 (#145); chủ dự án đã thêm `audit`, `new-dependencies`, `readme-smoke`, `test-desktop-windows` vào kiểm tra bắt buộc của `main` (#147).
+Đã cài thật trên máy chủ dự án ngày 2026-12-24, bản dựng từ `6abc8e9`: lần đầu bộ cài dùng lại thư mục của một bản cài thử cũ trong `%TEMP%`, cài lại vào `%LOCALAPPDATA%\XMCP` thì đúng chỗ. Agent kiểm sau đó: tác vụ `XMCP-Hub` chạy từ thư mục mới, không token nhận 401, 13 công cụ hub và 7 công cụ CAD, các công cụ đọc đã gọi trả `ok`, ứng dụng desktop (bản cài đầu) mở và đóng được cả hai trang. Lần cài đó lộ lỗi cài đè để lại gói cũ, đã sửa ở #149. Bộ cài của ứng viên: `.build\installer\XMCP-Setup-0.5.0.exe`, SHA-256 `8036edc2d028e2b44c8754385e99d4ce19bc737deac8f6c60e6e575c83d70303`.
 
 ## 1. Đếm
 
@@ -28,10 +28,10 @@ Dòng 20 chưa có kết quả nên không nằm trong bảng đếm.
 
 | # | Mức | Mục | Máy đã chạy: kết quả | Nhãn bằng chứng | Máy đã chạy: bằng chứng | Người đã đọc (tên · ngày) |
 |---|---|---|---|---|---|---|
-| 1 | BLOCKER | Dựng được từ checkout sạch, không lỗi kiểu hay lint | PASS | real-path | job `gate` trên `d1b8912`; `scripts/build-installer.py` ra `XMCP-Setup-0.5.0.exe`; cài với `/SKIPSYSTEM=1` vào thư mục tạm: exit 0, hub đã cài báo 0.5.0 đúng commit, yêu cầu không token nhận 401 | |
+| 1 | BLOCKER | Dựng được từ checkout sạch, không lỗi kiểu hay lint | PASS | real-path | job `gate` trên `44dc126`; `scripts/build-installer.py` ra `XMCP-Setup-0.5.0.exe`; với `/SKIPSYSTEM=1`: cài đè xoá gói cũ và giữ dữ liệu, đang có tiến trình dùng Python thì từ chối (exit 7) và không xoá gì | |
 | 2 | BLOCKER | Toàn bộ test xanh | PASS | real-path | `loop verify --all`: 5 Gate và 57 lệnh kiểm blueprint xanh; CI `ci` xanh | |
 | 3 | BLOCKER | Blueprint: 0 MUST mở | FAIL | real-path | còn `BASE-REPO-006` | |
-| 4 | BLOCKER | Không bí mật trong repo và lịch sử git | PASS | real-path | `secret-scan` trên `d1b8912` xanh | |
+| 4 | BLOCKER | Không bí mật trong repo và lịch sử git | PASS | real-path | `secret-scan` trên `44dc126` xanh | |
 | 5 | BLOCKER | Phụ thuộc: 0 lỗ hổng mức cao chưa xử lý; license trong allowlist | PASS | real-path | `torch` high có ngoại lệ CVE-2026-24747 tới 2027-01-24; cảnh báo vừa và thấp theo D-040; `dependency-audit` và bước `licenses` đạt | |
 | 6 | BLOCKER | Kiểm quyền phía server, có test vượt quyền | PASS | faithful-fixture | `tests.test_auth`, `tests.test_cad_write`, `HttpTests` (add-in) | |
 | 7 | BLOCKER | Threat model cho mối đe doạ mức cao | N/A | — | quy mô S, blueprint không đòi; chưa lập `docs/THREAT-MODEL.md` | |
@@ -47,16 +47,16 @@ Dòng 20 chưa có kết quả nên không nằm trong bảng đếm.
 | 17 | SHOULD | Tài liệu khớp mã | PASS | faithful-fixture | bài kiểm tài liệu trong `tests/`, nhóm DOC của sổ rà | |
 | 18 | BLOCKER | Đề xuất "Khi chạy thật" đã quyết | PASS | real-path | `release-check` hàng `prod_switch` | |
 | 19 | NICE | Rà mã và phụ thuộc thừa | N/A | — | chưa đo | |
-| 20 | SHOULD | Người dùng thử luồng chính trên ứng viên | — | real-path | bộ cài ở việc 1 | |
+| 20 | SHOULD | Người dùng thử luồng chính trên ứng viên | — | real-path | chủ dự án đã cài; luồng AutoCAD ở việc 1 | |
 
 ## 2b. Bằng chứng chưa chứng minh
 
 | Phạm vi | Vì sao chưa chứng minh | Kiểm thật khi nào / ai |
 |---|---|---|
-| Bộ cài: đăng ký tác vụ, chép add-in, nâng từ 0.4.0, gỡ | mới thử chế độ chỉ chép tệp | trước khi ký · chủ dự án |
-| Add-in trong AutoCAD có giao diện, `drawing_save` | chỉ thử bằng accoreconsole và bài thuần; HTTP thử với phần AutoCAD giả | khi cài thử thật |
+| Bộ cài: cài đè thật khi hub đang chạy (bản `44dc126`), nâng từ 0.4.0, gỡ | cài đè mới thử ở chế độ chỉ chép tệp; bước tắt hub, chờ và lọc tiến trình chưa chạy thật | lần cài kế · chủ dự án |
+| Add-in trong AutoCAD có giao diện, `drawing_save` | chỉ thử bằng accoreconsole và bài thuần; HTTP thử với phần AutoCAD giả | khi mở AutoCAD / ứng dụng · chủ dự án |
 | Revit; AutoCAD ngoài 2026 | không có host để thử | chưa hẹn |
-| Desktop với LM Studio, WSL, ổ mạng, USB thật | các bài đó tự bỏ qua ở CI | khi cài thử thật |
+| Desktop với LM Studio, WSL, ổ mạng, USB thật | các bài đó tự bỏ qua ở CI | khi mở AutoCAD / ứng dụng · chủ dự án |
 | `launcher/test_forward.py` chập chờn | ngày 2026-12-24 đỏ một lần vì đọc `nhan.txt` khi tiến trình con còn ghi, chạy lại thì đạt | sửa sau 0.5.0 |
 | Công cụ khung `.xtemplates/scripts` | chưa so với bản phát hành gốc | lần nâng khung kế |
 
