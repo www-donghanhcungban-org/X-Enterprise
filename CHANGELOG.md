@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 ### Added
 
 - Trang Trò chuyện có nút **Khởi động Qwen 9B** (hoặc lệnh `/khoidong`) ở mọi chỗ báo chưa nối được LM Studio hay chưa có model. Bấm là LM Studio được mở và model được nạp ngầm, xong thì tự nối và chọn đúng model. Không được thì hiện đúng lý do.
