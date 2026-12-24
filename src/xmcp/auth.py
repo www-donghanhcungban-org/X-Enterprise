@@ -63,6 +63,9 @@ def find_agent(store: Store, name: str) -> sqlite3.Row | None:
         "SELECT id, name FROM agent WHERE name IN (?1, ?2) ORDER BY name = ?1 DESC LIMIT 1",
         (name, _clean(name)),
     ).fetchone()
+    if row is None:  # tên lưu chưa chuẩn hoá mà gõ theo cách khác
+        rows = store.conn.execute("SELECT id, name FROM agent ORDER BY id")
+        row = next((r for r in rows if _clean(r["name"]) == _clean(name)), None)
     return row
 
 

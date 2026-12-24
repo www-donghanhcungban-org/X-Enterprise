@@ -83,7 +83,7 @@ def render(
     if he and he.strip().lower() not in [k.lower() for k in known]:
         raise KhoBlockError(f"he phải là một trong {', '.join(known)}")
     items = search(he=he, nhom=nhom, text=text)
-    if offset and offset >= len(items):
+    if offset > len(items):  # đúng cuối danh sách thì trả trang rỗng
         raise KhoBlockError(f"offset vượt danh sách ({len(items)} mục khớp)")
     page = items[offset : offset + limit]
     total = len(load_catalog()["danh_muc"])

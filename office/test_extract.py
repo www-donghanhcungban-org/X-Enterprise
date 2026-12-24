@@ -128,6 +128,15 @@ class ExtractionTests(unittest.TestCase):
         )
         self.assertEqual(self.word(f"<w:p><w:r><w:t>Ong</w:t>{either}</w:r></w:p>"), ["Ong", "DN50 20 m"])
 
+    def test_word_text_box_with_a_picture_only_fallback_keeps_its_text(self):
+        box = "<w:txbxContent><w:p><w:r><w:t>DN150 L=30 m</w:t></w:r></w:p></w:txbxContent>"
+        either = (
+            '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+            f'<mc:Choice Requires="wps"><w:drawing>{box}</w:drawing></mc:Choice>'
+            "<mc:Fallback><w:pict><w:binData/></w:pict></mc:Fallback></mc:AlternateContent>"
+        )
+        self.assertEqual(self.word(f"<w:p><w:r><w:t>Ong</w:t>{either}</w:r></w:p>"), ["Ong", "DN150 L=30 m"])
+
     def test_powerpoint_orders_slide_parts_numerically(self):
         def slide(value):
             return f'<a:p xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:t>{value}</a:t></a:p>'

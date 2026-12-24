@@ -239,6 +239,13 @@ class Store:
         db = Path(path)
         return Memory(db.parent / ("memory" if db.name == "hub.db" else db.name + ".memory"), agent)
 
+    def check_version(self) -> None:
+        """Gọi sau `StoreLock.share()`: lúc hạ khoá có một khe để hub mới hơn kịp nâng kho."""
+        found = self.version
+        if found != SCHEMA_VERSION:
+            self.close()
+            raise StoreError(f"kho vừa được bản xmcp khác nâng lên lược đồ {found}; hãy nâng xmcp")
+
     @property
     def version(self) -> int:
         return int(self.conn.execute("PRAGMA user_version").fetchone()[0])

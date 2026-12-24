@@ -58,6 +58,15 @@ class LogTest(unittest.TestCase):
         self.assertNotIn(token, line)
         self.assertEqual(len(json.loads(line)["exception.causes"]), 2)
 
+    def test_secrets_glued_to_other_characters_are_redacted(self) -> None:
+        """KeyError in khoá bằng repr, nên xuống dòng thành chữ n dính liền trước token."""
+        token = "xmcp_" + "Q" * 43
+        exc = KeyError(f"dòng 1\n{token}\nBearer abcdef1234567890")
+        record = logging.LogRecord("xmcp", logging.ERROR, __file__, 1, "lỗi", (), (KeyError, exc, None))
+        for text in (logs.JsonFormatter().format(record), logs.mask(f"token_{token} %20{token}")):
+            self.assertNotIn(token, text)
+            self.assertNotIn("abcdef1234567890", text)
+
     def test_log_injection_is_one_json_line(self) -> None:
         record = logging.LogRecord(
             "xmcp", logging.ERROR, __file__, 1, "vào\n[ERROR] fake\r\x1b[31m", (), None

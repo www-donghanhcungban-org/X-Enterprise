@@ -53,6 +53,7 @@ def main() -> None:
             store = Store.open(path, upgrade=lock.alone and not old_server)
             held.append(store)
             lock.share()
+            store.check_version()
             initialize(store)
             _serve(store, host, port, listener)
             return

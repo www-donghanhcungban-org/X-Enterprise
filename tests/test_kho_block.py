@@ -75,7 +75,9 @@ class KhoBlockDataTest(unittest.TestCase):
         for bad in (0, 101, True, "5"):
             with self.assertRaises(kho_block.KhoBlockError):
                 kho_block.render(limit=bad)  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
-        for bad_offset in (-1, True):
+        total = len(kho_block.search())
+        self.assertIn("hiện 0 từ", kho_block.render(offset=total))  # đọc từng trang tới khi rỗng
+        for bad_offset in (-1, True, total + 1):
             with self.assertRaises(kho_block.KhoBlockError):
                 kho_block.render(offset=bad_offset)
 

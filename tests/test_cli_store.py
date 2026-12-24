@@ -180,6 +180,24 @@ class CliStoreTest(unittest.TestCase):
             self.assertEqual(self.run_cli("serve")[0], 0)  # mọi hub đã tắt: được nâng lại
         self.assertTrue(seen[3])
 
+    def test_store_upgraded_while_the_lock_is_lowered_stops_the_hub(self) -> None:
+        share = StoreLock.share
+
+        def newer_hub_slips_in(lock: StoreLock) -> None:
+            share(lock)
+            with contextlib.closing(sqlite3.connect(self.db)) as db:
+                db.execute("PRAGMA user_version = 999")
+
+        with (
+            mock.patch("xmcp.cli._listen"),
+            mock.patch("xmcp.cli._serve") as serve,
+            mock.patch.object(StoreLock, "share", newer_hub_slips_in),
+        ):
+            code, _, err = self.run_cli("serve")
+        self.assertEqual(code, 2)
+        self.assertIn("lược đồ 999", err)
+        serve.assert_not_called()
+
     def test_store_lock_is_shared_by_hubs_and_freed_on_exit(self) -> None:
         first = StoreLock(self.db)
         self.assertTrue(first.alone)

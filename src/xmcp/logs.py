@@ -14,8 +14,9 @@ from typing import Any
 LOGGER = "xmcp"
 REDACTED = "[REDACTED]"
 _SECRET_KEY = re.compile(r"password|passwd|token|authorization|cookie|secret|key|credential", re.IGNORECASE)
-_SECRET_TEXT = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
-_TOKEN_TEXT = re.compile(r"\bxmcp_[A-Za-z0-9_-]{20,}")  # token của hub đứng riêng, không có chữ Bearer
+_SECRET_TEXT = re.compile(r"(?i)(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
+# Không đòi ranh giới từ: qua `repr` hay JSON, xuống dòng thành chữ `\\n` dính liền ngay trước token.
+_TOKEN_TEXT = re.compile(r"xmcp_[A-Za-z0-9_-]{20,}")  # token của hub đứng riêng, không có chữ Bearer
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 _STANDARD = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {"message", "asctime", "taskName"}
 

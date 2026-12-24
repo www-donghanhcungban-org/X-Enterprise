@@ -521,6 +521,7 @@ def _main(argv: Sequence[str] | None = None) -> int:
             lock = StoreLock(path)
             store = Store.open(path, upgrade=lock.alone and not old_hub)
             lock.share()
+            store.check_version()
         else:
             store = Store.open(path, upgrade=False)
     except (ConfigError, OSError, sqlite3.Error, StoreError) as exc:

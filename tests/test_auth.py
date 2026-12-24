@@ -177,6 +177,15 @@ class AgentNameTest(unittest.TestCase):
         self.assertEqual(authenticate(store, rotate_token(store, typed)).name, typed)
         self.assertEqual(authenticate(store, rotate_token(store, "Trợ lý")).id, twin.id)
 
+    def test_a_name_stored_decomposed_is_found_when_typed_composed(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        stored = unicodedata.normalize("NFD", "Trợ lý")
+        store.conn.execute("INSERT INTO agent(name, program, token_hash) VALUES (?, 'codex', 'h')", (stored,))
+        typed = unicodedata.normalize("NFC", stored)
+        self.assertEqual(authenticate(store, rotate_token(store, typed)).name, stored)
+        self.assertEqual(set_cad_write(store, [typed], False), [stored])
+
     def test_no_spelling_gives_the_local_reader_write_access(self) -> None:
         store = Store.open(":memory:")
         self.addCleanup(store.close)

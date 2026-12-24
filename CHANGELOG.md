@@ -72,7 +72,7 @@
 - Xác minh SHA-256 của Python nhúng trước khi giải nén.
 - Đóng ứng dụng khi trang Tệp đang chép hoặc chuyển thì được hỏi lại, và Windows làm nốt thay vì để lại tệp dở dang.
 - Trang Tệp từ chối đổi tên, xoá và chuyển tệp có tên kết thúc bằng dấu chấm hoặc dấu cách, thay vì làm nhầm sang tệp cạnh đó. Cắt, sao chép và kéo thả cũng vậy.
-- Dọn nhánh không còn đánh dấu sẵn thư mục có tệp của người dùng nằm trong `node_modules` hay `.venv`, và không chạy `git status` trong kho có khai bộ lọc chạy lệnh.
+- Dọn nhánh không còn đánh dấu sẵn thư mục có tệp của người dùng nằm ngay trong `node_modules` hay `.venv` (không soi thư mục con của gói), và không chạy `git status` trong kho có khai bộ lọc chạy lệnh.
 - Ứng dụng không còn ghi đè `settings.json` khi đọc lỗi. Trình soạn bài không còn sập khi clipboard bận. Trang Trò chuyện không còn kẹt ở “Đang tìm model…” với máy chủ trả lời chậm.
 - Trợ lý hồ sơ đọc được PDF. Trích Word giữ tab và xuống dòng nên số không còn dính vào nhau. Đoạn trích không cắt giữa mã, và báo khi còn đoạn chưa hiện.
 - Xoá giọng nhân bản khi đang phát không còn xoá dở.
@@ -84,7 +84,7 @@
 
 ### Security
 
-- Mọi lệnh và tool từ chối đầu vào sai dạng: tham số lạ, ký tự điều khiển, số vượt 64 bit, tên quá dài. Trước đây gõ sai tên tham số người nhận của `msg_send` thì tin riêng thành tin gửi mọi AI.
+- Mọi lệnh và tool từ chối đầu vào sai dạng: tham số lạ, ký tự điều khiển, số vượt 64 bit, tên quá dài. Trước đây gõ sai tên tham số người nhận của `msg_send` thì tin riêng thành tin gửi mọi AI. Vì vậy `limit` vượt trần báo lỗi thay vì tự hạ, `claim` chỉ nhận mã việc dạng `T-NNN` và tên nhánh hợp lệ, tham số tuỳ chọn không dùng thì bỏ hẳn thay vì gửi chuỗi rỗng.
 - Add-in AutoCAD từ chối `params` hoặc `documentId` sai kiểu, không chạy trên bản vẽ đang mở. Cần build và cài lại add-in.
 - Log che bí mật ở cả chuỗi nguyên nhân của ngoại lệ.
 - Công cụ quét phụ thuộc chạy ở môi trường riêng, ghim kèm mã băm, và quét cả gói NuGet của ứng dụng desktop.

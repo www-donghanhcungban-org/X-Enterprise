@@ -41,6 +41,7 @@ jobs:
           python3 -m venv .venv-tool
           .venv-tool/bin/pip install --only-binary=:all: --require-hashes -r requirements/audit.txt
           SITE="$(.venv-audit/bin/python -c 'import site; print(site.getsitepackages()[0])')"
+          test -d "$SITE/mcp" # pip-audit coi thư mục không có là sạch
           # Ngoại lệ lỗ hổng (security-exceptions.json) chỉ nhận khi: cve đúng định dạng CVE/GHSA/PYSEC, đủ reason/approved_by/expires,
           # chưa quá hạn và hết hạn không quá 366 ngày kể từ hôm nay.
           mapfile -t IGNORES < <(.venv-audit/bin/python scripts/supply_chain.py exceptions)
