@@ -106,9 +106,13 @@ public static class Writes
             throw new ApiException(400, $"Lệnh ghi không xác định. Hợp lệ: {string.Join(", ", Catalog.Select(x => x.Name))}");
         }
 
-        var config = input["config"] as JsonObject ?? new JsonObject();
+        if (Pure.ParseTarget(input, "config", out var body, out var documentId) is { } invalid)
+        {
+            throw new ApiException(400, invalid);
+        }
+
+        var config = body ?? new JsonObject();
         var dryRun = !(config["dryRun"] is JsonValue d && d.TryGetValue<bool>(out var flag) && !flag);
-        string? documentId = input["documentId"] is JsonValue di && di.TryGetValue<string>(out var id) ? id : null;
         var doc = Queries.FindDocument(documentId);
         if (!doc.Editor.IsQuiescent)
         {

@@ -168,6 +168,56 @@ public static class Pure
         return n;
     }
 
+    /// <summary>Đọc thân <c>/query</c> ({query, params?, documentId?}). Trả null khi hợp lệ.</summary>
+    public static string? ParseQueryRequest(JsonObject? input, out string name, out JsonObject? args, out string? documentId)
+    {
+        name = "";
+        args = null;
+        documentId = null;
+        if (input?["query"] is not JsonValue q || !q.TryGetValue<string>(out var query) || string.IsNullOrWhiteSpace(query))
+        {
+            return "Thân phải là JSON có trường query";
+        }
+
+        name = query;
+        if (ParseTarget(input, "params", out args, out documentId) is { } error)
+        {
+            return error;
+        }
+
+        // Bộ lọc của các truy vấn: sai kiểu mà bỏ qua thì kết quả trông đúng nhưng không lọc/không phân trang như đã yêu cầu.
+        // `patterns` do layer_standard_check tự kiểm.
+        return args is null
+            ? null
+            : GetInt(args, "limit", out _) ?? GetInt(args, "offset", out _)
+                ?? GetString(args, "nameContains", out _) ?? GetString(args, "groupByAttribute", out _)
+                ?? GetBool(args, "excludeAnonymous", out _);
+    }
+
+    /// <summary>
+    /// Phần chung của <c>/query</c> và <c>/execute</c>: đối tượng tham số (<paramref name="key"/>) và <c>documentId</c>. Vắng hoặc null
+    /// thì bỏ qua; có mà sai kiểu là lỗi, không âm thầm chạy trên bản vẽ đang mở. Trả null khi hợp lệ.
+    /// </summary>
+    public static string? ParseTarget(JsonObject input, string key, out JsonObject? body, out string? documentId)
+    {
+        body = null;
+        if (GetString(input, "documentId", out documentId) is { } error)
+        {
+            return error;
+        }
+
+        if (input[key] is { } node)
+        {
+            body = node as JsonObject;
+            if (body is null)
+            {
+                return $"E-ARGS: {key} phải là đối tượng JSON";
+            }
+        }
+
+        return null;
+    }
+
     // ---- đọc tham số CHẶT: khoá có mặt mà sai kiểu là lỗi, không âm thầm đổi thành mặc định ----
 
     public static string? GetInt(JsonObject config, string key, out int? value)

@@ -93,3 +93,6 @@ Cùng dạng bridge hiện có để hub dùng chung mã: `GET /health` (không 
 `POST /query {query, params{limit,offset}, documentId?}`. Truy vấn quá 30 giây bị huỷ, không chạy muộn.
 Việc chạy trên luồng chính của AutoCAD khi AutoCAD rảnh (sự kiện `Idle`), nên không chen vào lệnh đang chạy; chưa có
 bản vẽ nào mở thì truy vấn quá hạn (504).
+
+`params`, `config` phải là object, `documentId` phải là chuỗi, `limit`/`offset` phải là số nguyên. Sai kiểu thì trả
+400 `E-ARGS` trước khi chọn bản vẽ, không âm thầm chạy trên bản vẽ đang mở. Bỏ trống hoặc `null` vẫn được nhận.

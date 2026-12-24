@@ -563,3 +563,68 @@ public class ArgsTests
         Assert.Null(Pure.ParseObject("[1]")); // không phải đối tượng
     }
 }
+
+public class RequestParsingTests
+{
+    private static string? Query(string json, out JsonObject? args, out string? documentId) =>
+        Pure.ParseQueryRequest(Pure.ParseObject(json), out _, out args, out documentId);
+
+    [Theory]
+    [InlineData("""{"query":"stats","params":5}""", "params")]
+    [InlineData("""{"query":"stats","params":"limit=5"}""", "params")]
+    [InlineData("""{"query":"stats","params":[1]}""", "params")]
+    [InlineData("""{"query":"stats","params":false}""", "params")]
+    [InlineData("""{"query":"stats","documentId":5}""", "documentId")]
+    [InlineData("""{"query":"stats","documentId":["a.dwg"]}""", "documentId")]
+    [InlineData("""{"query":"stats","documentId":{"name":"a.dwg"}}""", "documentId")]
+    [InlineData("""{"query":"stats","documentId":true}""", "documentId")]
+    [InlineData("""{"query":"stats","params":{"limit":"5"}}""", "limit")]
+    [InlineData("""{"query":"stats","params":{"limit":2.5}}""", "limit")]
+    [InlineData("""{"query":"stats","params":{"limit":4294967296}}""", "limit")]
+    [InlineData("""{"query":"stats","params":{"offset":"0"}}""", "offset")]
+    [InlineData("""{"query":"block_quantity","params":{"nameContains":5}}""", "nameContains")]
+    [InlineData("""{"query":"block_attributes","params":{"nameContains":["VAV"]}}""", "nameContains")]
+    [InlineData("""{"query":"block_quantity","params":{"groupByAttribute":true}}""", "groupByAttribute")]
+    [InlineData("""{"query":"block_quantity","params":{"excludeAnonymous":"true"}}""", "excludeAnonymous")]
+    [InlineData("""{"query":"block_quantity","params":{"excludeAnonymous":1}}""", "excludeAnonymous")]
+    public void WrongTypedQueryValuesAreRejectedByName(string json, string key)
+    {
+        var error = Query(json, out _, out _);
+        Assert.NotNull(error);
+        Assert.StartsWith("E-ARGS", error);
+        Assert.Contains(key, error);
+    }
+
+    [Theory]
+    [InlineData("""{"query":"stats"}""")]
+    [InlineData("""{"query":"stats","params":null,"documentId":null}""")]
+    [InlineData("""{"query":"layers","params":{"limit":5,"offset":0,"layer":"A"},"documentId":"Bản vẽ 1.dwg"}""")]
+    [InlineData("""{"query":"block_quantity","params":{"nameContains":"","groupByAttribute":null,"excludeAnonymous":false}}""")]
+    public void ValidQueryRequestsAreAccepted(string json) => Assert.Null(Query(json, out _, out _));
+
+    [Fact]
+    public void ValidQueryValuesArePassedThrough()
+    {
+        Assert.Null(Query("""{"query":"layers","params":{"limit":5},"documentId":"Bản vẽ 1.dwg"}""", out var args, out var documentId));
+        Assert.Equal(5, args!["limit"]!.GetValue<int>());
+        Assert.Equal("Bản vẽ 1.dwg", documentId);
+    }
+
+    [Theory]
+    [InlineData("[1]")]
+    [InlineData("{}")]
+    [InlineData("""{"query":5}""")]
+    [InlineData("""{"query":"  "}""")]
+    public void QueryNameIsRequired(string json) => Assert.NotNull(Query(json, out _, out _));
+
+    [Theory]
+    [InlineData("""{"config":"dryRun"}""", "config")]
+    [InlineData("""{"config":[]}""", "config")]
+    [InlineData("""{"config":{},"documentId":7}""", "documentId")]
+    public void WrongTypedExecuteTargetIsRejected(string json, string key)
+    {
+        var error = Pure.ParseTarget(Pure.ParseObject(json)!, "config", out _, out _);
+        Assert.NotNull(error);
+        Assert.Contains(key, error);
+    }
+}
