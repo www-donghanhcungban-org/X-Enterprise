@@ -47,6 +47,22 @@
           {
             "context": "CodeQL",
             "integration_id": 57789
+          },
+          {
+            "context": "audit",
+            "integration_id": 15368
+          },
+          {
+            "context": "new-dependencies",
+            "integration_id": 15368
+          },
+          {
+            "context": "readme-smoke",
+            "integration_id": 15368
+          },
+          {
+            "context": "test-desktop-windows",
+            "integration_id": 15368
           }
         ],
         "strict_required_status_checks_policy": false

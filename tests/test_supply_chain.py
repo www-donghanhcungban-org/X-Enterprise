@@ -257,6 +257,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn("continue-on-error", ci)
         self.assertNotRegex(ci, r"actions/cache|cache:\s*pip")
 
+    def test_main_requires_the_dependency_and_desktop_checks(self) -> None:
+        """BASE-DEP-004: quét phụ thuộc đỏ phải chặn merge, không chỉ chạy. Đây là bản ghi của ruleset thật."""
+        saved = json.loads((ROOT / ".github/rulesets/main.json").read_text(encoding="utf-8"))
+        rule = next(r for r in saved["rules"] if r["type"] == "required_status_checks")
+        required = {check["context"] for check in rule["parameters"]["required_status_checks"]}
+        self.assertLessEqual(
+            {"gate", "audit", "new-dependencies", "readme-smoke", "test-desktop-windows"}, required
+        )
+
     def test_workflows_run_supply_chain_checks(self) -> None:
         audit = (ROOT / ".github/workflows/dependency-audit.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/supply_chain.py exceptions", audit)
