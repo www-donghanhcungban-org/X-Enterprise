@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,6 +20,8 @@ class StateLockTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("xt_under_test", XT)
         assert spec is not None and spec.loader is not None
         xt = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = xt  # `dataclass` của 3.13 tra module ở đây lúc định nghĩa lớp
+        self.addCleanup(sys.modules.pop, spec.name, None)
         spec.loader.exec_module(xt)
         locks = xt._fcntl()
         self.assertIsNotNone(locks, "xt.py không có khoá tệp trên nền này; áp lại bản vá FB-001")
