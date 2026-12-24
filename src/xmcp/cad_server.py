@@ -9,15 +9,16 @@ from __future__ import annotations
 import asyncio
 import functools
 from collections.abc import Awaitable, Callable
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
+from pydantic import Field
 
 from . import __version__, cad_tools, cad_write, kho_block
 from .auth import Agent
 from .cad_bridge import APP_PORTS, Bridge, BridgeError, pick_bridge
 from .dxf_bridge import DxfBridge
-from .server import ToolFailure, friendly, make_who, text_tool
+from .server import HubServer, Term, ToolFailure, friendly, make_who, text_tool
 from .store import Store
 
 INSTRUCTIONS = (
@@ -52,7 +53,7 @@ def build_cad_server(
     fixed_agent: Agent | None = None,
     bridge_factory: Callable[[str], Bridge] | None = None,
 ) -> MCPServer:
-    server = MCPServer("xmcp-cad", version=__version__, instructions=INSTRUCTIONS)
+    server = HubServer("xmcp-cad", version=__version__, instructions=INSTRUCTIONS)
     tool = text_tool(server)
     who = make_who(store, fixed_agent, allow_reader=True)
 
@@ -83,8 +84,8 @@ def build_cad_server(
     async def cad_catalog(
         app: App,
         ctx: Context,
-        search: str | None = None,
-        limit: int = 20,
+        search: Term | None = None,
+        limit: Annotated[int, Field(ge=1, le=100)] = 20,
         max_chars: int = cad_tools.DEFAULT_MAX_CHARS,
     ) -> str:
         who(ctx)
@@ -111,8 +112,8 @@ def build_cad_server(
     async def cad_block_catalog(
         ctx: Context,
         he: str | None = None,
-        nhom: str | None = None,
-        search: str | None = None,
+        nhom: Term | None = None,
+        search: Term | None = None,
         limit: int = 20,
         offset: int = 0,
         include_rules: bool = False,
@@ -129,7 +130,7 @@ def build_cad_server(
     @_bridge_failure
     async def cad_query(
         app: App, query: str, limit: int, ctx: Context, params: dict[str, Any] | None = None,
-        document_id: str | None = None, max_chars: int = cad_tools.DEFAULT_MAX_CHARS,
+        document_id: Term | None = None, max_chars: int = cad_tools.DEFAULT_MAX_CHARS,
     ) -> str:  # fmt: skip
         who(ctx)
         return await asyncio.to_thread(
@@ -146,7 +147,7 @@ def build_cad_server(
     @_bridge_failure
     async def cad_preview(
         app: App, command: str, ctx: Context, config: dict[str, Any] | None = None,
-        document_id: str | None = None,
+        document_id: Term | None = None,
     ) -> str:  # fmt: skip
         agent = who(ctx)
         name, cfg = cad_write.prepare_preview(agent, command, config)

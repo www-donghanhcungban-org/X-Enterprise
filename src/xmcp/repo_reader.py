@@ -15,7 +15,6 @@ import hashlib
 import os
 import re
 import subprocess
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -65,6 +64,8 @@ class RepoSnapshot:
     progress: ProgressInfo
     git: GitState
     loop_verdict: str | None = None
+    # Commit chen giữa một SHA cũ và HEAD, tính sẵn khi chụp (`None` = không tính được).
+    since: dict[str, list[str] | None] = field(default_factory=dict, compare=False)
 
 
 def local_path(repo: Repo, *, windows: bool | None = None) -> Path:
@@ -196,19 +197,12 @@ def commits_between(root: Path, old: str, new: str, limit: int = 20) -> list[str
     return None if out is None else [line for line in out.splitlines() if line]
 
 
-_PREFETCH_SECONDS = 5.0
-_prefetched: dict[str, tuple[float, RepoSnapshot]] = {}
+def snapshot(root: Path, since: str | None = None) -> RepoSnapshot:
+    """Chụp PROGRESS.md và git. `since` là HEAD của bản bàn giao sắp so: tính luôn các commit chen giữa.
 
-
-def prefetch(root: Path) -> None:
-    """Chụp trước ở luồng phụ (git chậm không được chặn vòng lặp sự kiện của hub); lần `snapshot(root)` kế tiếp dùng
-    đúng một lần bản này nếu còn mới. Không chạm SQLite."""
-    snap = RepoSnapshot(str(root), read_progress(root), read_git(root))
-    _prefetched[str(root)] = (time.monotonic(), snap)
-
-
-def snapshot(root: Path) -> RepoSnapshot:
-    cached = _prefetched.pop(str(root), None)
-    if cached is not None and time.monotonic() - cached[0] <= _PREFETCH_SECONDS:
-        return cached[1]
-    return RepoSnapshot(str(root), read_progress(root), read_git(root))
+    Không chạm SQLite. Hub gọi ở luồng phụ rồi truyền kết quả đi, vì git chậm không được chặn vòng lặp sự kiện."""
+    git = read_git(root)
+    commits = {}
+    if since and git.head_sha and since != git.head_sha:
+        commits[since] = commits_between(root, since, git.head_sha)
+    return RepoSnapshot(str(root), read_progress(root), git, since=commits)

@@ -7,21 +7,20 @@ lấy từ repo thật qua `repo_reader`, AI không tự khai được. Nội du
 from __future__ import annotations
 
 import json
-import re
 import unicodedata
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import idempotency
+from . import idempotency, inputs
 from . import snapshot as snapshot_mod
+from .auth import find_agent
 from .repo_reader import RepoSnapshot, commits_between, snapshot
 from .store import Store
 
 MAX_TEXT = 4000
 MAX_ITEMS = 50
-_TASK_REF = re.compile(r"^T-\d{1,6}$")
 _LIST_FIELDS = ("done", "next_steps", "open_questions", "gotchas", "human_questions")
 _ALLOWED = {"task_ref", "goal", "state_summary", "decisions", "verification", *_LIST_FIELDS}
 
@@ -125,9 +124,11 @@ def write(
     *,
     to_agent: str | None = None,
     idempotency_key: str | None = None,
+    current: RepoSnapshot | None = None,
     now: datetime | None = None,
 ) -> int:
-    """Tạo bản bàn giao. Hub tự chụp trạng thái git của `repo_root`; bản `open` cũ cùng repo+task bị thay thế.
+    """Tạo bản bàn giao. Hub tự chụp trạng thái git của `repo_root` (hoặc dùng `current` đã chụp ở luồng phụ); bản
+    `open` cũ cùng repo+task bị thay thế.
 
     Có `idempotency_key`: gửi lại cùng khoá và cùng nội dung trả đúng id cũ, không tạo bản thứ hai và không làm bản
     đang mở bị thay thế lần nữa (BASE-DATA-008)."""
@@ -137,7 +138,7 @@ def write(
     if unknown:
         raise HandoffError(f"trường lạ: {sorted(unknown)}")
     task_ref = fields.get("task_ref")
-    if task_ref is not None and (not isinstance(task_ref, str) or not _TASK_REF.match(task_ref)):
+    if task_ref is not None and (not isinstance(task_ref, str) or not inputs.is_task_ref(task_ref)):
         raise HandoffError("task_ref phải dạng T-NNN")
     goal = _text(fields.get("goal"), "goal", required=True)
     summary = _text(fields.get("state_summary"), "state_summary", required=True)
@@ -145,7 +146,7 @@ def write(
     decisions = _decisions(fields.get("decisions"))
     verification = _verification(fields.get("verification"))
 
-    snap = snapshot(repo_root)  # ngoài transaction: chạy git có thể chậm
+    snap = current or snapshot(repo_root)  # ngoài transaction: chạy git có thể chậm
     if not snap.git.is_repo:
         raise HandoffError("đường dẫn repo không phải git repo")
     moment = _stamp(now or datetime.now(UTC))
@@ -162,7 +163,7 @@ def write(
                 return int(earlier)
         target_id = None
         if to_agent is not None:
-            row = store.conn.execute("SELECT id FROM agent WHERE name = ?", (to_agent,)).fetchone()
+            row = find_agent(store, to_agent)
             if row is None:
                 raise HandoffError(f"không có AI tên {to_agent!r}")
             target_id = row["id"]
@@ -221,31 +222,53 @@ def read(
     repo_slug: str,
     *,
     task_ref: str | None = None,
+    handoff_id: int | None = None,
     repo_root: Path | None = None,
     current: RepoSnapshot | None = None,
 ) -> Handoff | None:
-    """Bản bàn giao mới nhất chưa bị thay thế của repo (lọc theo `task_ref` nếu có). Có `repo_root` thì so với
-    trạng thái hiện tại và gắn cờ `stale` kèm các commit chen giữa."""
-    sql = (
-        "SELECT h.* FROM handoff h JOIN repo r ON r.id = h.repo_id "
-        "WHERE r.slug = ? AND h.status != 'superseded'"
-    )
+    """Bản bàn giao mới nhất chưa bị thay thế của repo (lọc theo `task_ref` nếu có), hoặc đúng bản `handoff_id` dù ở
+    trạng thái nào. Có `repo_root` thì so với trạng thái hiện tại và gắn cờ `stale` kèm các commit chen giữa."""
+    if task_ref is not None and not inputs.is_task_ref(task_ref):
+        raise HandoffError("task_ref phải dạng T-NNN")
+    sql = "SELECT h.* FROM handoff h JOIN repo r ON r.id = h.repo_id WHERE r.slug = ?"
     params: list[object] = [repo_slug]
+    if handoff_id is None:
+        sql += " AND h.status != 'superseded'"
+    else:
+        sql += " AND h.id = ?"
+        params.append(handoff_id)
     if task_ref is not None:
         sql += " AND h.task_ref = ?"
         params.append(task_ref)
     row = store.conn.execute(sql + " ORDER BY h.id DESC LIMIT 1", params).fetchone()
     if row is None:
+        if handoff_id is not None:
+            raise HandoffError("không có bản bàn giao này trong repo")
         return None
     result = _load(store, row)
-    if repo_root is None:
-        return result
-    now = current or snapshot(repo_root)
+    return result if repo_root is None else compare(result, repo_root, current or snapshot(repo_root))
+
+
+def opened(store: Store, repo_slug: str) -> list[Handoff]:
+    """Mọi bản đang mở của repo, mới nhất trước. Mỗi task có bản riêng nên nhận một bản không đóng các bản kia."""
+    rows = store.conn.execute(
+        "SELECT h.* FROM handoff h JOIN repo r ON r.id = h.repo_id "
+        "WHERE r.slug = ? AND h.status = 'open' ORDER BY h.id DESC",
+        (repo_slug,),
+    ).fetchall()
+    return [_load(store, row) for row in rows]
+
+
+def compare(result: Handoff, repo_root: Path, now: RepoSnapshot) -> Handoff:
+    """Gắn cờ `stale` và các commit chen giữa nếu repo đã đổi từ lúc bàn giao."""
     reasons: list[str] = []
     commits: list[str] = []
     if now.git.head_sha and result.head_sha and now.git.head_sha != result.head_sha:
         reasons.append("HEAD đã đổi từ lúc bàn giao")
-        between = commits_between(repo_root, result.head_sha, now.git.head_sha)
+        if result.head_sha in now.since:  # đã tính ở luồng phụ, xem `snapshot`
+            between = now.since[result.head_sha]
+        else:
+            between = commits_between(repo_root, result.head_sha, now.git.head_sha)
         if between is None:
             reasons.append("không tính được các commit chen giữa (nhánh khác hoặc viết lại lịch sử)")
         else:

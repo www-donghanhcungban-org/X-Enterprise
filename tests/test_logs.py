@@ -42,6 +42,22 @@ class LogTest(unittest.TestCase):
         self.assertEqual(logs.redact(object(), "x")[:1], "<")
         self.assertIsNone(logs.redact(None, "x"))
 
+    def test_secrets_are_redacted_everywhere_in_an_exception(self) -> None:
+        bearer, token = "Bearer " + "abcdef1234567890", "xmcp_" + "Q" * 43
+        try:
+            try:
+                raise KeyError(f"gọi hỏng với {bearer}")
+            except KeyError as inner:
+                raise RuntimeError(f"token {token} bị từ chối") from inner
+        except RuntimeError as exc:
+            record = logging.LogRecord(
+                "xmcp", logging.ERROR, __file__, 1, "lỗi", (), (type(exc), exc, exc.__traceback__)
+            )
+        line = logs.JsonFormatter().format(record)
+        self.assertNotIn("abcdef1234567890", line)
+        self.assertNotIn(token, line)
+        self.assertEqual(len(json.loads(line)["exception.causes"]), 2)
+
     def test_log_injection_is_one_json_line(self) -> None:
         record = logging.LogRecord(
             "xmcp", logging.ERROR, __file__, 1, "vào\n[ERROR] fake\r\x1b[31m", (), None

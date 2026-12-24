@@ -6,6 +6,7 @@ import asyncio
 import os
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ from unittest import mock
 
 from mcp import Client
 
-from xmcp import config, handoff
+from xmcp import config, handoff, repo_reader
 from xmcp.auth import issue_agent, rotate_token
 from xmcp.config import ConfigError, data_dir, db_path, validate_listen
 from xmcp.repos import add_repo
@@ -222,6 +223,87 @@ class ToolsOverMcpTest(unittest.IsolatedAsyncioTestCase):
         text = _text(await self._call(self.b, "msg_inbox", {"max_chars": 20000}))
         self.assertIn("c" * 7000, text)
         self.assertIn("[chưa đọc: 0]", text)
+
+    async def test_reader_is_refused_before_any_repo_work(self) -> None:
+        reader, _ = issue_agent(self.store, "qwen-local", "launcher")
+        with mock.patch("xmcp.server.snapshot") as git:
+            for repo in ("own/x", "không/có"):
+                fields = {"repo": repo, "goal": "g", "state_summary": "s"}
+                result = await self._call(reader, "handoff_write", fields)
+                self.assertTrue(result.is_error)
+                self.assertIn("chỉ được tra cứu", _text(result))  # không cho biết repo nào có trong sổ
+            git.assert_not_called()
+
+    async def test_stale_handoff_never_runs_git_on_the_event_loop(self) -> None:
+        fields = {"repo": "own/x", "goal": "g", "state_summary": "s"}
+        self.assertFalse((await self._call(self.a, "handoff_write", fields)).is_error)
+        _git(self.root, "commit", "-q", "--allow-empty", "-m", "chen vào")
+        loop, seen = threading.get_ident(), []
+        real = repo_reader._run
+
+        def run(*args: Any, **options: Any) -> Any:
+            seen.append(threading.get_ident())
+            return real(*args, **options)
+
+        with mock.patch.object(repo_reader, "_run", run):
+            for tool in ("handoff_read", "prime"):
+                seen.clear()
+                text = _text(await self._call(self.b, tool, {"repo": "own/x"}))
+                self.assertIn("chen vào", text)
+                self.assertTrue(seen)
+                self.assertNotIn(loop, seen, tool)
+
+    async def test_many_ais_opening_one_repo_never_run_git_on_the_event_loop(self) -> None:
+        fields = {"repo": "own/x", "goal": "g", "state_summary": "s"}
+        self.assertFalse((await self._call(self.a, "handoff_write", fields)).is_error)
+        _git(self.root, "commit", "-q", "--allow-empty", "-m", "chen vào")
+        loop, seen = threading.get_ident(), []
+        real = repo_reader._run
+
+        def run(*args: Any, **options: Any) -> Any:
+            seen.append(threading.get_ident())
+            return real(*args, **options)
+
+        calls = [(self.b, "prime", {"repo": "own/x"})] * 4 + [(self.b, "handoff_read", {"repo": "own/x"})] * 2
+        calls += [(self.a, "handoff_write", fields | {"task_ref": f"T-{n}"}) for n in (1, 2)]
+        with mock.patch.object(repo_reader, "_run", run):
+            results = await asyncio.gather(*(self._call(*call) for call in calls))
+        self.assertFalse([r.content for r in results if r.is_error])
+        self.assertTrue(seen)
+        self.assertNotIn(loop, seen)
+
+    async def test_a_handoff_arriving_while_git_runs_is_compared_off_the_loop(self) -> None:
+        old = repo_reader.snapshot(self.root)
+        _git(self.root, "commit", "-q", "--allow-empty", "-m", "chen vào")
+        loop, seen = threading.get_ident(), []
+        started, go = threading.Event(), threading.Event()
+        real = repo_reader._run
+
+        def run(*args: Any, **options: Any) -> Any:
+            seen.append(threading.get_ident())
+            started.set()
+            go.wait(10)
+            return real(*args, **options)
+
+        with mock.patch.object(repo_reader, "_run", run):
+            pending = asyncio.create_task(self._call(self.b, "prime", {"repo": "own/x"}))
+            self.assertTrue(await asyncio.to_thread(started.wait, 10))
+            fields = {"goal": "vừa giao", "state_summary": "s"}
+            handoff.write(self.store, self.a.id, "own/x", self.root, fields, current=old)
+            go.set()
+            text = _text(await pending)
+        self.assertIn("vừa giao", text)
+        self.assertIn("chen vào", text)
+        self.assertNotIn(loop, seen)
+
+    async def test_prime_points_to_a_handoff_that_can_really_be_read(self) -> None:
+        for goal, extra in (("việc không mã", {}), ("việc mới", {"task_ref": "T-2"})):
+            fields = {"repo": "own/x", "goal": goal, "state_summary": "s", **extra}
+            self.assertFalse((await self._call(self.a, "handoff_write", fields)).is_error)
+        self.assertIn("- #1 -: việc không mã", _text(await self._call(self.b, "prime", {"repo": "own/x"})))
+        text = _text(await self._call(self.b, "handoff_read", {"repo": "own/x", "handoff_id": 1}))
+        self.assertIn("mục tiêu: việc không mã", text)
+        self.assertIn("[open]", text)  # đọc không phải là nhận
 
     async def test_a_cut_message_stays_unread_and_new_ones_come_first(self) -> None:
         await self._call(self.a, "msg_send", {"body": "d" * 7000, "to": ["b"]})

@@ -23,14 +23,14 @@ from typing import Any
 
 from . import kho_block
 from .auth import Agent
-from .cad_bridge import Bridge, BridgeError
+from .cad_bridge import Bridge, BridgeError, as_list, check_job_id
 from .store import Store
 
 PREVIEW_TTL = timedelta(minutes=10)  # khớp BridgeCommitGuard.Lifetime; bridge vẫn là bên quyết định cuối
 MAX_CONFIG_BYTES = 64 * 1024
 MAX_RESULT_CHARS = 1500
-_COMMAND = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
-_TOKEN = re.compile(r"^[0-9a-f]{32}$")  # định dạng "N" của GUID mà bridge cấp
+_COMMAND = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+_TOKEN = re.compile(r"[0-9a-f]{32}")  # định dạng "N" của GUID mà bridge cấp
 _UNKNOWN = "chưa rõ"
 
 
@@ -68,7 +68,7 @@ def _short(result: dict[str, Any], **extra: Any) -> str:
         "success": result.get("success"),
         "summary": result.get("summary"),
         "affected": result.get("affectedCount"),
-        "errors": (result.get("errors") or [])[:5],
+        "errors": as_list(result.get("errors"))[:5],
         **extra,
     }
     return json.dumps(keep, ensure_ascii=False)[:MAX_RESULT_CHARS]
@@ -80,7 +80,7 @@ def _short(result: dict[str, Any], **extra: Any) -> str:
 def prepare_preview(agent: Agent, command: str, config: dict[str, Any] | None) -> tuple[str, dict[str, Any]]:
     """Kiểm quyền và chuẩn hoá cấu hình. `dryRun` luôn do hub đặt (true): AI không thể đưa lệnh ghi thật qua đường xem trước."""
     require_write(agent)
-    if not isinstance(command, str) or not _COMMAND.match(command):
+    if not isinstance(command, str) or not _COMMAND.fullmatch(command):
         raise CadWriteError("command phải là tên lệnh (chữ, số, gạch dưới), tối đa 64 ký tự")
     # `khoPath` không bao giờ lấy từ AI: add-in đọc DWG ở đường dẫn này, nên chỉ hub được quyết (xem dưới).
     cfg = {k: v for k, v in (config or {}).items() if k.lower() not in ("dryrun", "khopath")}
@@ -100,8 +100,10 @@ def prepare_preview(agent: Agent, command: str, config: dict[str, Any] | None) -
 
 def require_writing_command(client: Bridge, command: str) -> str:
     """Chỉ nhận lệnh bridge khai `writesModel`; trả tên chuẩn. Lệnh chỉ đọc thì dùng cad_query, không đi đường ghi."""
-    for tool in client.tools().get("tools", []):
-        if command == tool.get("name") or command in (tool.get("aliases") or []):
+    for tool in as_list(client.tools().get("tools")):
+        if not isinstance(tool, dict) or not isinstance(tool.get("name"), str):
+            continue
+        if command == tool["name"] or command in as_list(tool.get("aliases")):
             if not tool.get("writesModel"):
                 raise CadWriteError(f"'{command}' là lệnh chỉ đọc; hãy dùng cad_query")
             return str(tool["name"])
@@ -125,7 +127,7 @@ def record_preview(
         bool(result.get("success"))
         and not result.get("partialSuccess")
         and isinstance(token, str)
-        and _TOKEN.match(token)
+        and _TOKEN.fullmatch(token)
     )
     document_id = str(result.get("documentId") or "")
     with store.transaction():
@@ -141,7 +143,7 @@ def record_preview(
     lines = [f"xem trước {app}:{command}: {result.get('summary') or '(không có tóm tắt)'}"]
     lines.append(f"ảnh hưởng: {result.get('affectedCount', '?')} phần tử")
     for key, label in (("messages", "ghi chú"), ("errors", "lỗi")):
-        shown = result.get(key) or []
+        shown = as_list(result.get(key))
         lines += [f"{label}: {m}" for m in shown[:5]]
         count = result.get("messageCount") if key == "messages" else None
         rest = max(len(shown), count if isinstance(count, int) else 0) - 5
@@ -170,7 +172,7 @@ def prepare_commit(
     """Kiểm token thuộc về AI này, đúng ứng dụng, còn hạn, chưa dùng; rồi claim (ghi dòng `commit`) trước khi gửi."""
     require_write(agent)
     now = now or datetime.now(UTC)
-    if not _TOKEN.match(preview_token or ""):
+    if not _TOKEN.fullmatch(preview_token or ""):
         raise CadWriteError("previewToken không đúng định dạng (32 ký tự hex từ cad_preview)")
     digest = _hash(preview_token)
     with store.transaction():
@@ -246,11 +248,11 @@ def record_commit(
             "KHÔNG gọi lại cad_commit với token này; kiểm bằng cad_job hoặc cad_query rồi xem trước lại nếu cần."
         )
     result = result or {}
-    changed = result.get("changedIds") or []
+    changed = as_list(result.get("changedIds"))
     if result.get("success"):
         tail = f"; đã đổi {len(changed)} phần tử" if changed else ""
         return f"ĐÃ GHI {app}:{pending.command}: {result.get('summary') or ''} (ảnh hưởng {result.get('affectedCount', '?')}{tail})"
-    errors = "; ".join(str(e) for e in (result.get("errors") or [])[:3]) or str(
+    errors = "; ".join(str(e) for e in as_list(result.get("errors"))[:3]) or str(
         result.get("summary") or "không rõ lý do"
     )
     return (
@@ -263,6 +265,7 @@ def record_commit(
 
 
 def run_job(client: Bridge, job_id: str, cancel: bool) -> dict[str, Any]:
+    check_job_id(job_id)
     return client.cancel(job_id) if cancel else client.progress(job_id)
 
 

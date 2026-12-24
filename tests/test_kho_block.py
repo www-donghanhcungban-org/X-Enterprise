@@ -59,6 +59,11 @@ class KhoBlockDataTest(unittest.TestCase):
         self.assertEqual([i["ma"] for i in kho_block.search(text="OG-ONG-W150")], ["OG-ONG-W150"])
         self.assertEqual(kho_block.search(text="không-có-gì-khớp"), [])
 
+    def test_an_empty_filter_means_no_filter(self) -> None:
+        self.assertEqual(kho_block.render(he="", nhom="", text=""), kho_block.render())
+        with self.assertRaisesRegex(kho_block.KhoBlockError, "he phải là một trong"):
+            kho_block.render(he="ZZ")
+
     def test_render_paging_and_validation(self) -> None:
         text = kho_block.render(limit=5)
         self.assertIn("mục khớp, hiện 5 từ vị trí 0", text)

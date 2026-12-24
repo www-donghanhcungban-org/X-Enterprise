@@ -15,6 +15,7 @@ Quy tắc an toàn của bộ nối:
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -22,6 +23,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .config import env
+from .inputs import check_depth
 
 APP_PORTS = {"autocad": 8766, "revit": 8765}  # bridge của Dhcb-Tools
 XMCP_PORTS = {"autocad": 8776}  # add-in riêng của X-MCP (addin/autocad), độc lập với Dhcb-Tools
@@ -32,6 +34,18 @@ MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 MIN_TOKEN_CHARS = 32  # bridge đòi tối thiểu 32 ký tự (BridgeTokenStore)
 DEFAULT_TIMEOUT = 30.0
 MAX_TIMEOUT = 600.0
+_JOB_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+
+
+def as_list(value: Any) -> list[Any]:
+    """Trường danh sách trong JSON của bridge: thiếu, `null` hay sai kiểu đều coi là rỗng."""
+    return value if isinstance(value, list) else []
+
+
+def check_job_id(job_id: str) -> None:
+    """Mã này được ghép vào đường dẫn URL."""
+    if not _JOB_ID.fullmatch(job_id):
+        raise ValueError("job_id không hợp lệ")
 
 
 class BridgeError(Exception):
@@ -177,8 +191,11 @@ class BridgeClient:
             raise BridgeError("protocol", "trả lời của bridge quá lớn", status=status)
         try:
             value = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            raise BridgeError("protocol", "bridge trả về không phải JSON", status=status) from None
+            check_depth(value)
+        except (ValueError, RecursionError):
+            raise BridgeError(
+                "protocol", "bridge trả về không phải JSON hoặc JSON lồng quá sâu", status=status
+            ) from None
         if not isinstance(value, dict):
             raise BridgeError("protocol", "bridge trả về JSON không phải object", status=status)
         return value
@@ -188,8 +205,9 @@ class BridgeClient:
         detail: dict[str, Any] = {}
         try:
             parsed = json.loads(raw.decode("utf-8")) if len(raw) <= MAX_RESPONSE_BYTES else {}
+            check_depth(parsed)
             detail = parsed if isinstance(parsed, dict) else {}
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (ValueError, RecursionError):
             pass
         message = _scrub(str(detail.get("error") or detail.get("message") or f"HTTP {status}"), token)[:500]
         job_id = detail.get("id") if isinstance(detail.get("id"), str) else None
@@ -251,7 +269,7 @@ class BridgeClient:
 
     def cancel(self, job_id: str) -> dict[str, Any]:
         """Chỉ huỷ được việc còn xếp hàng; việc đã nhận thì bridge giữ chạy (phía bridge quyết)."""
-        self._check_job_id(job_id)
+        check_job_id(job_id)
         try:
             return self._request("POST", f"/cancel/{job_id}", body={})
         except BridgeError as exc:
@@ -261,13 +279,8 @@ class BridgeClient:
                 return exc.detail
             raise
 
-    @staticmethod
-    def _check_job_id(job_id: str) -> None:
-        if not job_id or not job_id.replace("-", "").isalnum():
-            raise ValueError("job_id không hợp lệ")
-
     def progress(self, job_id: str) -> dict[str, Any]:
-        self._check_job_id(job_id)
+        check_job_id(job_id)
         return self._request("GET", f"/progress/{job_id}")
 
 
@@ -317,7 +330,7 @@ def _advertises_command(client: BridgeClient, command: str) -> bool:
     return isinstance(tools, list) and any(
         isinstance(t, dict)
         and t.get("writesModel")
-        and wanted in [str(t.get("name", "")).lower(), *(str(a).lower() for a in t.get("aliases") or [])]
+        and wanted in [str(t.get("name", "")).lower(), *(str(a).lower() for a in as_list(t.get("aliases")))]
         for t in tools
     )
 

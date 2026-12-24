@@ -14,6 +14,7 @@ import re
 import shlex
 
 from .config import DEFAULT_HOST, DEFAULT_PORT, ENV_TOKEN, validate_listen
+from .inputs import is_slug
 
 CLIENTS = ("claude-code", "codex", "antigravity")
 TOKEN_PLACEHOLDER = "<DAN-TOKEN-VAO-DAY>"  # noqa: S105 - chỗ trống, không phải bí mật
@@ -34,11 +35,8 @@ def token_env(client: str) -> str:
     return f"{ENV_TOKEN}_{client.upper().replace('-', '_')}"
 
 
-_SLUG = re.compile(r"^[a-z0-9][a-z0-9._/-]*$")
-
-
 def _check_slug(repo: str) -> str:
-    if not _SLUG.match(repo) or len(repo) > 200 or ".." in repo:
+    if not is_slug(repo):
         raise ClientConfigError("repo phải là slug (chữ thường, số, . _ - /), khớp sổ repo của hub")
     return repo
 
@@ -81,8 +79,8 @@ def render(client: str, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, n
     """Trả đoạn cấu hình (kèm chú thích đường dẫn file) cho `client`. Token không bao giờ xuất hiện."""
     if client not in CLIENTS:
         raise ClientConfigError(f"client phải là một trong {CLIENTS}")
-    if not name.replace("-", "").replace("_", "").isalnum():
-        raise ClientConfigError("name chỉ gồm chữ, số, '-' và '_'")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):  # khoá trần của TOML chỉ nhận ASCII
+        raise ClientConfigError("name chỉ gồm chữ không dấu, số, '-' và '_', tối đa 64 ký tự")
     url = _url(host, port)
     if client == "claude-code":
         body = {

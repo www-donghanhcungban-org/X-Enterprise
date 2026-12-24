@@ -66,6 +66,7 @@
         "repo": {
           "anyOf": [
             {
+              "maxLength": 200,
               "type": "string"
             },
             {
@@ -124,14 +125,26 @@
     "name": "handoff_accept"
   },
   {
-    "description": "Đọc bản bàn giao mới nhất của repo (hoặc task). Báo CŨ nếu HEAD hay PROGRESS.md đã đổi.",
+    "description": "Đọc bản bàn giao mới nhất của repo (hoặc task), hay đúng bản handoff_id. Báo CŨ nếu HEAD hay PROGRESS.md đã đổi.",
     "inputSchema": {
       "properties": {
+        "handoff_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "max_chars": {
           "default": 6000,
           "type": "integer"
         },
         "repo": {
+          "maxLength": 200,
           "type": "string"
         },
         "task_ref": {
@@ -259,6 +272,7 @@
           "default": null
         },
         "repo": {
+          "maxLength": 200,
           "type": "string"
         },
         "snapshot": {
@@ -282,6 +296,7 @@
         "to_agent": {
           "anyOf": [
             {
+              "maxLength": 64,
               "type": "string"
             },
             {
@@ -384,6 +399,8 @@
       "properties": {
         "limit": {
           "default": 20,
+          "maximum": 50,
+          "minimum": 1,
           "type": "integer"
         },
         "max_chars": {
@@ -393,6 +410,7 @@
         "repo": {
           "anyOf": [
             {
+              "maxLength": 200,
               "type": "string"
             },
             {
@@ -457,6 +475,7 @@
         "repo": {
           "anyOf": [
             {
+              "maxLength": 200,
               "type": "string"
             },
             {
@@ -480,6 +499,7 @@
           "anyOf": [
             {
               "items": {
+                "maxLength": 64,
                 "type": "string"
               },
               "type": "array"
@@ -507,6 +527,7 @@
           "type": "integer"
         },
         "repo": {
+          "maxLength": 200,
           "type": "string"
         }
       },
@@ -555,9 +576,12 @@
       "properties": {
         "limit": {
           "default": 10,
+          "maximum": 50,
+          "minimum": 1,
           "type": "integer"
         },
         "query": {
+          "maxLength": 1000,
           "type": "string"
         }
       },

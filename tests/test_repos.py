@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from xmcp.client_config import agents_snippet
 from xmcp.repos import (
     RepoError,
     add_repo,
@@ -199,10 +200,36 @@ class RepoBookTest(unittest.TestCase):
             with self.assertRaises(RepoError):
                 import_ai_launch(self.store, self._config(payload))
 
+    def test_import_keeps_every_slug_usable(self) -> None:
+        """Slug sinh ra phải qua đúng luật mà `xmcp hook` và `agents-snippet` kiểm."""
+        names = ["_ẩn", "A..B", "z" * 500, "z" * 500]
+        projects = [{"name": name, "path": f"/p/{i}"} for i, name in enumerate(names)]
+        self.assertEqual(import_ai_launch(self.store, self._config({"projects": projects}))["added"], 4)
+        for repo in list_repos(self.store):
+            self.assertIn(repo.slug, agents_snippet(repo.slug))
+
+    def test_add_rejects_meaningless_records(self) -> None:
+        bad: list[tuple[str, str, str | None]] = [
+            ("a/../b", "/x", None),
+            ("_a", "/x", None),
+            ("z" * 201, "/x", None),
+            ("b", "/x\n\x1b[31m", None),
+            ("b", "C:\\x\ty", None),
+            ("b", "/" + "z" * 5000, None),
+            ("b", "/x", "bad name!/.."),
+            ("b", "/x", ""),
+            ("b", "/x", "Ubuntu\n"),
+        ]
+        for slug, path, distro in bad:
+            with self.subTest(ascii((slug[:20], path[:20], distro))), self.assertRaises(RepoError):
+                add_repo(self.store, slug, path, distro=distro)
+        self.assertEqual(list_repos(self.store), [])
+
     def test_import_caps_at_200(self) -> None:
         projects = [{"name": f"p{i}", "path": f"/p/{i}"} for i in range(250)]
         counts = import_ai_launch(self.store, self._config({"projects": projects}))
         self.assertEqual(counts["added"], 200)
+        self.assertEqual(counts["cut"], 50)  # phần bị bỏ phải thấy được, không im lặng
 
 
 if __name__ == "__main__":

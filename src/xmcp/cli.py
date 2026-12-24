@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, branch_runner, handoff, messages, precommit, repos, tools
-from .auth import AuthError, authenticate, issue_agent, rotate_token, set_cad_write
+from .auth import AuthError, authenticate, find_agent, issue_agent, rotate_token, set_cad_write
 from .client_config import CLIENTS, agents_snippet, render_hook
 from .client_config import render as render_config
 from .config import (
@@ -35,7 +35,9 @@ from .doctor import run_doctor
 from .logs import report_unexpected
 from .repo_reader import staged_paths
 from .setup_client import SETUP_CLIENTS, setup
-from .store import Store, StoreError
+from .store import Store, StoreError, StoreLock
+
+MAX_STDIN_CHARS = 16_000  # dữ kiện tối đa 800 ký tự; phần dư là khoảng trắng được gộp lại
 
 
 def _ai_launch_config() -> Path:
@@ -327,11 +329,11 @@ def _gate(args: argparse.Namespace, action: str) -> bool:
     return False
 
 
-def _agent_id(store: Store, name: str) -> int:
-    row = store.conn.execute("SELECT id FROM agent WHERE name = ?", (name,)).fetchone()
+def _agent(store: Store, name: str) -> sqlite3.Row:
+    row = find_agent(store, name)
     if row is None:
         raise ConfigError(f"không có AI tên {name!r}")
-    return int(row["id"])
+    return row
 
 
 def _run_store_command(args: argparse.Namespace, store: Store) -> int:
@@ -379,8 +381,8 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
         print(result.describe())
     elif args.command == "launcher":
         counts = repos.import_ai_launch(store, args.config or _ai_launch_config(), homes=dict(args.home))
-        print(f"đã thêm {counts['added']}, bỏ qua {counts['skipped']}, không hợp lệ {counts['invalid']}")
-        return 2 if counts["invalid"] else 0
+        _print_import(counts)
+        return 2 if counts["invalid"] or counts.get("cut") else 0
     elif args.command == "repo":
         if args.action == "add":
             added = repos.add_repo(store, args.slug, args.path, distro=args.distro)
@@ -390,11 +392,11 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
                 print(f"{r.slug}\t{r.path}\t{r.win_path or '-'}\t{r.source}")
         else:
             counts = repos.import_ai_launch(store, args.config or _ai_launch_config())
-            print(f"đã thêm {counts['added']}, bỏ qua {counts['skipped']}, không hợp lệ {counts['invalid']}")
+            _print_import(counts)
     elif args.command == "inbox":
         from .server import render_messages
 
-        items = messages.inbox(store, _agent_id(store, args.agent), repo=args.repo, mark_read=False)
+        items = messages.inbox(store, _agent(store, args.agent)["id"], repo=args.repo, mark_read=False)
         print(render_messages(items))
     else:  # handoff show
         from .repo_reader import local_path
@@ -409,16 +411,25 @@ def _run_store_command(args: argparse.Namespace, store: Store) -> int:
     return 0
 
 
+def _print_import(counts: dict[str, int]) -> None:
+    print(f"đã thêm {counts['added']}, bỏ qua {counts['skipped']}, không hợp lệ {counts['invalid']}")
+    if counts.get("cut"):
+        print(f"tệp có quá nhiều dự án: {counts['cut']} mục cuối chưa được đọc", file=sys.stderr)
+
+
 def _memory_command(args: argparse.Namespace, store: Store) -> int:
     mem = store.memory()
     scope = args.scope
     if args.action == "init":
         mem.register(scope, args.folder)
     elif args.action == "grant":
-        _agent_id(store, args.agent)
-        mem.grant(scope, args.agent, args.role)
+        mem.grant(scope, _agent(store, args.agent)["name"], args.role)  # đúng tên hub tra khi AI gọi tới
     elif args.action == "propose":
-        body = sys.stdin.read() if args.body == "-" else args.body  # "-" đọc nội dung từ stdin
+        body = args.body
+        if body == "-":  # đọc nội dung từ stdin, có trần để ống dẫn vô tận không nuốt hết bộ nhớ
+            body = sys.stdin.read(MAX_STDIN_CHARS + 1)
+            if len(body) > MAX_STDIN_CHARS:
+                raise ConfigError(f"nội dung từ stdin dài quá {MAX_STDIN_CHARS} ký tự")
         print(mem.propose(scope, args.topic, body, args.source, args.base, args.expires))
     elif args.action == "recall":
         print("\n".join(mem.recall(scope, args.query)))
@@ -496,21 +507,28 @@ def _main(argv: Sequence[str] | None = None) -> int:
             return 2
     # Hook commit chỉ cảnh báo: kho không mở hay không đọc được cũng không chặn người dùng commit.
     failed = 0 if args.command == "precommit" and not args.strict else 2
-    listener = None
-    upgrade = False
+    listener = lock = None
+    path = args.db or db_path()
     try:
         if args.command in ("serve", "stdio"):
             validate_environment()  # biến sai → thoát ≠ 0, chỉ nêu tên biến
         if args.command == "serve":
             validate_listen(args.host, args.port)  # từ chối trước khi mở kho
-            # Giữ được cổng rồi mới nâng kho: hub cũ còn chạy thì kho của nó phải còn nguyên.
+            # Hub bản cũ chưa biết khoá kho; nó chỉ dùng kho mặc định ở cổng mặc định. Dò trước khi tự giữ cổng đó.
+            old_hub = args.db is None and _hub_is_up()
+            # Giữ được cổng rồi mới đụng tới kho: hub đang chạy thì kho của nó phải còn nguyên.
             listener = _listen(args.host, args.port)
-            upgrade = args.db is not None or args.port == DEFAULT_PORT or not _hub_is_up()
-        store = Store.open(args.db or db_path(), upgrade=upgrade)
+            lock = StoreLock(path)
+            store = Store.open(path, upgrade=lock.alone and not old_hub)
+            lock.share()
+        else:
+            store = Store.open(path, upgrade=False)
     except (ConfigError, OSError, sqlite3.Error, StoreError) as exc:
         print(f"lỗi: {exc}", file=sys.stderr)
         if listener:
             listener.close()
+        if lock:
+            lock.close()
         return failed
     try:
         if args.command == "memory":
@@ -529,16 +547,18 @@ def _main(argv: Sequence[str] | None = None) -> int:
         return failed
     finally:
         store.close()
+        if lock:
+            lock.close()
 
 
 def _listen(host: str, port: int) -> socket.socket:
     return socket.create_server((host, port), family=socket.AF_INET6 if ":" in host else socket.AF_INET)
 
 
-def _hub_is_up() -> bool:
+def _hub_is_up(port: int = DEFAULT_PORT) -> bool:
     """Có hub đang chạy ở cổng mặc định không (tức đang dùng kho mặc định)."""
     try:
-        socket.create_connection((DEFAULT_HOST, DEFAULT_PORT), timeout=1).close()
+        socket.create_connection((DEFAULT_HOST, port), timeout=1).close()
     except OSError:
         return False
     return True

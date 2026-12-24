@@ -165,6 +165,41 @@ class StoreError(Exception):
     """Lỗi do kho (phiên bản lạ, dữ liệu sai)."""
 
 
+class StoreLock:
+    """Khoá gắn với chính tệp kho, mỗi `xmcp serve` giữ suốt đời: hub ở cổng hay địa chỉ nào cũng thấy nhau.
+
+    Mượn khoá của SQLite trên tệp rỗng `<kho>.lock`, nên chạy như nhau ở Windows lẫn Linux và hệ điều hành tự nhả khi
+    tiến trình chết. `alone` đúng khi chưa hub nào khác dùng kho: chỉ lúc đó mới được nâng lược đồ. Nâng xong gọi
+    `share()` để hub khác mở được cùng kho."""
+
+    def __init__(self, path: str | Path) -> None:
+        target = ":memory:" if str(path) == ":memory:" else f"{Path(path).resolve()}.lock"
+        if target != ":memory:":
+            Path(target).parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(target, isolation_level=None, timeout=30)
+        self.alone = False
+        try:
+            self._conn.execute("PRAGMA busy_timeout = 0")  # có hub khác thì biết ngay, không chờ
+            self._conn.execute("BEGIN EXCLUSIVE")
+            self.alone = True
+        except sqlite3.OperationalError as exc:
+            if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                self._conn.close()
+                raise
+            self.share()
+
+    def share(self) -> None:
+        """Hạ xuống khoá chung. Hub khác đang nâng kho thì chờ nó xong."""
+        if self._conn.in_transaction:
+            self._conn.execute("COMMIT")
+        self._conn.execute("PRAGMA busy_timeout = 30000")
+        self._conn.execute("BEGIN")
+        self._conn.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()  # đọc rồi mới thật sự giữ khoá
+
+    def close(self) -> None:
+        self._conn.close()
+
+
 class Store:
     """Một kết nối SQLite tới file của hub. Dùng `Store.open(path)`."""
 
@@ -233,7 +268,7 @@ class Store:
         if 0 < current < SCHEMA_VERSION and not upgrade:
             raise StoreError(
                 f"kho ở lược đồ cũ {current}, bản xmcp này cần {SCHEMA_VERSION}; dừng hub đang chạy rồi khởi động lại"
-                " bằng bản này (`xmcp serve`) để nâng"
+                " bằng bản này để nâng (`xmcp serve`, riêng xe.db là `python -m xmcp.xe serve`)"
             )
         return current == SCHEMA_VERSION
 

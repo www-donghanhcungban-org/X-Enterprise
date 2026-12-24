@@ -26,6 +26,18 @@ class LeaseStatus(TypedDict):
     checkpoint_by: str | None
 
 
+def valid_branch(branch: str) -> bool:
+    return (
+        bool(_BRANCH.fullmatch(branch))
+        and ".." not in branch
+        and not branch.startswith("refs/")
+        and all(
+            part and not part.startswith(".") and not part.endswith((".", ".lock"))
+            for part in branch.split("/")
+        )
+    )
+
+
 def _state(row: sqlite3.Row | None, now: int) -> Literal["free", "held", "released", "expired"]:
     if row is None:
         return "free"
@@ -69,14 +81,7 @@ def run(
     checkpoint_sha: str | None = None,
     checkpoint_note: str | None = None,
 ) -> tuple[LeaseStatus, str | None]:
-    if (
-        not _BRANCH.fullmatch(branch)
-        or ".." in branch
-        or branch.startswith("refs/")
-        or any(
-            not part or part.startswith(".") or part.endswith((".", ".lock")) for part in branch.split("/")
-        )
-    ):
+    if not valid_branch(branch):
         raise ValueError("cần tên nhánh Git ngắn, không dùng refs/ hoặc biểu thức tham chiếu")
     if not 30 <= ttl_seconds <= 600:
         raise ValueError("ttl_seconds phải từ 30 đến 600")

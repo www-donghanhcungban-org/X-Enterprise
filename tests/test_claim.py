@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import unittest
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -201,6 +202,21 @@ class ClaimToolTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("đã nhả #1", self._text(await self._call(self.a, {"action": "release", "claim_id": 1})))
         self.assertIn("từ trước", self._text(await self._call(self.a, {"action": "release", "claim_id": 1})))
         self.assertIn("không có claim còn hạn", self._text(await self._call(self.b, {"action": "list"})))
+
+    async def test_branch_follows_the_rule_of_git_itself(self) -> None:
+        for branch in ("fix/#12", "release/0.5.0+rc1", "tính-năng/ống", "user/x@home", "a.", "refs/heads/a", "-a",
+                       "a b", "a~1", "a^", "a:b", "a?", "a*", "a[b", "a\\b", "a..b", "a@{0}", "a./b", "/a", "a/", "a//b",
+                       ".a", "a/.b", "a.lock", "a.lock/b", "a\nb", "", "z" * 201):  # fmt: skip
+            command = ["git", "check-ref-format", "--branch", branch]
+            git = subprocess.run(command, capture_output=True, check=False)  # noqa: S603 - danh sách cố định, không qua shell
+            allowed = git.returncode == 0 and len(branch) <= 200 and not branch.startswith("refs/")
+            got = await self._call(
+                self.a, {"action": "acquire", "repo": "own/x", "path_globs": ["a"], "branch": branch}
+            )
+            with self.subTest(ascii(branch)[:40]):
+                self.assertEqual(not got.is_error, allowed, self._text(got))
+                if not allowed:
+                    self.assertIn("branch phải là tên nhánh Git hợp lệ", self._text(got))
 
     async def test_missing_arguments_are_tool_errors(self) -> None:
         for args in ({"action": "acquire"}, {"action": "renew"}, {"action": "release"}, {"action": "lạ"}):

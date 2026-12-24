@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from .inputs import check_text
 from .protection import protect
 
 CATALOG = """
@@ -27,6 +28,8 @@ SCHEMA = (
     "CREATE UNIQUE INDEX one_current ON fact(topic) WHERE state='active'",
     "CREATE VIRTUAL TABLE live USING fts5(words)",
 )
+
+_SCOPE = re.compile(r"global|office|projects/[\w-]{1,64}")
 
 
 def normalize(text: str) -> str:
@@ -71,9 +74,15 @@ class Memory:
         if self.agent is not None:
             raise ValueError("Chỉ chủ máy được quản lý bộ nhớ.")
 
+    def _unavailable(self) -> ScopeUnavailable:
+        """AI nhận một câu chung cho mọi trường hợp, để không dò được mã dự án nào có thật."""
+        if self.agent is not None:
+            return ScopeUnavailable("Phạm vi chưa đăng ký hoặc bạn không có quyền.")
+        return ScopeUnavailable("Chưa đăng ký phạm vi.")
+
     def register(self, scope: str, folder: Path | None = None) -> None:
         self.owner()
-        if not re.fullmatch(r"global|office|projects/[\w-]{1,64}", scope):
+        if not _SCOPE.fullmatch(scope):
             raise ValueError("Phạm vi phải là global, office hoặc projects/<mã>.")
         if folder and (
             not folder.is_dir()
@@ -115,20 +124,22 @@ class Memory:
 
     @contextmanager
     def _disk(self, scope: str, *, write: bool = False) -> Iterator[tuple[sqlite3.Connection, sqlite3.Row]]:
+        if not _SCOPE.fullmatch(scope.casefold()):
+            raise ValueError("Phạm vi phải là global, office hoặc projects/<mã>.")
         if not self.catalog.is_file():
-            raise ScopeUnavailable("Chưa đăng ký phạm vi.")
+            raise self._unavailable()
         with closing(sqlite3.connect(self.catalog, timeout=5)) as db:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             row = db.execute("SELECT * FROM scopes WHERE name=?", (scope,)).fetchone()
             if not row:
-                raise ScopeUnavailable("Chưa đăng ký phạm vi.")
+                raise self._unavailable()
             if self.agent is not None:
                 auth = db.execute(
                     "SELECT role FROM access WHERE uid=? AND agent=?", (row["uid"], self.agent)
                 ).fetchone()
                 if not auth or auth[0] not in ({"propose"} if write else {"read", "propose"}):
-                    raise ScopeUnavailable("Không có quyền trong phạm vi này.")
+                    raise self._unavailable()
             file = self.root / (row["uid"] + ".sqlite")
             if not file.is_file() or file.is_symlink():
                 raise ValueError("Thiếu kho nhớ.")
@@ -161,7 +172,7 @@ class Memory:
     def propose(
         self, scope: str, topic: str, body: str, source: str, base: int = 0, expires: str = ""
     ) -> int:
-        topic, body, source = (" ".join(s.split()) for s in (topic, body, source))
+        topic, body, source = (check_text(" ".join(s.split())) for s in (topic, body, source))
         topic = unicodedata.normalize("NFC", topic)
         body = unicodedata.normalize("NFC", body)
         if not source.startswith("file:"):
@@ -183,10 +194,14 @@ class Memory:
         ):
             raise ValueError("Không lưu thông tin xác thực hoặc token điều khiển.")
         if expires:
-            end = datetime.fromisoformat(expires)
-            if not end.tzinfo or end <= datetime.now(UTC):
-                raise ValueError("Cần mốc hết hạn trong tương lai có múi giờ.")
-            expires = end.astimezone(UTC).isoformat()
+            wrong = "Cần mốc hết hạn trong tương lai có múi giờ."
+            try:
+                end = datetime.fromisoformat(expires)
+                if not end.tzinfo or end <= datetime.now(UTC):
+                    raise ValueError(wrong)
+                expires = end.astimezone(UTC).isoformat()
+            except OverflowError as exc:  # sát năm 9999: đổi sang UTC là quá trần
+                raise ValueError(wrong) from exc
         with self.open(scope, write=True) as (db, row):
             sha = digest(row["folder"], source)
             if sha == "missing":
@@ -212,7 +227,9 @@ class Memory:
             (topic,),
         ).fetchone()[0]
         if current != base:
-            raise ValueError("Xung đột phiên bản. Kiểm tra lại bản nền.")
+            # Nguồn đã đổi thì dữ kiện không còn trong `recall`: đây là chỗ duy nhất người gọi biết được bản nền.
+            hint = f"Bản nền hiện tại là #{current}" if current else "Chủ đề này chưa có bản nền, dùng base=0"
+            raise ValueError(f"Xung đột phiên bản. {hint}.")
 
     def review(self, scope: str, number: int, action: str) -> None:
         self.owner()

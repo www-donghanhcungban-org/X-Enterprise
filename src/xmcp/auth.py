@@ -13,11 +13,13 @@ import ipaddress
 import re
 import secrets
 import sqlite3
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from .config import is_lan
+from .inputs import is_name
 from .store import Store
 
 _ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
@@ -50,30 +52,55 @@ def new_token() -> str:
     return TOKEN_PREFIX + secrets.token_urlsafe(32)
 
 
+def _clean(value: str) -> str:
+    """NFC: hai cách gõ dấu không được thành hai AI nhìn giống hệt nhau."""
+    return unicodedata.normalize("NFC", value.strip())
+
+
+def find_agent(store: Store, name: str) -> sqlite3.Row | None:
+    """Tra AI (`id`, `name`) theo tên do người gõ. Đúng tên đang lưu thì ưu tiên: bản cũ từng lưu tên chưa chuẩn hoá."""
+    row: sqlite3.Row | None = store.conn.execute(
+        "SELECT id, name FROM agent WHERE name IN (?1, ?2) ORDER BY name = ?1 DESC LIMIT 1",
+        (name, _clean(name)),
+    ).fetchone()
+    return row
+
+
+def _need_agent(store: Store, name: str) -> sqlite3.Row:
+    row = find_agent(store, name)
+    if row is None:
+        raise ValueError(f"không có AI tên {name!r}")
+    return row
+
+
 def issue_agent(store: Store, name: str, program: str, *, cad_write: bool = False) -> tuple[Agent, str]:
     """Tạo AI mới, trả `(agent, token)`. Token không lấy lại được: mất thì `rotate_token`."""
-    name = name.strip()
+    name, program = _clean(name), _clean(program)
     if cad_write and name == LOCAL_READER:
         raise ValueError("Trợ lý cục bộ chỉ được đọc.")
-    if not name or not program.strip():
+    if not name or not program:
         raise ValueError("name và program không được rỗng")
+    if not is_name(name) or not is_name(program):
+        raise ValueError("name và program gồm chữ, số, dấu cách, . _ @ + - và dài tối đa 64 ký tự")
+    # Bản cũ từng lưu tên chưa chuẩn hoá, nên ràng buộc UNIQUE không đủ để chặn hai AI nhìn giống hệt nhau.
+    if any(_clean(row["name"]) == name for row in store.conn.execute("SELECT name FROM agent")):
+        raise ValueError(f"AI tên {name!r} đã tồn tại")
     token = new_token()
     try:
         cur = store.conn.execute(
             "INSERT INTO agent(name, program, token_hash, cad_write) VALUES (?, ?, ?, ?)",
-            (name, program.strip(), hash_token(token), int(cad_write)),
+            (name, program, hash_token(token), int(cad_write)),
         )
     except sqlite3.IntegrityError as exc:
         raise ValueError(f"AI tên {name!r} đã tồn tại") from exc
-    return Agent(int(cur.lastrowid or 0), name, program.strip(), cad_write), token
+    return Agent(int(cur.lastrowid or 0), name, program, cad_write), token
 
 
 def rotate_token(store: Store, name: str) -> str:
     """Cấp token mới cho AI đã có; token cũ hết hiệu lực ngay."""
     token = new_token()
-    cur = store.conn.execute("UPDATE agent SET token_hash = ? WHERE name = ?", (hash_token(token), name))
-    if cur.rowcount != 1:
-        raise ValueError(f"không có AI tên {name!r}")
+    row = _need_agent(store, name)
+    store.conn.execute("UPDATE agent SET token_hash = ? WHERE id = ?", (hash_token(token), row["id"]))
     return token
 
 
@@ -81,17 +108,16 @@ def set_cad_write(store: Store, names: list[str] | None, allowed: bool) -> list[
     """Cấp/thu hồi quyền ghi CAD cho AI đã có. `names=None` = mọi AI đang đăng ký. Trả tên các AI bị đổi.
 
     Token giữ nguyên. Không có AI nào trùng tên → ValueError (không đổi gì)."""
-    rows = store.conn.execute("SELECT name FROM agent ORDER BY name").fetchall()
-    known = [r["name"] for r in rows]
     if names is None:
-        targets = [n for n in known if not allowed or n != LOCAL_READER]
+        rows = store.conn.execute("SELECT name FROM agent ORDER BY name").fetchall()
+        targets = [r["name"] for r in rows if not allowed or r["name"] != LOCAL_READER]
     else:
-        if allowed and LOCAL_READER in names:
+        if allowed and LOCAL_READER in map(_clean, names):
             raise ValueError("Trợ lý cục bộ chỉ được đọc.")
-        missing = [n for n in names if n not in known]
-        if missing:
+        found = {name: find_agent(store, name) for name in names}
+        if missing := [name for name, row in found.items() if row is None]:
             raise ValueError(f"không có AI tên {', '.join(map(repr, missing))}")
-        targets = sorted(set(names))
+        targets = sorted({row["name"] for row in found.values() if row is not None})
     for name in targets:
         store.conn.execute("UPDATE agent SET cad_write = ? WHERE name = ?", (int(allowed), name))
     return targets

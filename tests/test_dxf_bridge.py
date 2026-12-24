@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import time
 import unittest
@@ -230,7 +231,7 @@ class DxfBridgeTest(unittest.TestCase):
         with self.assertRaises(BridgeError) as ctx:  # hai file, không nêu tên
             self.bridge.query("stats")
         self.assertIn("a.dxf", ctx.exception.message)
-        for bad in ("../a.dxf", "sub/a.dxf", "a.dxf\\..\\x", "a.txt", "", "C:\\a.dxf"):
+        for bad in ("../a.dxf", "sub/a.dxf", "a.dxf\\..\\x", "a.txt", "", "C:\\a.dxf", "a.dxf\n"):
             with self.assertRaises(BridgeError, msg=bad) as bad_ctx:
                 self.bridge.query("stats", document_id=bad)
             self.assertEqual(bad_ctx.exception.kind, "bad_request", bad)
@@ -336,6 +337,13 @@ class DxfBridgeTest(unittest.TestCase):
         text = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n²\n0\nENDSEC\n0\nEOF\n"
         (self.dir / "sup.dxf").write_text(text, encoding="utf-8")
         self.assertIsNone(self.bridge.query("drawing_info", document_id="sup.dxf")["unitsValue"])
+
+    def test_non_finite_extents_never_reach_the_json(self) -> None:
+        text = "0\nSECTION\n2\nHEADER\n9\n$EXTMIN\n10\nnan\n20\n5\n30\ninf\n0\nENDSEC\n0\nEOF\n"
+        (self.dir / "nan.dxf").write_text(text, encoding="utf-8")
+        info = self.bridge.query("drawing_info", document_id="nan.dxf")
+        self.assertEqual(info["extentsMin"], [0.0, 5.0, 0.0])
+        json.dumps(info, allow_nan=False)
 
     def test_many_blocks_stay_linear(self) -> None:
         blocks = "".join(f"0\nBLOCK\n2\nB{i}\n0\nENDBLK\n" for i in range(60000))

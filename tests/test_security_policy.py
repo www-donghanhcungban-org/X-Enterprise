@@ -15,12 +15,12 @@ class SecurityPolicyTest(unittest.TestCase):
     def test_ci_and_audit_share_image_dependencies(self) -> None:
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
         dev = project["optional-dependencies"]["dev"]
-        for package in ("openpyxl", "Pillow"):
+        for package in ("openpyxl", "Pillow", "pypdf"):
             self.assertTrue(any(item.startswith(package + "==") for item in dev))
         for path in ("xt.yaml", ".github/workflows/ci.yml", ".github/workflows/dependency-audit.yml"):
             text = (ROOT / path).read_text(encoding="utf-8")
             self.assertIn(".[dev]", text)
-            self.assertNotRegex(text, "(?i)(pillow|openpyxl)==")
+            self.assertNotRegex(text, "(?i)(pillow|openpyxl|pypdf)==")
 
     def test_dependency_audit_always_runs(self) -> None:
         text = (ROOT / ".github/workflows/dependency-audit.yml").read_text(encoding="utf-8")
@@ -30,6 +30,42 @@ class SecurityPolicyTest(unittest.TestCase):
         self.assertIn('cron: "17 1 * * 1"', triggers)
         self.assertIn("--include-transitive", text)
         self.assertIn("pip-audit --skip-editable", text)
+
+    def test_audit_tool_never_touches_the_scanned_environment(self) -> None:
+        """AUD-CI-004: pip-audit cài ở môi trường riêng từ tệp khoá có băm, rồi quét môi trường đích từ bên ngoài."""
+        text = (ROOT / ".github/workflows/dependency-audit.yml").read_text(encoding="utf-8")
+        installs = [line.strip() for line in text.splitlines() if "/pip install" in line]
+        self.assertIn(
+            ".venv-tool/bin/pip install --only-binary=:all: --require-hashes -r requirements/audit.txt",
+            installs,
+        )
+        for line in installs:
+            self.assertRegex(line, "--require-hashes|--no-index")
+            self.assertNotIn("pip-audit", line)
+        self.assertNotIn(".venv-audit/bin/pip-audit", text)
+        self.assertIn('.venv-tool/bin/pip-audit --skip-editable --path "$SITE"', text)
+        # D-017: vẫn quét cả công cụ, chỉ tách khỏi môi trường của dự án.
+        self.assertIn("pip-audit -r requirements/audit.txt --require-hashes --disable-pip", text)
+
+    def test_nuget_scan_covers_every_locked_project_with_one_restore(self) -> None:
+        """AUD-CI-005 và các gói của ứng dụng desktop: khôi phục một lần theo tệp khoá, quét không khôi phục lại."""
+        text = (ROOT / ".github/workflows/dependency-audit.yml").read_text(encoding="utf-8")
+        scan = text.split("- name: NuGet", 1)[1]
+        restores = re.findall(r"dotnet restore (\S+)(.*)", scan)
+        # XEnterprise.Tests tham chiếu XEnterprise và XTyping.Core nên khôi phục nó là đủ cho cả ba.
+        self.assertEqual(
+            restores,
+            [
+                ("addin/tests/XmcpPure.Tests", " --locked-mode"),
+                ("desktop/XEnterprise.Tests", " --locked-mode"),
+            ],
+        )
+        lists = [line for line in scan.splitlines() if "dotnet list" in line]
+        self.assertTrue(lists)
+        for line in lists:
+            self.assertIn("--no-restore", line)
+        for project in ("addin/tests/XmcpPure.Tests", "desktop/XEnterprise", "desktop/XEnterprise.Tests"):
+            self.assertRegex(scan, rf"(?m)^\s+for project in .*(?<=\s){re.escape(project)}(?=[\s;])")
 
     def test_grouped_updates_cover_ci_python_and_test_packages(self) -> None:
         text = (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")

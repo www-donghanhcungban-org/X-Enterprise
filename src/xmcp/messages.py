@@ -6,12 +6,12 @@ cảnh báo khi đưa cho mô hình.
 
 from __future__ import annotations
 
-import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from . import idempotency
+from . import idempotency, inputs
+from .auth import find_agent
 from .store import Store
 
 KINDS = ("note", "question", "request", "decision", "handoff_notice")
@@ -21,7 +21,6 @@ RATE_LIMIT = 30  # tin / cửa sổ / AI gửi
 RATE_WINDOW = timedelta(minutes=1)
 INBOX_DEFAULT = 20
 INBOX_MAX = 50
-_TASK_REF = re.compile(r"^T-\d{1,6}$")
 
 
 class MessageError(ValueError):
@@ -85,7 +84,7 @@ def send(
         raise MessageError("body rỗng")
     if len(body) > MAX_BODY_CHARS:
         raise MessageError(f"body vượt {MAX_BODY_CHARS} ký tự")
-    if task_ref is not None and not _TASK_REF.match(task_ref):
+    if task_ref is not None and not inputs.is_task_ref(task_ref):
         raise MessageError("task_ref phải dạng T-NNN")
     if not -2 <= importance <= 2:
         raise MessageError("importance trong [-2, 2]")
@@ -118,11 +117,12 @@ def send(
 
         if to:
             recipients: list[int] = []
-            for name in dict.fromkeys(to):  # bỏ trùng, giữ thứ tự
-                row = store.conn.execute("SELECT id FROM agent WHERE name = ?", (name,)).fetchone()
+            for name in to:
+                row = find_agent(store, name)
                 if row is None:
                     raise MessageError(f"không có AI tên {name!r}")
-                recipients.append(row["id"])
+                if row["id"] not in recipients:  # hai cách gõ có thể là cùng một AI
+                    recipients.append(row["id"])
         else:
             recipients = [
                 r["id"] for r in store.conn.execute("SELECT id FROM agent WHERE id != ?", (from_agent,))
