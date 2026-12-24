@@ -10,7 +10,7 @@ static partial class SingleWindow
 {
     /// <summary>Giữ tới khi tiến trình thoát.</summary>
     static readonly System.Collections.Concurrent.ConcurrentBag<Mutex> held = [];
-    /// <summary>Dấu “đang mở”: giữ từ lúc được phép mở tới khi cửa sổ bắt đầu nghe.</summary>
+    /// <summary>Dấu “đang mở”: giữ từ lúc được phép mở tới khi cửa sổ đã hiện và trả lời được.</summary>
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Mutex> opening = new();
     static readonly TimeSpan Patience = TimeSpan.FromSeconds(3), Longest = TimeSpan.FromSeconds(30);
 
@@ -45,8 +45,8 @@ static partial class SingleWindow
                 var mark = new Mutex(false, @"Local\" + name + "-dang-mo", out bool alone);
                 // Bên chờ mà giữ dấu thì dấu còn mãi dù bên đang mở đã xong hoặc đã chết.
                 if (!alone) mark.Dispose();
-                // Bên kia có thể vừa bắt đầu nghe rồi mới bỏ dấu, nên giành được dấu vẫn hỏi nhanh một lần.
-                if (!first && Answered(name, page, alone ? TimeSpan.FromMilliseconds(300) : Patience)) { mark.Dispose(); mutex.Dispose(); return true; }
+                // Bên kia có thể vừa mở xong và bỏ dấu, nên giành được dấu vẫn hỏi nhanh một lần.
+                if (!first && Answered(name, page, alone ? TimeSpan.FromSeconds(1) : Patience)) { mark.Dispose(); mutex.Dispose(); return true; }
                 if (!alone && !first && Environment.TickCount64 - since < Longest.TotalMilliseconds) continue;
                 held.Add(mutex);
                 if (alone && !opening.TryAdd(name, mark)) mark.Dispose();
@@ -55,6 +55,12 @@ static partial class SingleWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
+
+    /// <summary>
+    /// Bỏ dấu “đang mở”. Gọi khi cửa sổ đã hiện, không phải khi bắt đầu nghe: lúc vẽ khung đầu, luồng giao diện chưa trả lời được.
+    /// Không phụ thuộc ống, vì cửa sổ cũ bị treo có thể vẫn giữ ống.
+    /// </summary>
+    public static void Opened(string name) { if (opening.TryRemove(name, out var mark)) mark.Dispose(); }
 
     static bool Answered(string name, string page, TimeSpan patience)
     {
@@ -95,7 +101,6 @@ static partial class SingleWindow
                 await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 // Luồng giao diện dừng rồi thì phần sau await không chạy nữa; ống phải đóng ngay khi huỷ.
                 using var cut = stop.Register(pipe.Dispose);
-                if (opening.TryRemove(name, out var mark)) mark.Dispose();
                 await pipe.WaitForConnectionAsync(stop);
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
                 limit.CancelAfter(TimeSpan.FromSeconds(3));
