@@ -10,7 +10,7 @@ namespace Xmcp;
 /// Logic thuần (KHÔNG tham chiếu AutoCAD) của đường ghi, để kiểm thử không cần AutoCAD: vân tay cấu hình, bản tóm kế hoạch,
 /// phân tích handle, sửa chữ MText không đụng mã định dạng, đọc tham số chặt chẽ.
 /// </summary>
-public static class Pure
+public static partial class Pure
 {
     public readonly record struct DrawingItem(long Layout, long Handle, string Type);
 

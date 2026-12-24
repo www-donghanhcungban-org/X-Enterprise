@@ -16,7 +16,7 @@ namespace Xmcp;
 /// kế hoạch tính lại lúc ghi phải trùng bản tóm lúc xem trước (bản vẽ đổi giữa hai lần thì E-PREVIEW-CHANGED, chưa ghi gì).
 /// Token bị tiêu thụ trước khi ghi nên không bao giờ chạy hai lần. Mọi hàm chạy trên luồng chính (qua MainThread).
 /// </summary>
-public static class Writes
+public static partial class Writes
 {
     private const int MaxChanges = 5000;
     private const int DefaultChanges = 1000;
@@ -44,7 +44,7 @@ public static class Writes
             Schema(("name", "string"), ("isOff", "boolean"), ("isFrozen", "boolean"), ("isLocked", "boolean"), ("colorIndex", "integer"))),
         (
             "entity_delete",
-            "Xoá phần tử theo handle (tối đa 500) trong không gian mô hình/layout; từ chối nếu handle không thấy, nằm trong định nghĩa block hay ở layer khoá",
+            "Xoá phần tử theo handle (tối đa 5000) trong không gian mô hình/layout; từ chối nếu handle không thấy, nằm trong định nghĩa block hay ở layer khoá",
             Schema(("handles", "array"))),
         (
             "block_insert",
@@ -80,6 +80,35 @@ public static class Writes
             + "keepLayerNameContains là mảng chuỗi, layer có tên chứa chuỗi đó được giữ. Không đụng layer 0, Defpoints, layer hiện hành, layer/block xref, block ẩn danh, Continuous/ByLayer/ByBlock/Standard. "
             + "Một lượt: thứ chỉ hết dùng sau khi xoá lượt này cần chạy lại",
             Schema(("layers", "boolean"), ("blocks", "boolean"), ("linetypes", "boolean"), ("textStyles", "boolean"), ("dimStyles", "boolean"), ("keepLayerNameContains", "array"))),
+        (
+            "entity_move",
+            "Dời phần tử: groups [{handles, dx, dy, dz?}], mỗi handle một nhóm, tổng tối đa 5000. Từ chối cả lệnh nếu có handle không thấy, "
+            + "nằm trong block hoặc ở layer khoá/đóng băng",
+            Schema(("groups", "objects"))),
+        (
+            "entity_copy",
+            "Chép phần tử trong cùng không gian: groups [{handles, dx, dy, dz?}], một handle chép được tới nhiều chỗ, tổng tối đa 5000 bản. "
+            + "Trả handle mới theo đúng thứ tự yêu cầu",
+            Schema(("groups", "objects"))),
+        (
+            "block_explode",
+            "Phá tham chiếu block (handles, tối đa 100) một cấp, trả handle các mảnh. Mảnh ở layer 0/ByBlock nhận layer, màu, nét của block; "
+            + "thuộc tính thành TEXT giữ giá trị; bỏ mảnh đang ẩn của block động. Từ chối xref, MINSERT, block đặt không cho phá",
+            Schema(("handles", "array"))),
+        (
+            "block_place",
+            "Đặt block ĐÃ CÓ định nghĩa trong bản vẽ (name) vào không gian mô hình tại x, y, z?, rotationDeg?, scale? trên layer đã có; "
+            + "thuộc tính lấy giá trị mặc định. Block của kho MEP dùng block_insert",
+            Schema(("name", "string"), ("x", "number"), ("y", "number"), ("z", "number"), ("rotationDeg", "number"), ("scale", "number"), ("layer", "string"))),
+        (
+            "dimension_create",
+            "Vẽ DIM thẳng (tối đa 500) vào không gian mô hình: dimensions [{x1, y1, x2, y2, px, py, layer, style?, rotationDeg?, text?}]; (px, py) là điểm đường "
+            + "kích thước đi qua; thiếu rotationDeg thì đo dọc theo hai điểm; layer và DimStyle phải có sẵn, thiếu style thì dùng kiểu hiện hành",
+            Schema(("dimensions", "objects"))),
+        (
+            "drawing_save",
+            "Lưu bản vẽ về đúng tệp đang mở, giữ định dạng DWG của tệp. Không nhận tham số, không lưu sang tên khác. Không lùi được: sao lưu tệp trước",
+            Schema()),
     ];
 
     private static JsonObject Schema(params (string Name, string Type)[] fields)
@@ -116,6 +145,12 @@ public static class Writes
             return Failure("E-BUSY: AutoCAD đang chạy lệnh khác; hoàn tất hoặc huỷ lệnh rồi thử lại");
         }
 
+        return RunOn(command, config, doc, documentId, dryRun, input);
+    }
+
+    /// <summary>Phần sau khi đã chắc AutoCAD đang rảnh; tách riêng để bài thử trong accoreconsole gọi được từ một lệnh.</summary>
+    internal static JsonNode RunOn(string command, JsonObject config, Document doc, string? documentId, bool dryRun, JsonObject input)
+    {
         var fingerprint = Pure.Fingerprint(command, config, doc.Name);
 
         if (dryRun)
@@ -183,6 +218,14 @@ public static class Writes
 
     private static JsonObject Execute(string command, JsonObject config, Document doc, bool commit, string? expectedDigest)
     {
+        if (command == "drawing_save")
+        {
+            var saved = DrawingSave(config, doc, commit, expectedDigest);
+            saved["documentId"] = doc.Name;
+            saved["dryRun"] = !commit;
+            return saved;
+        }
+
         using (commit ? doc.LockDocument() : null)
         using (var tr = commit ? doc.Database.TransactionManager.StartTransaction()
                                : doc.Database.TransactionManager.StartOpenCloseTransaction())
@@ -202,6 +245,11 @@ public static class Writes
                     "layer_translate" => LayerTranslate(config, db, tr, commit, expectedDigest),
                     "attribute_set" => AttributeSet(config, db, tr, commit, expectedDigest),
                     "drawing_purge" => DrawingPurge(config, db, tr, commit, expectedDigest),
+                    "entity_move" => EntityShift(false, config, db, tr, commit, expectedDigest),
+                    "entity_copy" => EntityShift(true, config, db, tr, commit, expectedDigest),
+                    "block_explode" => BlockExplode(config, db, tr, commit, expectedDigest),
+                    "block_place" => BlockPlace(config, db, tr, commit, expectedDigest),
+                    "dimension_create" => DimensionCreate(config, db, tr, commit, expectedDigest),
                     _ => TextReplace(config, db, tr, commit, expectedDigest),
                 };
             }
@@ -1259,9 +1307,9 @@ public static class Writes
 
     private static JsonObject EntityDelete(JsonObject config, Database db, Transaction tr, bool commit, string? expected)
     {
-        if (config["handles"] is not JsonArray array || array.Count is 0 or > 500)
+        if (config["handles"] is not JsonArray array || array.Count is 0 or > Pure.MaxHandles)
         {
-            return Failure("E-DELETE-ARGS: handles là mảng 1–500 chuỗi hex");
+            return Failure($"E-DELETE-ARGS: handles là mảng 1–{Pure.MaxHandles} chuỗi hex");
         }
 
         var table = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);

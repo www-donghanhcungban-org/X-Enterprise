@@ -14,7 +14,7 @@ namespace Xmcp;
 public sealed class BridgeServer(MainThread main) : IDisposable
 {
     public const int DefaultPort = 8776;
-    public const string Version = "0.4.1-mep-preview";
+    public const string Version = "0.5.1";
     private const int MaxBodyBytes = 1 << 20;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ExecuteTimeout = TimeSpan.FromSeconds(60);
