@@ -3,7 +3,7 @@
 > Commit ứng viên: `44dc126` (tag annotated `v0.5.0`) · Blueprint: `xt.py blueprint-status BLUEPRINT.md --strict --run` → exit 0 (MUST mở: 0, lệnh kiểm đỏ: 0, MUST tick không có lệnh kiểm: 10) · CI trên `44dc126`: ci, codeql, dependency-audit, readme-smoke, secret-scan đều xanh
 > Người kiểm: agent (report-only) · Phạm vi: CLI, hub MCP, add-in AutoCAD, ứng dụng desktop Windows. Bỏ web và mobile (không có).
 
-subject: content 2749b13b45ee38f5dc83a8de715b2d9a45f8990ff6a749b5cdbb290914f3bf46
+subject: content d6f3ddcaca9d9fcd87527e2a4760b6b7490af4abc49d216fdbd419a481f8946f
 
 ## Việc đang chờ chủ dự án
 
