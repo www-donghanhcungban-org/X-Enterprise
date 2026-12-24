@@ -2,15 +2,40 @@
 
 import asyncio
 import json
+import sys
 import tempfile
 import unittest
 from contextlib import asynccontextmanager
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
+
+from PIL import Image
 
 from launcher import knowledge as k
 from launcher import media, reader
 from src.xmcp.memory import Memory
+
+
+def pdf(text):
+    """One page in Helvetica, written by hand so the test needs no PDF library to make it."""
+    page = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+    objects = (
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%s\nendstream" % (len(page), page),
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    )
+    data, starts = b"%PDF-1.4\n", []
+    for number, body in enumerate(objects, 1):
+        starts.append(len(data))
+        data += b"%d 0 obj%s\nendobj\n" % (number, body)
+    table = b"".join(b"%010d 00000 n \n" % start for start in starts)
+    return data + (
+        b"xref\n0 6\n0000000000 65535 f \n%strailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF"
+        % (table, len(data))
+    )
 
 
 class ReaderTests(unittest.TestCase):
@@ -119,6 +144,109 @@ class ReaderTests(unittest.TestCase):
         (self.folder / "m.pdf").write_bytes(b"test")
         extract.return_value = ([{"page": 1, "text": "A " * 26000 + "MTR-198"}], False)
         self.assertIn("Chưa đọc hết tệp", media.read(self.root, "Demo", "m.pdf", "MTR-198"))
+
+    @unittest.skipUnless(find_spec("pypdf"), "chưa cài pypdf")
+    def test_a_real_pdf_is_read(self):
+        (self.folder / "m.pdf").write_bytes(pdf("D21 dai 5 m"))
+        found = media.read(self.root, "Demo", "m.pdf", "D21")
+        self.assertIn("page 1 · D21 dai 5 m", found)
+        self.assertFalse(found.more)
+
+    def test_a_missing_library_is_named(self):
+        (self.folder / "m.pdf").write_bytes(pdf("D21"))
+        with (
+            patch.dict(sys.modules, {"pypdf": None}),
+            self.assertRaisesRegex(ValueError, "thiếu thư viện pypdf"),
+        ):
+            media.read(self.root, "Demo", "m.pdf", "D21")
+
+    def document(self, question, *texts):
+        (self.folder / "m.docx").write_bytes(b"test")
+        rows = [{"paragraph": n, "text": text} for n, text in enumerate(texts, 1)]
+        with patch("office.extract.extract", return_value=(rows, False)):
+            return media.read(self.root, "Demo", "m.docx", question)
+
+    def test_a_cut_never_shortens_a_code_or_number(self):
+        text = "a " * 348 + "DN200 dài 1250 m"
+        self.assertIn("Không tìm thấy", self.document("DN20", text))
+        self.assertIn("DN200 dài 1250 m", self.document("DN200", text))
+        for shift in range(24):
+            shown = self.document("", "a " * 335 + "b" * shift + " DN200 dài 1250 m " + "c " * 100)
+            made = [line for line in shown.splitlines() if line.startswith("paragraph 1")]
+            self.assertEqual(len(made), 2)
+            self.assertTrue(made[0].endswith("…"))
+            self.assertTrue(made[1].startswith("paragraph 1 · …"))
+            for piece in made:
+                numbers = {word for word in piece.split()[3:] if any(c.isdigit() for c in word)}
+                self.assertLessEqual(numbers, {"DN200", "1250"})
+
+    def test_pieces_cover_the_whole_text(self):
+        self.assertEqual(media.pieces(""), [])
+        # Mỗi chỗ trong văn bản là duy nhất, nên biết chắc từng lát nằm ở đâu.
+        solid = "".join(chr(0x4E00 + n) for n in range(5000))
+        listed = "".join(f"DN{n};" for n in range(500))
+        spaced = " ".join(f"dòng {n}" for n in range(500))
+        for text in ("ngắn", solid[:700], solid[:701], solid, listed, spaced):
+            with self.subTest(text=text[:10], length=len(text)):
+                at = 0
+                for piece in media.pieces(text):
+                    self.assertLessEqual(len(piece), media.PIECE + 4)
+                    bare = piece.strip("… ")
+                    start = text.find(bare, max(at - media.OVERLAP - 1, 0))
+                    self.assertTrue(0 <= start <= at + 1, (start, at))
+                    at = start + len(bare)
+                self.assertEqual(at, len(text.rstrip()))
+        self.assertTrue(all(piece.endswith("; …") for piece in media.pieces(listed)[:-1]))
+
+    def test_numbers_joined_by_a_separator_stay_whole(self):
+        for number in ("9,52", "3/4", "1:100", "300×200"):
+            for shift in range(16):
+                text = "x" * shift + ";" + ";".join([f"D{number}", number] * 90)
+                found = {part.strip("Dx… ") for piece in media.pieces(text) for part in piece.split(";")}
+                with self.subTest(number=number, shift=shift):
+                    self.assertLessEqual(found, {number, ""})
+        # Dãy chỉ ngăn bằng dấu phẩy thì vẫn cắt ở dấu phẩy, không cắt giữa một số.
+        for piece in media.pieces(",".join(["250"] * 400)):
+            self.assertLessEqual(set(piece.strip("… ").split(",")), {"250", ""})
+        listed = "Ống: " + ";".join(["D6,35", "D9,52", "D12,7"] * 60)
+        self.assertIn("Không tìm thấy", self.document("D9", listed))
+        self.assertIn("D9,52", self.document("D9,52", listed))
+
+    def test_more_than_four_hits_are_announced(self):
+        for question in ("D21", ""):
+            for count in (4, 5):
+                found = self.document(question, *(f"D21 dài {n} m" for n in range(count)))
+                with self.subTest(question=question, count=count):
+                    self.assertEqual(found.more, count > 4)
+                    self.assertEqual("Còn đoạn khác chưa hiện" in found, count > 4)
+                    self.assertEqual("Còn đoạn khác chưa hiện" in found.text, count > 4)
+                    self.assertNotIn("Chưa đọc hết tệp", found)
+                    self.assertEqual(found.count("D21 dài"), 4)
+
+    def test_a_transparent_drawing_is_put_on_white(self):
+        seen = []
+
+        def look(_system, _question, *, image):
+            with Image.open(image) as sent:
+                seen.append((sent.mode, sent.getpixel((0, 0)), sent.getpixel((20, 20))))
+            return "Nét đen"
+
+        clear = Image.new("RGBA", (40, 40), (0, 0, 0, 0))
+        clear.paste((0, 0, 0, 255), (15, 15, 25, 25))
+        palette = Image.new("P", (40, 40), 1)
+        palette.putpalette([0] * 768)
+        palette.paste(0, (15, 15, 25, 25))
+        with patch.object(media, "use_nine", return_value=True), patch.object(media, "local_nine", look):
+            for name, picture, extra in (
+                ("a.png", clear, {}),
+                ("b.png", clear.convert("LA"), {}),
+                ("c.png", palette, {"transparency": 1}),
+                ("d.png", clear.convert("RGB"), {}),
+            ):
+                picture.save(self.root / name, **extra)
+                media.describe(self.root / name, "Gì?")
+        white, black = (255, 255, 255), (0, 0, 0)
+        self.assertEqual(seen, [("RGB", white, black)] * 3 + [("RGB", black, black)])
 
     @patch("launcher.reader.lookup")
     def test_many_codes_keep_project_search(self, lookup):

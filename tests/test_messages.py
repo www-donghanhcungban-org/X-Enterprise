@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 import unittest
 from datetime import UTC, datetime, timedelta
 
@@ -146,6 +147,12 @@ class MessagesTest(unittest.TestCase):
             send(self.store, self.a, to=["b", "không-có"], body="x")
         for table in ("message", "delivery", "event"):
             self.assertEqual(self.store.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0], 0)  # noqa: S608 - tên bảng cố định trong mã
+
+    def test_recipient_typed_in_decomposed_form_is_found_once(self) -> None:
+        reader = issue_agent(self.store, "Trợ lý", "codex")[0].id
+        typed = unicodedata.normalize("NFD", "Trợ lý")
+        send(self.store, self.a, to=[typed, "Trợ lý"], body="chào", now=T0)
+        self.assertEqual([m.body for m in inbox(self.store, reader)], ["chào"])
 
 
 if __name__ == "__main__":

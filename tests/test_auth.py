@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 import unittest
 from datetime import UTC, datetime
 
@@ -137,6 +138,61 @@ class AuthTest(unittest.TestCase):
             with self.assertRaises(AuthError, msg=str(headers)) as ctx:
                 check_request(headers, ip)
             self.assertEqual(ctx.exception.status, status, str(headers))
+
+
+class AgentNameTest(unittest.TestCase):
+    def test_names_are_readable_and_never_look_alike(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        for name in ("a\nb", "a\x00b", "x\ty\x1b[2J", "a\u202eb", "z" * 65, "-a", "a/b"):
+            with self.subTest(ascii(name)[:20]), self.assertRaises(ValueError):
+                issue_agent(store, name, "codex")
+            with self.subTest(ascii(name)[:20]), self.assertRaises(ValueError):
+                issue_agent(store, "ok", name)
+        agent, _ = issue_agent(store, unicodedata.normalize("NFD", "Trợ lý đọc"), "codex")
+        self.assertEqual(agent.name, unicodedata.normalize("NFC", "Trợ lý đọc"))
+        with self.assertRaises(ValueError):
+            issue_agent(store, "Trợ lý đọc", "codex")
+
+    def test_the_string_that_created_an_agent_also_finds_it(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        typed = unicodedata.normalize("NFD", "Trợ lý đọc")
+        agent, old = issue_agent(store, typed, "codex")
+        token = rotate_token(store, typed)
+        self.assertEqual(authenticate(store, token).name, agent.name)
+        with self.assertRaises(AuthError):
+            authenticate(store, old)
+        self.assertEqual(set_cad_write(store, [typed, agent.name], True), [agent.name])
+        self.assertEqual(set_cad_write(store, [typed], False), [agent.name])
+        with self.assertRaisesRegex(ValueError, "không có AI tên"):
+            rotate_token(store, "không-có")
+
+    def test_a_name_stored_decomposed_by_an_older_version_stays_reachable(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        typed = unicodedata.normalize("NFD", "Trợ lý")
+        twin, _ = issue_agent(store, "Trợ lý", "codex")
+        store.conn.execute("INSERT INTO agent(name, program, token_hash) VALUES (?, 'codex', 'h')", (typed,))
+        self.assertEqual(authenticate(store, rotate_token(store, typed)).name, typed)
+        self.assertEqual(authenticate(store, rotate_token(store, "Trợ lý")).id, twin.id)
+
+    def test_a_name_stored_decomposed_is_found_when_typed_composed(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        stored = unicodedata.normalize("NFD", "Trợ lý")
+        store.conn.execute("INSERT INTO agent(name, program, token_hash) VALUES (?, 'codex', 'h')", (stored,))
+        typed = unicodedata.normalize("NFC", stored)
+        self.assertEqual(authenticate(store, rotate_token(store, typed)).name, stored)
+        self.assertEqual(set_cad_write(store, [typed], False), [stored])
+
+    def test_no_spelling_gives_the_local_reader_write_access(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        issue_agent(store, "qwen-local", "launcher")
+        for name in ("qwen-local", " qwen-local "):
+            with self.assertRaisesRegex(ValueError, "chỉ được đọc"):
+                set_cad_write(store, [name], True)
 
 
 if __name__ == "__main__":

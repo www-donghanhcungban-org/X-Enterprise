@@ -13,7 +13,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from .cad_bridge import Bridge, BridgeError, load_token, load_xmcp_token
+from .cad_bridge import Bridge, BridgeError, as_list, load_token, load_xmcp_token
 from .tools import DEFAULT_MAX_CHARS as DEFAULT_MAX_CHARS
 from .tools import HARD_MAX_CHARS as HARD_MAX_CHARS
 from .tools import MIN_MAX_CHARS as MIN_MAX_CHARS
@@ -21,7 +21,7 @@ from .tools import cap, fit
 
 MAX_LIMIT = 500
 MAX_PARAMS_BYTES = 64 * 1024
-_QUERY_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,63}$")
+_QUERY_NAME = re.compile(r"[a-z_][a-z0-9_]{0,63}")
 
 
 class CadToolError(ValueError):
@@ -58,7 +58,9 @@ def status(clients: Mapping[str, Bridge]) -> str:
 
 
 def _params_summary(schema: Any) -> str:
-    props = schema.get("properties", {}) if isinstance(schema, dict) else {}
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(props, dict):
+        return ""
     return ", ".join(f"{name}:{p.get('type', '?')}" for name, p in props.items() if isinstance(p, dict))
 
 
@@ -80,7 +82,7 @@ def catalog(
             [
                 str(tool.get("name", "")),
                 str(tool.get("description", "")),
-                *map(str, tool.get("aliases") or []),
+                *map(str, as_list(tool.get("aliases"))),
             ]
         )
         if not needle or needle in haystack.lower():
@@ -125,7 +127,7 @@ def run_query(
     """Chạy truy vấn chỉ đọc. `limit` bắt buộc trong [1, 500]."""
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_LIMIT:
         raise CadToolError(f"limit bắt buộc, là số nguyên trong [1, {MAX_LIMIT}]")
-    if not _QUERY_NAME.match(query):
+    if not _QUERY_NAME.fullmatch(query):
         raise CadToolError("tên truy vấn chỉ gồm chữ thường, số, '_' (tra bằng cad_catalog)")
     sent = dict(params or {})
     # Hai truy vấn của bridge Dhcb-Tools đổi trạng thái giao diện (chọn đối tượng, zoom): không phải đọc thuần, và

@@ -55,19 +55,20 @@ public sealed partial class LessonEditor : UserControl
 
     // ---- Dán và thả ----
 
-    async void OnPaste(object? sender, RoutedEventArgs e) => await PasteAsync(say: true);
+    Task<bool> Guard(Func<Task> action) => ClipboardGuard.RunAsync(action, text => Model?.Say(text));
+
+    async void OnPaste(object? sender, RoutedEventArgs e) => await Guard(() => PasteAsync(say: true));
 
     async void OnKey(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.V || e.KeyModifiers != KeyModifiers.Control || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        if (e.Source is TextBox box)
+        // Phải quyết định trước khi ô nhập xử lý phím, nên tự dán chữ khi clipboard có chữ.
+        e.Handled = true;
+        await Guard(async () =>
         {
-            // Phải quyết định trước khi ô nhập xử lý phím, nên tự dán chữ khi clipboard có chữ.
-            e.Handled = true;
-            if (await clipboard.TryGetTextAsync() is { Length: > 0 }) { box.Paste(); return; }
-        }
-        else e.Handled = true;
-        await PasteAsync(say: false);
+            if (e.Source is TextBox box && await clipboard.TryGetTextAsync() is { Length: > 0 }) box.Paste();
+            else await PasteAsync(say: false);
+        });
     }
 
     async Task PasteAsync(bool say)

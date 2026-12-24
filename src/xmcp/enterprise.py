@@ -52,6 +52,10 @@ def _text(value: str) -> str:
     return value
 
 
+def _fold(value: str | None) -> str:
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFC", value or "").casefold())
+
+
 def _principal(store: Store, name: str) -> tuple[int, int | None]:
     row = store.conn.execute(
         "SELECT p.id,p.owner FROM xe_principal p JOIN agent a ON p.id=a.id WHERE a.name=? AND p.revoked IS NULL",
@@ -153,13 +157,16 @@ def workflow(
         if action in ("list", "search", "read"):
             if action == "read":
                 _code(task)
+            if len(text) > 4096:
+                raise ValueError("Từ khoá dài quá 4096 ký tự.")
+            db.create_function("xe_fold", 1, _fold, deterministic=True)  # LOWER của SQLite chỉ biết ASCII
             rows = db.execute(
                 """SELECT code,source,digest,goal,state,version,deadline,evidence,reason,retain_until
                 FROM xe_task WHERE project=? AND (? IS NULL OR assignee=?)
                 AND state!='withdrawn' AND (retain_until IS NULL OR retain_until>?)
                 AND (?!='read' OR code=?) AND (?!='search' OR (state='approved' AND
-                (instr(goal,?)>0 OR instr(evidence,?)>0))) ORDER BY code LIMIT 50""",
-                (project, owner, person, stamp, action, task, action, text, text),
+                (instr(xe_fold(goal),?)>0 OR instr(xe_fold(evidence),?)>0))) ORDER BY code LIMIT 50""",
+                (project, owner, person, stamp, action, task, action, _fold(text), _fold(text)),
             )
             return json.dumps([dict(row) for row in rows], ensure_ascii=False)
         _code(task)
@@ -190,7 +197,11 @@ def workflow(
         elif row and row["version"] == version and (not owner or row["assignee"] == person):
             state = row["state"]
             worker = "engineer" in roles and row["assignee"] == person
-            deadline = evidence = reason = reviewer = retain = None
+            # Mỗi bước chỉ đổi trường của mình. Hạn giữ thuộc về lần nhận việc nên bước nào khác cũng xoá.
+            deadline = None
+            evidence, reason, reviewer, retain = (
+                row[k] for k in ("evidence", "reason", "reviewer", "retain_until")
+            )
             if action == "ready" and state == "draft" and "lead" in roles:
                 state = "ready"
             elif (
@@ -226,7 +237,7 @@ def workflow(
                     reason = _text(text)
                 else:
                     state = "approved"
-                    evidence = row["evidence"]
+                    reason = None  # lý do trả lại của vòng trước đã được xử lý
                     retain = (current + timedelta(days=30)).isoformat()
                     db.execute("INSERT INTO xe_release VALUES(?,?,?,?,?)", (*key, version + 1, person, stamp))
             elif action == "withdraw" and "lead" in roles and state != "withdrawn":

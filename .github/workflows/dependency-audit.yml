@@ -1,4 +1,4 @@
-# Quét dependency có lỗ hổng đã biết: Python (pip-audit trên môi trường cài từ pyproject) và NuGet của test add-in.
+# Quét dependency có lỗ hổng đã biết: Python (pip-audit trên môi trường cài từ pyproject) và NuGet của test add-in, ứng dụng desktop.
 # Mỗi PR và mỗi lần cập nhật main đều cần kết quả, kể cả khi chỉ đổi tài liệu.
 name: dependency-audit
 
@@ -36,21 +36,31 @@ jobs:
           python3 -m venv .venv-audit
           .venv-audit/bin/pip install --only-binary=:all: --require-hashes -r requirements/build.txt -r requirements/dev.txt
           .venv-audit/bin/pip install --no-index --no-build-isolation -e ".[dev]"
-          .venv-audit/bin/pip install -q "pip-audit>=2.7,<3"
           .venv-audit/bin/pip check
+          # Công cụ quét ở môi trường riêng, ghim đúng phiên bản kèm mã băm: không thêm hay đổi gói nào trong môi trường bị quét.
+          python3 -m venv .venv-tool
+          .venv-tool/bin/pip install --only-binary=:all: --require-hashes -r requirements/audit.txt
+          SITE="$(.venv-audit/bin/python -c 'import site; print(site.getsitepackages()[0])')"
+          test -d "$SITE/mcp" # pip-audit coi thư mục không có là sạch
           # Ngoại lệ lỗ hổng (security-exceptions.json) chỉ nhận khi: cve đúng định dạng CVE/GHSA/PYSEC, đủ reason/approved_by/expires,
           # chưa quá hạn và hết hạn không quá 366 ngày kể từ hôm nay.
           mapfile -t IGNORES < <(.venv-audit/bin/python scripts/supply_chain.py exceptions)
           wait "$!" # process substitution nuốt mã thoát: ngoại lệ quá hạn/sai định dạng phải làm đỏ bước này
-          .venv-audit/bin/pip-audit --skip-editable "${IGNORES[@]}" # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
+          .venv-tool/bin/pip-audit --skip-editable --path "$SITE" "${IGNORES[@]}" # x-mcp chính nó không có trên PyPI; lỗ hổng ở gói khác vẫn làm đỏ
+      - name: pip-audit (chính công cụ quét)
+        run: .venv-tool/bin/pip-audit -r requirements/audit.txt --require-hashes --disable-pip
       - name: pip-audit (môi trường riêng của giọng đọc)
         # Chỉ đọc tệp khoá, không cài. torch bản CUDA không có trên PyPI nên bị bỏ qua, xem ADR-0007.
-        run: .venv-audit/bin/pip-audit -r requirements/voice.txt --require-hashes --disable-pip
-      - name: NuGet có lỗ hổng (test add-in)
+        run: .venv-tool/bin/pip-audit -r requirements/voice.txt --require-hashes --disable-pip
+      - name: NuGet có lỗ hổng (test add-in, ứng dụng desktop)
         run: |
           set -euo pipefail
           dotnet restore addin/tests/XmcpPure.Tests --locked-mode
-          dotnet list addin/tests/XmcpPure.Tests package --vulnerable --include-transitive | tee nuget-vuln.txt
+          # Kéo theo XEnterprise và XTyping.Core.
+          dotnet restore desktop/XEnterprise.Tests --locked-mode
+          for project in addin/tests/XmcpPure.Tests desktop/XEnterprise desktop/XEnterprise.Tests; do
+            dotnet list "$project" package --vulnerable --include-transitive --no-restore | tee -a nuget-vuln.txt
+          done
           if grep -q "has the following vulnerable packages" nuget-vuln.txt; then
             echo "::error::có gói NuGet với lỗ hổng đã biết"
             exit 1

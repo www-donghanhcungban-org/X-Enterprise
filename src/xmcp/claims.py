@@ -8,18 +8,22 @@ ký tự đại diện đầu tiên của vùng này là tiền tố của vùng
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from . import idempotency
+from . import idempotency, inputs
 from .store import Store
 
 DEFAULT_TTL_MINUTES = 120
 MAX_TTL_MINUTES = 24 * 60
 MAX_GLOBS = 20
 MAX_GLOB_CHARS = 200
+MAX_BRANCH_CHARS = 200
 _WILDCARDS = "*?[{"
+# Chỗ `git check-ref-format` cấm trong tên nhánh. Chỉ là ghi chú để hiện, nên theo đúng Git chứ không chặt như branch_work.
+_NOT_BRANCH = re.compile(r"[ ~^:?*\[\\]|\.\.|@\{|//|^[-/]|^refs/|(?:^|/)\.|\.lock(?:/|\Z)|[/.]\Z")
 
 
 class ClaimError(ValueError):
@@ -51,8 +55,8 @@ def normalize_globs(globs: list[str] | None) -> list[str]:
         raise ClaimError(f"tối đa {MAX_GLOBS} vùng file")
     out: list[str] = []
     for raw in globs:
-        if not isinstance(raw, str) or not raw.strip() or len(raw) > MAX_GLOB_CHARS or "\x00" in raw:
-            raise ClaimError("vùng file phải là chuỗi không rỗng, ≤ 200 ký tự")
+        if not isinstance(raw, str) or not inputs.is_line(raw, MAX_GLOB_CHARS):
+            raise ClaimError("vùng file phải là chuỗi một dòng, không rỗng, ≤ 200 ký tự")
         glob = raw.strip().replace("\\", "/")
         if glob.startswith("/") or (len(glob) > 1 and glob[1] == ":") or ".." in glob.split("/"):
             raise ClaimError(f"vùng file phải tương đối và không chứa '..': {raw!r}")
@@ -119,10 +123,20 @@ def acquire(
     """Giữ vùng file. Chồng lấn với claim còn hạn của AI khác (khi một bên độc quyền) → ClaimError nêu người giữ.
 
     Có `idempotency_key`: gửi lại cùng khoá và cùng nội dung trả đúng claim cũ, không giữ thêm claim thứ hai
-    (BASE-DATA-008)."""
+    (BASE-DATA-008). Claim cũ đã nhả hoặc hết hạn thì báo lỗi: gói tin gửi lại muộn không được dựng nó dậy."""
     moment = now or datetime.now(UTC)
     globs = normalize_globs(path_globs)
     ttl = _ttl(ttl_minutes)
+    # `prime` của AI khác in các trường này, nên phải là một dòng đúng dạng.
+    if task_ref is not None and not inputs.is_task_ref(task_ref):
+        raise ClaimError("task_ref phải dạng T-NNN")
+    if branch is not None and (not inputs.is_line(branch, MAX_BRANCH_CHARS) or _NOT_BRANCH.search(branch)):
+        raise ClaimError(
+            f"branch phải là tên nhánh Git hợp lệ, tối đa {MAX_BRANCH_CHARS} ký tự: không dấu cách, không có "
+            "~ ^ : ? * [ \\ .. @{ hay //, không bắt đầu bằng - hoặc refs/, không kết thúc bằng / . hoặc .lock"
+        )
+    if worktree is not None and not inputs.is_line(worktree, inputs.MAX_PATH):
+        raise ClaimError("worktree phải là đường dẫn một dòng, không rỗng")
     key = idempotency.check_key(idempotency_key)
     fp = idempotency.fingerprint(
         {"repo": repo_slug, "globs": globs, "task_ref": task_ref, "branch": branch, "worktree": worktree,
@@ -138,9 +152,13 @@ def acquire(
         if key is not None:
             earlier = idempotency.lookup(store, agent_id, "claim_acquire", key, fp)
             if earlier is not None:
-                return _row(
-                    store, store.conn.execute("SELECT * FROM claim WHERE id = ?", (int(earlier),)).fetchone()
-                )
+                old = store.conn.execute("SELECT * FROM claim WHERE id = ?", (int(earlier),)).fetchone()
+                if old["released_at"] is not None or old["expires_at"] <= _stamp(moment):
+                    raise ClaimError(
+                        f"claim #{earlier} của khoá này đã nhả, chuyển cho AI khác hoặc hết hạn; "
+                        "muốn giữ lại thì gọi acquire với khoá mới"
+                    )
+                return _row(store, old)
         others = store.conn.execute(
             "SELECT c.*, a.name AS holder FROM claim c JOIN agent a ON a.id = c.agent_id "
             "WHERE c.repo_id = ? AND c.agent_id != ? AND c.released_at IS NULL AND c.expires_at > ?",

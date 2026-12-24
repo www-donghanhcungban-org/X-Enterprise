@@ -319,6 +319,70 @@ public sealed class LessonTests : IDisposable
         Assert.Null(new Storage(root).LoadDraft());
     }
 
+    string[] KeptDrafts => Directory.GetFiles(root, "bai-dang-soan.hong-*.json");
+
+    /// <summary>Bản nháp là công soạn chưa lưu ở đâu khác. Không đọc được thì cũng không được ghi đè hay xoá mất.</summary>
+    [Theory]
+    [InlineData("{\"Title\": \"dở", false)]
+    [InlineData("{\"Title\": \"dở", true)]
+    [InlineData("null", false)]
+    [InlineData("""{"Title": "a", "Scenes": [{"Focus": [1]}]}""", true)]
+    public void An_unreadable_draft_is_kept(string content, bool delete)
+    {
+        string file = Path.Combine(root, "bai-dang-soan.json");
+        File.WriteAllText(file, content);
+        var storage = new Storage(root);
+        Assert.Null(storage.LoadDraft());
+        if (delete) storage.DeleteDraft();
+        else Assert.True(storage.Save(new StoredDraft { Title = "mới" }));
+        Assert.Equal(content, File.ReadAllText(Assert.Single(KeptDrafts)));
+        Assert.Contains(root, storage.DraftProblem, StringComparison.Ordinal);
+        // Bản nháp mới là của lượt này, nên ghi và xoá như thường.
+        Assert.True(storage.Save(new StoredDraft { Title = "mới" }));
+        Assert.Equal("mới", new Storage(root).LoadDraft()!.Title);
+        storage.DeleteDraft();
+        Assert.False(File.Exists(file));
+        Assert.Single(KeptDrafts);
+    }
+
+    [Fact]
+    public async Task A_draft_held_by_another_program_is_waited_for_and_never_lost()
+    {
+        string file = Path.Combine(root, "bai-dang-soan.json");
+        new Storage(root).Save(new StoredDraft { Title = "giữ" });
+        var held = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None);
+        var letting = Task.Run(async () => { await Task.Delay(60); held.Dispose(); }, TestContext.Current.CancellationToken);
+        Assert.Equal("giữ", new Storage(root).LoadDraft()!.Title);
+        await letting;
+
+        var storage = new Storage(root);
+        using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Null(storage.LoadDraft());
+            // Linux cho đổi tên tệp đang mở, nên ở đó tệp đã được cất ngay.
+            if (OperatingSystem.IsWindows()) Assert.False(storage.Save(new StoredDraft { Title = "mới" }));
+        }
+        if (OperatingSystem.IsWindows())
+        {
+            // Đọc lại được thì bản nháp cũ trở về, không bị coi là hỏng nữa.
+            Assert.Equal("giữ", storage.LoadDraft()!.Title);
+            Assert.Null(storage.DraftProblem);
+            Assert.True(storage.Save(new StoredDraft { Title = "sửa tiếp" }));
+            Assert.Empty(KeptDrafts);
+        }
+    }
+
+    [Fact]
+    public Task An_unreadable_draft_is_reported_and_survives_a_new_lesson() => Host.Run(async host =>
+    {
+        await Host.Until(() => host.Model.Studio.IsReady && host.Model.HasToast);
+        Assert.Contains("bai-dang-soan.hong-", host.Model.Toast, StringComparison.Ordinal);
+        var studio = host.Model.Studio;
+        studio.NewLesson();
+        studio.Editor!.Close();
+        Assert.Equal("{dở", File.ReadAllText(Assert.Single(Directory.GetFiles(host.Folder, "bai-dang-soan.hong-*.json"))));
+    }, prepare: host => File.WriteAllText(Path.Combine(host.Folder, "bai-dang-soan.json"), "{dở"), page: AppPage.Studio);
+
     [Fact]
     public Task A_draft_is_written_while_editing() => Run(async (host, studio) =>
     {

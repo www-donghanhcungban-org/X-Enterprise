@@ -116,7 +116,7 @@ public sealed class LmStudioClient : IChatClient, IDisposable
             if (Text(item, "params_string") is { Length: > 0 } size) detail.Add(size);
             if (item.TryGetProperty("quantization", out var quant) && Text(quant, "name") is { Length: > 0 } name)
                 detail.Add(name);
-            if (item.TryGetProperty("size_bytes", out var bytes) && bytes.TryGetDouble(out double b) && b > 0)
+            if (item.TryGetProperty("size_bytes", out var bytes) && bytes.ValueKind == JsonValueKind.Number && bytes.TryGetDouble(out double b) && b > 0)
                 detail.Add(string.Create(Vietnamese.Culture, $"{b / 1e9:0.#} GB"));
             models.Add(new ModelInfo(id, Text(item, "display_name") ?? key, string.Join("  ·  ", detail), loaded));
         }
@@ -152,7 +152,14 @@ public sealed class LmStudioClient : IChatClient, IDisposable
         catch (TaskCanceledException ex) when (!cancel.IsCancellationRequested) { throw Offline(ex); }
         using (reply)
         {
-            if (!reply.IsSuccessStatusCode) throw Failure(reply, await reply.Content.ReadAsStringAsync(cancel));
+            if (!reply.IsSuccessStatusCode)
+            {
+                string reason;
+                try { reason = await reply.Content.ReadAsStringAsync(cancel); }
+                catch (Exception ex) when (ex is IOException or HttpRequestException)
+                { throw new ChatException("Mất kết nối với LM Studio khi đang trả lời.", ex); }
+                throw Failure(reply, reason);
+            }
             using var reader = new StreamReader(await reply.Content.ReadAsStreamAsync(cancel), Encoding.UTF8);
             bool finished = false;
             while (true)
@@ -178,12 +185,12 @@ public sealed class LmStudioClient : IChatClient, IDisposable
         if (Parse(json) is not { ValueKind: JsonValueKind.Object } root) return null;
         if (root.TryGetProperty("error", out _)) throw new ChatException(Explain(json));
         int? tokens = root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object &&
-            usage.TryGetProperty("completion_tokens", out var count) && count.TryGetInt32(out int n) ? n : null;
+            usage.TryGetProperty("completion_tokens", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out int n) ? n : null;
         if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array ||
             choices.GetArrayLength() == 0) return tokens is null ? null : new ChatChunk(Tokens: tokens);
         var choice = choices[0];
         string text = "", reasoning = "";
-        if (choice.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object)
+        if (choice.ValueKind == JsonValueKind.Object && choice.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object)
         {
             text = Text(delta, "content") ?? "";
             // Tên trường khác nhau giữa các phiên bản LM Studio.

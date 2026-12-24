@@ -1,0 +1,2 @@
+# Công cụ quét lỗ hổng của CI (dependency-audit.yml). Môi trường riêng, không cài chung với môi trường bị quét.
+pip-audit==2.10.1

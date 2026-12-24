@@ -10,6 +10,7 @@ import socket
 import sqlite3
 import subprocess
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -17,7 +18,7 @@ from unittest import mock
 from xmcp import cli, config, handoff, messages
 from xmcp.auth import issue_agent
 from xmcp.repos import add_repo
-from xmcp.store import Store, StoreError
+from xmcp.store import Store, StoreError, StoreLock
 
 _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
 
@@ -147,10 +148,71 @@ class CliStoreTest(unittest.TestCase):
                 mock.patch("xmcp.cli.Store.open", side_effect=StoreError("cũ")) as opened,
                 mock.patch("xmcp.cli._listen"),
                 mock.patch("xmcp.cli._hub_is_up", return_value=up),
+                mock.patch.dict(
+                    os.environ, {config.ENV_HOME: self.tmp.name}
+                ),  # khoá kho không chạm dữ liệu thật
                 contextlib.redirect_stderr(io.StringIO()),
             ):
                 cli.main(["serve", "--port", "8931"])
             self.assertEqual(opened.call_args.kwargs, {"upgrade": upgrade})
+
+    def test_running_hub_on_another_address_keeps_its_schema(self) -> None:
+        """Hub cũ ở 127.0.0.1, lệnh mới ở địa chỉ khác cùng cổng: không đụng cổng nhưng chung kho nên không được nâng."""
+        seen: list[bool] = []
+        real = Store.open
+
+        def spy(path: Path, *, upgrade: bool = False) -> Store:
+            seen.append(upgrade)
+            return real(path, upgrade=upgrade)
+
+        def serve_inside(store: Store, host: str, port: int, listener: object) -> int:
+            if len(seen) < 3:  # hub đang chạy: mở thêm hub nữa trên cùng kho
+                self.assertEqual(self.run_cli("serve", "--host", f"127.0.0.{len(seen) + 2}")[0], 0)
+            return 0
+
+        with (
+            mock.patch("xmcp.cli._listen"),
+            mock.patch("xmcp.cli._serve", side_effect=serve_inside),
+            mock.patch("xmcp.cli.Store.open", side_effect=spy),
+        ):
+            self.assertEqual(self.run_cli("serve")[0], 0)
+            self.assertEqual(seen, [True, False, False])
+            self.assertEqual(self.run_cli("serve")[0], 0)  # mọi hub đã tắt: được nâng lại
+        self.assertTrue(seen[3])
+
+    def test_store_upgraded_while_the_lock_is_lowered_stops_the_hub(self) -> None:
+        share = StoreLock.share
+
+        def newer_hub_slips_in(lock: StoreLock) -> None:
+            share(lock)
+            with contextlib.closing(sqlite3.connect(self.db)) as db:
+                db.execute("PRAGMA user_version = 999")
+
+        with (
+            mock.patch("xmcp.cli._listen"),
+            mock.patch("xmcp.cli._serve") as serve,
+            mock.patch.object(StoreLock, "share", newer_hub_slips_in),
+        ):
+            code, _, err = self.run_cli("serve")
+        self.assertEqual(code, 2)
+        self.assertIn("lược đồ 999", err)
+        serve.assert_not_called()
+
+    def test_store_lock_is_shared_by_hubs_and_freed_on_exit(self) -> None:
+        first = StoreLock(self.db)
+        self.assertTrue(first.alone)
+        first.share()
+        second = StoreLock(self.db)
+        self.assertFalse(second.alone)
+        first.close()  # hub đầu tắt, hub thứ hai vẫn chạy: chưa ai được nâng
+        third = StoreLock(self.db)
+        self.assertFalse(third.alone)
+        second.close()
+        third.close()
+        last = StoreLock(self.db)
+        self.assertTrue(last.alone)
+        last.close()
+        self.assertFalse(self.db.exists())  # khoá không tạo kho
 
     def test_locked_store_never_blocks_a_commit(self) -> None:
         with mock.patch("xmcp.cli._precommit", side_effect=sqlite3.OperationalError("database is locked")):
@@ -177,6 +239,33 @@ class CliStoreTest(unittest.TestCase):
         self.assertNotEqual(out.strip().splitlines()[-1], token)
         self.assertEqual(self.run_cli("token", "create", "claude", "--program", "x")[0], 2)  # trùng tên
         self.assertEqual(self.run_cli("token", "rotate", "không-có", "--yes")[0], 2)
+
+    def test_a_name_works_in_every_command_as_it_was_typed(self) -> None:
+        typed = unicodedata.normalize("NFD", "Trợ lý đọc")
+        self.assertEqual(self.run_cli("token", "create", typed, "--program", "codex")[0], 0)
+        self.assertEqual(self.run_cli("memory", "init", "global")[0], 0)
+        for args in (
+            ("token", "rotate", typed, "--yes"),
+            ("token", "grant", typed),
+            ("token", "grant", typed, "--revoke", "--yes"),
+            ("inbox", typed),
+            ("memory", "grant", "global", typed, "read"),
+        ):
+            with self.subTest(args[:2]):
+                self.assertEqual(self.run_cli(*args)[::2], (0, ""))
+        # Quyền phải gắn với tên trong sổ, là tên mà hub tra khi AI gọi tới.
+        catalog = self.store().memory("Trợ lý đọc").root / "catalog.sqlite"
+        with contextlib.closing(sqlite3.connect(catalog)) as db:
+            self.assertEqual(db.execute("SELECT agent FROM access").fetchall(), [("Trợ lý đọc",)])
+
+    def test_a_name_stored_unnormalised_by_an_older_version_is_not_taken_twice(self) -> None:
+        typed = unicodedata.normalize("NFD", "Trợ lý")
+        self.store().conn.execute(
+            "INSERT INTO agent(name, program, token_hash, cad_write) VALUES (?, 'codex', 'cu', 0)", (typed,)
+        )
+        code, _, err = self.run_cli("token", "create", typed, "--program", "codex")
+        self.assertEqual(code, 2)
+        self.assertIn("đã tồn tại", err)
 
     def test_token_create_all_skips_existing(self) -> None:
         self.run_cli("token", "create", "codex", "--program", "codex")

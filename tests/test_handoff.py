@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
+import unicodedata
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
@@ -63,6 +64,30 @@ class HandoffTest(unittest.TestCase):
 
     def _write(self, **kw: Any) -> int:
         return write(self.store, self.a, "own/x", self.root, kw.pop("fields", FIELDS), now=T0, **kw)
+
+    def test_recipient_typed_in_decomposed_form_is_found(self) -> None:
+        reader = issue_agent(self.store, "Trợ lý", "codex")[0].id
+        hid = self._write(to_agent=unicodedata.normalize("NFD", "Trợ lý"))
+        self.assertEqual(accept(self.store, reader, hid).accepted_by, "Trợ lý")
+
+    def test_an_older_handoff_without_task_is_read_by_id(self) -> None:
+        plain = {k: v for k, v in FIELDS.items() if k != "task_ref"}
+        first = self._write(fields=plain | {"goal": "việc không mã"})
+        last = self._write()
+        found = read(self.store, "own/x", handoff_id=first, repo_root=self.root)
+        assert found is not None
+        self.assertEqual((found.id, found.goal, found.stale), (first, "việc không mã", False))
+        newest = read(self.store, "own/x")
+        assert newest is not None
+        self.assertEqual(newest.id, last)
+        self._write()  # thay thế bản có mã: hỏi đúng số thì vẫn đọc được, kèm trạng thái
+        replaced = read(self.store, "own/x", handoff_id=last)
+        assert replaced is not None
+        self.assertEqual(replaced.status, "superseded")
+        add_repo(self.store, "own/y", "/y")
+        for slug, number in (("own/x", 999), ("own/y", first)):
+            with self.assertRaisesRegex(HandoffError, "không có bản bàn giao"):
+                read(self.store, slug, handoff_id=number)
 
     def test_write_captures_machine_facts(self) -> None:
         (self.root / "bẩn.txt").write_text("d", encoding="utf-8")

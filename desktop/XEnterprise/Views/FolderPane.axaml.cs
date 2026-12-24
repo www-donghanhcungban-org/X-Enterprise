@@ -169,15 +169,17 @@ public sealed partial class FolderPane : UserControl
         anchor = List.Selection.AnchorIndex is >= 0 and var at && at < Tab.Items.Count ? Tab.Items[at].Path : null;
     }
 
-    static HashSet<string> Paths(IEnumerable<FileItem> items) => items.Select(item => item.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    static HashSet<string> Paths(IEnumerable<FileItem> items) => items.Select(item => item.Path).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Danh sách đọc lại, hoặc chuyển sang tab khác, thì giữ các mục tab đó đang chọn, theo đường dẫn.</summary>
     void Restore() => Dispatcher.UIThread.Post(() =>
     {
         if (watched is null) return;
         var chosen = Paths(watched.Selected);
+        // Đường dẫn gõ tay có thể khác hoa thường. Có đúng tên đó thì chỉ chọn nó, vì trong Linux tên kia là tệp khác.
+        var how = watched.Items.Any(item => item.Path == watched.Reveal) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         var at = Enumerable.Range(0, watched.Items.Count).Where(i => watched.Reveal is { } reveal
-            ? string.Equals(watched.Items[i].Path, reveal, StringComparison.OrdinalIgnoreCase) : chosen.Contains(watched.Items[i].Path)).ToArray();
+            ? string.Equals(watched.Items[i].Path, reveal, how) : chosen.Contains(watched.Items[i].Path)).ToArray();
         FileItem[] found = [.. at.Select(i => watched.Items[i])];
         restored = watched.Items;
         restoring = true;
@@ -333,15 +335,20 @@ public sealed partial class FolderPane : UserControl
         MarkDrop(null);
     }
 
+    /// <summary>Null khi không gói đủ và người dùng đã được báo. Gói thiếu thì lần dán chỉ mang đi một phần.</summary>
     async Task<DataTransfer?> PackAsync(string[] paths)
     {
         if (TopLevel.GetTopLevel(this) is not { } top) return null;
+        // Kiểm ở đây, vì gói rồi thì tên đã bị cắt đuôi và trông như tệp nằm cạnh.
+        try { LocalFiles.Exact(paths); }
+        catch (FileProblem ex) { model?.Say(ex.Message); return null; }
         var data = new DataTransfer();
         foreach (string path in paths)
         {
             IStorageItem? item = Directory.Exists(path)
                 ? await top.StorageProvider.TryGetFolderFromPathAsync(path) : await top.StorageProvider.TryGetFileFromPathAsync(path);
-            if (item is not null) data.Add(DataTransferItem.CreateFile(item));
+            if (item is null) { model?.Say("Không còn thấy “" + Path.GetFileName(path) + "”. Có thể đã bị đổi tên hoặc xoá."); return null; }
+            data.Add(DataTransferItem.CreateFile(item));
         }
         return data;
     }
@@ -512,8 +519,8 @@ public sealed partial class FolderPane : UserControl
         string[] paths = model.Movable();
         if (paths.Length == 0 || await PackAsync(paths) is not { } data) return;
         data.Add(DataTransferItem.Create(DropEffect, [move ? MoveEffect : CopyEffect, 0, 0, 0]));
-        await Guard(() => clipboard.SetDataAsync(data));
-        model.Say((move ? "Đã cắt " : "Đã sao chép ") + paths.Length + " mục. Mở thư mục đích rồi nhấn Ctrl+V.");
+        // Clipboard bận thì bên trong vẫn là lần cắt trước. Báo đã cắt thì lần dán sau chuyển nhầm tệp cũ.
+        if (await Guard(() => clipboard.SetDataAsync(data))) model.Say((move ? "Đã cắt " : "Đã sao chép ") + paths.Length + " mục. Mở thư mục đích rồi nhấn Ctrl+V.");
     }
 
     public async Task PasteAsync()
@@ -521,15 +528,27 @@ public sealed partial class FolderPane : UserControl
         if (model is null || Tab is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
         // Clipboard bận thì phải chờ. Đổi khung hay đổi thư mục trong lúc đó, tệp vẫn vào nơi vừa nhấn Dán.
         string folder = Tab.Path;
+        string[] moved = [];
         await Guard(async () =>
         {
-            var files = await clipboard.TryGetFilesAsync();
-            string[] paths = [.. (files ?? []).Select(file => file.TryGetLocalPath()).OfType<string>()];
+            string[] paths = await FilesIn(clipboard);
             if (paths.Length == 0) { model.Say("Clipboard chưa có tệp nào."); return; }
-            bool move = await clipboard.TryGetValueAsync(DropEffect) is [MoveEffect, ..];
-            if (await model.PasteAsync(paths, folder, move) && move) await clipboard.ClearAsync();
+            bool move = await IsCut(clipboard);
+            if (await model.PasteAsync(paths, folder, move) && move) moved = paths;
         });
+        if (moved.Length == 0) return;
+        // Tệp đã chuyển xong. Clipboard bận lúc dọn thì bỏ qua, không để lời báo bận che mất “Đã chuyển… Hoàn tác”.
+        await ClipboardGuard.RunAsync(async () =>
+        {
+            // Tệp lớn chuyển lâu. Trong lúc đó người dùng có thể đã sao chép thứ khác, nên chỉ xoá khi vẫn là lần cắt vừa dán.
+            // Tệp đã chuyển đi rồi thì clipboard có thể không đọc ra tên nào nữa.
+            if (await IsCut(clipboard) && !(await FilesIn(clipboard)).Except(moved).Any()) await clipboard.ClearAsync();
+        }, null);
     }
+
+    static async Task<string[]> FilesIn(IClipboard clipboard) =>
+        [.. (await clipboard.TryGetFilesAsync() ?? []).Select(file => file.TryGetLocalPath()).OfType<string>()];
+    static async Task<bool> IsCut(IClipboard clipboard) => await clipboard.TryGetValueAsync(DropEffect) is [MoveEffect, ..];
 
     async Task CopyPathAsync()
     {
@@ -537,16 +556,10 @@ public sealed partial class FolderPane : UserControl
         var selected = Tab.Selected;
         string text = selected.Count == 0 ? Tab.Path : string.Join(Environment.NewLine, selected.Select(item => item.Path));
         if (text.Length == 0) return;
-        await Guard(() => clipboard.SetTextAsync(text));
-        model.Say("Đã sao chép đường dẫn.");
+        if (await Guard(() => clipboard.SetTextAsync(text))) model.Say("Đã sao chép đường dẫn.");
     }
 
-    async Task Guard(Func<Task> action)
-    {
-        try { await action(); }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or TimeoutException)
-        { model?.Say("Clipboard đang bận. Thử lại."); }
-    }
+    Task<bool> Guard(Func<Task> action) => ClipboardGuard.RunAsync(action, text => model?.Say(text));
 
     // ---- Menu ----
 
@@ -561,6 +574,7 @@ public sealed partial class FolderPane : UserControl
         MenuPin.IsVisible = selected is [{ IsFolder: true }];
         if (selected is [var one]) MenuPin.Header = model.IsPinned(one.Path) ? "Bỏ ghim khỏi thanh bên" : "Ghim vào thanh bên";
         MenuCut.IsEnabled = MenuCopy.IsEnabled = MenuDelete.IsEnabled = Tab.CanMove;
+        MenuDelete.Header = Tab.DeleteLabel;
         MenuRename.IsEnabled = Tab.CanRename;
         MenuPaste.IsEnabled = MenuNew.IsEnabled = !home;
         MenuCopyPath.IsEnabled = any || !home;

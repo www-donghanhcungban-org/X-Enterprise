@@ -25,6 +25,7 @@
         "nhom": {
           "anyOf": [
             {
+              "maxLength": 1000,
               "type": "string"
             },
             {
@@ -40,6 +41,7 @@
         "search": {
           "anyOf": [
             {
+              "maxLength": 1000,
               "type": "string"
             },
             {
@@ -67,6 +69,8 @@
         },
         "limit": {
           "default": 20,
+          "maximum": 100,
+          "minimum": 1,
           "type": "integer"
         },
         "max_chars": {
@@ -76,6 +80,7 @@
         "search": {
           "anyOf": [
             {
+              "maxLength": 1000,
               "type": "string"
             },
             {
@@ -174,6 +179,7 @@
         "document_id": {
           "anyOf": [
             {
+              "maxLength": 1000,
               "type": "string"
             },
             {
@@ -206,6 +212,7 @@
         "document_id": {
           "anyOf": [
             {
+              "maxLength": 1000,
               "type": "string"
             },
             {

@@ -83,9 +83,13 @@ Quạt Q-8 dự phòng? A. Q-8 chạy 3 cái. B. Q-9 dự phòng 1 cái. C. Q-8 
 }
 
 
+MOST_BYTES = 3200
+BAD_TEXT = f"Cần văn bản 1–{MOST_BYTES} byte UTF-8, không chứa token điều khiển."
+
+
 def prompt(task: str, data: str) -> str:
-    if not data.strip() or len(data.encode()) > 3200 or "<|" in data or "\0" in data:
-        raise ValueError("Cần văn bản 1–3200 byte UTF-8, không chứa token điều khiển.")
+    if not data.strip() or len(data.encode()) > MOST_BYTES or "<|" in data or "\0" in data:
+        raise ValueError(BAD_TEXT)
     suffix = "<think>\n" if task == "analyze" else "<think>\n\n</think>\n\n"
     return (
         f"<|im_start|>system\n{TASKS[task]}<|im_end|>\n"
@@ -259,9 +263,13 @@ if __name__ == "__main__":
     parser.add_argument("--lora", action="store_true")
     args = parser.parse_args()
     try:
+        # Đọc dư cả dấu BOM và một byte, để văn bản quá dài bị từ chối chứ không bị cắt.
+        given = sys.stdin.buffer.read(MOST_BYTES + 4).removeprefix(b"\xef\xbb\xbf")
+        if len(given) > MOST_BYTES:
+            raise ValueError(BAD_TEXT)
         answer = run(
             args.task,
-            sys.stdin.buffer.read(3201).decode("utf-8-sig"),
+            given.decode("utf-8"),
             labels=args.labels,
             profile=args.profile,
             use_lora=args.lora,

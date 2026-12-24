@@ -242,6 +242,38 @@ class ToolsTest(unittest.TestCase):
             len(search(self.store, self.a, "từ khoá chung", max_chars=MIN_MAX_CHARS)), MIN_MAX_CHARS
         )
 
+    def test_prime_lists_every_open_handoff(self) -> None:
+        def write(task: str, goal: str) -> int:
+            fields = {"task_ref": task, "goal": goal, "state_summary": "s"}
+            return handoff.write(self.store, self.a, "own/x", self.root, fields, to_agent="c", now=T0)
+
+        first = write("T-001", "việc cũ\n" + "x" * 3000)
+        middle = write("T-002", "việc giữa")
+        last = write("T-003", "việc mới")
+        text = prime(self.store, self.c, "own/x", root=self.root, now=T0)
+        self.assertIn(f"Bàn giao đang mở #{last} ", text)
+        self.assertIn(f"#{middle} T-002 cho c: việc giữa", text)
+        self.assertIn(f"#{first} T-001 cho c: việc cũ xxx", text)
+        self.assertIn("handoff_read với handoff_id", text)  # bản không mã việc chỉ gọi được bằng số
+        self.assertLess(len(text), 3000)  # mục tiêu dài của bản khác chỉ hiện phần đầu
+        # Nhận bản mới nhất thì các bản còn mở vẫn phải hiện.
+        handoff.accept(self.store, self.c, last, now=T0)
+        text = prime(self.store, self.c, "own/x", root=self.root, now=T0)
+        self.assertIn(f"Bàn giao đang mở #{middle} ", text)
+        self.assertIn(f"#{first} T-001", text)
+        self.assertNotIn("việc mới", text)
+
+    def test_many_open_handoffs_stay_within_the_cap(self) -> None:
+        for number in range(1, 15):
+            fields = {"task_ref": f"T-{number}", "goal": "g" * 500, "state_summary": "s" * 3000}
+            handoff.write(self.store, self.a, "own/x", self.root, fields, now=T0)
+        for cap in (MIN_MAX_CHARS, 6000):
+            text = prime(self.store, self.b, "own/x", root=self.root, now=T0, max_chars=cap)
+            self.assertLessEqual(len(text), cap)
+        self.assertIn("Còn mở", text)
+        self.assertIn("## Đang giữ", text)
+        self.assertRegex(text, r"còn \d+ bản nữa")
+
     def test_unread_count(self) -> None:
         self.assertEqual(unread_count(self.store, self.b), 0)
         mid = messages.send(self.store, self.a, to=["b"], body="x", now=T0)

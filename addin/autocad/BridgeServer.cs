@@ -254,14 +254,12 @@ public sealed class BridgeServer(MainThread main) : IDisposable
             input = null;
         }
 
-        if (input?["query"] is not JsonValue q || !q.TryGetValue<string>(out var name) || string.IsNullOrWhiteSpace(name))
+        if (Pure.ParseQueryRequest(input, out var name, out var args, out var documentId) is { } invalid)
         {
-            TryWrite(context, 400, new JsonObject { ["error"] = "Thân phải là JSON có trường query" });
+            TryWrite(context, 400, new JsonObject { ["error"] = invalid });
             return;
         }
 
-        var args = input["params"] as JsonObject;
-        string? documentId = input["documentId"] is JsonValue d && d.TryGetValue<string>(out var id) ? id : null;
         try
         {
             var result = await main.Run(() => Queries.Run(name, args, documentId), QueryTimeout);

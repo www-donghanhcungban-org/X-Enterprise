@@ -277,28 +277,19 @@ class GitTest(unittest.TestCase):
         self.assertIsNone(snap.loop_verdict)
 
 
-class PrefetchTest(unittest.TestCase):
-    def test_prefetched_snapshot_is_used_once_then_fresh(self) -> None:
+class SnapshotSinceTest(unittest.TestCase):
+    def test_every_snapshot_is_fresh_and_counts_commits_since(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            repo_reader.prefetch(root)
-            with mock.patch.object(repo_reader, "read_git") as git:
-                first = snapshot(root)  # dùng bản chụp trước, không chạy git lại
-                git.assert_not_called()
-                snapshot(root)  # bản chụp trước chỉ dùng một lần
-                git.assert_called_once()
-            self.assertEqual(first.path, str(root))
-
-    def test_stale_prefetch_is_ignored(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            repo_reader.prefetch(root)
-            with (
-                mock.patch("time.monotonic", return_value=1e12),
-                mock.patch.object(repo_reader, "read_git") as git,
-            ):
-                snapshot(root)
-                git.assert_called_once()
+            _init(root)
+            old = _git(root, "rev-parse", "HEAD")
+            self.assertEqual(snapshot(root, old).since, {})  # HEAD chưa đổi thì không có gì để tính
+            _git(root, "commit", "-q", "--allow-empty", "-m", "mới")
+            snap = snapshot(root, old)  # không dùng lại bản chụp trước
+            self.assertEqual(snap.git.head_sha, _git(root, "rev-parse", "HEAD"))
+            self.assertRegex("".join(snap.since[old] or []), r"^[0-9a-f]+ mới$")
+            self.assertEqual(snapshot(root, "f" * 40).since, {"f" * 40: None})  # SHA lạ: không tính được
+            self.assertEqual(snapshot(root).since, {})
 
 
 class LocalPathTest(unittest.TestCase):

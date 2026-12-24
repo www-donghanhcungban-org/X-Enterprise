@@ -73,9 +73,11 @@ public sealed partial class MainViewModel : ObservableObject
         Studio.ShowInFiles += ShowInFiles;
         Launch = new LaunchViewModel(projects, launcher, studio, ShowInFiles, ShowToast);
         Launch.CopyRequested += text => CopyRequested?.Invoke(text);
+        Launch.Cleanup.LetGo = Files.LetGo;
         foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
         Current = Blank();
         Rebuild();
+        if (storage.Problem is { } problem) HoldToast(problem);
     }
 
     void ShowInFiles(string path)
@@ -329,8 +331,14 @@ public sealed partial class MainViewModel : ObservableObject
         _ => IsUnreachable ? "LM Studio chưa chạy" : "LM Studio chưa sẵn sàng",
     };
 
-    /// <summary>Hỏi lại danh sách model khi người dùng vừa quay lại hoặc sắp chọn, trừ lúc đang trả lời.</summary>
-    public void CheckModels() { if (!Current.IsBusy) _ = RefreshModelsAsync(); }
+    /// <summary>Địa chỉ đang được hỏi danh sách model.</summary>
+    string? asking;
+
+    /// <summary>
+    /// Hỏi lại danh sách model khi người dùng vừa quay lại hoặc sắp chọn, trừ lúc đang trả lời.
+    /// Đang hỏi dở đúng địa chỉ này thì chờ: hỏi thêm là bỏ câu trả lời sắp về, và máy chủ chậm thì không bao giờ có danh sách.
+    /// </summary>
+    public void CheckModels() { if (!Current.IsBusy && asking != settings.Server) _ = RefreshModelsAsync(); }
 
     [RelayCommand]
     public async Task RefreshModelsAsync()
@@ -345,7 +353,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         // Yêu cầu mới nhất thắng khi đổi địa chỉ giữa lúc đang hỏi địa chỉ cũ.
         int number = ++refreshing;
-        string server = settings.Server;
+        string server = asking = settings.Server;
         try
         {
             var found = await client.ListModelsAsync(server, CancellationToken.None);
@@ -376,6 +384,7 @@ public sealed partial class MainViewModel : ObservableObject
             IsUnreachable = ex.Unreachable;
             Link = Link.Offline;
         }
+        finally { if (number == refreshing) asking = null; }
         qwen = LocalTools.IsQwenServer(settings.Server) ? launcher.Tools().FirstOrDefault(tool => tool.Id == LocalTools.Qwen && tool.IsReady) : null;
         OnPropertyChanged(nameof(HasStart));
         OnPropertyChanged(nameof(LinkLabel));
@@ -428,6 +437,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (IsStarting || !HasStart || qwen is not { } tool) return;
         // Bỏ câu trả lời của lần hỏi danh sách đang dở.
         refreshing++;
+        asking = null;
         IsStarting = true;
         StartProblem = null;
         IsModelMenuOpen = false;

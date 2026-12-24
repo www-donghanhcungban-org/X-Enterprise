@@ -2,10 +2,13 @@
 
 import io
 import json
+import socket
+import sqlite3
 import tempfile
+import unicodedata
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stderr
+from contextlib import closing, redirect_stderr
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Barrier
@@ -14,7 +17,7 @@ from unittest.mock import patch
 from xmcp.auth import AuthError, authenticate
 from xmcp.enterprise import administer, initialize, register, workflow
 from xmcp.server import build_app
-from xmcp.store import Store
+from xmcp.store import SCHEMA_VERSION, Store
 from xmcp.xe import main
 
 SHA = "a" * 64
@@ -96,6 +99,38 @@ class EnterpriseTest(unittest.TestCase):
         for action in ("read", "search", "list"):
             self.assertEqual(workflow(db, self.owner, "A", action, "T"), "[]")
 
+    def test_reason_and_evidence_survive_the_next_step(self) -> None:
+        db = self.db
+
+        def row() -> dict[str, object]:
+            found: dict[str, object] = json.loads(workflow(db, self.bot, "A", "read", "T"))[0]
+            return found
+
+        workflow(db, self.bot, "A", "claim", "T", 2)
+        workflow(db, self.bot, "A", "submit", "T", 3, digest=SHA, text="trang 3")
+        workflow(db, self.review, "A", "return", "T", 4, digest=SHA, text="thiếu tầng 5")
+        self.assertEqual((row()["reason"], row()["evidence"]), ("thiếu tầng 5", "trang 3"))
+        workflow(db, self.bot, "A", "claim", "T", 5)
+        self.assertEqual((row()["reason"], row()["evidence"]), ("thiếu tầng 5", "trang 3"))
+        workflow(db, self.bot, "A", "submit", "T", 6, digest=SHA, text="trang 4")
+        self.assertEqual((row()["reason"], row()["evidence"]), ("thiếu tầng 5", "trang 4"))
+        workflow(db, self.review, "A", "approve", "T", 7, digest=SHA)
+        self.assertEqual((row()["reason"], row()["evidence"]), (None, "trang 4"))  # đã duyệt thì hết việc sửa
+        workflow(db, self.lead, "A", "withdraw", "T", 8)
+        kept = db.conn.execute(
+            "SELECT state,evidence,reviewer,deadline FROM xe_task WHERE code='T'"
+        ).fetchone()
+        self.assertEqual(tuple(kept), ("withdrawn", "trang 4", self.review.id, None))
+
+    def test_search_ignores_case_and_unicode_form(self) -> None:
+        db = self.db
+        workflow(db, self.bot, "A", "claim", "T", 2)
+        workflow(db, self.bot, "A", "submit", "T", 3, digest=SHA, text="Ống gió Tầng 5")
+        workflow(db, self.review, "A", "approve", "T", 4, digest=SHA)
+        for text in ("ống gió", "ỐNG GIÓ", unicodedata.normalize("NFD", "Ống gió"), "Kiểm", "tầng 5"):
+            self.assertIn('"T"', workflow(db, self.owner, "A", "search", text=text), ascii(text))
+        self.assertEqual(workflow(db, self.owner, "A", "search", text="tầng 6"), "[]")
+
     def test_claim_race(self) -> None:
         barrier = Barrier(2)
         with tempfile.TemporaryDirectory() as folder:
@@ -145,6 +180,20 @@ class EnterpriseTest(unittest.TestCase):
 
 
 class AdminTest(unittest.TestCase):
+    def test_store_error_is_a_message_not_a_traceback(self) -> None:
+        err = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch("xmcp.xe.data_dir", return_value=Path(folder)),
+            patch("xmcp.xe.administer", side_effect=sqlite3.OperationalError("database is locked")),
+            patch("sys.argv", ["xe", "revoke", "bot"]),
+            redirect_stderr(err),
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            main()
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("database is locked", err.getvalue())
+
     def test_registration_retry(self) -> None:
         with tempfile.TemporaryDirectory() as folder, patch("xmcp.xe.data_dir", return_value=Path(folder)):
             token = Path(folder) / "bot.token"
@@ -163,7 +212,70 @@ class AdminTest(unittest.TestCase):
                 run("register", "other", "--token-file", str(token))
             self.assertTrue(original == token.read_bytes())
             run("grant", "bot", "A", "engineer")
-            with patch("xmcp.cli._serve") as serve:
+            with patch("xmcp.cli._serve") as serve, patch("xmcp.cli._listen"), patch("xmcp.cli._hub_is_up"):
                 run("serve")
                 serve.assert_called_once()
             run("revoke", "bot")
+
+
+class ServerStoreTest(unittest.TestCase):
+    """Máy chủ xe đang chạy thì không lệnh nào được nâng lược đồ `xe.db` dưới chân nó."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.path = self.folder / "xe.db"
+        self.enterContext(patch("xmcp.xe.data_dir", return_value=self.folder))
+        self.upgrades: list[bool] = []
+        real = Store.open
+
+        def spy(path: Path, *, upgrade: bool = False) -> Store:
+            self.upgrades.append(upgrade)
+            return real(path, upgrade=upgrade)
+
+        self.enterContext(patch("xmcp.xe.Store.open", side_effect=spy))
+        self.probe = self.enterContext(patch("xmcp.cli._hub_is_up", return_value=False))
+
+    def run_xe(self, *args: str) -> tuple[int, str]:
+        err = io.StringIO()
+        with patch("sys.argv", ["xe", *args]), redirect_stderr(err):
+            try:
+                main()
+            except SystemExit as exc:
+                return int(exc.code or 0), err.getvalue()
+        return 0, err.getvalue()
+
+    def test_only_the_first_server_may_upgrade(self) -> None:
+        def inside(*args: object) -> int:
+            if len(self.upgrades) == 1:
+                self.assertEqual(self.run_xe("register", "bot", "--token-file", str(self.folder / "t"))[0], 0)
+                self.assertEqual(self.run_xe("grant", "bot", "A", "engineer")[0], 0)
+                self.assertEqual(self.run_xe("serve", "--port", "8932")[0], 0)
+            return 0
+
+        with patch("xmcp.cli._listen"), patch("xmcp.cli._serve", side_effect=inside):
+            self.assertEqual(self.run_xe("serve")[0], 0)
+            self.assertEqual(self.upgrades, [True, False, False, False])
+            self.assertEqual(self.run_xe("serve")[0], 0)  # mọi máy chủ đã tắt: được nâng lại
+            self.assertTrue(self.upgrades[4])
+            self.probe.return_value = True  # máy chủ bản cũ chưa biết khoá kho, chỉ thấy qua cổng mặc định
+            self.assertEqual(self.run_xe("serve", "--port", "8932")[0], 0)
+        self.assertFalse(self.upgrades[5])
+        self.probe.assert_called_with(8931)
+
+    def test_admin_command_refuses_an_older_store_and_leaves_it_alone(self) -> None:
+        with closing(sqlite3.connect(self.path)) as conn:
+            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION - 1}")
+        code, err = self.run_xe("revoke", "bot")
+        self.assertEqual(code, 2)
+        self.assertIn("python -m xmcp.xe serve", err)  # nêu đúng lệnh nâng kho này
+        with closing(sqlite3.connect(self.path)) as conn:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION - 1)
+
+    def test_busy_port_leaves_the_store_alone(self) -> None:
+        with socket.create_server(("127.0.0.1", 0)) as busy, patch("xmcp.cli._serve") as serve:
+            code, _ = self.run_xe("serve", "--port", str(busy.getsockname()[1]))
+        self.assertEqual(code, 2)
+        serve.assert_not_called()
+        self.assertFalse(self.path.exists())

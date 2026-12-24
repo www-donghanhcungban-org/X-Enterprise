@@ -92,6 +92,17 @@ def notices() -> str:
     return ("\n" + "-" * 78 + "\n\n").join(parts)
 
 
+def install_hub(site: Path, pip: list[str]) -> None:
+    """Cài gói xmcp của repo vào site-packages của Python nhúng."""
+    # setuptools chép cả build/lib của lần dựng trước, kể cả mô-đun đã xoá khỏi src.
+    if (ROOT / "build").exists():
+        shutil.rmtree(ROOT / "build")
+    # pip --target bỏ qua cả thư mục bin khi đã có script của phụ thuộc.
+    with tempfile.TemporaryDirectory(dir=OUT) as package:
+        run([*pip, "--target", package, "--no-deps", "--no-index", "--no-build-isolation", str(ROOT)])
+        shutil.copytree(package, site, dirs_exist_ok=True)
+
+
 def main() -> None:
     if sys.prefix == sys.base_prefix:
         raise SystemExit("Cần dùng môi trường ảo riêng để dựng bộ cài")
@@ -139,10 +150,7 @@ def main() -> None:
     locks = ROOT / "requirements"
     run([*pip, "--force-reinstall", "--only-binary=:all:", "--require-hashes", "-r", str(locks / "build.txt")])
     run([*pip, "--target", str(site), "--only-binary=:all:", "--require-hashes", "-r", str(locks / "runtime.txt")])
-    # pip --target bỏ qua cả thư mục bin khi đã có script của phụ thuộc.
-    with tempfile.TemporaryDirectory(dir=OUT) as package:
-        run([*pip, "--target", package, "--no-deps", "--no-index", "--no-build-isolation", str(ROOT)])
-        shutil.copytree(package, site, dirs_exist_ok=True)
+    install_hub(site, pip)
 
     revision = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=10

@@ -24,7 +24,7 @@ sealed class Twist(IGitHost inner) : IGitHost
     public Task<IReadOnlyList<string>> FindAsync() => Down ? throw new LaunchProblem("Quá hạn chờ.") : inner.FindAsync();
     public async Task<GitResult> GitAsync(string folder, IReadOnlyList<string> arguments, int seconds)
     {
-        string command = arguments[0] is "worktree" or "branch" ? arguments[0] + " " + arguments[1] : arguments[0];
+        string command = arguments[0] is "worktree" or "branch" or "config" ? arguments[0] + " " + arguments[1] : arguments[0];
         await Before(command);
         return Answer(command) ?? await inner.GitAsync(folder, arguments, seconds);
     }
@@ -233,6 +233,81 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         File.WriteAllText(path, "của tôi");
         var item = (await Find(repo, "gop-squash"))!;
         Assert.Equal((fate, note), (item.Fate, item.Note));
+    }
+
+    /// <summary>Git liệt kê từng tệp thay vì cả thư mục khi mẫu bỏ qua là “.venv/*”, hoặc khi .venv tự mang .gitignore ghi “*”.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_personal_file_in_a_tool_folder_is_seen_however_it_is_ignored(bool byRepository)
+    {
+        string repo = await Seed();
+        if (byRepository) File.AppendAllText(At("kho", ".git", "info", "exclude"), ".venv/*\n");
+        else Write("*\n", "kho-squash", ".venv", ".gitignore");
+        Write("home = C", "kho-squash", ".venv", "pyvenv.cfg");
+        Write("1", "kho-squash", ".venv", "Lib", "goi", "a.py");
+        Assert.Equal(Fate.Ready, (await Find(repo, "gop-squash"))!.Fate);
+        Write("của tôi", "kho-squash", ".venv", "ban-ve.dwg");
+        var item = (await Find(repo, "gop-squash"))!;
+        Assert.Equal((Fate.Look, "Có tệp ngoài Git, xoá là mất: .venv/ban-ve.dwg."), (item.Fate, item.Note));
+    }
+
+    /// <summary>pytest tự ghi README.md vào thư mục nhớ tạm của nó. Đó không phải tệp của người dùng.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_readme_pytest_writes_is_not_a_personal_file(bool byRepository)
+    {
+        string repo = await Seed();
+        if (byRepository) File.AppendAllText(At("kho", ".git", "info", "exclude"), ".pytest_cache/\n");
+        else Write("*\n", "kho-squash", ".pytest_cache", ".gitignore");
+        Write("# pytest cache directory #", "kho-squash", ".pytest_cache", "README.md");
+        Write("Signature: 8a477f597d28d172789f06886806bc55", "kho-squash", ".pytest_cache", "CACHEDIR.TAG");
+        var item = (await Find(repo, "gop-squash"))!;
+        Assert.Equal((Fate.Ready, ""), (item.Fate, item.Note));
+        Write("của tôi", "kho-squash", ".pytest_cache", "ghi-chu.md");
+        item = (await Find(repo, "gop-squash"))!;
+        Assert.Equal((Fate.Look, "Có tệp ngoài Git, xoá là mất: .pytest_cache/ghi-chu.md."), (item.Fate, item.Note));
+    }
+
+    /// <summary>
+    /// “git status” chạy lệnh khai ở bộ lọc. Lệnh do kho lạ khai thì không được chạy, nên không hỏi trạng thái.
+    /// Câu trả lời ở đây là giả, không kho nào trong bài thật sự khai bộ lọc.
+    /// </summary>
+    [Theory]
+    [InlineData(0, "local\0filter.la.clean\0", "filter.la.clean")]
+    [InlineData(0, "global\0filter.lfs.clean\0worktree\0filter.x.y.process\0", "filter.x.y.process")]
+    [InlineData(0, "global\0filter.lfs.clean\0system\0filter.lfs.process\0", null)]
+    [InlineData(1, "", null)]
+    [InlineData(-1, "", "Không đọc được cấu hình")]
+    [InlineData(0, "local", "Không đọc được cấu hình")]
+    public async Task A_command_declared_by_the_repository_is_never_run(int code, string output, string? why)
+    {
+        string repo = await Seed();
+        List<string> ran = [];
+        var twist = new Twist(host)
+        {
+            Answer = command => command == "config --show-scope" ? new(code, output, "") : null,
+            Before = command => { ran.Add(command); return Task.CompletedTask; },
+        };
+        var item = (await Find(repo, "gop-squash", twist))!;
+        Assert.Equal(why is null ? Fate.Ready : Fate.Keep, item.Fate);
+        Assert.Contains(why ?? "", item.Note, StringComparison.Ordinal);
+        Assert.Equal(why is null, ran.Contains("status"));
+        if (why is not null) return;
+        // Khai thêm sau lúc quét thì lượt kiểm trước khi xoá phải thấy, vì chính lệnh xoá cũng hỏi trạng thái.
+        twist.Answer = command => command == "config --show-scope" ? new(0, "local\0filter.la.clean\0", "") : null;
+        Assert.Contains("filter.la.clean", (await Work.DeleteAsync(item)).Problem);
+        Assert.True(Directory.Exists(At("kho-squash")));
+    }
+
+    [Fact]
+    public async Task A_repository_cannot_ask_for_signatures_to_be_checked()
+    {
+        string repo = await Seed();
+        // Xem chữ ký là chạy chương trình mà kho khai.
+        await Run(repo, "config", "log.showSignature", "true");
+        Assert.Equal("false", await Run(repo, "config", "--get", "log.showSignature"));
     }
 
     [Fact]
@@ -793,6 +868,24 @@ public sealed class CleanupTests : IClassFixture<SampleRepository>, IDisposable
         Assert.Contains("Đã dừng, còn 1 mục.", window.Model.Toast);
         Assert.Equal(["gop-thuong"], clean.Lost.Select(item => item.Branch));
         Assert.True(Directory.Exists(At("kho-squash")));
+    });
+
+    /// <summary>Windows không cho đổi tên thư mục khi bên trong có chỗ đang được theo dõi, mà chỗ đó là do trang Tệp mở.</summary>
+    [Fact]
+    public Task A_folder_open_on_the_files_page_can_still_be_deleted() => Page(async (window, clean, twist, repo) =>
+    {
+        Write("1", "kho-squash", "node_modules", "a", "b.js");
+        await clean.ScanAsync();
+        var files = window.Model.Files;
+        await files.GoAsync(At("kho-squash", "node_modules", "a"));
+        Assert.Null(files.Current.Problem);
+        foreach (var row in clean.Groups.Single().Rows) row.IsChosen = row.Name == "gop-squash";
+        clean.Ask();
+        await clean.DeleteAsync();
+        Assert.DoesNotContain("chưa xoá được", window.Model.Toast, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(At("kho-squash")));
+        // Trang Tệp không được giữ danh sách của thư mục đã mất.
+        await Host.Until(() => files.Current.Problem is not null);
     });
 
     [Fact]

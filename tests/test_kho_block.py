@@ -59,6 +59,11 @@ class KhoBlockDataTest(unittest.TestCase):
         self.assertEqual([i["ma"] for i in kho_block.search(text="OG-ONG-W150")], ["OG-ONG-W150"])
         self.assertEqual(kho_block.search(text="không-có-gì-khớp"), [])
 
+    def test_an_empty_filter_means_no_filter(self) -> None:
+        self.assertEqual(kho_block.render(he="", nhom="", text=""), kho_block.render())
+        with self.assertRaisesRegex(kho_block.KhoBlockError, "he phải là một trong"):
+            kho_block.render(he="ZZ")
+
     def test_render_paging_and_validation(self) -> None:
         text = kho_block.render(limit=5)
         self.assertIn("mục khớp, hiện 5 từ vị trí 0", text)
@@ -70,7 +75,9 @@ class KhoBlockDataTest(unittest.TestCase):
         for bad in (0, 101, True, "5"):
             with self.assertRaises(kho_block.KhoBlockError):
                 kho_block.render(limit=bad)  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
-        for bad_offset in (-1, True):
+        total = len(kho_block.search())
+        self.assertIn("hiện 0 từ", kho_block.render(offset=total))  # đọc từng trang tới khi rỗng
+        for bad_offset in (-1, True, total + 1):
             with self.assertRaises(kho_block.KhoBlockError):
                 kho_block.render(offset=bad_offset)
 

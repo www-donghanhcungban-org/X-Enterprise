@@ -7,8 +7,31 @@ import posixpath
 import re
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 from xml.etree import ElementTree
+
+WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+# Chữ của Word nằm trong w:t; các thẻ này đứng giữa hai w:t nên bỏ qua thì số và mã dính vào nhau.
+# w:sym chỉ ghi mã trong phông riêng, không suy ra được ký hiệu nên để dấu thay thế.
+BETWEEN = {
+    WORD + "tab": " ",
+    WORD + "ptab": " ",
+    WORD + "br": " ",
+    WORD + "cr": " ",
+    WORD + "noBreakHyphen": "-",
+    WORD + "sym": "\ufffd",
+}
+# Định dạng (w:tab ở đó là mốc căn lề), phần đã xoá và vị trí cũ của phần đã dời.
+SKIPPED = {WORD + "pPr", WORD + "rPr", WORD + "del", WORD + "moveFrom"}
+CHOICES = "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent"
+# openpyxl nạp trọn chuỗi dùng chung và kiểu ô vào bộ nhớ, còn trang tính thì đọc dần.
+MOST_PART = 200_000_000
+# Ô định dạng lạc ở góc cuối làm mỗi hàng rộng 16.384 ô trống.
+MOST_CELLS = 5_000_000
+# Số hàng tối đa của Excel. Hàng trống đếm riêng từng trang, không ăn vào trần ô của cả sổ.
+MOST_ROWS = 1_048_576
+MOST_ITEMS = 1_000_000
 
 
 def xml_part(archive, name):
@@ -49,6 +72,32 @@ def slides(archive):
         raise ValueError("Thiếu liên kết slide.") from exc
 
 
+def walk(node, closed=None):
+    """Duyệt theo thứ tự tài liệu, chỉ lấy một nhánh khi Word lưu nhiều cách thể hiện."""
+    waiting = [*reversed(node)]
+    while waiting:
+        part = waiting.pop()
+        if part.tag == CHOICES:
+            # mc:Fallback đứng cuối và dùng thẻ thường; lấy mc:Choice khi không có nó hoặc nó chỉ là ảnh.
+            branches = [branch for branch in reversed(part) if len(branch)]
+            worded = (
+                branch for branch in branches if any((t.text or "").strip() for t in branch.iter(WORD + "t"))
+            )
+            waiting.extend(reversed(next(worded, branches[0] if branches else ())))
+        elif part.tag not in SKIPPED:
+            yield part
+            if part.tag != closed:
+                waiting.extend(reversed(part))
+
+
+def paragraph(node):
+    """Ghép chữ của một đoạn; đoạn nằm trong hộp chữ có dòng riêng nên không gộp vào."""
+    return "".join(
+        (part.text or "") if part.tag == WORD + "t" else BETWEEN.get(part.tag, "")
+        for part in walk(node, WORD + "p")
+    )
+
+
 def extract(path, limit):
     suffix = path.suffix.lower()
     rows = []
@@ -66,11 +115,24 @@ def extract(path, limit):
     elif suffix in {".xlsx", ".xlsm"}:
         from openpyxl import load_workbook
 
+        with zipfile.ZipFile(path) as archive:
+            for part in archive.infolist():
+                streamed = part.filename.startswith("xl/worksheets/") or not part.filename.endswith(".xml")
+                if part.file_size > MOST_PART and not streamed:
+                    raise ValueError(f"Phần XML quá lớn: {part.filename}")
         book = load_workbook(path, read_only=True, data_only=False, keep_links=False)
         more = False
+        seen = 0
         try:
             for sheet in book.worksheets:
-                for row in sheet.iter_rows():
+                # Bỏ vùng dữ liệu ghi trong tệp, để hàng trống không bị độn cho đủ bề rộng.
+                sheet.reset_dimensions()
+                for number, row in enumerate(sheet.iter_rows(), 1):
+                    # Hàng bị nhảy qua có độ rộng 0, mà số hàng do tệp khai, nên chặn cả theo số hàng.
+                    seen += len(row)
+                    if seen > MOST_CELLS or number > MOST_ROWS:
+                        more = True
+                        break
                     for cell in row:
                         if cell.value is None:
                             continue
@@ -90,15 +152,10 @@ def extract(path, limit):
             for name in names[:limit]:
                 root = xml_part(archive, name)
                 if suffix == ".docx":
-                    paragraphs = root.findall(
-                        ".//{http://schemas.openxmlformats.org/wordprocessingml/2006/main}p"
-                    )
-                    for number, p in enumerate(paragraphs, 1):
-                        value = "".join(
-                            t.text or ""
-                            for t in p.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t")
-                        )
-                        if value:
+                    found = (part for part in walk(root) if part.tag == WORD + "p")
+                    for number, node in enumerate(found, 1):
+                        value = paragraph(node)
+                        if value.strip():
                             rows.append({"paragraph": number, "text": value})
                             if len(rows) > limit:
                                 break
@@ -120,8 +177,8 @@ def main():
     parser.add_argument("file", type=Path)
     parser.add_argument("--limit", type=int, default=20)
     args = parser.parse_args()
-    if args.limit < 1:
-        parser.error("--limit phải lớn hơn 0")
+    if not 1 <= args.limit <= MOST_ITEMS:
+        parser.error(f"--limit phải từ 1 đến {MOST_ITEMS}")
     try:
         with args.file.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -138,6 +195,19 @@ def main():
         )
     except (OSError, ValueError, ImportError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
         print(f"Không thể trích xuất: {exc}", file=sys.stderr)
+        return 1
+    except KeyError as exc:
+        print(f"Không thể trích xuất: tệp Office thiếu phần bắt buộc. {exc}", file=sys.stderr)
+        return 1
+    except zlib.error as exc:
+        print(f"Không thể trích xuất: dữ liệu nén bị hỏng. {exc}", file=sys.stderr)
+        return 1
+    except RuntimeError as exc:
+        # zipfile báo tệp có mật khẩu và kiểu nén lạ bằng RuntimeError.
+        print(
+            f"Không thể trích xuất: tệp có mật khẩu hoặc kiểu nén chưa hỗ trợ. {exc}",
+            file=sys.stderr,
+        )
         return 1
     return 0
 

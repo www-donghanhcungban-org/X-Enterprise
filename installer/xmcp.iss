@@ -61,6 +61,9 @@ Filename: "schtasks.exe"; Parameters: "/End /TN XMCP-Hub"; Flags: runhidden wait
 Filename: "schtasks.exe"; Parameters: "/Delete /TN XMCP-Hub /F"; Flags: runhidden waituntilterminated; RunOnceId: "DelHub"
 
 [Code]
+var
+  HubDisabled: Boolean;
+
 function TouchSystem: Boolean;
 begin
   Result := ExpandConstant('{param:SKIPSYSTEM|0}') <> '1';
@@ -72,6 +75,15 @@ var
 begin
   // tasklist trả 0 và in tên tiến trình nếu thấy; dùng find để ra mã thoát 0/1.
   Result := Exec(ExpandConstant('{sys}\cmd.exe'), '/C tasklist /FI "IMAGENAME eq ' + Name + '" | find /I "' + Name + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+function HubEnabled: Boolean;
+var
+  Code: Integer;
+begin
+  // Mã 0 chỉ khi tác vụ có thật và đang bật. Đọc cờ bật, không đọc State: tác vụ đã tắt mà hub còn chạy thì State vẫn là Running.
+  Result := Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "if (-not (Get-ScheduledTask -TaskName XMCP-Hub -ErrorAction Stop).Settings.Enabled) { exit 1 }"',
     '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
@@ -98,8 +110,26 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
+  WasEnabled: Boolean;
 begin
   // Dừng hub cũ trước khi chép file (python.exe đang chạy sẽ khoá file).
   if (CurStep = ssInstall) and TouchSystem then
+  begin
+    // Chủ máy có thể đã tự tắt tác vụ để lùi kho. Khi đó huỷ cài không được bật lại.
+    WasEnabled := HubEnabled;
+    // Tắt tác vụ trước, nếu không lịch lặp 5 phút bật lại hub giữa lúc đang chép.
+    HubDisabled := Exec('schtasks.exe', '/Change /TN XMCP-Hub /DISABLE', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) and WasEnabled;
     Exec('schtasks.exe', '/End /TN XMCP-Hub', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
+end;
+
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  // Cài xong thì dang-ky-tac-vu.ps1 đã tạo lại tác vụ ở trạng thái bật và hub đang chạy, không đụng nữa.
+  // Tác vụ còn tắt nghĩa là đã huỷ, lỗi giữa chừng hoặc đăng ký không thành.
+  if HubDisabled then
+    if not HubEnabled then
+      Exec('schtasks.exe', '/Change /TN XMCP-Hub /ENABLE', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;

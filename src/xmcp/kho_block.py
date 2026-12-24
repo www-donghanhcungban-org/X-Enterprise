@@ -79,7 +79,12 @@ def render(
         raise KhoBlockError(f"limit là số nguyên trong [1, {MAX_LIMIT}]")
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise KhoBlockError("offset là số nguyên không âm")
+    known = sorted({str(i.get("he_code")) for i in search() if i.get("he_code")})
+    if he and he.strip().lower() not in [k.lower() for k in known]:
+        raise KhoBlockError(f"he phải là một trong {', '.join(known)}")
     items = search(he=he, nhom=nhom, text=text)
+    if offset > len(items):  # đúng cuối danh sách thì trả trang rỗng
+        raise KhoBlockError(f"offset vượt danh sách ({len(items)} mục khớp)")
     page = items[offset : offset + limit]
     total = len(load_catalog()["danh_muc"])
     lines = [f"Kho block MEP: {len(items)}/{total} mục khớp, hiện {len(page)} từ vị trí {offset}."]

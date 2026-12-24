@@ -59,6 +59,13 @@ public sealed partial class MainWindow : Window
         model.CopyRequested += text => _ = CopyAsync(text);
         model.FocusComposer += FocusPage;
         model.Models.CollectionChanged += (_, _) => { if (model.IsModelMenuOpen) MarkModels(); };
+        model.Files.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName != nameof(FilesViewModel.IsWorking) || warned is null) return;
+            // Việc vừa xong hoặc vừa thêm việc: lời cảnh báo cũ không còn đúng, lần đóng sau phải hỏi lại.
+            if (model.Toast == warned) model.Toast = null;
+            warned = null;
+        };
         model.PropertyChanged += (_, change) =>
         {
             if (change.PropertyName == nameof(MainViewModel.IsSettingsOpen) && model.IsSettingsOpen)
@@ -107,9 +114,10 @@ public sealed partial class MainWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         // Git chạy trong Linux vẫn tải tiếp sau khi ứng dụng đóng, nhưng kho sẽ không tự vào danh sách.
-        if (e.CloseReason != WindowCloseReason.OSShutdown && model is { Launch: { } launch } && (launch.IsDownloading || launch.Cleanup.IsDeleting))
+        if (e.CloseReason != WindowCloseReason.OSShutdown && model is { Launch: { } launch, Files: { } files } && (launch.IsDownloading || launch.Cleanup.IsDeleting || files.IsWorking))
         {
-            string warning = (launch.Cleanup.IsDeleting ? "Đang xoá nhánh, thoát lúc này thì có thể xoá dở dang." : "Đang tải kho mã.") + " Đóng lần nữa nếu vẫn muốn thoát.";
+            string warning = (launch.Cleanup.IsDeleting ? "Đang xoá nhánh, thoát lúc này thì có thể xoá dở dang."
+                : files.IsWorking ? "Đang chép, chuyển hoặc xoá tệp, thoát lúc này thì có thể dở dang." : "Đang tải kho mã.") + " Đóng lần nữa nếu vẫn muốn thoát.";
             if (warned != warning)
             {
                 e.Cancel = true;

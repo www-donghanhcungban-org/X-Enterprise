@@ -306,6 +306,18 @@ class WindowsTest(unittest.TestCase):
         )
         self.assertIn("0 dự án", [c.title for c in run_doctor(env).checks if c.id == "ai-launch"][0])
 
+    def test_ai_launch_with_wrong_nested_type_is_a_warning(self) -> None:
+        for text in ('{"projects": 5}', '{"projects": null}', "[" * 200_000):
+            env = make_env(
+                system="Windows",
+                environ={"APPDATA": "A", "ProgramFiles": "P"},
+                which=GIT,
+                runs=GIT_RUN,
+                files={"A/AI-Launch/config.json": text},
+            )
+            title = [c.title for c in run_doctor(env).checks if c.id == "ai-launch"][0]
+            self.assertIn("không đọc được", title)
+
     def test_health_body_not_object(self) -> None:
         env = make_env(
             system="Windows",

@@ -12,6 +12,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
+from . import inputs
 from .store import Store
 
 _MNT = re.compile(r"^/mnt/([a-zA-Z])(?:/(.*))?$")
@@ -19,11 +20,11 @@ _DRIVE = re.compile(
     r"^([a-zA-Z]):(?:[\\/]+(.*))?$"
 )  # `a:b` (tương đối theo ổ) KHÔNG phải đường dẫn tuyệt đối
 _UNC = re.compile(r"^\\\\(?:wsl\.localhost|wsl\$)\\([^\\]+)(?:\\(.*))?$", re.IGNORECASE)
-_DISTRO = re.compile(r"^[A-Za-z0-9._-]+$")
+_DISTRO = re.compile(r"[A-Za-z0-9._-]{1,128}")
 
 
 def _valid_distro(distro: str) -> bool:
-    return bool(_DISTRO.match(distro)) and distro not in (".", "..")
+    return bool(_DISTRO.fullmatch(distro)) and distro not in (".", "..")
 
 
 _SLUG_BAD = re.compile(r"[^a-z0-9._/-]+")
@@ -47,7 +48,9 @@ class Repo:
 
 
 def _check_posix(path: str) -> str:
-    if not path.startswith("/") or "\x00" in path:
+    if not inputs.is_line(path, inputs.MAX_PATH):
+        raise RepoError(f"đường dẫn phải là một dòng, tối đa {inputs.MAX_PATH} ký tự")
+    if not path.startswith("/"):
         raise RepoError(f"đường dẫn WSL phải tuyệt đối: {path!r}")
     if "\\" in path:  # `\` là dấu phân cách khi đổi sang Windows nên có thể giấu `..` qua phép kiểm ở dưới
         raise RepoError(f"đường dẫn WSL không được chứa '\\': {path!r}")
@@ -84,9 +87,9 @@ def windows_to_wsl(win_path: str) -> tuple[str, str | None]:
 
 
 def make_slug(name: str) -> str:
-    slug = _SLUG_BAD.sub("-", name.strip().lower()).strip("-/.")
+    slug = re.sub(r"\.{2,}", ".", _SLUG_BAD.sub("-", name.strip().lower())).lstrip("_-/.").rstrip("-/.")
     if not slug:
-        raise RepoError(f"không tạo được slug từ tên {name!r}")
+        raise RepoError(f"không tạo được slug từ tên {name[:80]!r}")
     return slug
 
 
@@ -122,8 +125,10 @@ def add_repo(
 ) -> Repo:
     """Thêm repo; trùng `slug` thì từ chối (dùng `update` nếu muốn đổi). `has_xt=None` thì dò thư mục `.xtemplates`."""
     slug = slug.strip()
-    if not slug or slug != make_slug(slug):
-        raise RepoError(f"slug không hợp lệ (chữ thường, số, . _ - /): {slug!r}")
+    if not inputs.is_slug(slug) or slug != make_slug(slug):
+        raise RepoError(f"slug không hợp lệ (chữ thường, số, . _ - /, tối đa 200 ký tự): {slug[:80]!r}")
+    if distro is not None and not _valid_distro(distro):
+        raise RepoError(f"tên distro không hợp lệ: {distro[:80]!r}")
     if _DRIVE.match(path) or _UNC.match(
         path
     ):  # hub chạy trên Windows: nhận thẳng `C:\...` hoặc `\\wsl.localhost\...`
@@ -160,6 +165,7 @@ def list_repos(store: Store) -> list[Repo]:
 
 
 def _unique_slug(store: Store, base: str) -> str:
+    base = base[: inputs.MAX_SLUG - 10].rstrip("-/.")  # chừa chỗ cho đuôi số
     slug, n = base, 1
     while find_repo(store, slug):
         n += 1
@@ -184,11 +190,11 @@ def import_ai_launch(
 ) -> dict[str, int]:
     """Nhập dự án từ `config.json` của X-Launch. Chạy lại an toàn: dự án đã nhập (cùng path+distro) bị bỏ qua.
 
-    Trả `{"added": n, "skipped": n, "invalid": n}`.
+    Trả `{"added": n, "skipped": n, "invalid": n}`, thêm `"cut": n` khi tệp có nhiều hơn 200 dự án và n mục cuối bị bỏ.
     """
     try:
         data = json.loads(Path(config_path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:  # ValueError: JSON hỏng hoặc không phải UTF-8
         raise RepoError(f"không đọc được {config_path}: {exc}") from exc
     projects = data.get("projects") if isinstance(data, dict) else None
     if not isinstance(projects, list):
@@ -221,4 +227,6 @@ def import_ai_launch(
                 counts["added"] += 1
             except RepoError:
                 counts["invalid"] += 1
+    if len(projects) > _MAX_IMPORT:
+        counts["cut"] = len(projects) - _MAX_IMPORT
     return counts

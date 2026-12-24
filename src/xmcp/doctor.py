@@ -406,7 +406,7 @@ def _check_ai_launch(env: Env, rep: Report, host: str) -> None:
     try:
         data = json.loads(text)
         count = len(data.get("projects", [])) if isinstance(data, dict) else 0
-    except ValueError:
+    except (ValueError, TypeError, RecursionError):  # `projects` có thể là số hay null
         rep.add("ai-launch", WARN, "X-Launch config.json không đọc được")
         return
     rep.add("ai-launch", OK, f"X-Launch có {count} dự án", "T-012 nhập được file này")

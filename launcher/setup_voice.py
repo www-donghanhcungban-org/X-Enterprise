@@ -102,9 +102,15 @@ def runtime() -> None:
 def ffmpeg() -> None:
     """Static FFmpeg with libx264 and libass, which X-Studio's renderer needs."""
     folder = HOME / "ffmpeg"
-    if all((folder / name).is_file() for name in ("ffmpeg.exe", "ffprobe.exe")):
-        return
     url, expected = FFMPEG
+    # Ghi sau cùng: thiếu dấu này thì tệp .exe có thể là bản cụt của một lượt cài bị ngắt.
+    done = folder / "goi.txt"
+    if (
+        all((folder / name).is_file() for name in ("ffmpeg.exe", "ffprobe.exe"))
+        and done.is_file()
+        and done.read_text(encoding="utf-8", errors="replace").strip() == expected
+    ):
+        return
     folder.mkdir(parents=True, exist_ok=True)
     archive = folder / "ffmpeg.zip"
     with urllib.request.urlopen(url, timeout=120) as response, archive.open("wb") as out:  # noqa: S310 - fixed HTTPS source and pinned hash
@@ -113,11 +119,15 @@ def ffmpeg() -> None:
         archive.unlink()
         raise SystemExit("Mã SHA-256 của FFmpeg không khớp. Đã bỏ tệp tải về.")
     with zipfile.ZipFile(archive) as bundle:
-        for item in bundle.namelist():
+        # ffmpeg.exe đứng cuối, vì launcher.voice thấy nó thì coi như đã đủ bộ.
+        for item in sorted(bundle.namelist(), key=lambda item: Path(item).name == "ffmpeg.exe"):
             name = Path(item).name
             if name in {"ffmpeg.exe", "ffprobe.exe", "LICENSE"}:
-                (folder / name).write_bytes(bundle.read(item))
+                part = folder / f"{name}.part"
+                part.write_bytes(bundle.read(item))
+                part.replace(folder / name)
     archive.unlink()
+    done.write_text(expected, encoding="ascii")
 
 
 if __name__ == "__main__":

@@ -10,6 +10,11 @@ from pathlib import Path
 from launcher.answers import Answer
 from launcher.delegate import ROOT, local_nine, use_nine
 
+# Độ dài một trích đoạn và phần lặp lại giữa hai trích đoạn liền nhau.
+PIECE = 700
+OVERLAP = 100
+SHOWN = 4
+
 
 def attachment(root, project, name):
     if not re.fullmatch(r"[\w-]{1,64}", project):
@@ -51,6 +56,10 @@ def describe(image, question):
                 if im.width * im.height > 25000000:
                     picture = None
                 else:
+                    if im.has_transparency_data:
+                        # Bỏ kênh trong suốt thì nền thành đen, nét đen mất hẳn. Đặt lên nền trắng như trang giấy.
+                        drawn = im.convert("RGBA")
+                        im = Image.alpha_composite(Image.new("RGBA", drawn.size, "white"), drawn)
                     im.thumbnail((1536, 1536))
                     picture = im.convert("RGB")
         except Image.DecompressionBombError as exc:
@@ -146,6 +155,28 @@ def describe(image, question):
     return "Quan sát từ ảnh · chưa xác minh\n" + " ".join(out.split())
 
 
+def pieces(value):
+    """Cut a long text between words. A cut end is marked with “…”, so half a code never looks whole."""
+    made, start = [], 0
+    while start < len(value):
+        end = start + PIECE
+        if end >= len(value):
+            made.append(("… " if start else "") + value[start:])
+            break
+        # Không có khoảng trắng ở nửa sau thì cắt sau dấu ngăn cách, cùng lắm mới cắt ngang chữ.
+        # Dấu nối hai chữ số (9,52 · 3/4 · 1:100 · 300×200) chỉ dùng khi không còn dấu nào khác.
+        half = start + PIECE // 2
+        cut = value.rfind(" ", half, end + 1)
+        if cut < 0:
+            marks = [n for n in range(end, half, -1) if re.match(r"[^\w.-]", value[n - 1])]
+            apart = (n for n in marks if not re.fullmatch(r"\d[,/:×]\d", value[n - 2 : n + 1]))
+            cut = next(apart, marks[0] if marks else end)
+        made.append(("… " if start else "") + value[start:cut] + " …")
+        start = value.find(" ", cut - OVERLAP, cut) + 1 or cut
+        start += value[start] == " "
+    return made
+
+
 def read(root, project, name, question, vision=False):
     item = attachment(root, project, name)
     before = item.stat()
@@ -160,6 +191,10 @@ def read(root, project, name, question, vision=False):
 
         try:
             data, more = extract(item, 100 if item.suffix.lower() not in {".xlsx", ".xlsm"} else 3000)
+        except ImportError as exc:
+            raise ValueError(
+                f"Môi trường Python của dự án thiếu thư viện {exc.name}, nên chưa đọc được {item.suffix.lower()}."
+            ) from exc
         except Exception as exc:
             raise ValueError("Không trích được tài liệu. Kiểm tra định dạng và bộ đọc.") from exc
         rows = []
@@ -168,16 +203,20 @@ def read(root, project, name, question, vision=False):
             ref = " ".join(f"{k} {v}" for k, v in row.items() if k not in {"text", "value"})
             if len(value) > 50000:
                 more = True
-                value = value[:50000]
-            for start in range(0, len(value), 600):
-                rows.append((ref, value[start : start + 700]))
-        hits = retrieve(question, rows) if normalized(question) else rows[:4]
+                # Cắt ở khoảng trắng và đánh dấu, để nửa mã không trông như mã đủ.
+                cut = value.rfind(" ", 0, 50001)
+                value = value[: cut if cut > 0 else 50000] + " …"
+            rows.extend((ref, piece) for piece in pieces(value))
+        hits = retrieve(question, rows, SHOWN + 1) if normalized(question) else rows[: SHOWN + 1]
         body = (
-            "\n".join(f"{ref} · {value}" for ref, value in hits)
+            "\n".join(f"{ref} · {value}" for ref, value in hits[:SHOWN])
             or "Không tìm thấy trích đoạn. Với bản quét, dùng /anh trên ảnh xuất từ trang cần đọc."
         )
         if more:
             body += "\nChưa đọc hết tệp."
+        if len(hits) > SHOWN:
+            more = True
+            body += "\nCòn đoạn khác chưa hiện. Hỏi cụ thể hơn để thu hẹp."
     after = item.stat()
     if (before.st_size, before.st_mtime_ns, before.st_ino) != (
         after.st_size,

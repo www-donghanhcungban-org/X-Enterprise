@@ -2,6 +2,7 @@
 
 import hashlib
 import importlib
+import io
 import json
 import os
 import re
@@ -10,6 +11,7 @@ import sys
 import tempfile
 import unittest
 import wave
+import zipfile
 from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
@@ -216,6 +218,48 @@ class CloneTests(unittest.TestCase):
         voice.enroll("toi", self.sample, "Tôi", None)
         (self.root / "voices/toi/profile.json").unlink()
         voice.forget("toi")
+        self.assertEqual(list((self.root / "voices").iterdir()), [])
+
+    def test_a_failed_withdrawal_loses_nothing(self):
+        proof = self.root / "dong-y.txt"
+        proof.write_text("đồng ý", encoding="utf-8")
+        voice.enroll("chi-lan", self.sample, "Nguyễn Lan", proof)
+        folder = self.root / "voices/chi-lan"
+        before = {path.name: path.read_bytes() for path in folder.iterdir()}
+        with (
+            patch.object(Path, "rename", side_effect=PermissionError(13, "đang mở")),
+            self.assertRaisesRegex(VoiceError, "đang phát hoặc đang mở"),
+        ):
+            voice.forget("chi-lan")
+        self.assertEqual({path.name: path.read_bytes() for path in folder.iterdir()}, before)
+
+    @unittest.skipUnless(sys.platform == "win32", "chỉ Windows khoá tệp đang mở")
+    def test_a_voice_being_played_is_kept_whole(self):
+        voice.enroll("toi", self.sample, "Tôi", None)
+        folder = self.root / "voices/toi"
+        (folder / "nghe-thu-1.mp3").write_bytes(b"am thanh")
+        before = {path.name for path in folder.iterdir()}
+        with (
+            (folder / "sample.wav").open("rb"),
+            self.assertRaisesRegex(VoiceError, "đang phát hoặc đang mở"),
+        ):
+            voice.forget("toi")
+        self.assertEqual({path.name for path in folder.iterdir()}, before)
+        voice.forget("toi")
+        self.assertEqual(list((self.root / "voices").iterdir()), [])
+
+    def test_what_a_withdrawal_could_not_delete_is_reported_hidden_and_swept(self):
+        voice.enroll("toi", self.sample, "Tôi", None)
+        with (
+            patch.object(shutil, "rmtree", side_effect=PermissionError(13, "đang mở")),
+            self.assertRaisesRegex(VoiceError, "chưa xoá hết"),
+        ):
+            voice.forget("toi")
+        self.assertEqual(voice.profiles(), [])
+        with self.assertRaisesRegex(VoiceError, "Không có giọng"):
+            voice.speaker("toi")
+        self.assertEqual(len(list((self.root / "voices").iterdir())), 1)
+        voice.sweep()
         self.assertEqual(list((self.root / "voices").iterdir()), [])
 
     def test_command_line_demands_a_statement_of_consent(self):
@@ -693,6 +737,43 @@ class PinTests(unittest.TestCase):
                     with self.assertRaisesRegex(VoiceError, "đã cũ"):
                         voice.require()
                     path.write_bytes(kept)
+
+    def test_an_interrupted_ffmpeg_is_installed_again(self):
+        box = io.BytesIO()
+        with zipfile.ZipFile(box, "w") as made:
+            for name in ("ffmpeg.exe", "ffprobe.exe", "LICENSE"):
+                made.writestr(f"ban/bin/{name}", f"day du {name}")
+        source = ("https://example.invalid/a.zip", hashlib.sha256(box.getvalue()).hexdigest())
+
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(setup_voice, "HOME", Path(folder)),
+            patch.object(setup_voice, "FFMPEG", source),
+            patch("urllib.request.urlopen", side_effect=lambda *_, **__: io.BytesIO(box.getvalue())) as fetch,
+        ):
+            made = Path(folder) / "ffmpeg"
+            made.mkdir()
+            # Bản cụt do lượt cài cũ để lại, đủ tên tệp nhưng thiếu ruột.
+            for name in ("ffmpeg.exe", "ffprobe.exe"):
+                (made / name).write_bytes(b"cut")
+            write = Path.write_bytes
+
+            def torn(path, data):
+                write(path, data[:3])
+                raise KeyboardInterrupt
+
+            with patch.object(Path, "write_bytes", torn), self.assertRaises(KeyboardInterrupt):
+                setup_voice.ffmpeg()
+            # Bị dừng giữa chừng thì tệp đang dùng còn nguyên như trước.
+            self.assertEqual(
+                [(made / name).read_bytes() for name in ("ffmpeg.exe", "ffprobe.exe")], [b"cut"] * 2
+            )
+            for _ in range(2):
+                setup_voice.ffmpeg()
+                for name in ("ffmpeg.exe", "ffprobe.exe", "LICENSE"):
+                    self.assertEqual((made / name).read_text(encoding="utf-8"), f"day du {name}")
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual([*made.glob("*.part"), *made.glob("*.zip")], [])
 
     def test_model_weights_are_never_pickles(self):
         for model in json.loads(setup_voice.MODELS.read_text(encoding="utf-8")).values():

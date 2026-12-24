@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import argparse
 import os
+import socket
 import sqlite3
 from pathlib import Path
 
 from .config import data_dir, validate_listen
 from .enterprise import administer, initialize, register
-from .store import Store, StoreError
+from .store import Store, StoreError, StoreLock
+
+DEFAULT_PORT = 8931
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     add = commands.add_parser("register")
@@ -27,19 +30,37 @@ def main() -> None:
     commands.add_parser("revoke").add_argument("name")
     serve = commands.add_parser("serve")
     serve.add_argument("--host", default="127.0.0.1")
-    serve.add_argument("--port", type=int, default=8931)
-    args = parser.parse_args()
-    try:
-        store = Store.open(data_dir() / "xe.db", upgrade=True)
-    except (OSError, sqlite3.Error, StoreError) as exc:
-        parser.error(str(exc))
-    try:
-        initialize(store)
-        if args.action == "serve":
-            from .cli import _serve
+    serve.add_argument("--port", type=int, default=DEFAULT_PORT)
+    return parser
 
-            _serve(store, *validate_listen(args.host, args.port))
-        elif args.action == "register":
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    path = data_dir() / "xe.db"
+    held: list[socket.socket | StoreLock | Store] = []
+    try:
+        if args.action == "serve":
+            # Như `xmcp serve`: giữ cổng rồi khoá kho trước khi mở, chỉ máy chủ duy nhất trên kho mới được nâng lược đồ.
+            from .cli import _hub_is_up, _listen, _serve
+
+            host, port = validate_listen(args.host, args.port)
+            old_server = _hub_is_up(DEFAULT_PORT)  # máy chủ bản cũ chưa biết khoá kho
+            listener = _listen(host, port)
+            held.append(listener)
+            lock = StoreLock(path)
+            held.append(lock)
+            store = Store.open(path, upgrade=lock.alone and not old_server)
+            held.append(store)
+            lock.share()
+            store.check_version()
+            initialize(store)
+            _serve(store, host, port, listener)
+            return
+        store = Store.open(path)
+        held.append(store)
+        initialize(store)
+        if args.action == "register":
             created = False
             try:
                 with open(
@@ -58,10 +79,11 @@ def main() -> None:
             administer(store, args.name, args.project, args.role, args.days)
         else:
             administer(store, args.name)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, sqlite3.Error, StoreError) as exc:
         parser.error(str(exc))
     finally:
-        store.close()
+        for item in reversed(held):
+            item.close()
 
 
 if __name__ == "__main__":

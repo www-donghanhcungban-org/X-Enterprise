@@ -302,5 +302,74 @@ class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("job ", out.split("CHƯA RÕ")[1].split(".")[0])
 
 
+class OddBridgeAnswerTest(unittest.IsolatedAsyncioTestCase):
+    """Bridge là tiến trình khác: JSON đúng cú pháp nhưng sai kiểu bên trong không được thành "Lỗi nội bộ"."""
+
+    async def test_wrong_nested_types_are_tolerated(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        agent, _ = issue_agent(store, "writer", "claude-code", cad_write=True)
+        bridge = mock.Mock(app="autocad", token="t" * 40, flavor="dhcb")  # noqa: S106 - token giả
+        bridge.tools.return_value = {
+            "tools": [
+                5,
+                {"aliases": ["purge", "vo_danh"], "writesModel": True},
+                {"name": 5, "aliases": ["purge"], "writesModel": True},
+                {"name": "lines", "aliases": 5, "inputSchema": {"properties": 5}},
+                {"name": "purge", "aliases": 5, "writesModel": True},
+            ]
+        }
+        bridge.query.return_value = {}
+        bridge.execute.return_value = {"success": True, "messages": 5, "errors": 5, "previewToken": 5}
+        server = build_cad_server(store, fixed_agent=agent, bridge_factory=lambda app: bridge)
+        async with Client(server) as client:
+            for tool, args in (
+                ("cad_catalog", {}),
+                ("cad_preview", {"command": "purge"}),
+                ("cad_preview", {"command": "lines"}),
+            ):
+                result = await client.call_tool(tool, {"app": "autocad", **args})
+                self.assertNotIn("Lỗi nội bộ", str(result.content))
+            nameless = await client.call_tool("cad_preview", {"app": "autocad", "command": "vo_danh"})
+            self.assertIn("bridge không có lệnh", str(nameless.content))
+        self.assertEqual([call.args[0] for call in bridge.execute.call_args_list], ["purge"])
+        pending = cad_write.PendingCommit(1, 1, "purge", {}, "")
+        odd = {"success": False, "errors": 5, "changedIds": 5}
+        self.assertIn("KHÔNG ghi được", cad_write.record_commit(store, agent, "autocad", pending, odd, None))
+
+    async def test_deeply_nested_input_is_refused_with_a_reason(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        agent, _ = issue_agent(store, "writer", "claude-code", cad_write=True)
+        bridge = mock.Mock(app="autocad", token="t" * 40, flavor="dhcb")  # noqa: S106 - token giả
+        bridge.query.return_value = {}
+        server = build_cad_server(store, fixed_agent=agent, bridge_factory=lambda app: bridge)
+        deep, fair = ('{"a":' + "[" * depth + "]" * depth + "}" for depth in (200, 50))
+        query = {"app": "autocad", "query": "layers", "limit": 5}
+        async with Client(server) as client:
+            for tool, args in (
+                ("cad_query", query | {"params": deep}),
+                ("cad_preview", {"app": "autocad", "command": "purge", "config": deep}),
+            ):
+                self.assertIn("lồng quá sâu", str((await client.call_tool(tool, args)).content), tool)
+            self.assertFalse((await client.call_tool("cad_query", query | {"params": fair})).is_error)
+        bridge.query.assert_called_once()
+
+    def test_reply_too_deep_to_write_back_is_a_protocol_error(self) -> None:
+        for depth in (200, 10_000, 20_000):
+            raw = b'{"success":false,"a":' + b"[" * depth + b"]" * depth + b"}"
+            with self.assertRaises(BridgeError) as caught:
+                BridgeClient._parse(200, raw, "")
+            self.assertEqual(caught.exception.kind, "protocol")
+            self.assertEqual(BridgeClient._http_error(500, raw, "").detail, {})
+        self.assertIn("a", BridgeClient._parse(200, b'{"a":' + b"[" * 50 + b"]" * 50 + b"}", ""))
+
+    def test_deeply_nested_json_is_a_protocol_error(self) -> None:
+        with self.assertRaises(BridgeError) as caught:
+            BridgeClient._parse(200, b'{"a":' + b"[" * 200_000, "")
+        self.assertEqual(caught.exception.kind, "protocol")
+        self.assertEqual(BridgeClient._http_error(500, b"[" * 200_000, "").kind, "server")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import codecs
 import contextlib
+import math
 import re
 from collections import Counter
 from collections.abc import Iterator
@@ -28,7 +29,7 @@ ENV_DXF_DIR = "XMCP_DXF_DIR"
 MAX_FILE_BYTES = 100 * 1024 * 1024
 DEFAULT_LIMIT = 2000
 BRIDGE_VERSION = "xmcp-dxf-1"
-_FILE_NAME = re.compile(r"^[^/\\:*?\"<>|\x00-\x1f]{1,200}\.dxf$", re.IGNORECASE)
+_FILE_NAME = re.compile(r"[^/\\:*?\"<>|\x00-\x1f]{1,200}\.dxf", re.IGNORECASE)
 _BINARY_MAGIC = b"AutoCAD Binary DXF"
 # Bản ghi phụ thuộc phần tử cha (thuộc tính của INSERT, đỉnh và kết thúc của POLYLINE): AutoCAD không tính là phần tử riêng.
 _NOT_ENTITIES = frozenset({"SECTION", "ENDSEC", "EOF", "ATTRIB", "VERTEX", "SEQEND"})
@@ -170,7 +171,9 @@ def parse(path: Path) -> DxfSummary:
                 out.units = _as_int(value)
             elif header_var in ext and code in (10, 20, 30):
                 with contextlib.suppress(ValueError):
-                    ext[header_var][code] = float(value)
+                    number = float(value)
+                    if math.isfinite(number):  # `nan`, `inf` không phải JSON hợp lệ
+                        ext[header_var][code] = number
         elif section == "TABLES" and layer_row is not None:
             if code == 2:
                 layer_row["name"] = value
@@ -265,7 +268,7 @@ class DxfBridge:
                 names = ", ".join(p.name for p in files[:20]) or "(thư mục trống)"
                 raise BridgeError("bad_request", f"cần document_id là tên file DXF; hiện có: {names}")
             document_id = files[0].name  # một file duy nhất: vẫn đi qua các phép kiểm bên dưới
-        if not _FILE_NAME.match(document_id) or document_id in (".", ".."):
+        if not _FILE_NAME.fullmatch(document_id) or document_id in (".", ".."):
             raise BridgeError("bad_request", "document_id phải là tên file .dxf, không có đường dẫn")
         for path in files:
             if path.name.lower() == document_id.lower():

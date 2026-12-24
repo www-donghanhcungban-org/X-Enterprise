@@ -14,7 +14,9 @@ from typing import Any
 LOGGER = "xmcp"
 REDACTED = "[REDACTED]"
 _SECRET_KEY = re.compile(r"password|passwd|token|authorization|cookie|secret|key|credential", re.IGNORECASE)
-_SECRET_TEXT = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
+_SECRET_TEXT = re.compile(r"(?i)(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
+# Không đòi ranh giới từ: qua `repr` hay JSON, xuống dòng thành chữ `\\n` dính liền ngay trước token.
+_TOKEN_TEXT = re.compile(r"xmcp_[A-Za-z0-9_-]{20,}")  # token của hub đứng riêng, không có chữ Bearer
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 _STANDARD = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {"message", "asctime", "taskName"}
 
@@ -22,6 +24,11 @@ _STANDARD = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {"mess
 def clean(text: str) -> str:
     """Thay CR/LF và ký tự điều khiển bằng dạng escape để một bản ghi luôn là một dòng."""
     return _CONTROL.sub(lambda m: f"\\x{ord(m.group()):02x}", text)
+
+
+def mask(text: str) -> str:
+    """Che token trong chữ tự do."""
+    return _TOKEN_TEXT.sub(REDACTED, _SECRET_TEXT.sub(lambda m: f"{m.group(1)} {REDACTED}", text))
 
 
 def redact(value: Any, key: str = "") -> Any:
@@ -32,10 +39,10 @@ def redact(value: Any, key: str = "") -> Any:
     if isinstance(value, list | tuple | set):
         return [redact(v) for v in value]
     if isinstance(value, str):
-        return clean(_SECRET_TEXT.sub(lambda m: f"{m.group(1)} {REDACTED}", value))
+        return clean(mask(value))
     if value is None or isinstance(value, bool | int | float):
         return value
-    return clean(_SECRET_TEXT.sub(lambda m: f"{m.group(1)} {REDACTED}", repr(value)))
+    return clean(mask(repr(value)))
 
 
 def _causes(exc: BaseException) -> list[dict[str, str]]:
@@ -44,7 +51,9 @@ def _causes(exc: BaseException) -> list[dict[str, str]]:
     current: BaseException | None = exc
     while current is not None and id(current) not in seen:
         seen.add(id(current))
-        chain.append({"exception.type": type(current).__qualname__, "exception.message": clean(str(current))})
+        chain.append(
+            {"exception.type": type(current).__qualname__, "exception.message": redact(str(current))}
+        )
         current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
     return chain
 
@@ -66,7 +75,7 @@ class JsonFormatter(logging.Formatter):
             body["exception.message"] = redact(str(exc))
             # Giữ xuống dòng cho dễ đọc: JSON đã escape nên vẫn là một dòng log.
             stack = "".join(traceback.format_exception(exc))
-            body["exception.stacktrace"] = _SECRET_TEXT.sub(lambda m: f"{m.group(1)} {REDACTED}", stack)
+            body["exception.stacktrace"] = mask(stack)
             body["exception.causes"] = _causes(exc)
         return json.dumps(body, ensure_ascii=False, default=str)
 

@@ -35,12 +35,13 @@ Nhận một bản bàn giao (mỗi bản chỉ nhận một lần). Claim của
 
 ### `handoff_read`
 
-Đọc bản bàn giao mới nhất của repo (hoặc task). Báo CŨ nếu HEAD hay PROGRESS.md đã đổi.
+Đọc bản bàn giao mới nhất của repo (hoặc task), hay đúng bản handoff_id. Báo CŨ nếu HEAD hay PROGRESS.md đã đổi.
 
 | Tham số | Kiểu | Bắt buộc | Mặc định | Mô tả |
 |---|---|---|---|---|
 | `repo` | string | có |  |  |
 | `task_ref` | string \| null | không | `null` |  |
+| `handoff_id` | integer \| null | không | `null` |  |
 | `max_chars` | integer | không | `6000` |  |
 
 ### `handoff_write`

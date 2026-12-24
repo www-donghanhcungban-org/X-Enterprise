@@ -128,6 +128,38 @@ class IdempotencyTest(unittest.TestCase):
         self.assertEqual(first.id, again.id)
         self.assertEqual(_count(self.store, "claim"), 1)
 
+    def test_claim_replay_never_revives_a_dead_claim(self) -> None:
+        """Gửi lại khoá cũ chỉ trả "đã giữ" khi claim đó còn sống: đã nhả, hết hạn hay đã chuyển đi thì phải báo."""
+
+        def again(now: datetime) -> claims.Claim:
+            return claims.acquire(
+                self.store,
+                self.a,
+                "own/x",
+                path_globs=["src/**"],
+                ttl_minutes=30,
+                idempotency_key=KEY,
+                now=now,
+            )
+
+        first = again(T0)
+        with self.assertRaisesRegex(claims.ClaimError, f"#{first.id}.*hết hạn"):
+            again(T0 + timedelta(minutes=30))
+        claims.release(self.store, self.a, first.id, now=T0)
+        claims.acquire(self.store, self.b, "own/x", path_globs=["src/**"], now=T0)
+        with self.assertRaisesRegex(claims.ClaimError, "khoá mới"):
+            again(T0)
+        self.assertEqual([c.agent for c in claims.list_active(self.store, now=T0)], ["b"])
+
+    def test_claim_replay_after_handoff_does_not_take_it_back(self) -> None:
+        now = datetime.now(UTC)
+        args: dict[str, Any] = {"path_globs": ["src/**"], "idempotency_key": KEY, "now": now}
+        claims.acquire(self.store, self.a, "own/x", **args)
+        handoff.accept(self.store, self.b, handoff.write(self.store, self.a, "own/x", self.root, FIELDS))
+        with self.assertRaises(claims.ClaimError):
+            claims.acquire(self.store, self.a, "own/x", **args)
+        self.assertEqual([c.agent for c in claims.list_active(self.store, now=now)], ["b"])
+
     def test_keys_expire_after_retention(self) -> None:
         messages.send(self.store, self.a, to=["b"], body="cũ", idempotency_key=KEY, now=T0)
         later = T0 + timedelta(days=idempotency.RETENTION_DAYS + 1)

@@ -38,10 +38,12 @@ TRANSITIONS = {"fade", "slide", "push", "zoom", "wipe", "none"}
 AIR = 1.0
 # X-Studio từ chối cảnh quá 20 giây. Video làm tròn lên giây chẵn, phần lẻ chia đều cho từ 3 cảnh trở lên.
 MOST_SCENE = 20 - AIR - 0.5
+MOST_AT = 20
 # X-Studio cũng từ chối video mà lời đọc chiếm chưa tới 55% thời lượng.
 LEAST_SPOKEN = 0.55
 # Phần của thanh tiến độ dành cho lời đọc; còn lại là dựng hình.
 VOICED = 0.4
+PNG = b"\x89PNG\r\n\x1a\n"
 
 
 def studio() -> Path:
@@ -72,7 +74,7 @@ def load(path: Path) -> dict[str, Any]:
     """Read and check a lesson. Every problem names the scene, so the author can fix it."""
     try:
         lesson = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError) as problem:
+    except (OSError, ValueError, RecursionError) as problem:
         raise VoiceError(f"Không đọc được bài {path.name}: {problem}") from None
 
     def need(ok: bool, message: str) -> None:
@@ -189,11 +191,35 @@ def pictures(path: Path, scene: dict[str, Any]) -> dict[str, str]:
     return {key: str((path.parent / scene[key]).resolve()) for key in ("image", "after") if scene.get(key)}
 
 
+def replaceable(path: Path, out: Path, lesson: dict[str, Any]) -> None:
+    """Refuse a preview target that is not a PNG, or is one of the pictures the lesson is made of."""
+    if out.suffix.lower() != ".png":
+        raise VoiceError("Khung hình thử phải là tệp .png.")
+    if not out.exists():
+        return
+    try:
+        with out.open("rb") as stream:
+            head = stream.read(len(PNG))
+        used = any(
+            out.samefile(name) for scene in lesson["scenes"] for name in pictures(path, scene).values()
+        )
+    except OSError as problem:
+        raise VoiceError(f"Không ghi được {out.name}. Chọn tên khác.") from problem
+    if head != PNG:
+        raise VoiceError(f"Đã có tệp {out.name} không phải ảnh PNG. Chọn tên khác.")
+    if used:
+        raise VoiceError(f"{out.name} là ảnh của bài. Chọn tên khác.")
+
+
 def preview(path: Path, number: int, at: float, out: Path, kind: str | None) -> None:
     """One frame without voice or encoding, to check a layout in seconds."""
     lesson = load(path)
     if not 1 <= number <= len(lesson["scenes"]):
         raise VoiceError(f"Bài có {len(lesson['scenes'])} cảnh.")
+    # NaN không nằm trong khoảng nào nên cũng bị từ chối ở đây.
+    if not 0 <= at <= MOST_AT:
+        raise VoiceError(f"--at là số giây tính từ đầu cảnh, từ 0 đến {MOST_AT}.")
+    replaceable(path, out, lesson)
     with tempfile.TemporaryDirectory(prefix="xmcp-video-") as folder:
         scenes = [{**scene, **pictures(path, scene), "slot": 8.0} for scene in lesson["scenes"]]
         request = lesson | {

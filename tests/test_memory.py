@@ -256,6 +256,36 @@ class LongTermTest(unittest.TestCase):
         with patch("xmcp.memory.now", return_value=end.isoformat()):
             self.assertEqual(self.owner.recall("global"), [])
 
+    def test_agent_cannot_tell_which_scopes_exist(self) -> None:
+        def answer(agent: memory.Memory, scope: str) -> str:
+            with self.assertRaises(memory.ScopeUnavailable) as caught:
+                agent.propose(scope, "x", "y", "z")
+            return str(caught.exception)
+
+        hidden, missing = answer(self.ai, "projects/A"), answer(self.ai, "projects/KhongCo")
+        self.assertEqual(hidden, missing)
+        self.owner.grant("projects/A", "a", "read")  # chỉ đọc được thì đã biết phạm vi có thật
+        self.assertEqual(answer(self.ai, "projects/A"), missing)
+        self.assertEqual(answer(memory.Memory(self.root / "trong", "a"), "global"), missing)
+        self.assertIn("Chưa đăng ký", answer(self.owner, "projects/KhongCo"))  # chủ máy vẫn thấy lý do thật
+
+    def test_conflict_names_the_current_base(self) -> None:
+        """Nguồn đổi thì dữ kiện biến khỏi `recall`, nên lỗi xung đột là nơi duy nhất cho biết bản nền."""
+        folder = self.root / "Site"
+        folder.mkdir()
+        (folder / "DU-AN.md").write_text("r1", encoding="utf-8")
+        self.owner.register("projects/Site", folder)
+        self.owner.grant("projects/Site", "a", "propose")
+        first = self.ai.propose("projects/Site", "bơm", "2 máy", "file:DU-AN.md")
+        self.owner.review("projects/Site", first, "approve")
+        (folder / "DU-AN.md").write_text("r2", encoding="utf-8")
+        self.assertEqual(self.ai.recall("projects/Site"), [])
+        with self.assertRaisesRegex(ValueError, f"#{first}"):
+            self.ai.propose("projects/Site", "bơm", "3 máy", "file:DU-AN.md")
+        self.assertTrue(self.ai.propose("projects/Site", "bơm", "3 máy", "file:DU-AN.md", first))
+        with self.assertRaisesRegex(ValueError, "base=0"):
+            self.ai.propose("projects/Site", "quạt", "1 máy", "file:DU-AN.md", 7)
+
     def test_race(self) -> None:
         one, two = [self.owner.propose("office", "term", value, "S1") for value in ("first", "second")]
 
