@@ -4,6 +4,7 @@ Lệnh:
   licenses    mọi gói cài trong môi trường hiện tại phải nằm trong allowlist hoặc có ngoại lệ còn hạn
   exceptions  kiểm file ngoại lệ lỗ hổng; in các cờ `--ignore-vuln` cho pip-audit
   eol         phiên bản Python ghim trong `.python-version` phải còn hỗ trợ ≥ 90 ngày (endoflife.date)
+  newdeps     gói Python và NuGet mới trong tệp khoá phải được nêu trong mô tả PR (biến PR_BODY)
 """
 
 from __future__ import annotations
@@ -124,12 +125,20 @@ def check_eol(pinned: str, cycles: Iterable[dict[str, Any]], today: date) -> lis
 
 _PINNED = re.compile(r"^\+([A-Za-z0-9][A-Za-z0-9_.-]*)==", re.MULTILINE)
 _REMOVED = re.compile(r"^-([A-Za-z0-9][A-Za-z0-9_.-]*)==", re.MULTILINE)
+# packages.lock.json: tên gói là khoá thụt đúng 6 dấu cách. Mục kiểu Project là mã của chính repo, không phải gói.
+_NUGET_PINNED = re.compile(r'^\+ {6}"([^"]+)": \{$(?!\n[+ ] {8}"type": "Project")', re.MULTILINE)
+_NUGET_REMOVED = re.compile(r'^- {6}"([^"]+)": \{$', re.MULTILINE)
 
 
 def added_packages(diff: str) -> set[str]:
-    """Gói mới xuất hiện ở lockfile (có dòng `+gói==ver` mà trước đó chưa có dòng `-gói==`)."""
-    names = lambda pattern: {_canonical(n) for n in pattern.findall(diff)}  # noqa: E731 - lambda cục bộ ngắn
-    return names(_PINNED) - names(_REMOVED)
+    """Gói mới xuất hiện ở lockfile (có dòng `+gói==ver` mà trước đó chưa có dòng `-gói==`), gồm cả gói NuGet."""
+    names = lambda pattern, text: {_canonical(n) for n in pattern.findall(text)}  # noqa: E731 - lambda cục bộ ngắn
+    # Chỉ đọc khoá JSON trong packages.lock.json: voice-models.json cũng có tên tệp thụt 6 dấu cách.
+    files = re.split(r"^diff --git ", diff, flags=re.MULTILINE)
+    nuget = "\n".join(part for part in files if part.partition("\n")[0].endswith("packages.lock.json"))
+    return (names(_PINNED, diff) - names(_REMOVED, diff)) | (
+        names(_NUGET_PINNED, nuget) - names(_NUGET_REMOVED, nuget)
+    )
 
 
 def _canonical(name: str) -> str:
@@ -182,7 +191,15 @@ def main(argv: list[str] | None = None, *, fetch: Callable[[], list[dict[str, An
     today = datetime.now(UTC).date()
     if command == "newdeps":
         diff = subprocess.run(  # noqa: S603 - tham số cố định, không qua shell
-            ["git", "diff", f"{options.base}...HEAD", "--", "requirements/", "pyproject.toml"],  # noqa: S607 - git có trong PATH của runner
+            [  # noqa: S607 - git có trong PATH của runner
+                "git",
+                "diff",
+                f"{options.base}...HEAD",
+                "--",
+                "requirements/",
+                "pyproject.toml",
+                "*packages.lock.json",
+            ],
             capture_output=True,
             text=True,
             cwd=ROOT,

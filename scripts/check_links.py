@@ -7,6 +7,7 @@ external   liên kết http(s) còn sống (chạy theo lịch, chỉ cảnh bá
 from __future__ import annotations
 
 import argparse
+import http.client
 import re
 import subprocess
 import sys
@@ -72,7 +73,8 @@ def probe(url: str) -> bool:
             405,
             429,
         )  # máy chủ có phản hồi nhưng chặn HEAD/robot: không coi là chết
-    except (urllib.error.URLError, TimeoutError, ValueError):
+    except (OSError, http.client.HTTPException, ValueError):
+        # Gồm cả URLError, hết giờ và máy chủ ngắt kết nối giữa chừng.
         return False
 
 

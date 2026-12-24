@@ -61,15 +61,25 @@ def main() -> None:
         return name, done.returncode, done.stdout + done.stderr
 
     failed = False
+    passed = ignored = 0
     with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
         for name, code, output in pool.map(run, classes):
-            total = re.search(r"Total: (\d+)", output)
+            found = re.search(r"Total: (\d+).*?Skipped: (\d+)", output)
+            total, skipped = (int(found[1]), int(found[2])) if found else (0, 0)
+            title = name.rpartition(".")[2]
             # Lớp bị lọc sai tên chạy 0 bài và vẫn trả 0: coi là hỏng.
-            bad = code != 0 or not total or total[1] == "0"
-            failed |= bad
-            print(f"{'ĐỎ' if bad else 'đạt'}  {name.rpartition('.')[2]}: {total[1] if total else '?'} bài")
-            if bad:
+            if code != 0 or not total:
+                failed = True
+                print(f"ĐỎ  {title}: {total if found else '?'} bài")
                 print(output)
+                continue
+            passed += total - skipped
+            ignored += skipped
+            if skipped == total:
+                print(f"bỏ qua  {title}: cả {total} bài")
+            else:
+                print(f"đạt  {title}: {total - skipped} bài" + (f", bỏ qua {skipped}" if skipped else ""))
+    print(f"Tổng: {passed} bài đạt, {ignored} bài bỏ qua" + (", có lớp ĐỎ" if failed else ""))
     raise SystemExit(1 if failed else 0)
 
 

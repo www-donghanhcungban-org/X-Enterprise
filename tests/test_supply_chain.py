@@ -1,20 +1,31 @@
 """Nghiệm thu kiểm chuỗi cung ứng: license, ngoại lệ lỗ hổng, vòng đời runtime (BASE-DEP-003/004/005)."""
 
+import http.client
 import importlib.util
 import io
 import json
+import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import date
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("supply_chain", ROOT / "scripts" / "supply_chain.py")
-assert spec and spec.loader
-sc = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(sc)
+
+
+def load(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ROOT / "scripts" / f"{name}.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+sc = load("supply_chain")
 
 TODAY = date(2026, 12, 21)
 GOOD = {"reason": "r", "approved_by": "a", "expires": "2027-06-30"}
@@ -185,6 +196,49 @@ class NewDependencyTest(unittest.TestCase):
         ):
             self.assertEqual(run("newdeps", "--base", "origin/main")[0], 0)
 
+    NUGET = """diff --git a/requirements/voice-models.json b/requirements/voice-models.json
+--- a/requirements/voice-models.json
++++ b/requirements/voice-models.json
++      "config.json": {
++        "sha256": "ab"
+diff --git a/desktop/XEnterprise/packages.lock.json b/desktop/XEnterprise/packages.lock.json
+--- a/desktop/XEnterprise/packages.lock.json
++++ b/desktop/XEnterprise/packages.lock.json
+@@ -1,9 +1,20 @@
+     "net10.0": {
+-      "Avalonia.Old": {
++      "Avalonia.New": {
+         "type": "Direct",
+-        "resolved": "12.2.1",
++        "resolved": "12.2.2",
+         "dependencies": {
++          "Avalonia": "12.2.2"
++        }
++      },
++      "Moved.Package": {
++        "type": "Transitive",
++      "xtyping.new": {
++        "type": "Project"
+-      "Moved.Package": {
++    "net10.0/win-x64": {
+"""
+
+    def test_new_nuget_packages_are_detected(self) -> None:
+        """Gói NuGet đóng vào bộ cài cũng phải nêu trong PR. Nâng phiên bản và dự án nội bộ thì không."""
+        self.assertEqual(sc.added_packages(self.NUGET), {"avalonia-new"})
+        # Gỡ gói Python cùng tên không che gói NuGet mới.
+        self.assertEqual(sc.added_packages("-avalonia.new==1.0 \\\n" + self.NUGET), {"avalonia-new"})
+
+    def test_newdeps_command_looks_at_every_nuget_lock(self) -> None:
+        def git(command: list[str], **_: object) -> Any:
+            stdout = self.NUGET if any("packages.lock.json" in item for item in command) else ""
+            return type("Done", (), {"stdout": stdout})()
+
+        with patch.object(sc.subprocess, "run", side_effect=git), patch.dict(sc.os.environ, {"PR_BODY": ""}):
+            code, _, err = run("newdeps")
+        self.assertEqual(code, 1)
+        self.assertIn("avalonia-new", err)
+
     def test_pull_request_template_and_workflow(self) -> None:
         template = (ROOT / ".github/pull_request_template.md").read_text(encoding="utf-8")
         self.assertIn("## Phụ thuộc mới", template)
@@ -215,6 +269,144 @@ class WorkflowTest(unittest.TestCase):
         eol = (ROOT / ".github/workflows/runtime-eol.yml").read_text(encoding="utf-8")
         self.assertIn("schedule:", eol)
         self.assertIn("scripts/supply_chain.py eol", eol)
+
+
+class LinkProbeTest(unittest.TestCase):
+    def test_dropped_connection_is_a_dead_link_not_a_crash(self) -> None:
+        """Một máy chủ ngắt kết nối giữa chừng không được làm mất kết quả của các liên kết khác."""
+        links = load("check_links")
+        for error in (
+            http.client.RemoteDisconnected("đóng khi nhận HEAD"),
+            ConnectionResetError("đặt lại kết nối"),
+            http.client.BadStatusLine("x"),
+        ):
+            with self.subTest(error=type(error).__name__), patch("urllib.request.urlopen", side_effect=error):
+                self.assertFalse(links.probe("https://a.example"))
+
+
+class DesktopReportTest(unittest.TestCase):
+    """scripts/test_desktop.py không được gọi bài bị bỏ qua là đạt."""
+
+    def report(self, summaries: dict[str, tuple[int, str]]) -> tuple[int, str]:
+        runner = load("test_desktop")
+
+        def fake(command: list[Any], **_: object) -> Any:
+            code, out = 0, ""
+            if "-list" in command:
+                out = json.dumps(list(summaries))
+            elif "-class" in command:
+                code, out = summaries[command[-1]]
+            return type("Done", (), {"returncode": code, "stdout": out, "stderr": ""})()
+
+        printed = io.StringIO()
+        with (
+            patch.object(runner.subprocess, "run", side_effect=fake),
+            patch.object(runner.shutil, "which", return_value="dotnet"),
+            patch.object(sys, "argv", ["test_desktop.py"]),
+            redirect_stdout(printed),
+            self.assertRaises(SystemExit) as stop,
+        ):
+            runner.main()
+        return int(str(stop.exception.code)), printed.getvalue()
+
+    @staticmethod
+    def summary(total: int, skipped: int, failed: int = 0) -> str:
+        return f"   X.Tests  Total: {total}, Errors: 0, Failed: {failed}, Skipped: {skipped}, Not Run: 0, Time: 0.1s\n"
+
+    def test_skipped_tests_are_counted_and_never_called_passed(self) -> None:
+        code, out = self.report(
+            {
+                "X.StudioTests": (0, self.summary(57, 8)),
+                "X.RealWindowTests": (0, self.summary(1, 1)),
+                "X.FilesTests": (0, self.summary(3, 0)),
+            }
+        )
+        lines = out.splitlines()
+        self.assertEqual(code, 0, out)
+        self.assertIn("đạt  StudioTests: 49 bài, bỏ qua 8", lines)
+        self.assertIn("đạt  FilesTests: 3 bài", lines)
+        self.assertIn("bỏ qua  RealWindowTests: cả 1 bài", lines)
+        self.assertNotRegex(out, "đạt  RealWindowTests")
+        self.assertEqual(lines[-1], "Tổng: 52 bài đạt, 9 bài bỏ qua")
+
+    def test_failures_and_unreadable_summaries_stay_red(self) -> None:
+        for name, result in {
+            "lỗi": (1, self.summary(5, 1, failed=2)),
+            "không có bài nào": (0, self.summary(0, 0)),
+            "không đọc được dòng tổng": (0, "hỏng"),
+            "bỏ qua hết nhưng tiến trình lỗi": (1, self.summary(1, 1)),
+        }.items():
+            with self.subTest(name):
+                code, out = self.report({"X.BadTests": result, "X.GoodTests": (0, self.summary(2, 0))})
+                self.assertEqual(code, 1)
+                self.assertIn("ĐỎ  BadTests", out)
+                self.assertIn("đạt  GoodTests: 2 bài", out)
+
+
+class InstallerTest(unittest.TestCase):
+    def test_hub_package_ignores_leftovers_of_an_earlier_build(self) -> None:
+        """setuptools chép cả build/lib cũ vào gói, nên mô-đun đã xoá khỏi src từng quay lại trong bộ cài."""
+        with patch.object(sys, "argv", ["build-installer.py"]):
+            builder = load("build-installer")
+        with tempfile.TemporaryDirectory() as folder:
+            root, out, site = (Path(folder) / name for name in ("root", "out", "site"))
+            for path in (root / "src/xmcp", root / "build/lib/xmcp", out, site):
+                path.mkdir(parents=True)
+            (root / "pyproject.toml").write_text(
+                '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n'
+                '[project]\nname = "x-mcp"\nversion = "0"\n'
+                '[tool.setuptools.packages.find]\nwhere = ["src"]\n',
+                encoding="utf-8",
+            )
+            (root / "src/xmcp/__init__.py").touch()
+            (root / "build/lib/xmcp/da_xoa.py").touch()
+            pip = [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "-q",
+                "--no-compile",
+                "--disable-pip-version-check",
+            ]
+            with (
+                patch.object(builder, "ROOT", root),
+                patch.object(builder, "OUT", out),
+                redirect_stdout(io.StringIO()),
+            ):
+                builder.install_hub(site, pip)
+            self.assertTrue((site / "xmcp/__init__.py").is_file())
+            self.assertFalse((site / "xmcp/da_xoa.py").exists())
+
+    def test_setup_keeps_the_hub_off_while_copying(self) -> None:
+        """Lịch lặp 5 phút không được bật lại hub giữa lúc chép. Huỷ hoặc lỗi giữa chừng thì phải bật lại lịch."""
+        script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf-8")
+        code = script.split("[Code]", 1)[1]
+        copying = code.split("procedure CurStepChanged", 1)[1].split("\nend;", 1)[0]
+        self.assertIn("/Change /TN XMCP-Hub /DISABLE", copying)
+        self.assertLess(copying.index("/DISABLE"), copying.index("/End /TN XMCP-Hub"))
+        self.assertIn("procedure DeinitializeSetup", code)
+        closing = code.split("procedure DeinitializeSetup", 1)[1].split("\nend;", 1)[0]
+        self.assertIn("if HubDisabled then", closing)
+        self.assertIn("/Change /TN XMCP-Hub /ENABLE", closing)
+
+    def test_setup_only_turns_the_hub_back_on_when_needed(self) -> None:
+        """Tác vụ chủ máy đã tự tắt (RUNBOOK, Quay lui) phải giữ nguyên. Cài xong thì không đụng tác vụ vừa bật."""
+        code = (ROOT / "installer/xmcp.iss").read_text(encoding="utf-8").split("[Code]", 1)[1]
+        self.assertIn("function HubEnabled: Boolean;", code)
+        query = code.split("function HubEnabled", 1)[1].split("\nend;", 1)[0]
+        # Thiếu tác vụ hoặc không hỏi được cũng ra mã khác 0, tức không coi là đang bật.
+        self.assertIn("Get-ScheduledTask -TaskName XMCP-Hub -ErrorAction Stop", query)
+        self.assertIn("(Code = 0)", query)
+        # State của tác vụ đã tắt mà hub còn chạy vẫn là Running, nên phải đọc cờ bật.
+        self.assertIn(".Settings.Enabled", query)
+        self.assertNotIn(".State", query)
+        copying = code.split("procedure CurStepChanged", 1)[1].split("\nend;", 1)[0]
+        self.assertIn("WasEnabled := HubEnabled;", copying)
+        self.assertLess(copying.index("WasEnabled := HubEnabled;"), copying.index("/DISABLE"))
+        self.assertRegex(copying, r"HubDisabled := Exec\(.*/DISABLE.*\) and \(Code = 0\) and WasEnabled;")
+        closing = code.split("procedure DeinitializeSetup", 1)[1].split("\nend;", 1)[0]
+        self.assertRegex(closing, r"if HubDisabled then\s+if not HubEnabled then\s+Exec\(.*/ENABLE")
 
 
 if __name__ == "__main__":
