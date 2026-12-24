@@ -174,8 +174,19 @@ BROKEN: dict[str, list[Args]] = {
     "cad_status": [{"app": "word"}],
     "cad_catalog": [{"limit": 0}, {"limit": 101}],
     "cad_block_catalog": [{"he": "ZZ"}, {"offset": -1}, {"offset": 10**9}, {"limit": 0}],
-    "cad_query": [{"query": "layers\n"}, {"limit": 0}, {"limit": ...}, {"query": "show_entities"}],
-    "cad_preview": [{"command": "purge\n"}, {"command": "khong_co_lenh"}, {"command": "layers"}],
+    "cad_query": [
+        {"query": "layers\n"},
+        {"limit": 0},
+        {"limit": ...},
+        {"query": "show_entities"},
+        {"document_id": " "},
+    ],
+    "cad_preview": [
+        {"command": "purge\n"},
+        {"command": "khong_co_lenh"},
+        {"command": "layers"},
+        {"document_id": " "},
+    ],
     "cad_commit": [{"preview_token": "0" * 32 + "\n"}, {"preview_token": "f" * 32}],
     "cad_job": [{"job_id": "../x"}, {"job_id": "việc"}, {"job_id": "a\n"}],
     "xe_task": [

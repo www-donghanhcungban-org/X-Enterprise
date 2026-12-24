@@ -431,8 +431,10 @@ public class ContrastTests
     }
 
     /// <summary>Tiến trình cũ còn chờ chép mà người dùng bấm mở hai lần liền: chỉ được ra một cửa sổ.</summary>
-    [Fact]
-    public async Task Two_quick_starts_beside_a_leaving_window_open_only_one()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4000)] // máy chậm: cửa sổ mới khởi động lâu hơn một lượt hỏi
+    public async Task Two_quick_starts_beside_a_leaving_window_open_only_one(int startup)
     {
         string name = "X-Explorer-bai-" + Guid.NewGuid().ToString("N")[..8];
         List<string> asked = [];
@@ -442,6 +444,7 @@ public class ContrastTests
             Task<bool>[] starts = [.. new[] { "a", "b" }.Select(page => Task.Run(() => SingleWindow.Hand(name, page), TestContext.Current.CancellationToken))];
             var winner = await Task.WhenAny(starts);
             Assert.False(await winner);
+            await Task.Delay(startup, TestContext.Current.CancellationToken);
             Task listening = SingleWindow.ListenAsync(name, asked.Add, stop.Token);
             Assert.True(await starts.Single(start => start != winner));
             // Lượt hỏi đầu có thể hết giờ đúng lúc bên kia vừa nghe, nên cửa sổ được gọi lên hai lần. Vẫn chỉ một cửa sổ.

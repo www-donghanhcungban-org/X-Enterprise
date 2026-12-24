@@ -13,7 +13,7 @@ from typing import Any
 from unittest.mock import patch
 
 from xmcp import cli, logs
-from xmcp.server import ToolFailure, friendly
+from xmcp.server import HubServer, ToolFailure, friendly
 
 ROOT = Path(__file__).resolve().parents[1]
 LEAK = re.compile(r"(Traceback|at .*\.(js|py|java)|SELECT |/home/|/var/|[A-Za-z]:\\\\|File \")")
@@ -111,6 +111,19 @@ class LogTest(unittest.TestCase):
                 raise OSError("b")  # noqa: B904 - kiểm __context__
         except OSError as exc:
             self.assertEqual(len(logs._causes(exc)), 2)
+
+    def test_sdk_messages_are_masked_too(self) -> None:
+        token = "xmcp_" + "Q" * 43
+        HubServer("thu")
+        sink = io.StringIO()
+        log = logging.getLogger("mcp")
+        self.assertFalse(log.propagate)  # không còn bản ghi thô thứ hai
+        with patch.object(log.handlers[0], "stream", sink):
+            logging.getLogger("mcp.server.mcpserver.server").info(
+                "Tool %r failed: %r", "msg_send", f"to {token}"
+            )
+        self.assertIn("msg_send", json.loads(sink.getvalue())["message"])
+        self.assertNotIn(token, sink.getvalue())
 
     def test_logger_is_configured_once(self) -> None:
         log = logs.get_logger()

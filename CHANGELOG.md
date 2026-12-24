@@ -86,7 +86,8 @@
 
 - Mọi lệnh và tool từ chối đầu vào sai dạng: tham số lạ, ký tự điều khiển, số vượt 64 bit, tên quá dài. Trước đây gõ sai tên tham số người nhận của `msg_send` thì tin riêng thành tin gửi mọi AI. Vì vậy `limit` vượt trần báo lỗi thay vì tự hạ, `claim` chỉ nhận mã việc dạng `T-NNN` và tên nhánh hợp lệ, tham số tuỳ chọn không dùng thì bỏ hẳn thay vì gửi chuỗi rỗng.
 - Add-in AutoCAD từ chối `params` hoặc `documentId` sai kiểu, không chạy trên bản vẽ đang mở. Cần build và cài lại add-in.
-- Log che bí mật ở cả chuỗi nguyên nhân của ngoại lệ.
+- Log che bí mật ở cả chuỗi nguyên nhân của ngoại lệ và ở các dòng do SDK MCP ghi.
+- `document_id` trống hoặc toàn dấu cách bị từ chối, không âm thầm dùng bản vẽ đang mở.
 - Công cụ quét phụ thuộc chạy ở môi trường riêng, ghim kèm mã băm, và quét cả gói NuGet của ứng dụng desktop.
 
 - Tài khoản tra nguồn giữ quyền chỉ đọc khi cấp quyền CAD hàng loạt. Ẩn token bridge và môi trường khỏi chuỗi mô tả cấu hình.

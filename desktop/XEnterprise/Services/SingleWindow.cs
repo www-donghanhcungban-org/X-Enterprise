@@ -10,6 +10,9 @@ static partial class SingleWindow
 {
     /// <summary>Giữ tới khi tiến trình thoát.</summary>
     static readonly System.Collections.Concurrent.ConcurrentBag<Mutex> held = [];
+    /// <summary>Dấu “đang mở”: giữ từ lúc được phép mở tới khi cửa sổ bắt đầu nghe.</summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Mutex> opening = new();
+    static readonly TimeSpan Patience = TimeSpan.FromSeconds(3), Longest = TimeSpan.FromSeconds(30);
 
     /// <summary>Mỗi thư mục dữ liệu một cửa sổ, nên bản thử với dữ liệu riêng vẫn mở được bên cạnh.</summary>
     public static string Name => "X-Explorer-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(Storage.DefaultFolder).ToLowerInvariant())))[..16];
@@ -33,23 +36,31 @@ static partial class SingleWindow
         try
         {
             var mutex = new Mutex(false, @"Local\" + name, out bool first);
-            if (!first && Answered(name, page)) { mutex.Dispose(); return true; }
-            held.Add(mutex);
-            if (first) return false;
-            // Tiến trình cũ không trả lời mà người dùng bấm mở vài lần: chỉ một bên được mở, bên kia hỏi lại bên vừa mở.
-            var next = new Mutex(false, @"Local\" + name + "-moi", out bool alone);
-            if (!alone && Answered(name, page)) { next.Dispose(); return true; }
-            held.Add(next);
-            return false;
+            if (!first && Answered(name, page, Patience)) { mutex.Dispose(); return true; }
+            // Không ai trả lời: tiến trình cũ đang chờ chép, hoặc một cửa sổ khác còn đang khởi động.
+            // Khởi động có thể lâu hơn một lượt hỏi, nên còn dấu “đang mở” thì hỏi tiếp, không mở thêm.
+            long since = Environment.TickCount64;
+            while (true)
+            {
+                var mark = new Mutex(false, @"Local\" + name + "-dang-mo", out bool alone);
+                // Bên chờ mà giữ dấu thì dấu còn mãi dù bên đang mở đã xong hoặc đã chết.
+                if (!alone) mark.Dispose();
+                // Bên kia có thể vừa bắt đầu nghe rồi mới bỏ dấu, nên giành được dấu vẫn hỏi nhanh một lần.
+                if (!first && Answered(name, page, alone ? TimeSpan.FromMilliseconds(300) : Patience)) { mark.Dispose(); mutex.Dispose(); return true; }
+                if (!alone && !first && Environment.TickCount64 - since < Longest.TotalMilliseconds) continue;
+                held.Add(mutex);
+                if (alone && !opening.TryAdd(name, mark)) mark.Dispose();
+                return false;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    static bool Answered(string name, string page)
+    static bool Answered(string name, string page, TimeSpan patience)
     {
         try
         {
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            using var limit = new CancellationTokenSource(patience);
             return Task.Run(() => AskAsync(name, page, limit.Token)).GetAwaiter().GetResult();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or TimeoutException) { return false; }
@@ -84,6 +95,7 @@ static partial class SingleWindow
                 await using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 // Luồng giao diện dừng rồi thì phần sau await không chạy nữa; ống phải đóng ngay khi huỷ.
                 using var cut = stop.Register(pipe.Dispose);
+                if (opening.TryRemove(name, out var mark)) mark.Dispose();
                 await pipe.WaitForConnectionAsync(stop);
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
                 limit.CancelAfter(TimeSpan.FromSeconds(3));

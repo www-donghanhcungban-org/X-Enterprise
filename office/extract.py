@@ -213,4 +213,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # Python 3.13 trên Windows ghi ra ống bằng bảng mã của máy nên hỏng với tiếng Việt; PDF còn có thể chứa nửa ký tự.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     raise SystemExit(main())
