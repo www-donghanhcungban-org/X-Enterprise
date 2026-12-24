@@ -106,5 +106,6 @@
 
 - Phát hành bộ cài Windows và gói add-in AutoCAD tải riêng.
 
-[Unreleased]: https://github.com/www-donghanhcungban-org/X-MCP/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/www-donghanhcungban-org/X-MCP/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/www-donghanhcungban-org/X-MCP/releases/tag/v0.5.0
 [0.4.0]: https://github.com/www-donghanhcungban-org/X-MCP/releases/tag/v0.4.0
