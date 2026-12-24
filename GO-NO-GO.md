@@ -83,6 +83,8 @@ Dòng 20 chưa có kết quả nên không nằm trong bảng đếm.
 
 | Vai trò | Tên | Quyết định | Ngày |
 |---|---|---|---|
-| Chủ sản phẩm | | GO / NO-GO | |
+| Chủ sản phẩm | Chủ dự án | GO | 2026-12-24 |
 | Kỹ thuật / vận hành | | | |
 | Bảo mật / pháp lý (quy mô L hoặc ngành quản lý) | | | |
+
+Hàng Chủ sản phẩm do agent ghi ngày 2026-12-24 theo lựa chọn "Ghi chữ ký GO cho tôi" của chủ dự án trong phiên làm việc; không phải chữ ký tay.
