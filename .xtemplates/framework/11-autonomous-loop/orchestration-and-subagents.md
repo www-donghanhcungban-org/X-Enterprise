@@ -3,7 +3,7 @@ title: Điều phối: subagent, worktree, song song, không lồng
 kind: module
 prefix: LOOP-ORCH
 applies_to: [all]
-updated: 2026-12-19
+updated: 2026-12-25
 ---
 
 # Điều phối: subagent, worktree, song song, không lồng
@@ -153,7 +153,7 @@ cuối pha không đổi, dự án đích không đổi hành vi khi chưa bật
 | Tầng sâu theo bộ phân loại (T-5504) | chỉ báo cáo, không đổi tầng thực tế | không dùng `tier_report.py` |
 | Đọc lặp và tóm tắt log (T-5505) | chỉ dẫn trong `executor*.md`, đã có hiệu lực | hoàn tác hai quy tắc và mục Gói giao việc |
 | Tín hiệu tiến triển (T-5506) | `XT_PROGRESS_SIGNALS=observe` (chỉ ghi sổ); `warn` opt-in | `XT_PROGRESS_SIGNALS=off` |
-| Công cụ tất định (T-5507) | lệnh opt-in `xt_toil.py`, không nối vào luật hay skill | không gọi |
+| Công cụ tất định (T-5507) | lệnh opt-in `xt_toil.py` (không có tệp này khi cài với `--layout artifact`), không nối vào luật hay skill | không gọi |
 
 Nâng một biến lên mặc định cần: số từ CE-07 trong trần đã duyệt (D-795), biến đạt tiêu chí §6 (chi phí giảm, Gate xanh lần
 đầu không giảm quá 5 điểm, không lỗi critical mới), rồi ADR. Lỗi critical hay mất bằng chứng thì tắt công tắc, quay về mặc

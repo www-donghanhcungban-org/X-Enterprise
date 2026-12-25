@@ -49,7 +49,7 @@ CONTENT_TYPES: Dict[str, str] = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
-    ".json": "application/json",
+    ".json": JSON_TYPE,
     ".svg": "image/svg+xml",
     ".png": "image/png",
     ".woff2": "font/woff2",
@@ -405,3 +405,60 @@ def make_server(
     server = AppServer(port, xt=xt, base=base, framework=framework, static=table, routes=table_routes, token=token)
     server.smoke = load_smoke() if routes is None else {}
     return server, token
+
+
+def run_smoke(srv: Any, token: str) -> int:
+    """Gọi mọi route GET của server bằng `http.client` (có token + Host); 200 hết → 0, ngược lại 1.
+
+    Smoke gọi mọi GET, không bỏ route nào: route có tham số bắt buộc lấy query mẫu từ `SMOKE` của module api
+    (`srv.smoke`, SPEC-app §2.4)."""
+    import http.client
+    import threading
+
+    srv.quiet = True
+    port = int(srv.server_address[1])
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    bad = 0
+    try:
+        for method, path in sorted(srv.routes):
+            if method != "GET":
+                continue
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+            try:
+                query = srv.smoke.get(path, "")
+                conn.request(
+                    "GET",
+                    f"{path}?{query}" if query else path,
+                    headers={"X-XT-Token": token, "Host": f"127.0.0.1:{port}", "Connection": "close"},
+                )
+                status = conn.getresponse().status
+            finally:
+                conn.close()
+            bad += status != 200
+            print(f"{'✓' if status == 200 else '✗'} {path} {status}")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        thread.join(5)
+    return 1 if bad else 0
+
+
+def run_app(srv: Any, token: str, open_browser: bool) -> int:
+    url = f"http://127.0.0.1:{srv.server_address[1]}/#t={token}"
+    print(url, flush=True)
+    print("Ctrl-C để dừng.", flush=True)
+    if open_browser:
+        import webbrowser
+
+        try:
+            webbrowser.open(url)
+        except Exception as exc:  # trình duyệt không mở được không làm hỏng app
+            print(f"⚠ không mở được trình duyệt ({exc}); mở URL trên thủ công", flush=True)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:  # Ctrl-C là cách dừng app bình thường: thoát sạch, exit 0
+        print("Đã dừng app.", flush=True)
+    finally:
+        srv.server_close()
+    return 0
