@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 import threading
 import time
 import types
@@ -97,7 +98,8 @@ def _put(core: Core, path: Path, text: Optional[str]) -> None:
 
 
 def _sync(path: Path) -> None:
-    fd = os.open(path, os.O_RDONLY)  # tệp giữ quyền cũ, có thể là chỉ đọc
+    # tệp giữ quyền cũ, có thể là chỉ đọc; Windows chỉ cho fsync trên fd mở để ghi (FB-007)
+    fd = os.open(path, os.O_RDWR if os.name == "nt" else os.O_RDONLY)
     try:
         os.fsync(fd)
     finally:
@@ -187,6 +189,15 @@ def _flock(core: Core, fd: int, folder: Path) -> None:
             raise PairError(f"hệ tệp của {folder} không hỗ trợ flock — chưa ghi gì (ADR-0054)") from exc
 
 
+def _lock_fd(folder: Path) -> int:
+    """fd để khoá lượt ghi. Bản vá cục bộ FB-007: Windows không mở được thư mục, nên khoá một tệp trong thư mục tạm,
+    đặt tên theo đường dẫn thật của thư mục để không để lại gì trong dự án."""
+    if os.name != "nt":
+        return os.open(folder, os.O_RDONLY)
+    name = hashlib.sha256(os.path.normcase(folder.resolve()).encode("utf-8")).hexdigest()[:16]
+    return os.open(Path(tempfile.gettempdir()) / f"xt-compose-{name}.lock", os.O_RDWR | os.O_CREAT, 0o600)
+
+
 @contextlib.contextmanager
 def pair_lock(core: Core, out: Path, backlog: Path) -> Iterator[str]:
     """Giữ lượt ghi cặp tệp: `flock` trên chính thư mục chứa chúng, nên không có tệp khoá nào để lại. Lấy được khoá thì khôi phục
@@ -199,7 +210,7 @@ def pair_lock(core: Core, out: Path, backlog: Path) -> Iterator[str]:
     if key in held:
         yield ""
         return
-    fd = os.open(folder, os.O_RDONLY)
+    fd = _lock_fd(folder)
     try:
         _flock(core, fd, folder)
         held.add(key)
