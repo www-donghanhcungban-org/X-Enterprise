@@ -334,6 +334,8 @@ public partial class SplitTests
         await beside.GoAsync(Path.Combine(root, "Cha"));
         await beside.GoAsync(Path.Combine(root, "Cha", "Con"));
         files.IsSplit = true;
+        // Khung bên vừa hiện thì đọc lại thư mục. Đang đọc dở, Windows không cho đổi tên thư mục cha.
+        await Host.Until(() => !beside.IsLoading);
         Assert.True(await files.RenameAsync(files.Current, files.Current.Items.First(item => item.Name == "Cha"), "Mới"));
         await beside.BackAsync();
         Assert.Equal((Path.Combine(root, "Mới"), null), (beside.Path, beside.Problem));

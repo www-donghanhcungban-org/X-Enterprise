@@ -288,7 +288,6 @@ public sealed partial class LaunchViewModel : ObservableObject
         project = fresh;
         if (command is { Id: var wanted } && (command = fresh.Commands.FirstOrDefault(found => found.Id == wanted)) is null && mode == OpenMode.Command) { toast("Lệnh này vừa bị bỏ.", null, null); return; }
         Working = "Đang mở " + project.Name + "…";
-        var settle = Task.Delay(Pause);
         string? folder = null;
         try
         {
@@ -305,8 +304,9 @@ public sealed partial class LaunchViewModel : ObservableObject
         try { book.MarkOpened(project.Id, DateTimeOffset.UtcNow); Reload(); }
         catch (LaunchProblem) { }
         if (folder is not null) showFolder(folder);
-        // Terminal mở xong gần như tức thì. Chờ thêm để bấm đúp không mở hai cửa sổ.
-        else await settle;
+        // Terminal mở xong gần như tức thì. Chờ thêm để bấm đúp không mở hai cửa sổ. Tính từ lúc này,
+        // không từ lúc bấm: lần bấm thứ hai xếp hàng khi giao diện đang bận ghi vẫn phải bị bỏ qua.
+        else await Task.Delay(Pause);
         Working = null;
     }
 
