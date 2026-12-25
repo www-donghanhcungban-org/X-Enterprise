@@ -619,16 +619,16 @@ SEVERITY = {FAIL: 0, WARN: 1, UNK: 2}
 
 
 def profile_path(core: Any, base: Path) -> Path:
-    """Hồ sơ riêng của dự án, vắng thì mẫu cạnh thư mục script của `xt.py` đang chạy (`core.SCRIPT_DIR`, không dùng
+    """Hồ sơ riêng của dự án, vắng thì mẫu cạnh thư mục công cụ của `xt.py` đang chạy (`core.tool_dir()`, không dùng
     `__file__` của mô-đun: bản đã nạp có thể là của bộ cài khác trong cùng tiến trình)."""
     own = base / PROFILE_OWN
-    return own if own.is_file() else Path(core.SCRIPT_DIR).parent.joinpath(*PROFILE_TEMPLATE)
+    return own if own.is_file() else Path(core.tool_dir()).parent.joinpath(*PROFILE_TEMPLATE)
 
 
 def load_profile(core: Any, base: Path) -> tuple[Profile, TierTable | None]:
     """Hồ sơ đã kiểm và bảng bậc của khung (bảng không đọc được → None, SC-01 `UNK`)."""
     try:
-        doc = json.loads(xt_tiers.table_path(Path(core.SCRIPT_DIR)).read_text(encoding="utf-8"))
+        doc = json.loads(xt_tiers.table_path(Path(core.tool_dir())).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValueError):
         doc = None
     tiers = tier_table(doc)
