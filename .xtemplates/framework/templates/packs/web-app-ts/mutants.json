@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "note": "Mỗi ca bỏ đúng một lớp bảo vệ; bộ test của starter phải đỏ ở test ghi tại expect_fail. Chạy: python3 tests/pack_mutants.py sweep.",
+  "mutants": [
+    {
+      "id": "tenant-leak",
+      "why": "chính sách RLS mở mọi dòng: tổ chức khác đọc được",
+      "file": "migrations/0002_customers.sql",
+      "find": "USING (org_id = app.current_org())",
+      "replace": "USING (true)",
+      "expect_fail": "tổ chức khác không thấy, không sửa, không xoá được"
+    },
+    {
+      "id": "tenant-forge",
+      "why": "ghi được dòng mang mã tổ chức khác",
+      "file": "migrations/0002_customers.sql",
+      "find": "WITH CHECK (org_id = app.current_org())",
+      "replace": "WITH CHECK (true)",
+      "expect_fail": "không ghi được dòng mang mã tổ chức khác"
+    },
+    {
+      "id": "role-not-dropped",
+      "why": "không chuyển sang vai trò chịu RLS",
+      "file": "src/server/db.ts",
+      "find": "    await sql`SET LOCAL ROLE app_rw`.execute(tx);\n",
+      "replace": "",
+      "expect_fail": "tổ chức khác không thấy, không sửa, không xoá được"
+    },
+    {
+      "id": "context-leaks",
+      "why": "ngữ cảnh tổ chức đặt cho cả phiên, sót sang yêu cầu sau",
+      "file": "src/server/db.ts",
+      "find": "${orgId}, true)",
+      "replace": "${orgId}, false)",
+      "expect_fail": "ngữ cảnh tổ chức không sót lại sau transaction"
+    },
+    {
+      "id": "missing-context-silent",
+      "why": "thiếu ngữ cảnh thì trả rỗng thay vì lỗi",
+      "file": "migrations/0001_base.sql",
+      "find": "RAISE EXCEPTION 'app.org_id chưa đặt' USING ERRCODE = '42501'",
+      "replace": "RETURN NULL",
+      "expect_fail": "quên đặt tổ chức thì lỗi, không trả danh sách rỗng"
+    },
+    {
+      "id": "audit-editable",
+      "why": "ứng dụng sửa, xoá được nhật ký",
+      "file": "migrations/0001_base.sql",
+      "find": "GRANT SELECT, INSERT ON audit_log TO app_rw",
+      "replace": "GRANT ALL ON audit_log TO app_rw",
+      "expect_fail": "ứng dụng không sửa, không xoá được nhật ký"
+    },
+    {
+      "id": "unsafe-account",
+      "why": "khởi động bằng tài khoản quản trị",
+      "file": "src/server/db.ts",
+      "find": "if (rows[0]?.unsafe !== false)",
+      "replace": "if (rows.length === 0)",
+      "expect_fail": "từ chối tài khoản quản trị"
+    },
+    {
+      "id": "lost-update",
+      "why": "người sửa sau đè người sửa trước",
+      "file": "src/server/records.ts",
+      "find": "      .where(\"version\", \"=\", target.version)\n",
+      "replace": "",
+      "expect_fail": "hai người cùng sửa thì người sau bị báo, không đè"
+    },
+    {
+      "id": "write-unchecked",
+      "why": "người xem ghi được",
+      "file": "src/server/records.ts",
+      "find": "  if (!may(actor, resource, \"write\")) return { status: \"forbidden\" };\n",
+      "replace": "",
+      "expect_fail": "chỉ chủ xoá được; người xem không ghi được"
+    },
+    {
+      "id": "remove-unchecked",
+      "why": "nhân viên xoá được",
+      "file": "src/server/records.ts",
+      "find": "  if (!may(actor, resource, \"remove\")) return { status: \"forbidden\" };\n",
+      "replace": "",
+      "expect_fail": "chỉ chủ xoá được; người xem không ghi được"
+    },
+    {
+      "id": "read-unchecked",
+      "why": "đọc không kiểm quyền",
+      "file": "src/server/records.ts",
+      "find": "  if (!may(actor, resource, \"read\")) throw new Forbidden(resource.name);\n",
+      "replace": "",
+      "expect_fail": "không có quyền xem thì đọc bị từ chối"
+    },
+    {
+      "id": "wildcard-search",
+      "why": "ký tự % trong ô tìm khớp mọi dòng",
+      "file": "src/server/records.ts",
+      "find": "term.replace(/[\\\\%_]/g, \"\\\\$&\")",
+      "replace": "term",
+      "expect_fail": "ký tự đại diện trong ô tìm được hiểu là chữ thường"
+    },
+    {
+      "id": "rate-limit-off",
+      "why": "đoán mật khẩu không giới hạn",
+      "file": "src/server/auth.ts",
+      "find": "      enabled: true,\n      storage",
+      "replace": "      enabled: false,\n      storage",
+      "expect_fail": "thử quá nhiều lần từ một địa chỉ thì bị chặn, kể cả khi mật khẩu đúng"
+    },
+    {
+      "id": "origin-unchecked",
+      "why": "trang khác gửi được yêu cầu kèm phiên của người dùng",
+      "file": "src/server/auth.ts",
+      "find": "disableOriginCheck: false",
+      "replace": "disableOriginCheck: true",
+      "expect_fail": "yêu cầu có cookie từ trang khác bị từ chối"
+    },
+    {
+      "id": "two-organizations",
+      "why": "bấm hai lần ra hai tổ chức",
+      "file": "src/server/members.ts",
+      "find": "    if (existing) return;\n",
+      "replace": "",
+      "expect_fail": "người tạo là chủ; bấm hai lần chỉ có một tổ chức"
+    },
+    {
+      "id": "audit-every-field",
+      "why": "nhật ký ghi mọi trường nên không biết ai đổi công nợ",
+      "file": "src/server/records.ts",
+      "find": "filter((name) => parsed.values[name] !== old[name])",
+      "replace": "filter((name) => name in old)",
+      "expect_fail": "nhật ký ghi đúng trường đã đổi, không ghi giá trị; lưu mà không đổi gì thì không ghi"
+    },
+    {
+      "id": "money-multiplied",
+      "why": "số tiền có phần lẻ bị bỏ dấu chấm thành số gấp nhiều lần",
+      "file": "src/resources/values.ts",
+      "find": "/^(\\d+|\\d{1,3}(\\.\\d{3})+)$/",
+      "replace": "/^[\\d.]+$/",
+      "expect_fail": "số tiền có phần lẻ bị từ chối, không bị nhân lên"
+    },
+    {
+      "id": "borrowed-superuser",
+      "why": "tài khoản ứng dụng mượn được siêu quyền qua vai trò khác",
+      "file": "src/server/db.ts",
+      "find": "pg_has_role(r.oid, p.oid, 'MEMBER')",
+      "replace": "r.oid = p.oid",
+      "expect_fail": "từ chối tài khoản mượn được quyền cao hơn qua vai trò khác"
+    },
+    {
+      "id": "stale-form-crosses-org",
+      "why": "form mở ở tổ chức cũ ghi khách sang tổ chức mới",
+      "file": "src/app/(app)/[resource]/actions.ts",
+      "find": "  if (!sameOrg) return { status: \"conflict\" };\n",
+      "replace": "",
+      "expect_fail": "form mở từ tổ chức cũ không ghi sang tổ chức mới"
+    },
+    {
+      "id": "members-readable",
+      "why": "vai trò dữ liệu nghiệp vụ đọc được thành viên của mọi tổ chức",
+      "file": "migrations/0001_base.sql",
+      "find": "GRANT SELECT, INSERT ON organizations, members TO app_auth;",
+      "replace": "GRANT SELECT, INSERT ON organizations, members TO app_auth, app_rw;",
+      "expect_fail": "vai trò dữ liệu nghiệp vụ không đọc được tài khoản, tổ chức, thành viên"
+    },
+    {
+      "id": "short-password",
+      "why": "nhận mật khẩu ngắn hơn 12 ký tự",
+      "file": "src/server/auth.ts",
+      "find": "minPasswordLength: 12",
+      "replace": "minPasswordLength: 8",
+      "expect_fail": "mật khẩu ngắn bị từ chối; sai mật khẩu và email lạ trả lời giống nhau"
+    },
+    {
+      "id": "sign-up-unlimited",
+      "why": "một địa chỉ tạo tài khoản không giới hạn",
+      "file": "src/server/auth.ts",
+      "find": ", \"/sign-up/email\": { window: 3600, max: 10 }",
+      "replace": "",
+      "expect_fail": "tạo quá nhiều tài khoản từ một địa chỉ thì bị chặn"
+    },
+    {
+      "id": "auth-log-detail",
+      "why": "nhật ký ghi nguyên lỗi cơ sở dữ liệu, trong đó có email",
+      "file": "src/server/auth.ts",
+      "find": "JSON.stringify({ event: \"auth\", level, message, code: errorCode(details) })",
+      "replace": "level, message, ...details",
+      "expect_fail": "cơ sở dữ liệu từ chối đăng ký thì nhật ký có mã lỗi, không có email"
+    },
+    {
+      "id": "action-log-detail",
+      "why": "nhật ký ghi nguyên lỗi cơ sở dữ liệu, trong đó có giá trị người dùng vừa nhập",
+      "file": "src/app/(app)/[resource]/actions.ts",
+      "find": "console.error(JSON.stringify({ event: \"record_action_failed\", resource: resourceName, code }));",
+      "replace": "console.error(code, error);",
+      "expect_fail": "cơ sở dữ liệu báo lỗi thì nhật ký có mã lỗi, không có giá trị vừa nhập"
+    }
+  ]
+}

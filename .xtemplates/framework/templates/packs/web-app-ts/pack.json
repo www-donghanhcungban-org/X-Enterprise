@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "web-app-ts",
+  "title": "Ứng dụng web nghiệp vụ nhiều tổ chức — Next.js + PostgreSQL (RLS), khai báo tài nguyên một lần",
+  "owner": "chủ dự án",
+  "support_until": "2027-06-30",
+  "compat": {
+    "node": ">=24.11.0 <25",
+    "pnpm": "12.16.1",
+    "postgres": "17",
+    "os": ["linux"],
+    "hosts": ["claude-code"]
+  },
+  "profiles": ["web-app"],
+  "controls": ["DB-SEC-002", "DB-SEC-007", "DB-SEC-008", "DB-MIG-004", "FE-BUILD-013", "UX-DS-003"],
+  "prototype": {
+    "supported": false,
+    "reason": "`pnpm dev` đã chạy trọn ứng dụng bằng PostgreSQL nhúng, không cần Docker hay máy chủ, nên bản dev chính là bản xem thử; không cần lớp giả lập riêng."
+  },
+  "first_run": [
+    {
+      "title": "Chạy ứng dụng ở máy",
+      "run": ["pnpm install --frozen-lockfile", "pnpm dev"],
+      "url": "http://localhost:3000/",
+      "needs": "Node 24 và pnpm 12.16.1, lần đầu có mạng"
+    }
+  ],
+  "xt_yaml": {
+    "dev": "pnpm dev",
+    "lint": "pnpm lint",
+    "typecheck": "pnpm typecheck",
+    "test": "pnpm test",
+    "build": "pnpm build",
+    "format": "pnpm format",
+    "format_file": "pnpm exec biome format --write {}",
+    "install": "pnpm install --frozen-lockfile",
+    "setup": "pnpm install --frozen-lockfile",
+    "migrate": "pnpm migrate"
+  }
+}

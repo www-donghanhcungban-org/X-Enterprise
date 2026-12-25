@@ -5,16 +5,22 @@ profile: cli-tool
 industries: []
 extra: []
 scale: S
-generated: 2026-12-20
+include_may: false
+layout: split
+format: 2
+framework: 3.51.0
+compose_id: 8ba8dd341fab
+generated: 2026-12-25
 backlog: BLUEPRINT-BACKLOG.md
 ---
 
 # Blueprint dự án
 
-> Sinh bởi `xt.py compose` ngày 2026-12-20 — hồ sơ **cli-tool**, ngành **(không)**, quy mô **S**.
+> Sinh bởi `xt.py compose` ngày 2026-12-25 — hồ sơ **cli-tool**, ngành **(không)**, quy mô **S**.
 > Trạng thái: `[ ]` chưa · `[x]` đạt kèm `— Kiểm: `<lệnh chạy lại được>`` (không có lệnh thì `— Bằng chứng: <file|URL>`)
 > · `[~]` kèm `— Không áp dụng: <điều kiện>` hoặc
-> `— Miễn: <lý do>` (MUST thêm `Duyệt: "<lời chủ dự án>" <ngày>` hoặc link — LOOP-STOP-024).
+> `— Miễn: <lý do> · Duyệt: "<lời chủ dự án>" <ngày> · Hạn: YYYY-MM-DD` (`Duyệt` bắt buộc ở MUST, nhận cả link —
+> LOOP-STOP-024; `Hạn` là ngày xét lại — ADR-0183).
 > Kiểm tiến độ: `python3 .xtemplates/scripts/xt.py blueprint-status BLUEPRINT.md --strict --run` (còn MUST chưa đạt hoặc lệnh kiểm
 > đỏ → exit 1; `loop verify` chạy lại cùng các lệnh trước khi autopilot dừng — LOOP-DESIGN-023).
 > File này chỉ chứa MUST ở quy mô S; SHOULD/MAY ở [`BLUEPRINT-BACKLOG.md`](BLUEPRINT-BACKLOG.md) — không chặn verdict, `blueprint-status` đọc cả hai, ghép lại thì mục chuyển file theo ID (ADR-0012).
@@ -55,7 +61,7 @@ Nguồn khung: [`01-baseline/dependencies.md`](.xtemplates/framework/01-baseline
 
 - [x] `BASE-DEP-001` **MUST** Mọi phụ thuộc khai báo trong manifest (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `*.csproj`) và **lockfile được commit** (`package-lock.json`/`pnpm-lock.yaml`, `uv.lock`/`requirements.txt` có hash, `go.sum`, `Cargo.lock`, `packages.lock.json`). → Kiểm: `git ls-files` có lockfile; `.gitignore` không chứa lockfile; CI đỏ nếu thiếu. · Nguồn: 12-factor II — Kiểm: `.venv/Scripts/python.exe -m unittest tests.test_locks`
 - [x] `BASE-DEP-002` **MUST** CI và build sản phẩm cài **đóng băng** từ lockfile; manifest lệch lockfile → thất bại, không tự sửa lockfile. → Kiểm: workflow dùng `npm ci`/`--frozen-lockfile`/`--locked`/`--require-hashes`/`-mod=readonly`; test: sửa manifest không cập nhật lock → CI đỏ. · Nguồn: npm ci docs; pip secure installs; Go modules reference (`-mod=readonly`) — Kiểm: `.venv/Scripts/python.exe -m unittest tests.test_locks`
-- [x] `BASE-DEP-003` **MUST** Runtime/ngôn ngữ dùng phiên bản còn **được hỗ trợ bảo mật** (Node 22/24 LTS, Python ≥ 3.11, Go hai bản mới nhất, .NET 8/10 LTS, Java LTS…) và được ghim trong file phiên bản; không phụ thuộc runtime cài sẵn. → Kiểm: `.nvmrc`/`.python-version`/`mise.toml`/`go.mod go` tồn tại; CI đối chiếu với `https://endoflife.date/api/<product>.json` (`eol` > hôm nay + 90 ngày) hằng tuần. · Nguồn: endoflife.date API; nodejs.org previous releases; devguide.python.org versions — Kiểm: `.venv/Scripts/python.exe -m unittest tests.test_supply_chain.EolTest tests.test_supply_chain.WorkflowTest tests.test_baseline.BaselineTest.test_runtime_is_pinned_and_supported`
+- [x] `BASE-DEP-003` **MUST** Runtime/ngôn ngữ dùng phiên bản còn **được hỗ trợ bảo mật** (nhánh khuyến nghị và ngày hết hỗ trợ: [`runtime-versions.json`](.xtemplates/framework/runtime-versions.json); nhánh khác còn được hỗ trợ vẫn hợp lệ) và được ghim trong file phiên bản; không phụ thuộc runtime cài sẵn. → Kiểm: `.nvmrc`/`.python-version`/`mise.toml`/`go.mod go` tồn tại; CI đối chiếu với `https://endoflife.date/api/<product>.json` (`eol` > hôm nay + 90 ngày) hằng tuần. · Nguồn: endoflife.date API; nodejs.org previous releases; devguide.python.org versions — Kiểm: `.venv/Scripts/python.exe -m unittest tests.test_supply_chain.EolTest tests.test_supply_chain.WorkflowTest tests.test_baseline.BaselineTest.test_runtime_is_pinned_and_supported`
 - [x] `BASE-DEP-004` **MUST** Quét lỗ hổng phụ thuộc trong CI trên **mỗi PR** và **theo lịch** (ít nhất hằng tuần); mức high/critical chưa xử lý chặn merge; ngoại lệ ghi file có `cve`, `reason`, `approved_by`, `expires`. → Kiểm: `osv-scanner scan source -r . --config osv-scanner.toml` exit 0; file ngoại lệ không có mục quá hạn (script kiểm). · Nguồn: OWASP Vulnerable Dependency Management CS; OpenSSF Badge `vulnerabilities_fixed_60_days` — Kiểm: `.venv/Scripts/python.exe -m unittest tests.test_supply_chain.ExceptionTest tests.test_supply_chain.WorkflowTest.test_workflows_run_supply_chain_checks tests.test_supply_chain.WorkflowTest.test_main_requires_the_dependency_and_desktop_checks`
 - [x] `BASE-DEP-005` **MUST** License của mọi phụ thuộc (kể cả transitive) được **biết** và nằm trong allowlist; gói không rõ license hoặc copyleft/không OSI phải có quyết định ghi lại trước khi dùng. → Kiểm: `license-checker`/`pip-licenses`/`go-licenses`/`cargo deny check licenses` với allowlist trong repo = 0 vi phạm; ngoại lệ ở `license-exceptions.json` có `approved_by`/`expires`. · Nguồn: [`../16-compliance-privacy/licensing-and-ip.md`](.xtemplates/framework/16-compliance-privacy/licensing-and-ip.md); catalog 23 §2.5 — Kiểm: `.venv/Scripts/python.exe scripts/supply_chain.py licenses`
 - [x] `BASE-DEP-006` **MUST** Trước khi thêm phụ thuộc mới: kiểm repo không archive, có bảo trì trong 12 tháng, license hợp lệ, không bật telemetry gửi dữ liệu mặc định, có cách thay thế trong stdlib hay không; ghi một dòng lý do trong PR. → Kiểm: PR template có mục "Phụ thuộc mới: tên · license · lý do · thay thế đã xét"; CI so `git diff origin/<base> -- <lockfile>`, có gói mới mà mục "Phụ thuộc mới" trong mô tả PR trống → đỏ. · Nguồn: evidence-and-sources.md luật 7; catalog README §18, §21 — Kiểm: `.venv/Scripts/python.exe -m unittest tests.test_supply_chain.NewDependencyTest`

@@ -3,7 +3,7 @@ title: Design system, token, typography, spacing, theme sáng/tối
 kind: module
 prefix: UX-DS
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo]
-updated: 2026-12-17
+updated: 2026-12-25
 ---
 
 # Design system, token, typography, spacing, theme sáng/tối
@@ -98,6 +98,7 @@ updated: 2026-12-17
 | stylelint 17.16.0 (MIT) + `color-no-hex`, `declaration-property-value-allowed-list` | `stylelint "src/**/*.css"` | pre-commit + CI | 0 lỗi |
 | `xt.py contrast` (stdlib Python, khung kèm sẵn; đọc CSS token, công thức WCAG) | `python3 .xtemplates/scripts/xt.py contrast src/theme.css --pairs contrast-pairs.txt` | CI job `quality` | mọi cặp ≥ 4.5:1 chữ / ≥ 3:1 phi văn bản, cả 2 theme; token nền hành động có token chữ (`UX-DS-020`) |
 | `@google/design.md` 0.4.0 (Apache-2.0, định dạng alpha) | `npx --yes @google/design.md@0.4.0 lint DESIGN.md` + đọc `summary` | CI (nếu có `DESIGN.md`) | `errors` = 0 và `warnings` = 0 (`UX-DS-021`) |
+| `xt.py reuse-check` (stdlib Python, khung kèm sẵn; so theo mốc nên dự án đang có nợ vẫn bật được) | `python3 .xtemplates/scripts/xt.py reuse-check --against origin/main` | CI | không tệp nào thêm màu cứng, `style` thẳng hay điều khiển HTML thô ngoài thư mục UI (`UX-DS-002`, `UX-DS-019`) |
 | Script `check:hex-hardcode` (grep) | `rg -n '#[0-9a-fA-F]{3,8}\b' src/components` | pre-commit | 0 kết quả ngoài `tokens/` |
 | Style Dictionary 5.6.1 (Apache-2.0) | `style-dictionary build` rồi `git diff --exit-code` | CI | đầu ra sinh không lệch |
 | Storybook 10.6.2 (MIT) + `@storybook/addon-a11y` 10.6.2 | `storybook build` · `vitest --project=storybook` | CI | build xanh; a11y 0 vi phạm |
