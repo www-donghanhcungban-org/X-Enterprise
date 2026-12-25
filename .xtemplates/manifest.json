@@ -72,16 +72,6 @@
     ".codex/agents/reviewer.toml": "sha256:1b2c5af5426f16cc7eb0a318a852d420fd5e67388bf9cbec7800fff8caf9319a"
   },
   "codex_models": false,
-  "deleted": [
-    ".github/rulesets/tags-create.json",
-    ".github/rulesets/tags.json",
-    ".github/workflows/merge-gate.yml",
-    ".github/workflows/pr-steward.yml",
-    ".github/workflows/pr-title.yml",
-    ".github/workflows/release-tag.yml",
-    ".github/workflows/xt-field.yml",
-    ".github/workflows/xt-upgrade.yml"
-  ],
   "files": {
     ".claude/agents/acceptance-author.md": "sha256:907f970cfd1bcca7e2b611d1efed8ad45e6ba772b305407f6b0fac0d02f6d873",
     ".claude/agents/executor-deep.md": "sha256:fe98880a10a32d43acf6751cd9a6107ae1a5d982b689e4bcc74920a19b15fba7",
