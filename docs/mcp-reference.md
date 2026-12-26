@@ -46,7 +46,7 @@ Nhận một bản bàn giao (mỗi bản chỉ nhận một lần). Claim của
 
 ### `handoff_write`
 
-Tạo bản bàn giao cho repo. Hub tự chụp nhánh, SHA, file bẩn, hash PROGRESS.md; bạn điền phần diễn giải.
+Bàn giao repo kèm trạng thái Git. verification gồm {check_name, exit_code, at?}.
 
 | Tham số | Kiểu | Bắt buộc | Mặc định | Mô tả |
 |---|---|---|---|---|

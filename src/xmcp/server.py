@@ -282,9 +282,7 @@ def build_server(
         changed = messages.ack(store, who(ctx).id, message_id)
         return f"đã xác nhận #{message_id}" if changed else f"#{message_id} đã được xác nhận từ trước"
 
-    @tool(
-        description="Tạo bản bàn giao cho repo. Hub tự chụp nhánh, SHA, file bẩn, hash PROGRESS.md; bạn điền phần diễn giải."
-    )
+    @tool(description="Bàn giao repo kèm trạng thái Git. verification gồm {check_name, exit_code, at?}.")
     @friendly
     async def handoff_write(
         repo: Slug, goal: str, state_summary: str, ctx: Context, task_ref: str | None = None,

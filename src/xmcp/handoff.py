@@ -106,11 +106,15 @@ def _verification(value: object) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for item in _items(value, "verification"):
         if not isinstance(item, dict):
-            raise HandoffError("mỗi verification phải là object {cmd, exit_code, at}")
+            raise HandoffError("mỗi verification phải là object {check_name, exit_code, at}")
         code = item.get("exit_code")
         if isinstance(code, bool) or not isinstance(code, int):
             raise HandoffError("verification.exit_code phải là số nguyên")
-        cmd = _text(item.get("cmd"), "verification.cmd", required=True)
+        if "check_name" in item and "cmd" in item:
+            raise HandoffError("verification chỉ nhận một trong hai trường check_name hoặc cmd")
+        # Giữ định dạng lưu để cả bản cũ và bản mới đọc được bằng chứng.
+        key = "check_name" if "check_name" in item else "cmd"
+        cmd = _text(item.get(key), f"verification.{key}", required=True)
         out.append({"cmd": cmd, "exit_code": code, "at": _text(item.get("at"), "verification.at")})
     return out
 

@@ -274,3 +274,10 @@
 - Chọn: Chấp nhận có chủ và hạn 2027-01-24, ghi sổ rà; sửa sau 0.5.0
 - Lý do (tiêu chí chất lượng cuối): Không mục nào làm sai hay mất dữ liệu trong đường dùng thường; torch: kho chỉ tải onnx/safetensors/npz ghim mã băm, không nạp checkpoint pickle; sửa gấp nhiều nơi trước phát hành tăng rủi ro hồi quy
 - Đường lùi: Đổi trạng thái dòng AUD tương ứng về mở rồi sửa bằng PR riêng
+
+### D-041 · 2026-12-26T07:16:17+00:00 · Duyệt PLAN-harden-handoff và cách ghi bằng chứng?
+
+- Phương án: (1) Thêm check_name, giữ cmd cũ · (2) Chỉ dùng cmd
+- Chọn: Thêm check_name, giữ cmd cũ
+- Lý do (tiêu chí chất lượng cuối): Tên bài kiểm và mã thoát đủ cho bàn giao, không thay đổi hook
+- Đường lùi: Bỏ trường nhập mới, giữ định dạng lưu cũ
