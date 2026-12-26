@@ -105,6 +105,9 @@
           <c:Option Title="Âm thanh chuyển cảnh và tiếng bấm">
             <ToggleSwitch IsChecked="{Binding Effects}" AutomationProperties.Name="Âm thanh chuyển cảnh và tiếng bấm" />
           </c:Option>
+          <c:Option Title="Tạo dự án phim Bloodshot" Note="Lưu thêm bản sao MP4, dự án và bảng hình. Cần Bloodshot trong WSL Ubuntu.">
+            <ToggleSwitch IsChecked="{Binding Bloodshot}" IsEnabled="{Binding !IsBusy}" AutomationProperties.Name="Tạo dự án phim Bloodshot" />
+          </c:Option>
         </StackPanel>
 
         <!-- Giọng -->
@@ -269,6 +272,7 @@
             <StackPanel Spacing="3" VerticalAlignment="Center">
               <TextBlock Text="{Binding Result.Name, FallbackValue=''}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
               <TextBlock Classes="faint" Text="{Binding ResultDetail}" TextTrimming="CharacterEllipsis" />
+              <Button Classes="flat" Content="Xem dự án Bloodshot trong Tệp" Command="{Binding RevealFilmCommand}" IsVisible="{Binding HasFilm}" HorizontalAlignment="Left" />
             </StackPanel>
             <Button Grid.Column="1" Classes="flat" Content="Xem trong trang Tệp" Command="{Binding RevealCommand}" CommandParameter="{Binding Result}" VerticalAlignment="Center" />
             <Button Grid.Column="2" Classes="main" Content="{Binding Result.OpenLabel, FallbackValue='Mở'}" Command="{Binding OpenCommand}" CommandParameter="{Binding Result}" VerticalAlignment="Center" />

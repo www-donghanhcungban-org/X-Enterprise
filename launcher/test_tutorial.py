@@ -114,7 +114,7 @@ class LessonTests(unittest.TestCase):
             with self.assertRaisesRegex(VoiceError, f"cảnh 1: .*{message}|cảnh 1: {message}"):
                 tutorial.load(self.write([scene(image="a.png", after=bad), *rest]))
 
-    def build(self, duration=2.0, errors=0.0, fail=False, out="ra/video.mp4"):
+    def build(self, duration=2.0, errors=0.0, fail=False, out="ra/video.mp4", bloodshot=False):
         path = self.write([scene(image="a.png"), scene(), scene()], kind="meo")
         out = self.root / out
         sent = {}
@@ -150,8 +150,28 @@ class LessonTests(unittest.TestCase):
             patch.object(voice, "ffmpeg", ffmpeg),
             patch.object(tutorial, "render", render),
         ):
-            lines = list(tutorial.build(path, "Ngọc Huyền", out))
+            lines = list(tutorial.build(path, "Ngọc Huyền", out, bloodshot=bloodshot))
         return lines, sent, out
+
+    def test_optional_film_after_delivery(self):
+        with patch(
+            "launcher.bloodshot.package", return_value={"project": "film.json", "sheet": "sheet.png"}
+        ) as export:
+            self.build()
+            export.assert_not_called()
+            lines, _, video = self.build(bloodshot=True)
+            export.assert_called_once_with(video)
+        self.assertEqual(lines[-1]["project"], "film.json")
+        self.assertEqual(lines[-1]["video"], str(video))
+        self.assertEqual(lines[-2]["progress"], 0.95)
+
+    def test_film_failure_keeps_video(self):
+        with patch("launcher.bloodshot.package", side_effect=VoiceError("Thiếu FFmpeg")):
+            lines, _, video = self.build(bloodshot=True)
+        self.assertTrue(video.is_file())
+        self.assertIn("Thiếu FFmpeg", lines[-1]["warning"])
+        self.assertEqual(lines[-1]["video"], str(video))
+        self.assertNotIn("project", lines[-1])
 
     def test_a_finished_video_is_labelled_as_ai(self):
         lines, sent, out = self.build(errors=0.1)

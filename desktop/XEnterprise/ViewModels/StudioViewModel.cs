@@ -325,6 +325,12 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         _ = PreviewAsync();
     }
 
+    public bool Bloodshot
+    {
+        get => settings.StudioBloodshot;
+        set { if (SetProperty(settings.StudioBloodshot, value, v => settings.StudioBloodshot = v)) save(); }
+    }
+
     public bool Effects
     {
         get => settings.StudioEffects;
@@ -393,6 +399,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         if (Kind is { } picked) arguments.AddRange(["--kind", picked.Id]);
         if (Music is not null) arguments.AddRange(["--music", Music]);
         if (!Effects) arguments.Add("--no-effects");
+        if (Bloodshot) arguments.Add("--bloodshot");
         await WorkAsync("Đang dựng video", "tutorial", arguments, null, output: output);
     }
 
@@ -648,6 +655,13 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(HasResult), nameof(HasFooter))]
     public partial StudioOutput? Result { get; private set; }
     public bool HasResult => Result is not null;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFilm))]
+    public partial string? FilmPath { get; private set; }
+    public bool HasFilm => FilmPath is not null;
+    partial void OnResultChanged(StudioOutput? value) => FilmPath = null;
+    [RelayCommand]
+    public void RevealFilm() { if (FilmPath is { } path) ShowInFiles?.Invoke(path); }
     [ObservableProperty] public partial string ResultDetail { get; private set; } = "";
     string? lastFile;
 
@@ -723,6 +737,8 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     void Describe(string made, JsonElement line)
     {
         Result = new StudioOutput(made, DateTime.Now);
+        if (Text(line, "project") is { Length: > 0 } project) FilmPath = project;
+        if (Text(line, "warning") is { Length: > 0 } warning) toast(warning, null, null);
         var detail = new StringBuilder();
         if (line.TryGetProperty("duration", out var length) && length.TryGetDouble(out double seconds))
             detail.Append(TimeSpan.FromSeconds(Math.Round(seconds)).ToString(@"m\:ss"));

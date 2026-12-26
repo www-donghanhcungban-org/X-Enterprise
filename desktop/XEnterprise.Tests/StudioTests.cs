@@ -558,7 +558,11 @@ public class StudioTests
         await Host.Until(() => studio.Picture is not null);
         Control[] rows = [host.Find<ComboBox>("LessonPicker"), host.Find<Image>("PictureView"), host.Find<ItemsControl>("KindList"),
             .. host.Window.GetVisualDescendants().OfType<XEnterprise.Controls.Option>().Where(option => option.IsEffectivelyVisible)];
-        Assert.Equal(6, rows.Length);
+        Assert.Equal(7, rows.Length);
+        var film = Assert.Single(rows[^1].GetVisualDescendants().OfType<ToggleSwitch>());
+        Assert.False(studio.Bloodshot);
+        host.Click(film);
+        Assert.True(studio.Bloodshot);
         Assert.All(rows, row => Assert.True(Sees(host, row), row.ToString()));
         double[] tops = [.. rows.Select(row => row.TranslatePoint(default, host.Window)!.Value.Y)];
         Assert.Equal(tops.Order(), tops);
@@ -890,9 +894,31 @@ public class StudioTests
         Assert.Equal("gioi-thieu", After(arguments, "--kind"));
         Assert.Equal(@"C:\nhac\nen.mp3", After(arguments, "--music"));
         Assert.Contains("--no-effects", arguments);
+        Assert.DoesNotContain("--bloodshot", arguments);
         Assert.Equal("Mẹo tìm tệp không cần dấu - giới thiệu.mp4", Path.GetFileName(After(arguments, "--out")));
         host.Studio.End();
         await Host.Until(() => !studio.IsBusy);
+    });
+
+    [Fact]
+    public Task Film_export_is_optional_and_reveals_the_project() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Video);
+        await Host.Until(() => studio.Picture is not null);
+        studio.Bloodshot = true;
+        studio.BuildCommand.Execute(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        Assert.Contains("--bloodshot", host.Studio.Jobs[0].Item2);
+        host.Studio.Say("""{"video":"C:/video.mp4","project":"C:/film/film.json","sheet":"C:/film/sheet.png"}""");
+        host.Studio.End();
+        await Host.Until(() => !studio.IsBusy);
+        Assert.Equal("C:/video.mp4", studio.Result?.Path);
+        string? revealed = null;
+        studio.ShowInFiles += path => revealed = path;
+        studio.RevealFilmCommand.Execute(null);
+        Assert.Equal("C:/film/film.json", revealed);
+        studio.DismissResult();
+        Assert.False(studio.HasFilm);
     });
 
     [Fact]

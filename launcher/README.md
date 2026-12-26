@@ -170,7 +170,12 @@ python -m launcher.tutorial list
 python -m launcher.tutorial preview launcher\lessons\explorer\vi.json --scene 2 --at 3 --out thu.png
 python -m launcher.tutorial build launcher\lessons\explorer\vi.json --voice "Ngọc Huyền"
 python -m launcher.tutorial build launcher\lessons\explorer\vi.json --kind meo --music nhac.mp3
+python -m launcher.tutorial build launcher\lessons\explorer\vi.json --bloodshot
 ```
+
+**Chỉnh tiếp bằng [Bloodshot](https://github.com/anomalyco/bloodshot#install)** (tùy chọn, đã thử CLI 0.1.1 ngày 26/12/2026). Chạy `python -m launcher.tutorial bloodshot "..\Video\explorer-vi.mp4"`. Mỗi lần xuất tạo thư mục mới `bloodshot-*` cạnh MP4, gồm `film.json`, bản sao `video.mp4` và bảng xem nhanh `sheet.png`. Giữ cả thư mục khi di chuyển. Dự án có một clip đã dựng gồm cả lời đọc. Các cảnh và phụ đề rời vẫn ở bài gốc. Thêm `--json` trước `bloodshot` để nhận đường dẫn từ lệnh.
+
+Trên Windows, cài CLI trong WSL Ubuntu tại `~/.local/bin/bloodshot` như trên Linux. Ubuntu 26.04 x64 cần `ffmpeg`, `libglu1-mesa`, `libexif12` và các thư viện FFmpeg 8. Kiểm tra bằng `~/.local/bin/bloodshot version` trong Ubuntu. Chỉ dùng MP4 cục bộ tin cậy ở ổ đĩa WSL đọc được. Các lệnh dựng bài cũ chạy độc lập với Bloodshot.
 
 Video, phụ đề `.srt`, ảnh bìa và hồ sơ `.mp4.json` nằm trong thư mục `Video` cạnh clone chính. Dựng lại chỉ ghi đè tệp do lần trước tạo ra và chưa ai sửa, nên phụ đề bạn đã chỉnh tay luôn còn. `preview` vẽ một khung hình trong khoảng một giây, tiện khi soạn bài. `--at` từ 0 đến 20 giây. `--out` phải là `.png`, và không ghi đè tệp có sẵn không phải PNG hay ảnh của chính bài.
 
