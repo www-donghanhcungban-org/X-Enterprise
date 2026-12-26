@@ -13,6 +13,7 @@ from pathlib import Path
 HOME = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "XMCP" / "voice"
 REQUIREMENTS = Path(__file__).resolve().parents[1] / "requirements"
 LOCK = REQUIREMENTS / "voice.txt"
+CUDA_INDEX = "cu132"
 MODELS = REQUIREMENTS / "voice-models.json"
 PYTHON = HOME / "venv/Scripts/python.exe"
 # Ghi lại môi trường được cài từ tệp khoá nào, để biết khi nào cần cài lại.
@@ -90,7 +91,10 @@ def runtime() -> None:
     subprocess.run(  # noqa: S603 - every wheel is pinned by hash in the lock file
         [
             *(uv, "pip", "sync", "--python", PYTHON, "--require-hashes", "--only-binary", ":all:"),
-            *("--index", "https://download.pytorch.org/whl/cu128", "--index-strategy", "unsafe-best-match"),
+            "--index",
+            f"https://download.pytorch.org/whl/{CUDA_INDEX}",
+            "--index-strategy",
+            "unsafe-best-match",
             LOCK,
         ],
         check=True,

@@ -27,11 +27,15 @@ Nâng công cụ quét thì sửa `audit.in` rồi khoá lại. Bản 2.10.1 là
 uv pip compile requirements/audit.in --python-version 3.13 --universal --generate-hashes --no-header -o requirements/audit.txt
 ```
 
-Với giọng đọc, sửa `voice.in` rồi khoá lại. `voice-excludes.txt` bỏ Gradio, giao diện web mà dự án không dùng, cùng các gói chỉ nó cần.
+Với giọng đọc, sửa `voice.in` rồi khóa lại ngay trên Windows x64 với Python 3.13. Cờ `--python-platform x86_64-pc-windows-msvc` của uv 0.12.17 bỏ sót các DLL có điều kiện `platform_machine == 'AMD64'`. `voice-excludes.txt` loại giao diện web Gradio nên `uv pip check` báo thiếu Gradio của VieNeu. Các phụ thuộc khác phải đủ.
 
 ```powershell
-uv pip compile requirements/voice.in --excludes requirements/voice-excludes.txt --generate-hashes --python-version 3.13 --python-platform x86_64-pc-windows-msvc --index https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match --only-binary :all: --custom-compile-command "xem requirements/README.md" -o requirements/voice.txt
+uv pip compile requirements/voice.in --excludes requirements/voice-excludes.txt --generate-hashes --python 3.13 --index https://download.pytorch.org/whl/cu132 --index-strategy unsafe-best-match --only-binary :all: --custom-compile-command "xem requirements/README.md" -o requirements/voice.txt
 uvx pip-audit -r requirements/voice.txt --require-hashes --disable-pip
 ```
+
+Ngày 26/12/2026, D-043 ghim [torch 2.16.0](https://download.pytorch.org/whl/cu132/torch/) và [torchaudio 2.11.1](https://pypi.org/project/torchaudio/2.11.1/) cho CUDA 13.2. CI quét thêm phiên bản công khai của hai gói vì pip-audit bỏ qua hậu tố CUDA. Đã thử đọc và nghe lại trên CPU và NVIDIA RTX A1000 (driver 596.71). Khi nâng, đổi cả `CUDA_INDEX` trong `launcher/setup_voice.py`.
+
+[CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) ảnh hưởng ImageMath của Pillow 13.0.0. [Bản sửa nguồn](https://github.com/python-pillow/Pillow/pull/10641) chưa có trong bản ổn định ngày 26/12/2026. Kiểm thử chặn tham chiếu trực tiếp đến ImageMath. Khi có bản vá, nâng Pillow, tạo lại khóa dev và gỡ ngoại lệ trước 22/01/2027.
 
 Kiểm lại từ môi trường ảo mới theo [README](../README.md). Nếu pip báo thiếu wheel, sai hash hoặc bản kê xung đột, dừng dựng và rà nguồn gói. Với NuGet, kiểm tra thay đổi trong `addin/tests/XmcpPure.Tests/packages.lock.json`, chạy restore với `--locked-mode` rồi chạy test với `--no-restore`. Giữ bản kê và khóa trong cùng PR. Các DLL AutoCAD đến từ bản cài trên máy, ngoài phạm vi NuGet.

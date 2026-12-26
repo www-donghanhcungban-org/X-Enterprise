@@ -12,6 +12,21 @@ SHA_PIN = re.compile(r"^[0-9a-f]{40}$")
 
 
 class SecurityPolicyTest(unittest.TestCase):
+    def test_no_pillow_image_math_while_cve_2026_137940_is_open(self) -> None:
+        # Kiểm mọi điểm nhập PIL hiện có, kể cả import dưới tên khác.
+        for folder in ("launcher", "office", "src/xmcp"):
+            for path in (ROOT / folder).rglob("*.py"):
+                self.assertNotRegex(
+                    path.read_text(encoding="utf-8"), r"\b(?:ImageMath|_imagingmath)\b", str(path)
+                )
+
+    def test_cuda_packages_are_also_audited_as_public_versions(self) -> None:
+        flow = (ROOT / ".github/workflows/dependency-audit.yml").read_text(encoding="utf-8")
+        self.assertIn("pip-audit -r requirements/voice.txt --require-hashes --disable-pip", flow)
+        self.assertIn('pip-audit --strict --disable-pip --no-deps -r "$public"', flow)
+        for name in ("torch", "torchaudio"):
+            self.assertIn(f"grep -q '^{name}=='", flow)
+
     def test_ci_and_audit_share_image_dependencies(self) -> None:
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
         dev = project["optional-dependencies"]["dev"]

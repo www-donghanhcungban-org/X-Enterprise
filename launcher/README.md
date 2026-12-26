@@ -124,7 +124,7 @@ Hai lệnh cuối chạy riêng các kiểm tra của khung. Trên Windows, trì
 
 Dùng trong trang **Studio** của [Explorer](../desktop/README.md#trang-studio), hoặc bằng lệnh. Tất cả chạy trên máy. Lý do chọn ở [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md).
 
-Cài một lần trên Windows, cần [uv](https://docs.astral.sh/uv/) và khoảng 11 GB trống. Có GPU NVIDIA thì chạy bằng GPU, không có hoặc GPU đang bận thì chạy bằng CPU.
+Cài trên Windows x64 với [uv](https://docs.astral.sh/uv/) và khoảng 11 GB trống. Bản GPU cần driver NVIDIA hỗ trợ CUDA 13.2. Khi GPU bận hoặc không có GPU, ứng dụng dùng CPU. Nếu đã cài bản CUDA 12.8, chạy `python launcher/setup_voice.py --only runtime` để cập nhật thư viện và giữ các model đã tải.
 
 ```powershell
 python launcher\setup_voice.py

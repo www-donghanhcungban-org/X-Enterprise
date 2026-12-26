@@ -50,8 +50,15 @@ jobs:
       - name: pip-audit (chính công cụ quét)
         run: .venv-tool/bin/pip-audit -r requirements/audit.txt --require-hashes --disable-pip
       - name: pip-audit (môi trường riêng của giọng đọc)
-        # Chỉ đọc tệp khoá, không cài. torch bản CUDA không có trên PyPI nên bị bỏ qua, xem ADR-0007.
-        run: .venv-tool/bin/pip-audit -r requirements/voice.txt --require-hashes --disable-pip
+        run: |
+          set -euo pipefail
+          .venv-tool/bin/pip-audit -r requirements/voice.txt --require-hashes --disable-pip
+          # PyPI không có hậu tố CUDA. Quét bổ sung hai bản công khai, không cài gói.
+          public="$RUNNER_TEMP/voice-public.txt"
+          sed -nE 's/^(torch|torchaudio)==([0-9]+\.[0-9]+\.[0-9]+)\+cu[0-9]+ .*/\1==\2/p' requirements/voice.txt > "$public"
+          grep -q '^torch==' "$public"
+          grep -q '^torchaudio==' "$public"
+          .venv-tool/bin/pip-audit --strict --disable-pip --no-deps -r "$public"
       - name: NuGet có lỗ hổng (test add-in, ứng dụng desktop)
         run: |
           set -euo pipefail
