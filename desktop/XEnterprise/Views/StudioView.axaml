@@ -105,6 +105,9 @@
           <c:Option Title="Âm thanh chuyển cảnh và tiếng bấm">
             <ToggleSwitch IsChecked="{Binding Effects}" AutomationProperties.Name="Âm thanh chuyển cảnh và tiếng bấm" />
           </c:Option>
+          <c:Option Title="Tạo dự án phim Bloodshot" Note="Lưu thêm bản sao MP4, dự án và bảng hình. Cần Bloodshot trong WSL Ubuntu.">
+            <ToggleSwitch IsChecked="{Binding Bloodshot}" IsEnabled="{Binding !IsBusy}" AutomationProperties.Name="Tạo dự án phim Bloodshot" />
+          </c:Option>
         </StackPanel>
 
         <!-- Giọng -->
@@ -265,14 +268,21 @@
           </Grid>
         </Border>
         <Border Classes="panel" Padding="16,10,10,10" IsVisible="{Binding HasResult}" AutomationProperties.LiveSetting="Polite">
-          <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+          <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
             <StackPanel Spacing="3" VerticalAlignment="Center">
               <TextBlock Text="{Binding Result.Name, FallbackValue=''}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
               <TextBlock Classes="faint" Text="{Binding ResultDetail}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <Button Grid.Column="1" Classes="flat" Content="Xem trong trang Tệp" Command="{Binding RevealCommand}" CommandParameter="{Binding Result}" VerticalAlignment="Center" />
             <Button Grid.Column="2" Classes="main" Content="{Binding Result.OpenLabel, FallbackValue='Mở'}" Command="{Binding OpenCommand}" CommandParameter="{Binding Result}" VerticalAlignment="Center" />
-            <Button Grid.Column="3" Classes="square" Command="{Binding DismissResultCommand}" VerticalAlignment="Center" ToolTip.Tip="Đóng" AutomationProperties.Name="Đóng kết quả"><c:Icon Data="{StaticResource IconClose}" /></Button>
+            <Button Grid.Column="3" Classes="square" Command="{Binding DismissResultCommand}" IsEnabled="{Binding !IsBusy}" VerticalAlignment="Center" ToolTip.Tip="Đóng" AutomationProperties.Name="Đóng kết quả"><c:Icon Data="{StaticResource IconClose}" /></Button>
+            <Button Grid.Row="1" Grid.ColumnSpan="4" Classes="flat" Content="Xem dự án Bloodshot trong Tệp" Command="{Binding RevealFilmCommand}" IsVisible="{Binding HasFilm}" HorizontalAlignment="Left" />
+            <Grid Grid.Row="1" Grid.ColumnSpan="4" ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,8,0,0"
+                  IsVisible="{Binding FilmWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+              <TextBlock Classes="warn" Text="{Binding FilmWarning}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                         ToolTip.Tip="{Binding FilmWarning}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+              <Button Grid.Column="1" Classes="pill" Content="Thử xuất lại" Command="{Binding RetryFilmCommand}" IsEnabled="{Binding !IsBusy}" VerticalAlignment="Center" />
+            </Grid>
           </Grid>
         </Border>
         <Border Classes="panel" Padding="16,8,10,8" IsVisible="{Binding IsPlaying}" AutomationProperties.LiveSetting="Polite">

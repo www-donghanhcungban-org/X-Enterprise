@@ -4,6 +4,7 @@ python -m launcher.tutorial list
 python -m launcher.tutorial build launcher/lessons/explorer/vi.json --voice "Ngọc Huyền"
 python -m launcher.tutorial build launcher/lessons/explorer/vi.json --kind meo
 python -m launcher.tutorial preview launcher/lessons/explorer/vi.json --scene 2 --at 2.5 --out thu.png
+python -m launcher.tutorial bloodshot video.mp4
 """
 
 import argparse
@@ -244,6 +245,7 @@ def build(
     kind: str | None = None,
     music: Path | None = None,
     effects: bool = True,
+    bloodshot: bool = False,
 ) -> Iterator[dict[str, Any]]:
     lesson = load(path)
     studio()
@@ -309,8 +311,23 @@ def build(
                 "music": str(music.resolve()) if music else None,
             }
         ):
-            yield {**line, "progress": round(VOICED + (1 - VOICED) * line["progress"], 3)}
-        yield finish(root, out, lesson, speaker, takes)
+            limit = 0.95 if bloodshot else 1
+            yield {**line, "progress": round(VOICED + (limit - VOICED) * line["progress"], 3)}
+        result = finish(root, out, lesson, speaker, takes)
+    if bloodshot:
+        from launcher.bloodshot import package
+
+        yield {
+            "progress": 0.95,
+            "indeterminate": True,
+            "saved": result.copy(),
+            "note": "Đã lưu MP4. Đang tạo dự án phim Bloodshot…",
+        }
+        try:
+            result.update(package(out))
+        except VoiceError as error:
+            result["warning"] = f"Đã lưu MP4 nhưng chưa tạo được dự án Bloodshot. {error}"
+    yield result
 
 
 def finish(
@@ -367,6 +384,8 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list")
     commands.add_parser("kinds")
+    export = commands.add_parser("bloodshot", help="xuất MP4 thành dự án Bloodshot và bảng hình")
+    export.add_argument("video", type=Path)
     looking = commands.add_parser("preview")
     looking.add_argument("lesson", type=Path)
     looking.add_argument("--scene", type=int, default=1)
@@ -382,8 +401,17 @@ def main() -> None:
     building.add_argument("--kind", choices=KINDS, help="dựng bài này theo thể loại khác")
     building.add_argument("--music", type=Path, help="nhạc nền bạn có quyền dùng, tự nhỏ lại khi có lời đọc")
     building.add_argument("--no-effects", action="store_true", help="tắt tiếng lướt và tiếng bấm")
+    building.add_argument(
+        "--bloodshot", action="store_true", help="tạo thêm dự án phim Bloodshot và bảng hình"
+    )
     args = parser.parse_args()
     try:
+        if args.command == "bloodshot":
+            from launcher.bloodshot import package
+
+            files = package(args.video)
+            print(json.dumps(files, ensure_ascii=False) if args.json else "\n".join(files.values()))
+            return
         if args.command == "list":
             for lesson in lessons():
                 print(
@@ -418,6 +446,7 @@ def main() -> None:
             kind=args.kind,
             music=args.music,
             effects=not args.no_effects,
+            bloodshot=args.bloodshot,
         ):
             if args.json:
                 print(json.dumps(line, ensure_ascii=False), flush=True)
@@ -425,6 +454,10 @@ def main() -> None:
                 print(
                     f"{line['video']} · {line['duration']:.0f} giây · lời đọc sai nhiều nhất {line['errors']:.0%} số từ"
                 )
+                if "project" in line:
+                    print(line["project"], line["sheet"], sep="\n")
+                if "warning" in line:
+                    print(line["warning"], file=sys.stderr)
             else:
                 voice.show(line)
     except VoiceError as problem:

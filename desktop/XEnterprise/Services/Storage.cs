@@ -88,6 +88,7 @@ public sealed class Settings
     public string? StudioVoice { get; set; }
     public bool StudioCheck { get; set; } = true;
     public bool StudioEffects { get; set; } = true;
+    public bool StudioBloodshot { get; set; }
 }
 
 /// <summary>Tệp JSON trong hồ sơ người dùng. Ghi qua tệp tạm nên mất điện không làm hỏng bản cũ.</summary>

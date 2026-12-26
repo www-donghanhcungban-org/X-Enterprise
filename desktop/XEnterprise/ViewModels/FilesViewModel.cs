@@ -717,15 +717,16 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void NewTab() => OpenTab(FolderTab.Home);
 
-    public void OpenTab(string path, bool activate = true)
+    public bool OpenTab(string path, bool activate = true)
     {
-        if (Tabs.Count >= MostTabs) { toast("Đã mở " + MostTabs + " tab. Đóng bớt để mở thêm.", null, null); return; }
+        if (Tabs.Count >= MostTabs) { toast("Đã mở " + MostTabs + " tab. Đóng bớt để mở thêm.", null, null); return false; }
         var tab = new FolderTab(files, path, settings.ShowHidden);
         int after = lastBehind is null ? -1 : Tabs.IndexOf(lastBehind);
         Tabs.Insert((after < 0 || activate ? Tabs.IndexOf(Current) : after) + 1, tab);
         if (activate) Current = tab;
         else lastBehind = tab;
         Remember();
+        return true;
     }
 
     [RelayCommand]
@@ -752,7 +753,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void ReopenTab()
     {
-        if (closed.TryPop(out string? path)) OpenTab(path);
+        if (closed.TryPeek(out string? path) && OpenTab(path)) closed.Pop();
     }
 
     public void StepTab(int step) => Activate(Tabs[(Tabs.IndexOf(Current) + step + Tabs.Count) % Tabs.Count]);

@@ -83,7 +83,7 @@ public sealed partial class MainViewModel : ObservableObject
     void ShowInFiles(string path)
     {
         // Mở ở tab riêng để không mất thư mục đang xem.
-        Files.NewTab();
+        if (!Files.OpenTab(FolderTab.Home)) return;
         ShowPage(AppPage.Files);
         _ = Files.GoToTextAsync(path);
     }

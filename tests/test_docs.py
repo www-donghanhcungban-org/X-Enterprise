@@ -100,10 +100,16 @@ class LinkTest(unittest.TestCase):
 
     def test_probe_classifies_responses(self) -> None:
         import urllib.error
+        from email.message import Message
 
         ok = type("R", (), {"status": 200, "__enter__": lambda s: s, "__exit__": lambda s, *a: None})()
         with patch("urllib.request.urlopen", return_value=ok):
             self.assertTrue(links.probe("https://a.b"))
+        # NuGet trả 404 cho HEAD ngay cả khi trang gói còn đọc được.
+        missing = urllib.error.HTTPError("u", 404, "x", Message(), None)
+        with patch("urllib.request.urlopen", side_effect=[missing, ok]) as fetch:
+            self.assertTrue(links.probe("https://www.nuget.org/packages/Avalonia"))
+            self.assertEqual([call.args[0].get_method() for call in fetch.call_args_list], ["HEAD", "GET"])
         for error, alive in (
             (urllib.error.HTTPError("u", 403, "x", None, None), True),  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi
             (urllib.error.HTTPError("u", 404, "x", None, None), False),  # type: ignore[arg-type]  # cố ý truyền sai kiểu để kiểm lỗi

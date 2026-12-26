@@ -1,6 +1,6 @@
 # AUDIT-STATUS — X-MCP
 
-> Cập nhật ngày 2026-12-26 · [Rà thay đổi](AUDIT-REPORT-2026-12-26.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-20.md)
+> Cập nhật ngày 2026-12-27 · [Rà thay đổi](AUDIT-REPORT-2026-12-27.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-26.md)
 
 ## Nhóm
 
@@ -8,22 +8,29 @@
 |---|---|---|---|---|---|---|
 | 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 807ccf1 | 2026-12-24 | ranh giới hub, launcher và cầu CAD |
 | 2 | SEC | Bảo mật | rút gọn | 807ccf1 | 2026-12-24 | quyền ghi, DPAPI và gỡ cài đặt |
-| 3 | CODE | Chất lượng mã | rút gọn | 8e86817 | 2026-12-26 | Ruff, mypy, xử lý khóa của ba thao tác hub |
-| 4 | TEST | Kiểm thử | rút gọn | 8e86817 | 2026-12-26 | 828 bài đạt sau khi cấp quyền, độ phủ hub 99% |
-| 5 | PERF | Hiệu năng | rút gọn | 8e86817 | 2026-12-26 | kiểm số lần băm khi thiếu khóa, chưa đo thời gian toàn luồng |
-| 6 | A11Y | A11y & UX | rút gọn | 807ccf1 | 2026-12-24 | bài tự động về tên nút và bàn phím của desktop, chưa thử trình đọc màn hình |
+| 3 | CODE | Chất lượng mã | rút gọn | 1dc6086 | 2026-12-27 | Ruff, mypy và kiểm tra đầu ra Bloodshot |
+| 4 | TEST | Kiểm thử | rút gọn | 1dc6086 | 2026-12-27 | tái hiện lỗi với CLI giả, Python thật, Avalonia và MP4 thật |
+| 5 | PERF | Hiệu năng | rút gọn | 1dc6086 | 2026-12-27 | số lần chép MP4 và số lượt vẽ thử khi chọn lại |
+| 6 | A11Y | A11y & UX | rút gọn | 1dc6086 | 2026-12-27 | bàn phím, cảnh báo cạnh MP4, cửa sổ hẹp, chưa thử trình đọc màn hình |
 | 7 | DEP | Phụ thuộc | rút gọn | 807ccf1 | 2026-12-24 | hash Python nhúng, thiếu khoá toàn cây |
 | 8 | CI | CI/CD | rút gọn | 807ccf1 | 2026-12-24 | sáu kiểm tra bắt buộc và cấu hình CI |
-| 9 | DOC | Tài liệu | rút gọn | 807ccf1 | 2026-12-24 | hướng dẫn nâng cấp, giới hạn CAD |
-| 10 | DATA | Dữ liệu | rút gọn | 8e86817 | 2026-12-26 | kiểm mốc hết hạn SQLite khi không có ghi xen giữa |
+| 9 | DOC | Tài liệu | rút gọn | 1dc6086 | 2026-12-27 | kiểm liên kết nội bộ và 98 URL ngoài trên 35 tên miền |
+| 10 | DATA | Dữ liệu | rút gọn | 1dc6086 | 2026-12-27 | dừng tiến trình xuất phim trước và sau khi lưu MP4 |
 | 11 | CFG | Cấu hình & bí mật | rút gọn | 807ccf1 | 2026-12-24 | chế độ cài thử và bí mật lúc chạy |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 8e86817 | 2026-12-26 | thử lại bàn giao, nhận việc và tin nhắn |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 1dc6086 | 2026-12-27 | Studio và X-Launch mở kết quả trong Tệp khi đã đủ tab |
 | 13 | HAR | Harness & quy trình agent | rút gọn | 807ccf1 | 2026-12-24 | rà phần dự án; chưa so .xtemplates/scripts với bản phát hành gốc |
 
 ## Phát hiện
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
+| AUD-DATA-012 | 🟠 | đã sửa | Dừng xuất phim có thể để lại bản sao dở | đo được: mock thoát tiến trình sau copy ở bloodshot.py:89 không chạy cleanup | `.venv/Scripts/python.exe -m unittest launcher.test_bloodshot` | #162 |
+| AUD-A11Y-001 | 🟠 | đã sửa | Cảnh báo xuất phim thay mất Hoàn tác và biến mất | suy luận: StudioViewModel.cs:741 thay toast hiện tại, MainViewModel.cs:727–743 | `python scripts/test_desktop.py` | #162 |
+| AUD-XFEAT-010 | 🟢 | đã sửa | Mở từ Studio hoặc X-Launch khi đủ 50 tab đổi tab cũ | suy luận: MainViewModel.cs:86–88 vẫn chuyển trang sau khi FilesViewModel.cs:722 từ chối | `python scripts/test_desktop.py` | #162 |
+| AUD-PERF-002 | 🟢 | đã sửa | Thiếu WSL vẫn chép cả MP4 | đo được: mock copyfile chạy một lần trước executable báo lỗi | `.venv/Scripts/python.exe -m unittest launcher.test_bloodshot` | #162 |
+| AUD-PERF-003 | 🟢 | đã sửa | Chọn lại thể loại đang vẽ khởi động thêm một lượt vẽ | đo được: The_old_picture_fades_while_a_new_one_is_drawn đếm 4 yêu cầu thay vì 3 | `python scripts/test_desktop.py` | #162 |
+| AUD-DOC-002 | 🟢 | đã sửa | Hai liên kết NuGet bị báo hỏng dù mở được | đo được: HEAD 404, GET 200 cho Avalonia và Avalonia.BuildServices | `.venv/Scripts/python.exe -m unittest tests.test_docs.LinkTest` | #162 |
+| AUD-CODE-014 | 🟢 | đã sửa | Chấp nhận PNG bị cắt | đo được: test_bloodshot.py tạo ảnh chỉ có 8 byte chữ ký vẫn được nhận | `.venv/Scripts/python.exe -m unittest launcher.test_bloodshot` | #162 |
 | AUD-DATA-011 | 🟠 | đã sửa | Khóa cũ sau 7 ngày vẫn chặn ghi khi kho ít hoạt động | đo được: sau 8 ngày vẫn trả ID 1, nội dung mới bị từ chối | `.venv/Scripts/python.exe -m unittest tests.test_idempotency.RetentionTest` | D-042, 8de40d3 |
 | AUD-DOC-001 | 🟠 | đã sửa | Chạy lại setup không thu hồi quyền ghi CAD như người đọc có thể hiểu | đo được: setup_client.py:148–149,171 giữ cad_write=1 khi chạy lại không cờ | `.venv/Scripts/python.exe scripts/check_links.py internal` và đối chiếu README với tests/test_setup_client.py:86–94 | D-042, c1bafd9 |
 | AUD-XFEAT-008 | 🟢 | đã sửa | Hướng dẫn thiếu điều kiện giữ nguyên tên trường khi thử lại | đo được: đổi cmd thành check_name với cùng khóa trả IdempotencyError | `.venv/Scripts/python.exe -m unittest tests.test_idempotency.RetentionTest` và rà README | D-042, c1bafd9 |

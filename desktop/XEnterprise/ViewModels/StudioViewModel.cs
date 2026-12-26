@@ -312,7 +312,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(BuildCommand))]
     public partial Lesson? Lesson { get; set; }
-    partial void OnLessonChanged(Lesson? value) => PickKind(Kinds.FirstOrDefault(kind => kind.Id == value?.Kind));
+    partial void OnLessonChanged(Lesson? value) => SetKind(Kinds.FirstOrDefault(kind => kind.Id == value?.Kind));
 
     VideoKind? Kind => Kinds.FirstOrDefault(kind => kind.IsPicked);
     public string KindAbout => Kind?.About ?? "";
@@ -320,9 +320,21 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void PickKind(VideoKind? picked)
     {
+        if (picked?.IsPicked == true && (IsDrawing || Picture is not null)) return;
+        SetKind(picked);
+    }
+
+    void SetKind(VideoKind? picked)
+    {
         foreach (var kind in Kinds) kind.IsPicked = kind == picked;
         OnPropertyChanged(nameof(KindAbout));
         _ = PreviewAsync();
+    }
+
+    public bool Bloodshot
+    {
+        get => settings.StudioBloodshot;
+        set { if (SetProperty(settings.StudioBloodshot, value, v => settings.StudioBloodshot = v)) save(); }
     }
 
     public bool Effects
@@ -393,6 +405,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         if (Kind is { } picked) arguments.AddRange(["--kind", picked.Id]);
         if (Music is not null) arguments.AddRange(["--music", Music]);
         if (!Effects) arguments.Add("--no-effects");
+        if (Bloodshot) arguments.Add("--bloodshot");
         await WorkAsync("Đang dựng video", "tutorial", arguments, null, output: output);
     }
 
@@ -648,6 +661,20 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(HasResult), nameof(HasFooter))]
     public partial StudioOutput? Result { get; private set; }
     public bool HasResult => Result is not null;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFilm))]
+    public partial string? FilmPath { get; private set; }
+    public bool HasFilm => FilmPath is not null;
+    [ObservableProperty] public partial string? FilmWarning { get; private set; }
+    partial void OnResultChanged(StudioOutput? value) => FilmWarning = FilmPath = null;
+    [RelayCommand]
+    public async Task RetryFilmAsync()
+    {
+        if (Result is not { IsVideo: true } video || IsBusy) return;
+        await WorkAsync("Đang xuất lại dự án Bloodshot", "tutorial", ["bloodshot", video.Path], null, keep: false);
+    }
+    [RelayCommand]
+    public void RevealFilm() { if (FilmPath is { } path) ShowInFiles?.Invoke(path); }
     [ObservableProperty] public partial string ResultDetail { get; private set; } = "";
     string? lastFile;
 
@@ -655,6 +682,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     async Task<bool> WorkAsync(string title, string tool, IReadOnlyList<string> arguments, string? input, bool keep = true, string? output = null)
     {
         if (IsBusy) return false;
+        bool exporting = tool == "tutorial" && arguments is ["bloodshot", _];
         using var turn = job = new CancellationTokenSource();
         IsBusy = IsWaiting = true;
         Progress = 0;
@@ -669,9 +697,19 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
                 if (line.TryGetProperty("reason", out _)) Device = Text(line, "reason");
                 if (line.TryGetProperty("progress", out var share) && share.TryGetDouble(out double done))
                 {
-                    IsWaiting = false;
+                    IsWaiting = line.TryGetProperty("indeterminate", out var pending) && pending.ValueKind == JsonValueKind.True;
                     Progress = Math.Max(Progress, done * 100);
                     Note = Text(line, "note");
+                }
+                if (output is not null && line.TryGetProperty("saved", out var saved) && saved.ValueKind == JsonValueKind.Object && arguments.Contains("--bloodshot"))
+                {
+                    Describe(output, saved);
+                    exporting = true;
+                }
+                if (!keep && exporting && Result is not null && Text(line, "project") is { Length: > 0 } path)
+                {
+                    FilmPath = path;
+                    FilmWarning = null;
                 }
                 string made = Text(line, "video") is { Length: > 0 } video ? video : Text(line, "file");
                 if (made.Length == 0) continue;
@@ -680,12 +718,17 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             }
             return true;
         }
+        catch (OperationCanceledException) when (exporting)
+        {
+            if (Result is not null && !HasFilm) FilmWarning = "Đã dừng xuất dự án Bloodshot. MP4 vẫn được lưu.";
+        }
         catch (OperationCanceledException)
         {
             (Note, IsWaiting) = ("Đang xoá phần dở dang", true);
             string? left = output is null ? null : await DiscardAsync(output);
             toast(left is null ? "Đã dừng. Phần dở dang được xoá." : "Đã dừng nhưng chưa xoá được tệp dở dang “" + left + "”.", null, null);
         }
+        catch (StudioProblem ex) when (exporting && Result is not null) { FilmWarning = ex.Message; }
         catch (StudioProblem ex) { Failure = ex.Message; }
         finally
         {
@@ -723,6 +766,8 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     void Describe(string made, JsonElement line)
     {
         Result = new StudioOutput(made, DateTime.Now);
+        if (Text(line, "project") is { Length: > 0 } project) FilmPath = project;
+        if (Text(line, "warning") is { Length: > 0 } warning) FilmWarning = warning;
         var detail = new StringBuilder();
         if (line.TryGetProperty("duration", out var length) && length.TryGetDouble(out double seconds))
             detail.Append(TimeSpan.FromSeconds(Math.Round(seconds)).ToString(@"m\:ss"));
