@@ -69,10 +69,12 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
 
 ## Cài một lệnh (add-in + hub chạy nền)
 
-```
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\cai-dat.ps1          # đóng AutoCAD trước
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\cai-dat.ps1 -ChiHub  # chỉ hub
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\cai-dat.ps1 -Go      # gỡ cả hai
+Mở PowerShell tại thư mục gốc của repo và chọn một lệnh phù hợp.
+
+```powershell
+.\scripts\cai-dat.ps1          # đóng AutoCAD trước
+.\scripts\cai-dat.ps1 -ChiHub  # chỉ hub
+.\scripts\cai-dat.ps1 -Go      # gỡ cả hai
 ```
 
 Script build add-in, chép vào `ApplicationPlugins` (AutoCAD tự nạp mỗi lần mở), rồi đăng ký tác vụ `XMCP-Hub`:

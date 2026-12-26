@@ -167,7 +167,7 @@
     "name": "handoff_read"
   },
   {
-    "description": "Tạo bản bàn giao cho repo. Hub tự chụp nhánh, SHA, file bẩn, hash PROGRESS.md; bạn điền phần diễn giải.",
+    "description": "Bàn giao repo kèm trạng thái Git. verification gồm {check_name, exit_code, at?}.",
     "inputSchema": {
       "properties": {
         "decisions": {

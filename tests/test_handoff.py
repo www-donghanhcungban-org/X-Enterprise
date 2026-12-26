@@ -105,6 +105,16 @@ class HandoffTest(unittest.TestCase):
         self.assertTrue(h.untrusted)
         self.assertFalse(h.stale)
 
+    def test_verification_by_check_name(self) -> None:
+        evidence = {"check_name": "Kiểm thử CLI", "exit_code": 1, "at": T0.isoformat()}
+        self._write(fields={**FIELDS, "verification": [evidence]})
+        h = read(self.store, "own/x")
+        assert h is not None
+        self.assertEqual(h.verification, [{"cmd": "Kiểm thử CLI", "exit_code": 1, "at": T0.isoformat()}])
+        for extra in ({"cmd": "other"}, {"check_name": "  "}, {"check_name": 7}):
+            with self.subTest(extra=extra), self.assertRaises(HandoffError):
+                self._write(fields={**FIELDS, "verification": [{**evidence, **extra}]})
+
     def test_read_missing_and_task_filter(self) -> None:
         self.assertIsNone(read(self.store, "own/x"))
         self._write()
