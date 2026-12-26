@@ -295,3 +295,10 @@
 - Chọn: Nâng torch 2.16 CUDA 13.2, quét cả bản gốc, chặn ImageMath trong mã
 - Lý do (tiêu chí chất lượng cuối): Máy hỗ trợ CUDA 13.2. Đã thử đọc và nghe trên GPU. Pillow 13.0.0 chưa có bản vá phát hành, giữ ngoại lệ có hạn.
 - Đường lùi: Hoàn tác PR và ngừng dùng runtime cũ có lỗ hổng cho đến khi có bản thay thế.
+
+### D-044 · 2026-12-26T15:22:22+00:00 · Giới hạn nguồn tải giọng đọc và đối chiếu cảnh báo còn trỏ khóa cũ
+
+- Phương án: (1) Ghi nguồn từng gói khi khóa, chỉ thêm hai trang wheel CUDA khi cài · (2) Tìm tất cả gói trên cả hai kho
+- Chọn: Ghi nguồn từng gói khi khóa, chỉ thêm hai trang wheel CUDA khi cài
+- Lý do (tiêu chí chất lượng cuối): Giữ nguyên 84 phiên bản và 1489 mã băm, kiểm được nguồn và hạn chế tìm chéo kho.
+- Đường lùi: Hoàn tác PR nguồn gói, giữ PyTorch đã vá ở D-043.

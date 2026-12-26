@@ -30,9 +30,12 @@ uv pip compile requirements/audit.in --python-version 3.13 --universal --generat
 Với giọng đọc, sửa `voice.in` rồi khóa lại ngay trên Windows x64 với Python 3.13. Cờ `--python-platform x86_64-pc-windows-msvc` của uv 0.12.17 bỏ sót các DLL có điều kiện `platform_machine == 'AMD64'`. `voice-excludes.txt` loại giao diện web Gradio nên `uv pip check` báo thiếu Gradio của VieNeu. Các phụ thuộc khác phải đủ.
 
 ```powershell
-uv pip compile requirements/voice.in --excludes requirements/voice-excludes.txt --generate-hashes --python 3.13 --index https://download.pytorch.org/whl/cu132 --index-strategy unsafe-best-match --only-binary :all: --custom-compile-command "xem requirements/README.md" -o requirements/voice.txt
+uv pip compile requirements/voice.in --excludes requirements/voice-excludes.txt --generate-hashes --python 3.13 --emit-index-annotation --index https://pypi.org/simple --default-index https://download.pytorch.org/whl/cu132 --index-strategy unsafe-first-match --only-binary :all: --custom-compile-command "xem requirements/README.md" -o requirements/voice.txt
+python -m unittest tests.test_security_policy.SecurityPolicyTest.test_voice_lock_records_package_origins
 uvx pip-audit -r requirements/voice.txt --require-hashes --disable-pip
 ```
+
+Khi tạo khóa, uv ưu tiên PyPI rồi mới tìm phiên bản còn thiếu trên kho CUDA. Kiểm tra từng dòng `# from` trước khi duyệt. Chỉ `torch` và `torchaudio` được lấy từ kho CUDA. Khi cài, trình thiết lập chỉ bổ sung hai trang wheel tương ứng và kiểm SHA-256. Sau khi đổi khóa, chạy `python launcher/setup_voice.py --only runtime` để đồng bộ.
 
 Ngày 26/12/2026, D-043 ghim [torch 2.16.0](https://download.pytorch.org/whl/cu132/torch/) và [torchaudio 2.11.1](https://pypi.org/project/torchaudio/2.11.1/) cho CUDA 13.2. CI quét thêm phiên bản công khai của hai gói vì pip-audit bỏ qua hậu tố CUDA. Đã thử đọc và nghe lại trên CPU và NVIDIA RTX A1000 (driver 596.71). Khi nâng, đổi cả `CUDA_INDEX` trong `launcher/setup_voice.py`.
 

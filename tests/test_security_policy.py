@@ -12,6 +12,21 @@ SHA_PIN = re.compile(r"^[0-9a-f]{40}$")
 
 
 class SecurityPolicyTest(unittest.TestCase):
+    def test_voice_lock_records_package_origins(self) -> None:
+        lock = (ROOT / "requirements/voice.txt").read_text(encoding="utf-8")
+        entries = re.split(r"(?m)^(?=[\w.-]+==)", lock)[1:]
+        self.assertTrue(entries)
+        for entry in entries:
+            name, version = entry.split("==", 1)
+            with self.subTest(package=name):
+                expected = "https://pypi.org/simple"
+                if name in {"torch", "torchaudio"}:
+                    cuda = version.split()[0].split("+")[-1]
+                    self.assertRegex(cuda, r"^cu\d+$")
+                    expected = f"https://download.pytorch.org/whl/{cuda}"
+                self.assertEqual(re.findall(r"(?m)^\s*# from (\S+)", entry), [expected])
+                self.assertRegex(entry, r"--hash=sha256:[0-9a-f]{64}\b")
+
     def test_no_pillow_image_math_while_cve_2026_137940_is_open(self) -> None:
         # Kiểm mọi điểm nhập PIL hiện có, kể cả import dưới tên khác.
         for folder in ("launcher", "office", "src/xmcp"):
