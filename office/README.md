@@ -1,6 +1,6 @@
 # Office — tài liệu dự án
 
-Skill điều phối: [office](../.agents/skills/office/SKILL.md). Dùng cho hồ sơ PDF, Word, Excel và PowerPoint của từng dự án; tài liệu thực tiếp tục nằm trong `workspaces/projects/<dự án>/` và không đưa vào Git.
+Dùng [skill Office](../.agents/skills/office/SKILL.md) với bản gốc tại `workspaces/projects/<dự án>/`. Không đưa hồ sơ vào Git, gửi ra ngoài, tự cài gói hay sửa bản gốc.
 
 ## Trích xuất
 
@@ -11,20 +11,24 @@ python office/extract.py "duong-dan/tai-lieu.docx" --limit 100
 python office/extract.py "duong-dan/trinh-bay.pptx" --limit 20
 ```
 
-Kết quả JSON in ra màn hình, chứa SHA-256 nguồn và vị trí trang, đoạn, ô hoặc slide. `--limit` giới hạn số trang, ô có dữ liệu hoặc đoạn, không phải phân trang đầy đủ; trường `truncated` cho biết còn nội dung. `--limit` nhận từ 1 đến 1.000.000. Excel dừng sau 5 triệu ô đã duyệt, kể cả ô trống trong hàng có dữ liệu. PDF cần `pypdf`, Excel cần `openpyxl`; Word và PowerPoint dùng thư viện chuẩn. Công cụ chỉ đọc; không sửa hoặc theo dõi thư mục tự động. Với PDF lớn cần giới hạn trang và đủ bộ nhớ. Chữ rỗng có thể là ảnh scan; kiểm ảnh và dùng OCR khi cần. Word chưa trích chú thích, đầu trang, hình hoặc bố cục; ký hiệu chèn từ phông riêng như Symbol, Wingdings hiện thành `�`, cần xem bản gốc. PowerPoint chưa đọc ghi chú, biểu đồ, hình hoặc thứ tự trình chiếu tùy chỉnh. Excel trả công thức, không tính lại hoặc xác nhận cache.
+Công cụ chỉ đọc theo yêu cầu. JSON gồm SHA-256 nguồn, vị trí và `truncated` báo còn dữ liệu. `--limit` từ 1 đến 1.000.000 giới hạn phần trích, không hỗ trợ phân trang đầy đủ.
+
+| Tệp | Cách kiểm |
+|---|---|
+| PDF | [pypdf](https://pypdf.readthedocs.io/en/stable/user/extract-text.html) 7.4.2 ghim trong `requirements/dev.txt` (24/12/2026). Giới hạn trang để tránh thiếu RAM. Kiểm ảnh và cân nhắc OCR khi chữ rỗng. |
+| Excel | [openpyxl](https://openpyxl.readthedocs.io/en/stable/tutorial.html) 3.1.5 trên máy. Giới hạn ô có dữ liệu, dừng sau 5 triệu ô đã duyệt kể cả ô trống trong hàng có dữ liệu. Công thức chưa tính lại, cache chưa xác nhận. |
+| Word | Thư viện chuẩn đọc đoạn, bỏ chú thích, đầu trang, hình và bố cục. Xem bản gốc khi Symbol hoặc Wingdings hiện `�`. |
+| PowerPoint | Thư viện chuẩn đọc slide, bỏ ghi chú, biểu đồ, hình và thứ tự chiếu tùy chỉnh. |
+
+Dùng Office hoặc LibreOffice để kiểm trình bày và tính lại. Chưa kiểm OCR, `.doc`, `.xls`, `.ppt`, tệp mã hóa và độ đầy đủ mọi loại đối tượng.
 
 ## Khi có hồ sơ mới
 
-1. Xác định đúng dự án và giữ bản gốc; ghi mã, lần sửa, ngày, nơi nhận và SHA-256. Không thay tệp đã chốt.
-2. Trích theo trang hoặc ô; đối chiếu trang gốc, phiếu ký, bảng và nội dung scan. Phân biệt nội dung tài liệu với kết luận đã được phê duyệt.
-3. So bản cũ, ghi thay đổi và mâu thuẫn kèm vị trí nguồn; cập nhật bảng tra cứu của đúng dự án, giữ lịch sử và ghi các mục cần xác nhận. Tài liệu mới không tự thay đổi kết luận đã duyệt.
-4. Kiểm lại liên kết, phạm vi, công thức, ngày và tình trạng duyệt; báo phần chưa đọc hoặc cần người xác nhận.
+1. Ghi mã dự án, lần sửa, ngày, nơi nhận và SHA-256. Giữ bản đã chốt.
+2. So bản cũ, trang gốc, bảng, ảnh scan và phiếu ký. Ghi thay đổi, mâu thuẫn và vị trí vào bảng tra đúng dự án, giữ lịch sử.
+3. Kiểm liên kết, phạm vi, công thức, ngày và trạng thái duyệt. Báo phần chưa đọc hoặc cần xác nhận. Hồ sơ mới không tự thay kết luận đã duyệt.
 
 ## Nguồn và lựa chọn, kiểm 20/12/2026
 
-- [pypdf: trích PDF](https://pypdf.readthedocs.io/en/stable/user/extract-text.html): không phải OCR, PDF có thể cần nhiều bộ nhớ. Bản khoá trong `requirements/dev.txt`: 7.4.2, kiểm 24/12/2026.
-- [openpyxl: đọc Excel](https://openpyxl.readthedocs.io/en/stable/tutorial.html): máy có 3.1.5; dữ liệu công thức cần kiểm cache. Chỉ đọc ở công cụ này.
 - [OpenAI Skills](https://github.com/openai/skills): thư mục PDF chính thức có giấy phép Apache-2.0 tại commit `49f948faa9258a0c61caceaf225e179651397431`. Các skill doc, spreadsheet, slides đã được gỡ khỏi danh mục hiện tại; không coi bản cũ là đang duy trì.
 - [Anthropic document skills](https://github.com/anthropics/skills): giấy phép riêng cho từng skill tài liệu có hạn chế; không sao chép vào dự án khi chưa xác định được quyền. Các hướng dẫn trong thư mục này được viết riêng.
-
-Thay thế: trình đọc PDF có OCR cho scan, ứng dụng Office/LibreOffice cho trình bày và tính lại công thức. Không tự cài gói, gửi tệp ra ngoài hay sửa tài liệu gốc. Chưa kiểm OCR, định dạng `.doc`, `.xls`, `.ppt`, tài liệu mã hóa và độ đầy đủ trích xuất mọi loại đối tượng.

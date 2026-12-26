@@ -1,13 +1,8 @@
 # Explorer
 
-Ứng dụng desktop của X-Enterprise, viết bằng C# và Avalonia. Không dùng Electron hay WebView. Một cửa sổ có bốn trang:
+Ứng dụng C# và Avalonia của X-Enterprise, không dùng Electron hay WebView. Mở **Tệp** để duyệt thư mục, **Trò chuyện** để dùng LM Studio với X-Typing, **Studio** để tạo giọng và video, **X-Launch** để mở dự án, terminal hoặc VS Code. [Lối tắt cũ](../launcher/README.md) trỏ về Explorer.
 
-- **Tệp**: trình duyệt tệp nhiều tab.
-- **Trò chuyện**: hỏi đáp với model chạy trên máy qua LM Studio, bộ gõ X-Typing nằm sẵn trong ô nhập.
-- **Studio**: đọc văn bản thành tiếng, nhân bản giọng và dựng video hướng dẫn.
-- **X-Launch**: danh sách dự án, mở terminal, chạy lệnh, mở VS Code hoặc xem tệp chỉ bằng một lần bấm.
-
-X-Launch đang được chuyển dần từ [ứng dụng riêng](../launcher/README.md) vào đây theo [ADR-0008](../docs/adr/0008-x-launch-la-module-cua-ung-dung.md). Trong lúc đó cả hai dùng chung danh sách dự án. Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md) và [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md).
+Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md) và [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md). Xem [ADR-0008 về X-Launch](../docs/adr/0008-x-launch-la-module-cua-ung-dung.md).
 
 ## Chạy
 
@@ -27,23 +22,13 @@ Tệp chạy là `X-Explorer.exe`, để không trùng tên với `explorer.exe`
 
 ## Trang Tệp
 
-Tab nằm trên thanh tiêu đề, kéo để đổi chỗ, bấm giữa để đóng. Mở nhiều hơn bề ngang thì lăn chuột trên dải tab để cuộn. Mỗi tab có thư mục, lịch sử, cách sắp xếp và bộ lọc riêng. Lần mở sau khôi phục các tab cũ. Kéo tệp tới mép dải tab thì dải tự cuộn.
-
-- Gõ chữ trong danh sách để lọc ngay, gõ không dấu cũng khớp (`tang 2` ra `Tầng 2.dwg`). Thanh trạng thái ghi số mục khớp trên tổng số.
-- Tên có số xếp theo giá trị: Tầng 2 đứng trước Tầng 10.
-- Ctrl+Shift+F tìm trong mọi thư mục con. Kết quả hiện dần trong lúc tìm, tối đa 5.000 mục. Bấm chuột phải để mở thư mục chứa tệp.
-- Ctrl+\ hiện hai thư mục cạnh nhau. Bấm vào khung nào thì đường dẫn, bộ lọc, xem trước và phím tắt theo khung đó. Mở lại ứng dụng thì vẫn còn hai khung. Mục chọn ở khung không dùng chỉ còn viền. Khung hẹp giữ cột Sửa lúc và bỏ cột Kích thước. Cửa sổ hẹp chỉ hiện khung đang dùng.
-- Ctrl+Shift+2 đổi giữa danh sách và lưới ảnh: hình của bản vẽ DWG, trang đầu PDF, ảnh, Word và video, cỡ vừa đủ để nhận ra tệp. Tên dài bỏ phần giữa để còn thấy số tầng và đuôi tệp. Ảnh nào cuộn tới mới đọc.
-- Alt+P mở khung xem trước: ảnh, bản vẽ DWG, trang đầu PDF kèm khổ giấy, 60 dòng đầu của trang tính Excel đang mở sẵn, video, văn bản, và thông tin tệp. PDF và Excel không cần cài Acrobat hay Office. Các loại khác lấy hình từ bộ tạo ảnh thu nhỏ của Windows, máy chưa có thì chỉ hiện thông tin. Tệp còn nằm trên OneDrive không bị tải về để xem trước.
-- Kéo tệp bằng chuột vào thư mục, tab hoặc thanh bên, cả từ và sang File Explorer. Cùng ổ đĩa thì chuyển, khác ổ thì chép. Giữ Ctrl để chép, giữ Shift để chuyển. Dừng chuột trên một tab thì tab đó mở ra. Chuyển nhầm thì bấm Hoàn tác, trừ khi nơi đến đã có tệp trùng tên. Đang xem kết quả tìm sâu thì chỉ thả được lên một thư mục.
-- Ubuntu và các bản Linux khác của WSL nằm cạnh các ổ đĩa. Xoá tệp trong đó, trên ổ mạng hoặc trên USB là xoá hẳn, vì những nơi đó không có Thùng rác của Windows. Nút xoá và câu báo ở đó ghi **Xoá hẳn**.
-- Chọn nhiều tệp rồi nhấn Enter để mở cùng lúc, tối đa 15 tệp. Thư mục trong số đó mở ở tab nền.
-- Khi đổi tên, nhấn Enter hoặc bấm chuột vào chỗ khác trong cửa sổ là ghi, Esc là bỏ. Dùng phím tắt để sang thư mục, tab, trang khác, lọc hay đổi kiểu xem thì tên cũ giữ nguyên. Kéo thanh tiêu đề hoặc sang chương trình khác cũng vậy. Các dòng dịch chỗ thì ô đi theo tệp, tệp ra khỏi khung nhìn thì danh sách tự cuộn tới nó. Tệp bị xoá hoặc chuyển đi thì ô đóng. Ghi xong là tên mới hiện ngay, không chờ đọc lại thư mục.
-- Đường dẫn dài thì các cấp đầu nằm trong nút **…**. Thanh bên tô mục đang mở.
-- Bấm vào thanh đường dẫn để dán đường dẫn. Dán đường dẫn của một tệp thì mở thư mục chứa nó và chọn tệp đó.
-- Chép, chuyển và xoá do Windows thực hiện, nên có hộp tiến độ, hỏi khi trùng tên, và xoá luôn vào Thùng rác. Cắt và dán dùng chung clipboard với File Explorer. Đóng ứng dụng lúc Windows đang làm dở thì ứng dụng hỏi lại.
-- Tên kết thúc bằng dấu chấm hoặc dấu cách, thường do Linux tạo ra, thì ứng dụng không mở, đổi tên, chép, chuyển hay xoá. Windows bỏ phần đuôi đó nên sẽ làm nhầm sang tệp nằm cạnh.
-- Danh sách tự cập nhật khi thư mục thay đổi. Ổ mạng không báo thay đổi thì nhấn F5.
+- **Tab và khung** lưu thư mục, lịch sử, sắp xếp và lọc riêng. Kéo tab để đổi chỗ, bấm giữa để đóng, lăn để cuộn. Kéo tệp tới mép để cuộn tự động. Ứng dụng khôi phục tab và hai khung khi mở lại. Đường dẫn, lọc, xem trước và phím tắt theo khung đang dùng. Cửa sổ hẹp chỉ hiện khung đó.
+- **Tìm** bằng cách gõ không dấu (`tang 2` khớp `Tầng 2.dwg`). Tên xếp theo giá trị số. Thanh trạng thái hiện số khớp trên tổng. Tìm trong thư mục con trả dần tối đa 5.000 mục. Bấm phải để mở nơi chứa. Nhấn F5 nếu ổ mạng chưa cập nhật.
+- **Xem trước** ảnh, DWG, trang đầu PDF kèm khổ giấy, 60 dòng đầu trang Excel đang mở, video, văn bản và thông tin tệp. PDF và Excel không cần Acrobat hay Office. Loại khác phụ thuộc ảnh thu nhỏ Windows. Không tải tệp OneDrive chỉ để xem trước. Lưới đọc ảnh khi cuộn và rút giữa tên dài.
+- **Mở** tối đa 15 tệp cùng lúc, thư mục mở ở tab nền. Dán đường dẫn tệp lên thanh địa chỉ để chọn trong thư mục chứa. Nút **…** hiện các cấp bị ẩn.
+- **Kéo thả** giữa Explorer, File Explorer, tab, thanh bên và thư mục. Cùng ổ mặc định chuyển, khác ổ chép. Ctrl ép chép, Shift ép chuyển. Giữ trên tab để mở. Khi tìm sâu chỉ thả vào thư mục. Hoàn tác chuyển chỉ khi đích chưa có tệp trùng tên.
+- **Đổi tên** bằng Enter hoặc bấm chỗ khác trong cửa sổ. Esc, chuyển trang, tab, thư mục, kiểu xem, lọc, kéo tiêu đề hoặc đổi ứng dụng giữ tên cũ. Ô nhập theo tệp và đóng nếu tệp bị chuyển hoặc xóa. Windows bỏ dấu chấm và khoảng trắng cuối tên nên ứng dụng chặn thao tác với tên có đuôi này.
+- **Xóa hẳn trên WSL, ổ mạng và USB** vì thiếu Thùng rác Windows. Với ổ hỗ trợ, Windows đưa tệp vào Thùng rác. Windows xử lý tiến độ, trùng tên và clipboard chung với File Explorer. Ứng dụng hỏi trước khi đóng nếu thao tác chưa xong.
 
 | Phím | Việc |
 |---|---|
