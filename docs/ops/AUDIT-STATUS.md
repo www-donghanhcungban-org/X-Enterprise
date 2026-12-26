@@ -1,6 +1,6 @@
 # AUDIT-STATUS — X-MCP
 
-> Cập nhật ngày 2026-12-26 · [Rà thay đổi](AUDIT-REPORT-2026-12-26.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-20.md)
+> Cập nhật ngày 2026-12-27 · [Rà thay đổi](AUDIT-REPORT-2026-12-27.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-26.md)
 
 ## Nhóm
 
@@ -24,6 +24,11 @@
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
+| AUD-DATA-012 | 🟠 | mở | Dừng xuất phim có thể để lại bản sao dở | đo được: mock thoát tiến trình sau copy ở bloodshot.py:89 không chạy cleanup | `.venv/Scripts/python.exe -m unittest launcher.test_bloodshot` | #162 |
+| AUD-A11Y-001 | 🟠 | mở | Cảnh báo xuất phim thay mất Hoàn tác và biến mất | suy luận: StudioViewModel.cs:741 thay toast hiện tại, MainViewModel.cs:727–743 | `python scripts/test_desktop.py` | #162 |
+| AUD-XFEAT-010 | 🟢 | mở | Mở từ Studio hoặc X-Launch khi đủ 50 tab đổi tab cũ | suy luận: MainViewModel.cs:86–88 vẫn chuyển trang sau khi FilesViewModel.cs:722 từ chối | `python scripts/test_desktop.py` | #162 |
+| AUD-PERF-002 | 🟢 | mở | Thiếu WSL vẫn chép cả MP4 | đo được: mock copyfile chạy một lần trước executable báo lỗi | `.venv/Scripts/python.exe -m unittest launcher.test_bloodshot` | #162 |
+| AUD-CODE-014 | 🟢 | mở | Chấp nhận PNG bị cắt | đo được: test_bloodshot.py tạo ảnh chỉ có 8 byte chữ ký vẫn được nhận | `.venv/Scripts/python.exe -m unittest launcher.test_bloodshot` | #162 |
 | AUD-DATA-011 | 🟠 | đã sửa | Khóa cũ sau 7 ngày vẫn chặn ghi khi kho ít hoạt động | đo được: sau 8 ngày vẫn trả ID 1, nội dung mới bị từ chối | `.venv/Scripts/python.exe -m unittest tests.test_idempotency.RetentionTest` | D-042, 8de40d3 |
 | AUD-DOC-001 | 🟠 | đã sửa | Chạy lại setup không thu hồi quyền ghi CAD như người đọc có thể hiểu | đo được: setup_client.py:148–149,171 giữ cad_write=1 khi chạy lại không cờ | `.venv/Scripts/python.exe scripts/check_links.py internal` và đối chiếu README với tests/test_setup_client.py:86–94 | D-042, c1bafd9 |
 | AUD-XFEAT-008 | 🟢 | đã sửa | Hướng dẫn thiếu điều kiện giữ nguyên tên trường khi thử lại | đo được: đổi cmd thành check_name với cùng khóa trả IdempotencyError | `.venv/Scripts/python.exe -m unittest tests.test_idempotency.RetentionTest` và rà README | D-042, c1bafd9 |
