@@ -7,11 +7,14 @@ import tempfile
 import threading
 import unittest
 from datetime import UTC, datetime, timedelta
+from functools import cached_property
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 from xmcp import claims, handoff, idempotency, messages
 from xmcp.auth import issue_agent
+from xmcp.repo_reader import GitState, ProgressInfo, RepoSnapshot
 from xmcp.repos import add_repo
 from xmcp.store import Store
 
@@ -33,6 +36,68 @@ def _count(store: Store, table: str) -> int:
     return int(store.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])  # noqa: S608 - tên bảng là hằng trong test
 
 
+class RetentionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.store = Store.open(":memory:")
+        self.addCleanup(self.store.close)
+        self.sender = issue_agent(self.store, "a", "claude-code")[0].id
+        issue_agent(self.store, "b", "codex")
+
+    def send(self, when: datetime, body: str = "tin") -> int:
+        return messages.send(self.store, self.sender, to=["b"], body=body, idempotency_key=KEY, now=when)
+
+    def test_expiry_without_intervening_write(self) -> None:
+        first = self.send(T0)
+        expiry = T0 + timedelta(days=idempotency.RETENTION_DAYS)
+        before = expiry - timedelta(seconds=1)
+        self.assertEqual(first, self.send(before))
+        with self.assertRaises(idempotency.IdempotencyError):
+            self.send(before, "khác")
+        second = self.send(expiry)
+        self.assertNotEqual(first, second)
+        self.assertEqual(second, self.send(expiry))
+        self.assertEqual(_count(self.store, "message"), 2)
+        self.assertEqual(_count(self.store, "idempotency"), 1)
+
+    def test_expired_key_allows_new_content(self) -> None:
+        first = self.send(T0)
+        later = T0 + timedelta(days=idempotency.RETENTION_DAYS + 1)
+        self.assertNotEqual(first, self.send(later, "mới"))
+
+    def claim(self, when: datetime, key: str | None) -> int:
+        return claims.acquire(
+            self.store, self.sender, "own/x", path_globs=["src/**"], idempotency_key=key, now=when
+        ).id
+
+    def handoff_id(self, when: datetime, key: str | None) -> int:
+        snap = RepoSnapshot("/x", ProgressInfo(False), GitState(True))
+        return handoff.write(
+            self.store, self.sender, "own/x", Path("/x"), FIELDS, current=snap, idempotency_key=key, now=when
+        )
+
+    def test_claim_expiry(self) -> None:
+        add_repo(self.store, "own/x", "/x")
+        first = self.claim(T0, KEY)
+        self.assertEqual(first, self.claim(T0, KEY))
+        later = T0 + timedelta(days=idempotency.RETENTION_DAYS + 1)
+        self.assertNotEqual(first, self.claim(later, KEY))
+
+    def test_handoff_expiry(self) -> None:
+        add_repo(self.store, "own/x", "/x")
+        first = self.handoff_id(T0, KEY)
+        self.assertEqual(first, self.handoff_id(T0, KEY))
+        later = T0 + timedelta(days=idempotency.RETENTION_DAYS + 1)
+        self.assertNotEqual(first, self.handoff_id(later, KEY))
+
+    def test_unkeyed_writes_skip_fingerprint(self) -> None:
+        add_repo(self.store, "own/x", "/x")
+        with patch.object(idempotency, "fingerprint", wraps=idempotency.fingerprint) as digest:
+            self.claim(T0, None)
+            self.handoff_id(T0, None)
+            messages.send(self.store, self.sender, to=["b"], body="tin", now=T0)
+            digest.assert_not_called()
+
+
 class IdempotencyTest(unittest.TestCase):
     def setUp(self) -> None:
         self.store = Store.open(":memory:")
@@ -40,13 +105,18 @@ class IdempotencyTest(unittest.TestCase):
         self.a = issue_agent(self.store, "a", "claude-code")[0].id
         self.b = issue_agent(self.store, "b", "codex")[0].id
         add_repo(self.store, "own/x", "/x")
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
-        _git(self.root, "init", "-q", "-b", "main")
-        (self.root / "a.txt").write_text("x", encoding="utf-8")
-        _git(self.root, "add", "a.txt")
-        _git(self.root, "commit", "-q", "-m", "a")
+
+    @cached_property
+    def root(self) -> Path:
+        # Chỉ các bài bàn giao mới cần tạo repo Git thật.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        _git(root, "init", "-q", "-b", "main")
+        (root / "a.txt").write_text("x", encoding="utf-8")
+        _git(root, "add", "a.txt")
+        _git(root, "commit", "-q", "-m", "a")
+        return root
 
     def test_send_twice_creates_one_message_with_same_result(self) -> None:
         first = messages.send(self.store, self.a, to=["b"], body="xin chào", idempotency_key=KEY, now=T0)

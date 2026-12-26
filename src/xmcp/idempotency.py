@@ -41,13 +41,18 @@ def fingerprint(payload: dict[str, Any]) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def lookup(store: Store, agent_id: int, tool: str, key: str, fp: str) -> str | None:
+def _cutoff(moment: datetime) -> str:
+    return (moment.astimezone(UTC) - timedelta(days=RETENTION_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def lookup(store: Store, agent_id: int, tool: str, key: str, fp: str, moment: datetime) -> str | None:
     """Gọi TRONG transaction. Trả kết quả đã lưu nếu khoá đã dùng với đúng nội dung này, `None` nếu chưa dùng."""
     row = store.conn.execute(
-        "SELECT fingerprint, result FROM idempotency WHERE agent_id = ? AND tool = ? AND key = ?",
+        "SELECT fingerprint, result, created_at FROM idempotency WHERE agent_id = ? AND tool = ? AND key = ?",
         (agent_id, tool, key),
     ).fetchone()
-    if row is None:
+    # Kho ít ghi có thể chưa dọn khóa cũ. Kiểm hạn trước khi so nội dung.
+    if row is None or row["created_at"] <= _cutoff(moment):
         return None
     if row["fingerprint"] != fp:
         raise IdempotencyError("idempotency_key này đã dùng cho một yêu cầu khác; hãy sinh khoá mới")
@@ -59,8 +64,7 @@ def remember(
 ) -> None:
     """Gọi TRONG cùng transaction với thao tác ghi, sau khi thao tác đã thành công."""
     stamp = moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    cutoff = (moment.astimezone(UTC) - timedelta(days=RETENTION_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    store.conn.execute("DELETE FROM idempotency WHERE created_at < ?", (cutoff,))
+    store.conn.execute("DELETE FROM idempotency WHERE created_at <= ?", (_cutoff(moment),))
     store.conn.execute(
         "INSERT INTO idempotency(agent_id, tool, key, fingerprint, result, created_at) VALUES (?, ?, ?, ?, ?, ?)",
         (agent_id, tool, key, fp, result, stamp),

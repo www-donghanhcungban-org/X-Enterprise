@@ -281,3 +281,10 @@
 - Chọn: Thêm check_name, giữ cmd cũ
 - Lý do (tiêu chí chất lượng cuối): Tên bài kiểm và mã thoát đủ cho bàn giao, không thay đổi hook
 - Đường lùi: Bỏ trường nhập mới, giữ định dạng lưu cũ
+
+### D-042 · 2026-12-26T12:02:01+00:00 · Audit 26-12: sửa hạn khóa và hướng dẫn cấp quyền?
+
+- Phương án: (1) Kiểm hạn khi tra trong giao dịch, giữ payload gốc và sửa tài liệu · (2) Chỉ dọn khi ghi khóa khác
+- Chọn: Kiểm hạn khi tra trong giao dịch, giữ payload gốc và sửa tài liệu
+- Lý do (tiêu chí chất lượng cuối): Khóa hết hạn phải dùng lại được kể cả khi kho ít hoạt động. Giữ tương thích dữ liệu.
+- Đường lùi: Hoàn tác thay đổi tra khóa và tài liệu, không đổi schema

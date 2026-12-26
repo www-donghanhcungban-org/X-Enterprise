@@ -138,10 +138,11 @@ def acquire(
     if worktree is not None and not inputs.is_line(worktree, inputs.MAX_PATH):
         raise ClaimError("worktree phải là đường dẫn một dòng, không rỗng")
     key = idempotency.check_key(idempotency_key)
-    fp = idempotency.fingerprint(
-        {"repo": repo_slug, "globs": globs, "task_ref": task_ref, "branch": branch, "worktree": worktree,
-         "exclusive": exclusive, "ttl_minutes": ttl_minutes}
-    )  # fmt: skip
+    if key is not None:
+        fp = idempotency.fingerprint(
+            {"repo": repo_slug, "globs": globs, "task_ref": task_ref, "branch": branch, "worktree": worktree,
+             "exclusive": exclusive, "ttl_minutes": ttl_minutes}
+        )  # fmt: skip
     with store.transaction():
         repo = store.conn.execute("SELECT id FROM repo WHERE slug = ?", (repo_slug,)).fetchone()
         if repo is None:
@@ -150,7 +151,7 @@ def acquire(
         if me is None:
             raise ClaimError("AI không tồn tại")
         if key is not None:
-            earlier = idempotency.lookup(store, agent_id, "claim_acquire", key, fp)
+            earlier = idempotency.lookup(store, agent_id, "claim_acquire", key, fp, moment)
             if earlier is not None:
                 old = store.conn.execute("SELECT * FROM claim WHERE id = ?", (int(earlier),)).fetchone()
                 if old["released_at"] is not None or old["expires_at"] <= _stamp(moment):

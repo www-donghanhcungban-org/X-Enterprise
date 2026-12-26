@@ -74,10 +74,11 @@ def send(
     moment = now or datetime.now(UTC)
     body = unicodedata.normalize("NFC", body)  # chuẩn hoá ở biên trước khi lưu (BASE-DATA-002)
     key = idempotency.check_key(idempotency_key)
-    fp = idempotency.fingerprint(
-        {"to": to, "body": body, "kind": kind, "repo": repo, "task_ref": task_ref, "importance": importance,
-         "reply_to": reply_to}
-    )  # fmt: skip
+    if key is not None:
+        fp = idempotency.fingerprint(
+            {"to": to, "body": body, "kind": kind, "repo": repo, "task_ref": task_ref, "importance": importance,
+             "reply_to": reply_to}
+        )  # fmt: skip
     if kind not in KINDS:
         raise MessageError(f"kind phải là một trong {KINDS}")
     if not body.strip():
@@ -96,7 +97,7 @@ def send(
         if sender is None:
             raise MessageError("người gửi không tồn tại")
         if key is not None:
-            earlier = idempotency.lookup(store, from_agent, "msg_send", key, fp)
+            earlier = idempotency.lookup(store, from_agent, "msg_send", key, fp, moment)
             if earlier is not None:
                 return int(earlier)
         since = _stamp(moment - RATE_WINDOW)
