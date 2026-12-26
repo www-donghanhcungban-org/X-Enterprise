@@ -127,7 +127,7 @@ Hỏi từng câu độc lập về một dự án trong `workspaces/projects`. 
 
 ## Trang Studio
 
-Trong **Video**, bật **Tạo dự án phim Bloodshot** trước khi dựng để lưu thêm dự án một clip và bảng hình. Công tắc mặc định tắt và ghi nhớ lựa chọn trên máy. Chọn **Xem dự án Bloodshot trong Tệp** ở kết quả để tìm `film.json`. Nếu thiếu Bloodshot, MP4 vẫn được lưu và bạn có thể [xuất lại riêng](../launcher/README.md) mà không cần dựng lại.
+Trong **Video**, bật **Tạo dự án phim Bloodshot** để lưu thêm dự án một clip và bảng hình. Công tắc mặc định tắt và ghi nhớ lựa chọn trên máy. Khi Studio báo **Đã lưu MP4**, bạn có thể dừng xuất phim mà vẫn giữ video. Nếu xuất lỗi, sửa theo cảnh báo cạnh video rồi chọn **Thử xuất lại**. Studio dùng lại MP4, bỏ qua bước đọc và dựng. Chọn **Xem dự án Bloodshot trong Tệp** để tìm `film.json`. Bạn cũng có thể [xuất MP4 có sẵn bằng dòng lệnh](../launcher/README.md).
 
 Cần [cài giọng đọc](../launcher/README.md#giọng-đọc-và-video-hướng-dẫn) một lần. Ứng dụng phải nằm trong thư mục X-Enterprise, vì nó gọi bộ máy ở `launcher/` bằng `.venv` của dự án.
 

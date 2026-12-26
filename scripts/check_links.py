@@ -61,12 +61,15 @@ def dead_external(text: str, probe: Callable[[str], bool]) -> list[str]:
     return sorted({t for t in links(text) if urlsplit(t).scheme in ("http", "https") and not probe(t)})
 
 
-def probe(url: str) -> bool:
-    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "link-check"})  # noqa: S310 - http(s) đã lọc
+def probe(url: str, *, method: str = "HEAD") -> bool:
+    request = urllib.request.Request(url, method=method, headers={"User-Agent": "link-check"})  # noqa: S310 - http(s) đã lọc
     try:
         with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310 - URL http(s) do mã dựng, không nhận file:
             return bool(response.status < 400)
     except urllib.error.HTTPError as exc:
+        exc.close()
+        if exc.code == 404 and method == "HEAD":
+            return probe(url, method="GET")  # Chỉ đọc trạng thái, không tải nội dung.
         return exc.code in (
             401,
             403,

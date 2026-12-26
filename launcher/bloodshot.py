@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -35,9 +36,7 @@ def executable(folder: Path) -> list[str]:
     return [str(Path.home() / ".local/bin/bloodshot")]
 
 
-def export(folder: Path) -> None:
-    cli = executable(folder)
-
+def export(folder: Path, cli: list[str]) -> None:
     def project(*args: str) -> dict[str, Any]:
         data = json.loads(run(folder, [*cli, "project", *args]))
         if not isinstance(data, dict) or data.get("ok") is not True:
@@ -75,23 +74,39 @@ def export(folder: Path) -> None:
         ],
     )
     with (folder / "sheet.png").open("rb") as image:
-        if image.read(8) != b"\x89PNG\r\n\x1a\n":
+        header = image.read(24)
+        if len(header) != 24 or not header.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
             raise VoiceError("Bloodshot không tạo được bảng hình PNG.")
+        image.seek(-12, os.SEEK_END)
+        if image.read() != b"\x00\x00\x00\x00IEND\xaeB\x60\x82":
+            raise VoiceError("Bảng hình PNG chưa được ghi xong.")
 
 
 def package(video: Path) -> dict[str, str]:
     if video.suffix.lower() != ".mp4" or not video.is_file():
         raise VoiceError("Chọn một video .mp4 có sẵn.")
     try:
-        # Keep paths relative inside a fresh directory. Never overwrite an edited project.
-        folder = Path(tempfile.mkdtemp(prefix="bloodshot-", dir=video.absolute().parent))
-        try:
+        parent = video.absolute().parent
+        cli = executable(parent)
+        run(parent, [*cli, "version"])
+        # Desktop owns the outer directory even when the process is forcibly stopped.
+        stage = Path(os.environ.get("XE_FILM_TEMP") or parent)
+        if stage != parent:
+            stage.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".xe-film-", dir=stage) as work:
+            folder = Path(tempfile.mkdtemp(prefix="bloodshot-", dir=work))
             shutil.copyfile(video, folder / "video.mp4")
-            export(folder)
-            return {"project": str(folder / "film.json"), "sheet": str(folder / "sheet.png")}
-        except Exception:
-            shutil.rmtree(folder, ignore_errors=True)
-            raise
+            export(folder, cli)
+            # WSL can hold the working directory briefly after the CLI has exited.
+            for attempt in range(41):
+                try:
+                    final = folder.rename(parent / folder.name)
+                    break
+                except OSError as error:
+                    if getattr(error, "winerror", None) != 32 or attempt == 40:
+                        raise
+                    time.sleep(0.05)
+        return {"project": str(final / "film.json"), "sheet": str(final / "sheet.png")}
     except subprocess.TimeoutExpired:
         raise VoiceError("Bloodshot quá hạn 5 phút ở một bước xuất.") from None
     except OSError as error:

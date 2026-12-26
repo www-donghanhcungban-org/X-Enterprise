@@ -317,7 +317,12 @@ def build(
     if bloodshot:
         from launcher.bloodshot import package
 
-        yield {"progress": 0.95, "note": "Đã lưu MP4. Đang tạo dự án phim Bloodshot…"}
+        yield {
+            "progress": 0.95,
+            "indeterminate": True,
+            "saved": result.copy(),
+            "note": "Đã lưu MP4. Đang tạo dự án phim Bloodshot…",
+        }
         try:
             result.update(package(out))
         except VoiceError as error:

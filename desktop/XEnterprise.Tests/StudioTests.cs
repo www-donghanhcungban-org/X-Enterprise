@@ -163,19 +163,29 @@ public class StudioTests
         Directory.CreateDirectory(Path.Combine(home, "launcher"));
         File.WriteAllText(Path.Combine(home, "launcher", "__init__.py"), "");
         // Như delegate.py mở bridge.py: python của .venv lại mở thêm một python thật.
-        File.WriteAllText(Path.Combine(home, "launcher", "cay.py"), """
+        File.WriteAllText(Path.Combine(home, "launcher", "tutorial.py"), """
             import json, os, subprocess, sys, time
+            from pathlib import Path
+            work = Path(os.environ["XE_FILM_TEMP"])
+            work.mkdir()
+            (work / "video.mp4").write_bytes(b"partial")
             leaf = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
             child = subprocess.Popen([sys.executable, "-I", "-c", leaf], stdout=subprocess.PIPE)
-            print(json.dumps({"pids": [os.getpid(), child.pid, int(child.stdout.readline())]}), flush=True)
+            print(json.dumps({"work": str(work), "pids": [os.getpid(), child.pid, int(child.stdout.readline())]}), flush=True)
             time.sleep(60)
             """);
         Process[] family = [];
         try
         {
             using var stop = new CancellationTokenSource();
-            await using var run = new LocalStudio { Home = home, BeforeGrouping = () => Thread.Sleep(late) }.RunAsync("cay", [], null, stop.Token).GetAsyncEnumerator(CancellationToken.None);
+            string video = Path.Combine(home, "bài.mp4");
+            File.WriteAllText(video, "original");
+            string[] args = late == 0 ? ["bloodshot", video] : ["build", "lesson", "--out", video, "--bloodshot"];
+            await using var run = new LocalStudio { Home = home, BeforeGrouping = () => Thread.Sleep(late) }.RunAsync("tutorial", args, null, stop.Token).GetAsyncEnumerator(CancellationToken.None);
             Assert.True(await run.MoveNextAsync());
+            string work = run.Current.GetProperty("work").GetString()!;
+            Assert.Equal(home, Path.GetDirectoryName(work));
+            Assert.True(File.Exists(Path.Combine(work, "video.mp4")));
             family = [.. run.Current.GetProperty("pids").EnumerateArray().Select(id => Process.GetProcessById(id.GetInt32()))];
             // Mở handle ngay, để số hiệu dùng lại cho chương trình khác không đánh lừa bài kiểm.
             Assert.All(family, one => Assert.False(one.SafeHandle.IsInvalid || one.HasExited));
@@ -183,6 +193,9 @@ public class StudioTests
             stop.Cancel();
             await Assert.ThrowsAnyAsync<Exception>(() => next);
             Assert.All(family, one => Assert.True(one.WaitForExit(5000), "Tiến trình thứ " + Array.IndexOf(family, one) + " còn sống"));
+            for (int i = 0; i < 100 && Directory.Exists(work); i++) await Task.Delay(50, TestContext.Current.CancellationToken);
+            Assert.False(Directory.Exists(work));
+            Assert.Equal("original", File.ReadAllText(video));
         }
         finally
         {
@@ -292,7 +305,7 @@ public class StudioTests
         await Host.Until(() => studio.PictureNote.StartsWith("Chưa thấy X-Studio", StringComparison.Ordinal));
         Assert.Null(studio.Picture);
         host.Studio.PreviewProblem = null;
-        studio.PickKind(studio.Kinds[2]);
+        studio.PickKind(studio.Kinds.Single(kind => kind.IsPicked));
         await Host.Until(() => studio.Picture is not null);
     }, host => host.Studio.PreviewProblem = "Chưa thấy X-Studio ở C:/X-Studio.");
 
@@ -590,6 +603,9 @@ public class StudioTests
         Assert.Equal("Đang vẽ khung hình thử…", note.Text);
         // Chọn tiếp trong lúc vẽ: lượt bị huỷ không được tắt dấu hiệu của lượt sau.
         host.Click(Button(host, "Mẹo nhanh"));
+        int previews = host.Studio.Asked.Count(asked => asked[0] == "preview");
+        host.Click(Button(host, "Mẹo nhanh"));
+        Assert.Equal(previews, host.Studio.Asked.Count(asked => asked[0] == "preview"));
         await Task.Delay(30, TestContext.Current.CancellationToken);
         Host.Settle();
         Assert.True(studio.IsDrawing);
@@ -597,6 +613,10 @@ public class StudioTests
         host.Studio.PreviewGate.SetResult();
         await Host.Until(() => !studio.IsDrawing);
         Assert.Equal((1, false), (picture.Opacity, note.IsEffectivelyVisible));
+        host.Click(Button(host, "Mẹo nhanh"));
+        Assert.Equal(previews, host.Studio.Asked.Count(asked => asked[0] == "preview"));
+        studio.Lesson = studio.Lessons[1]; // Cùng thể loại, khác bài.
+        Assert.Equal("C:/bai/meo.json", host.Studio.Asked.Last(asked => asked[0] == "preview")[1]);
     });
 
     [Fact]
@@ -898,6 +918,75 @@ public class StudioTests
         Assert.Equal("Mẹo tìm tệp không cần dấu - giới thiệu.mp4", Path.GetFileName(After(arguments, "--out")));
         host.Studio.End();
         await Host.Until(() => !studio.IsBusy);
+    });
+
+    [Fact]
+    public Task Cancelling_film_keeps_the_saved_video_and_can_retry() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Video);
+        await Host.Until(() => studio.Picture is not null);
+        studio.Bloodshot = true;
+        var building = studio.BuildAsync();
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        string video = After(host.Studio.Jobs[0].Arguments, "--out");
+        File.WriteAllText(video, "original");
+        host.Studio.Say("""{"progress":0.95,"saved":{"duration":61},"indeterminate":true,"note":"Đã lưu MP4"}""");
+        await Host.Until(() => studio.Note == "Đã lưu MP4");
+        Assert.True(studio.IsWaiting);
+        studio.Cancel();
+        await building;
+        Assert.Equal(video, studio.Result?.Path);
+        Assert.Equal("original", File.ReadAllText(video));
+        Assert.Contains("dừng", studio.FilmWarning);
+        var retry = studio.RetryFilmAsync();
+        await Host.Until(() => host.Studio.Jobs.Count == 2);
+        host.Studio.Fail("Thiếu FFmpeg");
+        await retry;
+        Assert.Equal("Thiếu FFmpeg", studio.FilmWarning);
+        Assert.Equal(video, studio.Result?.Path);
+    });
+
+    [Fact]
+    public Task Film_warning_keeps_undo_and_retries_only_the_export() => Run(async (host, studio) =>
+    {
+        studio.Show(StudioSection.Video);
+        await Host.Until(() => studio.Picture is not null);
+        studio.Bloodshot = true;
+        studio.BuildCommand.Execute(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        host.Model.HoldToast("Đã xóa hội thoại", "Hoàn tác", () => { });
+        host.Studio.Say("""{"video":"C:/đã dựng.mp4","warning":"Đã lưu MP4 nhưng chưa tạo được dự án Bloodshot. Thiếu FFmpeg."}""");
+        host.Studio.End();
+        await Host.Until(() => !studio.IsBusy);
+        Assert.True(host.Model.CanTakeBack);
+        host.Model.RunToast();
+        Assert.True(Shows(host, "Thử xuất lại"));
+        await Look(host, "studio-film-warning");
+        var retry = Button(host, "Thử xuất lại");
+        retry.Focus();
+        host.Press(Key.Space);
+        await Host.Until(() => host.Studio.Jobs.Count == 2);
+        Assert.Equal(["bloodshot", "C:/đã dựng.mp4"], host.Studio.Jobs[1].Arguments);
+        host.Studio.Say("""{"project":"C:/phim/film.json","sheet":"C:/phim/sheet.png"}""");
+        host.Studio.End();
+        await Host.Until(() => !studio.IsBusy);
+        Assert.Equal("C:/đã dựng.mp4", studio.Result?.Path);
+        Assert.Equal("C:/phim/film.json", studio.FilmPath);
+        Assert.False(Shows(host, "Thử xuất lại"));
+        await Look(host, "studio-film-ready");
+    });
+
+    [Fact]
+    public Task Full_tabs_do_not_replace_the_current_folder_when_revealing_a_result() => Run((host, studio) =>
+    {
+        var files = host.Model.Files;
+        for (int i = files.Tabs.Count; i < 50; i++) files.NewTab();
+        var current = files.Current;
+        studio.Reveal(new StudioOutput(Path.Combine(host.Studio.Folder, "bai.mp4"), DateTime.Now));
+        Assert.True(host.Model.IsStudio);
+        Assert.Same(current, files.Current);
+        Assert.Contains("50 tab", host.Model.Toast);
+        return Task.CompletedTask;
     });
 
     [Fact]

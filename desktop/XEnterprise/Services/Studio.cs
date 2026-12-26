@@ -100,6 +100,19 @@ public sealed partial class LocalStudio : IStudio
         };
         foreach (string argument in new[] { "-X", "utf8", "-c", Gate, "launcher." + tool, "--json" }.Concat(arguments)) start.ArgumentList.Add(argument);
         start.Environment["TEMP"] = start.Environment["TMP"] = scratch;
+        // Cùng ổ với MP4 để chuyển nguyên thư mục khi đã kiểm xong. Chỉ dọn vùng của lượt này.
+        string? film = null;
+        if (tool == "tutorial" && (arguments switch
+        {
+            ["bloodshot", var path] => path,
+            ["build", ..] when arguments.Contains("--bloodshot") => arguments.SkipWhile(a => a != "--out").Skip(1).FirstOrDefault(),
+            _ => null,
+        }) is { } video)
+        {
+            film = Path.Combine(Path.GetDirectoryName(video)!, ".xe-film-" + Guid.NewGuid().ToString("N"));
+            start.Environment["XE_FILM_TEMP"] = film;
+            Scratches[film] = 0;
+        }
         start.Environment[Venv] = Path.Combine(venv, "Scripts", "python.exe");
         using var process = new Process { StartInfo = start };
         using var job = new ProcessJob();
@@ -151,6 +164,7 @@ public sealed partial class LocalStudio : IStudio
         {
             Kill();
             _ = Task.Run(() => Remove(scratch), CancellationToken.None);
+            if (film is not null) _ = Task.Run(() => Remove(film), CancellationToken.None);
         }
     }
 

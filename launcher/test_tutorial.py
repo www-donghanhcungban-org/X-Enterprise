@@ -164,6 +164,9 @@ class LessonTests(unittest.TestCase):
         self.assertEqual(lines[-1]["project"], "film.json")
         self.assertEqual(lines[-1]["video"], str(video))
         self.assertEqual(lines[-2]["progress"], 0.95)
+        self.assertTrue(lines[-2]["indeterminate"])
+        self.assertEqual(lines[-2]["saved"]["video"], str(video))
+        self.assertNotIn("project", lines[-2]["saved"])
 
     def test_film_failure_keeps_video(self):
         with patch("launcher.bloodshot.package", side_effect=VoiceError("Thiếu FFmpeg")):
