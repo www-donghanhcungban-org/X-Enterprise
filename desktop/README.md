@@ -20,6 +20,14 @@ dotnet publish desktop/XEnterprise -c Release -r win-x64 -o .build/desktop
 
 Tệp chạy là `X-Explorer.exe`, để không trùng tên với `explorer.exe` của Windows. Mỗi lúc chỉ có một cửa sổ, mở lần nữa thì cửa sổ đang có hiện lên. Thêm `--page files`, `chat`, `studio` hoặc `launch` để mở thẳng một trang. Tệp chưa ký số nên SmartScreen có thể cảnh báo. Nếu LM Studio bật xác thực, đặt token vào biến môi trường `LM_API_TOKEN` trước khi mở ứng dụng. Ứng dụng không lưu token.
 
+## Cập nhật ứng dụng
+
+Mở **Cài đặt → Chung → Cập nhật** để tìm và tải bản ổn định mới hơn. Bật **Tự động cập nhật** để thực hiện việc này khi mở ứng dụng. Mặc định tắt. Chọn **Hủy cập nhật** để bỏ lượt hiện tại. Tắt công tắc để ngừng những lần tự động sau.
+
+Khi báo đã kiểm tra bản mới, lưu công việc, đóng AutoCAD và các công cụ AI đang dùng X-MCP rồi thoát Explorer. Bản đã cài chạy trình nâng cấp ngay tại thư mục hiện tại. Bản chạy từ mã nguồn mở trình cài có giao diện. Máy không tự khởi động lại. Nếu thoát khi còn tải, lần sau hãy kiểm tra lại.
+
+Ứng dụng chỉ hỏi GitHub Releases của dự án, không gửi tệp hay nội dung trò chuyện. Ứng dụng kiểm tra kích thước và SHA-256 do GitHub cung cấp trước khi lưu và kiểm tra lại SHA-256 trước khi chạy. Bộ cài chưa ký số. Với bản 0.5.0 trở về trước, hãy cài thủ công bản có tính năng cập nhật trước.
+
 ## Trang Tệp
 
 - **Tab và khung** lưu thư mục, lịch sử, sắp xếp và lọc riêng. Kéo tab để đổi chỗ, bấm giữa để đóng, lăn để cuộn. Kéo tệp tới mép để cuộn tự động. Ứng dụng khôi phục tab và hai khung khi mở lại. Đường dẫn, lọc, xem trước và phím tắt theo khung đang dùng. Cửa sổ hẹp chỉ hiện khung đó.

@@ -4,6 +4,7 @@
     <OutputType>WinExe</OutputType>
     <!-- Không đặt là Explorer.exe: trùng tên tiến trình của Windows, dễ bị chặn vì giống mã giả mạo. -->
     <AssemblyName>X-Explorer</AssemblyName>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../VERSION').Trim())</Version>
     <Product>Explorer</Product>
     <AssemblyTitle>Explorer</AssemblyTitle>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

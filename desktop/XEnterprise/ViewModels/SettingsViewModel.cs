@@ -21,6 +21,18 @@ public sealed class SettingsViewModel : ObservableObject
     }
 
     public event Action? Changed;
+    public UpdatesViewModel Updates { get; init; } = new();
+    public bool AutoUpdate
+    {
+        get => settings.AutoUpdate;
+        set
+        {
+            if (value == AutoUpdate) return;
+            Set(AutoUpdate, value, v => settings.AutoUpdate = v);
+            if (value) _ = Updates.UpdateAsync();
+            else Updates.Cancel();
+        }
+    }
     public event Action? ServerChanged;
     public event Action<ThemeChoice>? ThemeChanged;
 

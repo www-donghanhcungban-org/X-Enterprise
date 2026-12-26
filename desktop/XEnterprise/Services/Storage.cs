@@ -65,6 +65,7 @@ public sealed class Settings
     public double TextSize { get; set; } = 15;
     public string Instructions { get; set; } = "";
     public bool SaveHistory { get; set; } = true;
+    public bool AutoUpdate { get; set; }
     public TypingMode Typing { get; set; } = TypingMode.Auto;
     public bool Vietnamese { get; set; } = true;
     public bool AutoCorrect { get; set; } = true;

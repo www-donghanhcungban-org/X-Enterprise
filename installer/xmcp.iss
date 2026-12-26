@@ -120,8 +120,16 @@ begin
 end;
 
 function InitializeSetup: Boolean;
+var
+  WaitCount: Integer;
 begin
   Result := True;
+  if TouchSystem and (ExpandConstant('{param:WAITFOREXIT|0}') = '1') then
+    for WaitCount := 1 to 20 do
+    begin
+      if not Running('X-Explorer.exe') then break;
+      Sleep(500);
+    end;
   if TouchSystem and Running('acad.exe') then
   begin
     MsgBox('Hãy đóng AutoCAD trước khi cài add-in, rồi chạy lại bộ cài.', mbError, MB_OK);

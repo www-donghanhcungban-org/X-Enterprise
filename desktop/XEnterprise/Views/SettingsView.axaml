@@ -47,6 +47,15 @@
                   <ComboBoxItem Content="Theo Windows" />
                 </ComboBox>
               </c:Option>
+              <c:Option Title="Tự động cập nhật" Note="Khi mở ứng dụng, tải bản ổn định mới từ GitHub. Cài khi bạn thoát.">
+                <ToggleSwitch IsChecked="{Binding AutoUpdate}" AutomationProperties.Name="Tự động cập nhật" />
+              </c:Option>
+              <c:Option Title="{Binding Updates.VersionLabel}" Note="{Binding Updates.Status}" AutomationProperties.LiveSetting="Polite">
+                <StackPanel>
+                  <Button Classes="pill" Content="Cập nhật" Command="{Binding Updates.UpdateCommand}" IsVisible="{Binding !Updates.CanCancel}" />
+                  <Button Classes="pill" Content="Hủy cập nhật" Command="{Binding Updates.CancelCommand}" IsVisible="{Binding Updates.CanCancel}" />
+                </StackPanel>
+              </c:Option>
             </StackPanel>
             <StackPanel>
               <TextBlock Classes="section" Text="Gõ tiếng Việt" />

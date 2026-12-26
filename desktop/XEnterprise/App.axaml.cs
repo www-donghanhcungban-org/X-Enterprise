@@ -25,9 +25,20 @@ public sealed class App : Application
             var window = new MainWindow { DataContext = model };
             desktop.MainWindow = window;
             var closing = new CancellationTokenSource();
+            if (model.Options.AutoUpdate) _ = model.Options.Updates.UpdateAsync();
+            window.Closing += (_, e) =>
+            {
+                if (e.CloseReason == Avalonia.Controls.WindowCloseReason.OSShutdown) model.Options.Updates.Cancel();
+            };
             _ = SingleWindow.ListenAsync(SingleWindow.Name, page => { model.ShowPage(page); SingleWindow.Raise(window); }, closing.Token);
             window.Opened += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => SingleWindow.Opened(SingleWindow.Name), Avalonia.Threading.DispatcherPriority.Background);
-            desktop.Exit += (_, _) => { closing.Cancel(); model.Shutdown(); client.Dispose(); };
+            desktop.Exit += (_, _) =>
+            {
+                closing.Cancel();
+                model.Shutdown();
+                client.Dispose();
+                model.Options.Updates.InstallOnExit();
+            };
         }
         base.OnFrameworkInitializationCompleted();
     }

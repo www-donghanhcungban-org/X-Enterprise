@@ -6,6 +6,7 @@
 
 ### Added
 
+- **Cài đặt → Chung** có nút **Cập nhật** và tùy chọn **Tự động cập nhật**. Ứng dụng kiểm tra SHA-256 của bộ cài Windows trước khi mở lúc thoát.
 - Studio có tùy chọn xuất thêm dự án Bloodshot một clip và bảng hình sau khi dựng. Mặc định tắt. Trên Windows, tính năng này cần môi trường Studio của dự án và Bloodshot trong WSL Ubuntu. Khi xuất lỗi hoặc dừng sau bước lưu MP4, chọn **Thử xuất lại** để dùng video vừa lưu.
 
 ### Fixed
