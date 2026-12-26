@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
+### Added
+
+- Studio có tùy chọn xuất thêm dự án Bloodshot một clip và bảng hình sau khi dựng. Mặc định tắt. Trên Windows, tính năng này cần môi trường Studio của dự án và Bloodshot trong WSL Ubuntu. Khi xuất lỗi hoặc dừng sau bước lưu MP4, chọn **Thử xuất lại** để dùng video vừa lưu.
+
+### Fixed
+
+- Studio giữ cảnh báo bên cạnh kết quả, bảo toàn Hoàn tác và tránh vẽ lại khi chọn lại cùng thể loại. Khi đã mở 50 tab, việc xem kết quả trong Tệp giữ nguyên tab hiện tại.
+- Hub áp dụng hạn bảy ngày cho khóa chống xử lý trùng ngay cả khi không có lượt ghi xen giữa. Bàn giao kiểm tra bằng chứng theo tên bài kiểm.
+- Bộ máy giọng đọc chuyển sang CPU khi PyTorch không dùng được CUDA.
+
+### Security
+
+- Nâng PyTorch trong môi trường giọng đọc lên 2.16.0+cu132, giới hạn nguồn tải gói CUDA và kiểm tra nguồn trong tệp khóa.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added
