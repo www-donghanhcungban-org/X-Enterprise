@@ -37,6 +37,7 @@ addin/**/bin/
 addin/**/obj/
 desktop/**/bin/
 desktop/**/obj/
+.xt-compose.lock
 
 # Video hướng dẫn đã dựng (trang Studio), không đưa vào git
 /[Vv]ideo/
