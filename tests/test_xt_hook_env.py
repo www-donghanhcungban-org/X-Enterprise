@@ -1,0 +1,48 @@
+"""Các bài kiểm Git phải tự tìm kho tạm khi chạy từ hook của worktree."""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+class HookEnvironmentTest(unittest.TestCase):
+    def test_git_in_test_process_uses_its_own_index(self) -> None:
+        git = shutil.which("git")
+        assert git
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "inner"
+            env = os.environ.copy()
+            for key in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+                env.pop(key, None)
+            subprocess.run([git, "init", "-q", str(repo)], env=env, check=True)  # noqa: S603 - repo tạm
+            parent = Path(tmp) / "outer"
+            env.update(
+                GIT_DIR=str(parent / ".git/worktrees/linked"),
+                GIT_COMMON_DIR=str(parent / ".git"),
+                GIT_WORK_TREE=str(parent),
+                GIT_INDEX_FILE=str(parent / "index"),
+            )
+            result = subprocess.run(  # noqa: S603 - chỉ đọc đường dẫn index của repo tạm
+                [
+                    sys.executable,
+                    "-c",
+                    "import tests, subprocess, sys; sys.exit(subprocess.call(sys.argv[1:]))",
+                    git,
+                    "-C",
+                    str(repo),
+                    "rev-parse",
+                    "--path-format=absolute",
+                    "--git-path",
+                    "index",
+                ],
+                cwd=Path(__file__).resolve().parents[1],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(Path(result.stdout.strip()).resolve(), (repo / ".git/index").resolve())
