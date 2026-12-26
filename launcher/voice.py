@@ -486,20 +486,28 @@ def worker(task: str, device: str, jobs: list[dict[str, Any]]) -> Iterator[dict[
 def perform(
     task: str, jobs: list[dict[str, Any]], device: str = "auto", need: int = NEED_VRAM
 ) -> Iterator[dict[str, Any]]:
-    """Run jobs on the best device. A GPU that fills up midway hands the rest to the CPU."""
+    """Auto mode falls back to CPU if CUDA is unavailable or runs out of memory."""
     chosen, reason = choose(device, need)
     yield {"device": chosen, "reason": reason}
     left = list(jobs)
     try:
         for line in worker(task, chosen, left):
+            if line.get("cuda_unavailable"):
+                why = "PyTorch không dùng được CUDA. Kiểm tra driver NVIDIA."
+                if device == "gpu" or chosen != "gpu":
+                    raise VoiceError(why)
+                break
             if "id" in line:
                 left = [job for job in left if job["id"] != line["id"]]
             yield line
+        else:
+            return
     except VoiceError as problem:
         if chosen != "gpu" or device == "gpu" or "out of memory" not in str(problem).lower():
             raise
-        yield {"device": "cpu", "reason": "GPU hết bộ nhớ giữa chừng. Làm tiếp bằng CPU."}
-        yield from worker(task, "cpu", left)
+        why = "GPU hết bộ nhớ giữa chừng."
+    yield {"device": "cpu", "reason": why + " Làm tiếp bằng CPU."}
+    yield from worker(task, "cpu", left)
 
 
 def speak(jobs: list[dict[str, Any]], device: str = "auto") -> Iterator[dict[str, Any]]:

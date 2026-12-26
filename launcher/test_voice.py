@@ -41,6 +41,31 @@ class SentenceTests(unittest.TestCase):
 
 
 class DeviceTests(unittest.TestCase):
+    def test_unavailable_cuda_before_loading_models(self):
+        torch = MagicMock()
+        torch.cuda.is_available.return_value = False
+        with patch.dict(sys.modules, {"torch": torch}), patch.object(voice_worker, "reader") as reader:
+            self.assertEqual(
+                list(voice_worker.run({"device": "gpu", "task": "read", "jobs": []})),
+                [{"cuda_unavailable": True}],
+            )
+            reader.assert_not_called()
+
+    def test_auto_retries_on_cpu_when_driver_cannot_load_cuda(self):
+        jobs = [{"id": "1"}]
+        for task in ("read", "listen"):
+            with self.subTest(task=task), patch.object(voice, "free_vram", return_value=6000):
+                with patch.object(
+                    voice, "worker", side_effect=[[{"cuda_unavailable": True}], jobs]
+                ) as worker:
+                    result = list(voice.perform(task, jobs))
+                    self.assertEqual([call.args[1] for call in worker.call_args_list], ["gpu", "cpu"])
+                    self.assertEqual(result[-2]["device"], "cpu")
+                    self.assertEqual(result[-1], jobs[0])
+                with patch.object(voice, "worker", return_value=[{"cuda_unavailable": True}]):
+                    with self.assertRaisesRegex(VoiceError, "CUDA"):
+                        list(voice.perform(task, jobs, "gpu"))
+
     def test_choice_follows_free_memory(self):
         for free, asked, expected in (
             (6000, "auto", "gpu"),
