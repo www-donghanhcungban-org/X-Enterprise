@@ -193,6 +193,13 @@ def listener(request: dict[str, Any], gpu: bool) -> Work:
 
 def run(request: dict[str, Any]) -> Iterator[dict[str, Any]]:
     gpu = request["device"] == "gpu"
+    if gpu:
+        import torch
+
+        # nvidia-smi có thể đọc VRAM ngay cả khi driver quá cũ cho bản CUDA đã cài.
+        if not torch.cuda.is_available():
+            yield {"cuda_unavailable": True}
+            return
     start = time.perf_counter()
     work = (listener if request["task"] == "listen" else reader)(request, gpu)
     yield {"ready": request["task"], "seconds": round(time.perf_counter() - start, 2)}
@@ -204,8 +211,6 @@ def run(request: dict[str, Any]) -> Iterator[dict[str, Any]]:
             else:
                 yield {"id": job["id"], **line, "seconds": round(time.perf_counter() - start, 2)}
     if gpu:
-        import torch
-
         yield {"vram": round(torch.cuda.max_memory_reserved() / 2**20)}
 
 
