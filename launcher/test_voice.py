@@ -690,8 +690,29 @@ class PinTests(unittest.TestCase):
 
     def test_packages_are_locked_by_hash(self):
         lock = setup_voice.LOCK.read_text(encoding="utf-8")
-        for name in ("vieneu", "torch", "transformers"):
+        for name in (
+            "vieneu",
+            "torch",
+            "torchaudio",
+            "transformers",
+            "cuda-pathfinder",
+            "cuda-toolkit",
+            "nvidia-cudnn-cu13",
+            "nvidia-cusparselt-cu13",
+            "nvidia-cuda-runtime",
+        ):
             self.assertTrue(re.search(rf"^{name}==[^\n]*\\\n\s+--hash=sha256:", lock, re.M), name)
+
+    def test_windows_cuda_pins_match_the_installer(self):
+        lock = setup_voice.LOCK.read_text(encoding="utf-8")
+        source = (setup_voice.REQUIREMENTS / "voice.in").read_text(encoding="utf-8")
+        for name in ("torch", "torchaudio"):
+            pin = re.search(rf"^{name}==([0-9.]+)\+(cu\d+)$", source, re.M)
+            self.assertIsNotNone(pin)
+            self.assertIn(pin[0] + " ", lock)
+            self.assertEqual(pin[2], setup_voice.CUDA_INDEX)
+            if name == "torch":
+                self.assertGreaterEqual(tuple(map(int, pin[1].split("."))), (2, 13, 0))
 
     def test_the_unused_web_interface_stays_out(self):
         lock = setup_voice.LOCK.read_text(encoding="utf-8")

@@ -4,11 +4,5 @@
     "reason": "Pillow 13.0.0 là bản mới nhất, chưa có bản vá (GHSA-rr9w-vmjp-9cg9, mức vừa, tra 2026-12-23). Lỗi nằm ở phép chia và chia dư của ImageMath; mã dự án chỉ gọi Image.open, Image.new, thumbnail, convert, alpha_composite, save ở launcher/media.py, không dùng ImageMath. Có bản vá thì nâng và gỡ mục này.",
     "approved_by": "Chủ repo www-donghanhcungban-org (duyệt 2026-12-23)",
     "expires": "2027-01-22"
-  },
-  {
-    "cve": "CVE-2026-24747",
-    "reason": "torch 2.8.0+cu128 của phần giọng nói (requirements/voice.txt), GHSA-63cw-57p8-fm3p mức cao, tra 2026-12-24: chạy mã qua tệp checkpoint pickle. Kho chỉ tải model onnx, safetensors, npz ghim mã băm và launcher/test_voice.py cấm đuôi pickle. Bản vá là 2.10.0; nâng rồi thử lại giọng nói thì gỡ mục này.",
-    "approved_by": "Chủ repo www-donghanhcungban-org (duyệt 2026-12-24)",
-    "expires": "2027-01-24"
   }
 ]

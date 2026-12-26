@@ -288,3 +288,10 @@
 - Chọn: Kiểm hạn khi tra trong giao dịch, giữ payload gốc và sửa tài liệu
 - Lý do (tiêu chí chất lượng cuối): Khóa hết hạn phải dùng lại được kể cả khi kho ít hoạt động. Giữ tương thích dữ liệu.
 - Đường lùi: Hoàn tác thay đổi tra khóa và tài liệu, không đổi schema
+
+### D-043 · 2026-12-26T13:08:45+00:00 · Xử lý cảnh báo PyTorch và Pillow ngày 26-12
+
+- Phương án: (1) Nâng torch 2.16 CUDA 13.2, quét cả bản gốc, chặn ImageMath trong mã · (2) Giữ torch 2.8 theo extra cuda của VieNeu
+- Chọn: Nâng torch 2.16 CUDA 13.2, quét cả bản gốc, chặn ImageMath trong mã
+- Lý do (tiêu chí chất lượng cuối): Máy hỗ trợ CUDA 13.2. Đã thử đọc và nghe trên GPU. Pillow 13.0.0 chưa có bản vá phát hành, giữ ngoại lệ có hạn.
+- Đường lùi: Hoàn tác PR và ngừng dùng runtime cũ có lỗ hổng cho đến khi có bản thay thế.
