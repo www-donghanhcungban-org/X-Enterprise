@@ -91,10 +91,11 @@ def runtime() -> None:
     subprocess.run(  # noqa: S603 - every wheel is pinned by hash in the lock file
         [
             *(uv, "pip", "sync", "--python", PYTHON, "--require-hashes", "--only-binary", ":all:"),
-            "--index",
-            f"https://download.pytorch.org/whl/{CUDA_INDEX}",
-            "--index-strategy",
-            "unsafe-best-match",
+            # Chỉ tra hai trang wheel CUDA, không tìm các gói khác trên toàn bộ kho PyTorch.
+            "--find-links",
+            f"https://download.pytorch.org/whl/{CUDA_INDEX}/torch/",
+            "--find-links",
+            f"https://download.pytorch.org/whl/{CUDA_INDEX}/torchaudio/",
             LOCK,
         ],
         check=True,
