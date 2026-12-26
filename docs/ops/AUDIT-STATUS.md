@@ -1,6 +1,6 @@
 # AUDIT-STATUS — X-MCP
 
-> Cập nhật ngày 2026-12-24 · [Báo cáo](AUDIT-REPORT-2026-12-20.md)
+> Cập nhật ngày 2026-12-26 · [Rà thay đổi](AUDIT-REPORT-2026-12-26.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-20.md)
 
 ## Nhóm
 
@@ -8,22 +8,25 @@
 |---|---|---|---|---|---|---|
 | 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 807ccf1 | 2026-12-24 | ranh giới hub, launcher và cầu CAD |
 | 2 | SEC | Bảo mật | rút gọn | 807ccf1 | 2026-12-24 | quyền ghi, DPAPI và gỡ cài đặt |
-| 3 | CODE | Chất lượng mã | rút gọn | 807ccf1 | 2026-12-24 | so khớp mã và Unicode |
-| 4 | TEST | Kiểm thử | rút gọn | 807ccf1 | 2026-12-24 | hồi quy hub, launcher, Office, C# |
-| 5 | PERF | Hiệu năng | rút gọn | 807ccf1 | 2026-12-24 | launcher.bench_routes trong cổng, chưa đo tải |
+| 3 | CODE | Chất lượng mã | rút gọn | 8e86817 | 2026-12-26 | Ruff, mypy, xử lý khóa của ba thao tác hub |
+| 4 | TEST | Kiểm thử | rút gọn | 8e86817 | 2026-12-26 | 828 bài đạt sau khi cấp quyền, độ phủ hub 99% |
+| 5 | PERF | Hiệu năng | rút gọn | 8e86817 | 2026-12-26 | kiểm số lần băm khi thiếu khóa, chưa đo thời gian toàn luồng |
 | 6 | A11Y | A11y & UX | rút gọn | 807ccf1 | 2026-12-24 | bài tự động về tên nút và bàn phím của desktop, chưa thử trình đọc màn hình |
 | 7 | DEP | Phụ thuộc | rút gọn | 807ccf1 | 2026-12-24 | hash Python nhúng, thiếu khoá toàn cây |
 | 8 | CI | CI/CD | rút gọn | 807ccf1 | 2026-12-24 | sáu kiểm tra bắt buộc và cấu hình CI |
 | 9 | DOC | Tài liệu | rút gọn | 807ccf1 | 2026-12-24 | hướng dẫn nâng cấp, giới hạn CAD |
-| 10 | DATA | Dữ liệu | rút gọn | 807ccf1 | 2026-12-24 | phát lại, sao lưu và chuẩn hoá |
+| 10 | DATA | Dữ liệu | rút gọn | 8e86817 | 2026-12-26 | kiểm mốc hết hạn SQLite khi không có ghi xen giữa |
 | 11 | CFG | Cấu hình & bí mật | rút gọn | 807ccf1 | 2026-12-24 | chế độ cài thử và bí mật lúc chạy |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 807ccf1 | 2026-12-24 | đối chiếu phiên bản hub và add-in |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 8e86817 | 2026-12-26 | thử lại bàn giao, nhận việc và tin nhắn |
 | 13 | HAR | Harness & quy trình agent | rút gọn | 807ccf1 | 2026-12-24 | rà phần dự án; chưa so .xtemplates/scripts với bản phát hành gốc |
 
 ## Phát hiện
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
+| AUD-DATA-011 | 🟠 | đã sửa | Khóa cũ sau 7 ngày vẫn chặn ghi khi kho ít hoạt động | đo được: sau 8 ngày vẫn trả ID 1, nội dung mới bị từ chối | `.venv/Scripts/python.exe -m unittest tests.test_idempotency.RetentionTest` | D-042, 8de40d3 |
+| AUD-DOC-001 | 🟠 | đã sửa | Chạy lại setup không thu hồi quyền ghi CAD như người đọc có thể hiểu | đo được: setup_client.py:148–149,171 giữ cad_write=1 khi chạy lại không cờ | `.venv/Scripts/python.exe scripts/check_links.py internal` và đối chiếu README với tests/test_setup_client.py:86–94 | D-042, c1bafd9 |
+| AUD-XFEAT-008 | 🟢 | đã sửa | Hướng dẫn thiếu điều kiện giữ nguyên tên trường khi thử lại | đo được: đổi cmd thành check_name với cùng khóa trả IdempotencyError | `.venv/Scripts/python.exe -m unittest tests.test_idempotency.RetentionTest` và rà README | D-042, c1bafd9 |
 | AUD-SEC-001 | 🔴 | đã sửa | SECURITY.md hứa nút Report a vulnerability trong khi repo chưa bật tính năng này, nên người báo lỗi không có kênh riêng tư | đo được: `gh api repos/www-donghanhcungban-org/X-MCP/private-vulnerability-reporting` → `{"enabled":false}`; SECURITY.md:5 | `gh api repos/www-donghanhcungban-org/X-MCP/private-vulnerability-reporting --jq .enabled` → true | đã sửa ở PR #63 (câu chữ), bật tính năng 2026-12-19; nợ-review: #63 |
 | AUD-CI-001 | 🟢 | chấp nhận | dependency-audit chạy pip-audit trên cả môi trường có pip-audit và gói phụ thuộc của nó, nên advisory mới cho công cụ có thể làm đỏ oan | suy luận: `.venv-audit` cài `-e . pip-audit` (dependency-audit.yml); chưa tái hiện | | nợ-review: #63, D-017, chủ: X-MCP, hạn: 2027-01-15 |
 | AUD-CI-002 | 🟢 | chấp nhận | job gate chạy `dotnet test`, mà csproj bật TreatWarningsAsErrors cộng NuGetAudit; advisory mới cho gói test làm gate đỏ trên mọi PR, kể cả PR không đụng .NET | đo được: thử thêm SharpZipLib 1.3.2 → `error NU1903` làm restore thất bại (báo cáo reviewer PR #63) | | có từ trước PR #63; nợ-review: #63, D-017, chủ: X-MCP, hạn: 2027-01-15 |

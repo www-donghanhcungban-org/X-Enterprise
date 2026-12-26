@@ -1,3 +1,3 @@
 # Office
 
-Đặt tài liệu và mẫu dùng chung cho nghiệp vụ Office ở đây. Công cụ trích xuất ở [office](../../office/README.md). Hồ sơ từng công trình thuộc [projects](../projects/README.md). Không đưa dữ liệu riêng vào Git.
+Đặt mẫu và tài liệu chung tại đây, hồ sơ công trình ở [projects](../projects/README.md). [Cách trích xuất](../../office/README.md). Giữ dữ liệu riêng ngoài Git.

@@ -1,35 +1,29 @@
 # Trợ lý trên máy, giọng đọc và video
 
-Thư mục này giữ các lệnh Python chạy trên máy: hỏi hồ sơ, giao việc cho Qwen, đọc văn bản và dựng video. Phần quản lý dự án nay là [trang X-Launch của ứng dụng desktop](../desktop/README.md#trang-x-launch).
+Dùng Python để tra hồ sơ, giao việc cho Qwen, đọc văn bản và dựng video. [X-Launch](../desktop/README.md#trang-x-launch) quản lý dự án trong `X-Explorer.exe`. Hai lối tắt `X-Launch.exe` và `AI-Launch.exe` dùng [Forward.cs](Forward.cs) để mở ứng dụng mới. Danh sách vẫn ở `%APPDATA%\AI-Launch\config.json`.
 
-Bộ cài vẫn đặt `X-Launch.exe` và `AI-Launch.exe` ở chỗ cũ. Đó là một tệp nhỏ dựng từ [Forward.cs](Forward.cs), chỉ chuyển lời gọi sang `X-Explorer.exe`, để lối tắt đã tạo và đã ghim còn chạy. Danh sách dự án vẫn ở `%APPDATA%\AI-Launch\config.json`.
-
-Khi tra hồ sơ thường với hơn bốn mã, công cụ vẫn tìm trong hồ sơ dự án và bỏ qua bộ nhớ. Muốn đối chiếu các mục trong bộ nhớ, hãy chia câu hỏi thành từng nhóm tối đa bốn mã.
-
-Tài khoản `qwen-local` chỉ dùng để tra nguồn, đọc bộ nhớ và truy vấn CAD. Hub loại tài khoản này khỏi `token grant --all` và từ chối cấp quyền ghi CAD đích danh. Với `/nhoai`, mỗi câu hỏi so sánh tối đa bốn mã. Ví dụ `/nhoai So sánh XN-19 với XN-18`.
+`qwen-local` chỉ tra nguồn, đọc bộ nhớ và truy vấn CAD. Hub loại tài khoản khỏi `token grant --all` và từ chối cấp ghi CAD trực tiếp. Chia câu hỏi bộ nhớ, kể cả `/nhoai`, thành nhóm tối đa bốn mã. Quá bốn mã, tra cứu thường chỉ tìm trong hồ sơ dự án.
 
 ### Qwen3.5 9B Q5_K_M trên máy đã cấu hình LM Studio
 
-Khi có tệp `%LOCALAPPDATA%\XMCP\offline-ai\lmstudio-9b.enabled`, trang X-Launch, Hỏi hồ sơ và delegate dùng bản 9B. Cấu hình máy nằm trong `%USERPROFILE%\LocalAI9B`, tách khỏi gói phát hành. Máy cần sẵn PowerShell 7, LM Studio, profile `AI.ps1`, `chat.py`, `bridge.py`, `cuda.ps1` và các tệp kèm theo trong thư mục này. Tệp đánh dấu không tự cài các thành phần đó.
-
-Trình đọc chuyển dữ liệu qua stdin cho bridge cục bộ, chỉ nhận phản hồi hoàn tất từ `xe-qwen35-9b`. Khi lỗi, không tự chuyển về 4B. Đọc ảnh dùng projector F16 của 9B. LoRA thử nghiệm bên dưới chỉ dùng với 4B. Đối chiếu hồ sơ gốc vì câu trả lời có thể sai. LM Studio có thể lưu log trên máy.
-
-Gõ `/exit` để thoát chat, model hết hạn sau 10 phút rảnh. Dùng `/stop` để trả VRAM ngay khi rảnh. Muốn phục hồi cấu hình 4B trên máy còn giữ bộ cũ, dừng AI, đổi đuôi tệp đánh dấu thành `.disabled` rồi mở lại X-Launch.
+- Chuẩn bị PowerShell 7, LM Studio và bộ `%USERPROFILE%\LocalAI9B` gồm `AI.ps1`, `chat.py`, `bridge.py`, `cuda.ps1` cùng tệp đi kèm. Dấu `%LOCALAPPDATA%\XMCP\offline-ai\lmstudio-9b.enabled` bật 9B cho X-Launch, Hỏi hồ sơ và delegate, không tự cài phần mềm.
+- Bridge nhận stdin cục bộ, chỉ lấy phản hồi hoàn tất từ `xe-qwen35-9b`. Ảnh dùng projector F16. Không tự chuyển sang 4B khi lỗi. **LoRA thử nghiệm chỉ dùng với 4B.** Kiểm hồ sơ gốc và lưu ý LM Studio có thể ghi log.
+- `/exit` thoát chat, model hết hạn sau 10 phút rảnh. `/stop` trả VRAM khi rảnh. Muốn dùng lại bộ 4B còn trên máy, dừng AI, đổi đuôi dấu thành `.disabled` rồi mở lại X-Launch.
 
 ## Bộ nhớ dài hạn
 
-Để quản lý bộ nhớ nâng cao, mở trình tra cứu dòng lệnh bằng `python -X utf8 -m launcher.knowledge` từ gốc repo rồi chọn dự án. Dùng `/chung` cho X-MCP, `/office` cho tài liệu chung hoặc `/duan` cho dự án hiện tại. Nhập `/tim D21` để tra trong kho đang chọn và `/hoi` để trở về hỏi hồ sơ.
+Từ gốc repo, chạy `python -X utf8 -m launcher.knowledge` rồi chọn dự án.
 
-Chủ máy có thể dùng `/nho` để soạn nháp hoặc `/goiy` để Qwen gợi ý từ câu trả lời vừa rồi. Kiểm tra nguồn, xem `/lichsu` rồi dùng `/duyet 1` hoặc `/bo 1` với đúng ID của kho đang chọn. Dùng `/rut 1` để thu hồi. Khi sửa một mục, nhập ID bản nền. Nguồn dạng `file:DU-AN.md#11` được kiểm theo nội dung cả tệp. Nếu tệp thay đổi, cần rà lại trước khi dùng bản mới.
+1. Chọn `/chung` (X-MCP), `/office` hoặc `/duan`. Tra bằng `/tim D21`, quay lại hồ sơ bằng `/hoi`.
+2. Chủ máy dùng `/nho` để soạn hoặc `/goiy` để lấy gợi ý từ câu trả lời trước. Khi sửa, nhập ID bản nền.
+3. Kiểm nguồn và `/lichsu` trước khi `/duyet 1`, `/bo 1` hoặc thu hồi bằng `/rut 1`. Thay 1 bằng ID đúng kho. `file:DU-AN.md#11` được kiểm cả tệp, cần rà lại khi tệp đổi.
 
-AI qua MCP dùng `memory_recall`. Kho mới mặc định chưa cấp quyền. Ví dụ lệnh PowerShell cho chủ máy ở thư mục gốc sau khi đăng ký dự án qua Hỏi hồ sơ
+AI gọi `memory_recall`. Kho mới chưa cấp quyền. Sau khi đăng ký dự án qua Hỏi hồ sơ, chủ máy chọn **một** lệnh để cấp (`read`) hoặc thu hồi (`none`). Xem [lưu và phục hồi](../docs/adr/0004-bo-nho-dpapi.md).
 
 ```powershell
 .venv/Scripts/python.exe -m xmcp memory grant projects/DA01 codex read
 .venv/Scripts/python.exe -m xmcp memory grant projects/DA01 codex none
 ```
-
-Hai lệnh lần lượt cấp và thu hồi quyền. Chỉ chạy lệnh cần dùng. Xem [cách lưu và phục hồi](../docs/adr/0004-bo-nho-dpapi.md).
 
 ## Hỏi hồ sơ trên máy
 

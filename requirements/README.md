@@ -1,8 +1,16 @@
 # Phụ thuộc của bản dựng
 
-Năm tệp do uv pip compile sinh với SHA-256. `build.txt` dùng cho setuptools, `runtime.txt` dùng cho hub Windows, `dev.txt` bao gồm cả runtime và công cụ kiểm thử. `voice.txt` dùng cho môi trường riêng của giọng đọc, hub không cài. `audit.txt` dùng cho môi trường riêng của công cụ quét lỗ hổng trên CI, không cài vào môi trường của dự án. `voice-models.json` ghim commit và mã băm từng tệp model. Chỉ cài gói nhị phân đã có mã băm. Tập lệnh dựng cần được chạy bằng môi trường ảo dùng riêng cho dự án.
+Dùng môi trường ảo riêng. `uv pip compile` khóa SHA-256 cho năm tệp. Chỉ cài gói nhị phân có mã băm.
 
-Khi thay đổi pyproject.toml, chạy từ thư mục gốc với uv 0.12.17. Đối chiếu cả thay đổi bắc cầu. Giữ phiên bản build khớp trường build-system.requires.
+| Tệp | Môi trường |
+|---|---|
+| `build.txt` | setuptools, khớp `build-system.requires` |
+| `runtime.txt` | Hub Windows |
+| `dev.txt` | Runtime và công cụ kiểm thử |
+| `voice.txt` | Giọng đọc riêng, ngoài hub. `voice-models.json` ghim commit và mã băm từng tệp model |
+| `audit.txt` | Quét lỗ hổng trên CI, tách khỏi môi trường dự án |
+
+Khi đổi `pyproject.toml`, chạy uv 0.12.17 từ gốc repo và rà cả phụ thuộc bắc cầu.
 
 ```powershell
 'setuptools==84.2.1' | uv pip compile - --generate-hashes --no-header -o requirements/build.txt

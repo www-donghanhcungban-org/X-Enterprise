@@ -1,12 +1,10 @@
 # Hồ sơ dự án
 
-Mỗi mã dự án dùng một thư mục riêng trong `workspaces/projects/`. Đặt ghi chú ở `DU-AN.md` và bảng tra cứu theo [hướng dẫn](../../launcher/README.md). Tạo dự án MEP bằng `python tools/project.py init DA01` tại gốc X-MCP. Sao lưu hồ sơ riêng ngoài Git.
-
-Nếu máy đã có hồ sơ trong `projects/`, sao lưu rồi đối chiếu từng mã trước khi chuyển sang thư mục mới. Không ghi đè dự án trùng mã. Công cụ không tự di chuyển hồ sơ.
+Mỗi mã có một thư mục trong `workspaces/projects/`. Lưu ghi chú ở `DU-AN.md`, lập [bảng tra](../../launcher/README.md) và sao lưu ngoài Git. Chuyển thủ công từ `projects/` sau khi sao lưu và đối chiếu từng mã. Không ghi đè mã trùng.
 
 ## Chạy trên Windows
 
-Dùng AutoCAD 2026, .NET 10 và Python 3.13 trở lên có openpyxl (đã thử 3.1.5). Chạy từ gốc X-MCP, đường dẫn cài đặt dùng ký tự ASCII cho script AutoCAD. Biên dịch lại khi thay đổi add-in.
+Từ gốc X-MCP, dùng đường dẫn ASCII, AutoCAD 2026, .NET 10, Python ≥ 3.13 và openpyxl (đã thử 3.1.5). Dựng lại khi đổi add-in.
 
 ```powershell
 dotnet build addin/MepClean -o .build/mep
@@ -16,9 +14,9 @@ python tools/project.py list
 python tools/project.py check DA01 R01
 ```
 
-- Mã dự án và lần chạy dùng chữ Latin không dấu, số, gạch ngang hoặc gạch dưới, bắt đầu bằng chữ hoặc số. Có thể khởi tạo trống rồi chép tài liệu vào `DA01/nguon/`. Chỉ mở DWG tin cậy, đã bind Xref. Giữ nguyên nguồn, thêm tên mới cho lần sửa đổi.
-- Mỗi lần chạy xử lý một DWG và ghi vào `DA01/lan-chay/R01/`. Tên tầng đặt tên báo cáo, không cắt vùng bản vẽ. Tham số gap dùng đơn vị DWG. Chọn ngưỡng theo tỷ lệ thực.
-- Đọc `kiem-tra/du-kien-go.csv`, kiểm từng layer nền, thiết bị và block lồng với người phụ trách. Khi cần lọc nền tích hợp, chạy lại với mã mới.
+- Mã dự án và lần chạy bắt đầu bằng chữ hoặc số, chỉ gồm chữ Latin không dấu, số, `-` và `_`. Có thể khởi tạo trống bằng `python tools/project.py init DA01` rồi chép vào `DA01/nguon/`. Chỉ mở DWG tin cậy đã bind Xref. Giữ nguồn, đặt tên mới cho bản sửa.
+- Mỗi mã xử lý một DWG vào `DA01/lan-chay/R01/`. Tên tầng chỉ đặt tên báo cáo. Chọn gap theo tỷ lệ và đơn vị DWG.
+- Cùng người phụ trách rà layer nền, thiết bị và block lồng trong `kiem-tra/du-kien-go.csv`. Nếu cần lọc nền, dùng mã mới.
 
 ```powershell
 python tools/project.py run DA01 R02 Tang-01.dwg --floor "Tầng 1" --gap 5 --clean

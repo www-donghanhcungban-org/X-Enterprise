@@ -7,15 +7,12 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
 
 - **Đọc**: `drawing_info`, `layers`, `blocks`, `text`, `stats`.
   Từ 0.5.0, dùng `drawing_info.documentId` làm `document_id` cho từng trang. Trường `filename` có thể chỉ tới tệp mẫu khi bản vẽ chưa lưu.
+- `cad_query` trả [số lượng và thuộc tính block](../docs/bang-chung/giai-doan-3/block-quantity-that.md). `block_quantity` nhóm theo tên hoặc `groupByAttribute`, lọc `nameContains` và `excludeAnonymous`. MINSERT tính hàng × cột, `minsertArrays` đếm mảng. `block_attributes` trả tối đa 50 thuộc tính mỗi tham chiếu.
+- [Kiểm Xref và layer](../docs/bang-chung/giai-doan-3/xref-layer-chuan-that.md) bằng `xref_audit` (trạng thái gắn, nạp) và `layer_standard_check` (regex `patterns`, mặc định AIA). Tối đa 20 mẫu × 200 ký tự, 250 ms mỗi lần khớp. Từ chối mẫu rỗng hoặc sai.
 - **Ghi có kiểm soát** (`POST /execute`, hub dùng qua `cad_preview` → `cad_commit`):
   - `layer_create`: tạo layer mới, không sửa layer có sẵn.
   - `layer_set`: đổi tắt/đóng băng/khoá/màu của layer đã có (từ chối layer xref và việc đóng băng layer hiện hành).
   - `text_replace`: thay chuỗi trong TEXT/MTEXT không gian mô hình, bỏ qua layer khoá, tối đa 5000 phần tử.
-  - Truy vấn đọc thêm (qua `cad_query`): `block_quantity` (đếm block theo tên và theo thuộc tính `groupByAttribute`, lọc
-    `nameContains`, `excludeAnonymous`; mảng MINSERT tính đủ hàng × cột, `minsertArrays` là số mảng) và `block_attributes` (từng tham chiếu block kèm thuộc tính, tối đa 50 thuộc tính/block).
-    Đã chạy thật: `docs/bang-chung/giai-doan-3/block-quantity-that.md`.
-  - `xref_audit` (xref đã gắn và trạng thái nạp) và `layer_standard_check` (kiểm tên layer theo mảng regex `patterns`, mặc định chuẩn AIA;
-    tối đa 20 mẫu × 200 ký tự, timeout 250 ms mỗi lần khớp; mẫu rỗng/sai là lỗi). Đã chạy thật: `docs/bang-chung/giai-doan-3/xref-layer-chuan-that.md`.
   - `block_insert`: chèn block từ kho block MEP (`name` dạng Hệ-PK-Loại-Cỡ / Hệ-ONG-Cỡ, `x`, `y`, tuỳ chọn `rotationDeg`, `scale`,
     `layer`, `colorIndex`) vào không gian mô hình; nhập định nghĩa từ `KHO-BLOCK-MEP.dwg` nếu bản vẽ chưa có, tạo layer cùng tên block nếu
     chưa có, từ chối layer khoá/đóng băng. Đường dẫn kho do hub điền (add-in chỉ nhận file tên `KHO-BLOCK-MEP.dwg`, không nhận UNC).
@@ -77,12 +74,9 @@ Mở PowerShell tại thư mục gốc của repo và chọn một lệnh phù h
 .\scripts\cai-dat.ps1 -Go      # gỡ cả hai
 ```
 
-Script build add-in, chép vào `ApplicationPlugins` (AutoCAD tự nạp mỗi lần mở), rồi đăng ký tác vụ `XMCP-Hub`:
-hub (`127.0.0.1:8930`) bật khi đăng nhập Windows, chạy bằng `pythonw.exe` + `scripts/chay_hub.pyw` (không cửa sổ nào), chết thì dựng lại sau 5 giây
-(Task Scheduler không tự chạy lại khi tiến trình con bị giết — đã thử). Nếu cả vòng lặp bị giết (đã gặp một lần: mã thoát
-`0xC000013A`, kiểu Ctrl+C/đóng console, chưa rõ nguyên nhân), trigger lặp mỗi 5 phút của tác vụ chạy lại hub. Log: `%LOCALAPPDATA%\xmcp\hub.log`.
-`cai-dat.ps1` chỉ dùng ASCII vì Windows PowerShell 5.1 đọc UTF-8 không BOM theo ANSI. Bản 0.5.0 là phiên bản gói (bundle).
-`0.5.1` trong `cad_status` là phiên bản giao thức bridge.
+Script dựng add-in vào `ApplicationPlugins` để AutoCAD tự nạp. Tác vụ `XMCP-Hub` chạy nền khi đăng nhập Windows trên `127.0.0.1:8930`. `pythonw.exe` chạy `scripts/chay_hub.pyw` để mở lại hub sau 5 giây nếu lỗi. Nếu cả vòng lặp dừng, tác vụ thử lại mỗi 5 phút. Xem `%LOCALAPPDATA%\xmcp\hub.log`.
+
+Giữ `cai-dat.ps1` ở ASCII vì PowerShell 5.1 đọc UTF-8 thiếu BOM theo ANSI. Gói 0.5.0 dùng giao thức 0.5.1 trong `cad_status`.
 
 ## Thử lệnh vẽ trên AutoCAD thật
 

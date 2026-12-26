@@ -137,7 +137,8 @@ def write(
     Có `idempotency_key`: gửi lại cùng khoá và cùng nội dung trả đúng id cũ, không tạo bản thứ hai và không làm bản
     đang mở bị thay thế lần nữa (BASE-DATA-008)."""
     key = idempotency.check_key(idempotency_key)
-    fp = idempotency.fingerprint({"repo": repo_slug, "fields": fields, "to_agent": to_agent})
+    if key is not None:
+        fp = idempotency.fingerprint({"repo": repo_slug, "fields": fields, "to_agent": to_agent})
     unknown = set(fields) - _ALLOWED
     if unknown:
         raise HandoffError(f"trường lạ: {sorted(unknown)}")
@@ -153,7 +154,8 @@ def write(
     snap = current or snapshot(repo_root)  # ngoài transaction: chạy git có thể chậm
     if not snap.git.is_repo:
         raise HandoffError("đường dẫn repo không phải git repo")
-    moment = _stamp(now or datetime.now(UTC))
+    instant = now or datetime.now(UTC)
+    moment = _stamp(instant)
     with store.transaction():
         repo = store.conn.execute("SELECT id FROM repo WHERE slug = ?", (repo_slug,)).fetchone()
         if repo is None:
@@ -162,7 +164,7 @@ def write(
         if sender is None:
             raise HandoffError("người gửi không tồn tại")
         if key is not None:
-            earlier = idempotency.lookup(store, from_agent, "handoff_write", key, fp)
+            earlier = idempotency.lookup(store, from_agent, "handoff_write", key, fp, instant)
             if earlier is not None:
                 return int(earlier)
         target_id = None
@@ -198,9 +200,7 @@ def write(
         store.index_text("handoff", str(new_id), "\n".join(searchable))
         store.append_event(sender["name"], "handoff.written", str(new_id), moment, repo_slug)
         if key is not None:
-            idempotency.remember(
-                store, from_agent, "handoff_write", key, fp, str(new_id), now or datetime.now(UTC)
-            )
+            idempotency.remember(store, from_agent, "handoff_write", key, fp, str(new_id), instant)
     return new_id
 
 
