@@ -11,6 +11,7 @@
 [Setup]
 AppId={{6F1D0C52-8A47-4E39-B2C6-5D9E3A71F0B9}
 AppName=X-MCP
+SetupMutex=XEnterprise.Setup.6F1D0C52
 AppVersion={#AppVersion}
 AppPublisher=X-MCP
 DefaultDirName={localappdata}\XMCP
@@ -92,13 +93,22 @@ begin
   StringChangeEx(Folder, '''', '''''', True);
   Query := '$f = ''' + Folder + '''; $busy = Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {' +
     ' $_.ExecutablePath -and $_.ExecutablePath.StartsWith($f, [StringComparison]::OrdinalIgnoreCase) }';
+  if TouchSystem and (ExpandConstant('{param:WAITFOREXIT|0}') = '1') then
+    Query := Query + '; if (-not (Get-ScheduledTask -TaskName XMCP-Hub -ErrorAction Stop).Settings.Enabled) { exit 2 }; ' +
+      '$connections = Get-NetTCPConnection -ErrorAction Stop | Where-Object {' +
+      ' $_.State -eq ''Established'' -and $busy.ProcessId -contains $_.OwningProcess }; ' +
+      'if ($connections) { exit 2 }; $busy = $busy';
   if TouchSystem then
     Query := Query + ' | Where-Object { $_.CommandLine -notmatch ''chay_hub\.pyw|-m xmcp serve'' }';
   Query := Query + '; if ($busy) { exit 1 }';
-  if not Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "' + Query + '"',
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -Command "' + Query + '"',
     '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+  begin
     Result := 'Còn chương trình đang dùng Python của X-MCP, hoặc không kiểm tra được. ' +
       'Hãy đóng các công cụ AI đang nối X-MCP rồi chạy lại bộ cài.';
+    if Code = 2 then
+      Result := 'Đã hoãn cập nhật. Hub đang có kết nối hoặc tác vụ XMCP-Hub đang tắt.';
+  end;
 end;
 
 function Running(Name: String): Boolean;

@@ -135,6 +135,17 @@ class ReleaseTest(unittest.TestCase):
         copying = script.split("procedure CurStepChanged", 1)[1].split("\nend;", 1)[0]
         self.assertLess(copying.index("/End /TN XMCP-Hub"), copying.index("Sleep(3000);"))
 
+    def test_updates_defer_when_the_hub_is_in_use_or_disabled(self) -> None:
+        script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")
+        startup = (ROOT / "desktop/XEnterprise/Program.cs").read_text(encoding="utf8")
+        mutex = re.findall(r"^SetupMutex=(.+)$", script, re.MULTILINE)
+        self.assertEqual(len(mutex), 1)
+        self.assertIn(f'Mutex.TryOpenExisting("{mutex[0]}"', startup)
+        ready = script.split("function PrepareToInstall", 1)[1].split("\nend;", 1)[0]
+        for field in ("Get-NetTCPConnection -ErrorAction Stop", "OwningProcess", "Enabled", "exit 2"):
+            self.assertIn(field, ready)
+        self.assertIn("WAITFOREXIT", ready)
+
     def test_installer_ships_the_desktop_app(self) -> None:
         script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")
         self.assertIn('Filename: "{app}\\desktop\\X-Explorer.exe"; Parameters: "--page launch"', script)

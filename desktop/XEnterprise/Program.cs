@@ -7,6 +7,11 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (OperatingSystem.IsWindows() && Mutex.TryOpenExisting("XEnterprise.Setup.6F1D0C52", out var setup))
+        {
+            setup.Dispose();
+            return;
+        }
         if (Launch.Shortcut.Handle(args)) return;
         if (Services.SingleWindow.Hand(Services.SingleWindow.Name, PageOf(args))) return;
         // Từ điển gõ nặng hơn 1 MB. Nạp trong lúc Avalonia khởi động để cửa sổ không phải chờ.
