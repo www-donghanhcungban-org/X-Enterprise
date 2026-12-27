@@ -22,6 +22,8 @@ public class TypingTests
     [InlineData("a@tooi", "a@tooi")]                          // địa chỉ không bị ghép, không bị viết hoa
     [InlineData("nam123", "nam123")]
     [InlineData("iPhone", "iPhone")]
+    [InlineData("tooi gox tieengs vieetj webchat", "Tôi gõ tiếng việt webchat")]
+    [InlineData("webapp webmail webhook", "Webapp webmail webhook")]
     [InlineData("xong! ass", "Xong! As")]
     [InlineData("vd. mootj, hai", "Vd. một, hai")]            // dấu chấm viết tắt không kết thúc câu
     [InlineData("t\bt", "t")]                                 // xoá chữ hoa rồi gõ lại thì giữ chữ thường
@@ -95,6 +97,17 @@ public class TypingTests
         host.Type(" hocj");
         Assert.EndsWith("học", host.Composer.Text, StringComparison.Ordinal);
     });
+
+    [Fact]
+    public Task Built_in_mode_keeps_web_compounds_while_typing() => Host.Run(host =>
+    {
+        host.Model.Options.TypingIndex = (int)TypingMode.BuiltIn;
+        Assert.True(host.Model.Typing.Active);
+        host.Type("tooi gox webhoo");
+        Assert.Equal("Tôi gõ webhoo", host.Composer.Text);
+        host.Type("k tieengs vieetj");
+        Assert.Equal("Tôi gõ webhook tiếng việt", host.Composer.Text);
+    }, prepare: host => host.System.Running = true);
 
     [Fact]
     public Task Built_in_typing_yields_to_the_running_app() => Host.Run(host =>

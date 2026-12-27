@@ -41,7 +41,7 @@ internal sealed class TelexInput
     {
         this.box = box;
         this.service = service;
-        session = new Session(service.Engine);
+        session = new Session(service.Engine) { Quiet = true };
         box.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         box.AddHandler(InputElement.TextInputEvent, OnTextInput, RoutingStrategies.Tunnel);
         box.AddHandler(InputElement.PointerPressedEvent, (_, _) => Forget(), RoutingStrategies.Tunnel);
@@ -124,8 +124,9 @@ internal sealed class TelexInput
             string text = box.Text ?? "";
             int caret = Math.Min(Math.Min(box.SelectionStart, box.SelectionEnd), text.Length), from = Math.Max(0, caret - 40);
             // U+FFFF báo rằng phía trước còn chữ chưa đọc.
-            sentence.Seed((from > 0 ? "\uFFFF" : "") + text[from..caret]);
-            session.Join(text[from..caret]);
+            string before = (from > 0 ? "\uFFFF" : "") + text[from..caret];
+            sentence.Seed(before);
+            session.Join(before);
         }
         if (!session.Active && !session.Literally && !HasSelection &&
             "sfrxjzwaeod".Contains(char.ToLowerInvariant(key))) Reopen(key);
@@ -207,7 +208,7 @@ internal sealed class TelexInput
         {
             int at = Array.IndexOf(passage.Starts, suspect.Start);
             // Không biết chữ đứng trước thì "tòi" của "tìm tòi" cũng trông như gõ sai.
-            if (at < 0 || (at == 0 && passage.Cut) || suspect.Start < passage.Hidden) continue;
+            if (at < 0 || (at == 0 && passage.Cut) || passage.Unsure[at]) continue;
             if (suspect.Margin < Certain || double.IsInfinity(suspect.Margin) || reviewed.Contains(passage.Ids[at])) continue;
             if (open && !patient && at == passage.Ids.Length - 1) { complete = false; continue; }
             reviewed.Add(passage.Ids[at]);

@@ -98,12 +98,10 @@ namespace XTyping
         static readonly Regex Runs = new Regex(@"\S+", RegexOptions.Compiled);
         static readonly Regex Private = new Regex(@"[\p{N}@/\\_=&%#~+\u200B-\u200F\u2060\uFEFF]|[\p{L}\p{M}]\.[\p{L}]", RegexOptions.Compiled);
         static readonly Regex Pieces = new Regex(@"\p{L}[\p{L}\p{M}]*", RegexOptions.Compiled);
+        static readonly Regex Dotted = new Regex(@"[\p{L}\p{M}]\.\z", RegexOptions.Compiled);
+        internal static bool Hides(string run) => Private.IsMatch(run);
         // Whether such a run goes on when the next letter is typed.
-        internal static bool Joined(string before)
-        {
-            string run = Regex.Match(before ?? "", @"\S*\z").Value;
-            return Private.IsMatch(run) || Regex.IsMatch(run, @"[\p{L}\p{M}]\.\z");
-        }
+        internal static bool Joined(string run) => Private.IsMatch(run) || Dotted.IsMatch(run);
         // The same text with these blotted out, letter by letter.
         internal static string Mask(string text) => Runs.Replace(text, m =>
         {
