@@ -18,6 +18,7 @@ public sealed class StoredMessage
 
 public sealed class StoredChat
 {
+    public string Provider { get; set; } = "";
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = "";
     public DateTimeOffset Updated { get; set; } = DateTimeOffset.UtcNow;

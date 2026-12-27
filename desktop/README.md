@@ -1,12 +1,12 @@
 # Explorer
 
-Ứng dụng C# và Avalonia của X-Enterprise, không dùng Electron hay WebView. Mở **Tệp** để duyệt thư mục, **Trò chuyện** để dùng LM Studio với X-Typing, **Studio** để tạo giọng và video, **X-Launch** để mở dự án, terminal hoặc VS Code. [Lối tắt cũ](../launcher/README.md) trỏ về Explorer.
+Ứng dụng C# và Avalonia của X-Enterprise, không dùng Electron hay WebView. Mở **Tệp** để duyệt thư mục, **Trò chuyện** để dùng LM Studio hoặc [dịch vụ AI qua API](AI-PROVIDERS.md) với X-Typing, **Studio** để tạo giọng và video, **X-Launch** để mở dự án, terminal hoặc VS Code. [Lối tắt cũ](../launcher/README.md) trỏ về Explorer.
 
 Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md) và [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md). Xem [ADR-0008 về X-Launch](../docs/adr/0008-x-launch-la-module-cua-ung-dung.md).
 
 ## Chạy
 
-Cần [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0). Trang Trò chuyện cần LM Studio đã nạp một model và bật máy chủ cục bộ (cổng 1234), hoặc bấm **Khởi động Qwen 9B** nếu máy đã cài Qwen. Trang Tệp dùng được ngay.
+Cần [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0). Mặc định Trò chuyện dùng LM Studio đã nạp một model và bật máy chủ cục bộ (cổng 1234), hoặc bấm **Khởi động Qwen 9B** nếu máy đã cài Qwen. Trang Tệp dùng được ngay.
 
 ```powershell
 dotnet run --project desktop/XEnterprise
@@ -177,7 +177,7 @@ Bản tích hợp đọc từ điển riêng `%LOCALAPPDATA%\X-Typing\words.txt`
 
 - Hội thoại, cài đặt, các tab đang mở, thư mục đã ghim và bài hướng dẫn đang soạn dở là tệp JSON ở `%LOCALAPPDATA%\X-Enterprise\desktop`, không mã hóa. Có thể tắt lưu hội thoại trong Cài đặt. Đổi thư mục bằng biến `XE_DESKTOP_DATA`. Tệp cài đặt có chỗ không đọc được thì chỉ chỗ đó về mặc định, và tệp cũ được giữ lại với tên `settings.hong-….json`. Bản nháp bài hướng dẫn không đọc được cũng được giữ, với tên `bai-dang-soan.hong-….json`.
 - Trang Tệp không gửi gì ra ngoài. Tên và nội dung tệp không được đưa cho model.
-- Chỉ nối tới `http` trên chính máy này. Địa chỉ khác bị từ chối, chuyển hướng không được theo.
+- LM Studio chỉ nối trên máy. Dịch vụ [AI qua API](AI-PROVIDERS.md) được chọn riêng trong Cài đặt, dùng HTTPS hoặc HTTP với IP loopback. Không theo chuyển hướng. Khóa được lưu bằng DPAPI cho người dùng Windows hiện tại.
 - Ảnh từ xa trong câu trả lời bị chặn, vì một câu trả lời bị cài cắm có thể dùng địa chỉ ảnh để gửi dữ liệu ra ngoài. Liên kết chỉ mở khi bấm.
 
 ## Kiểm

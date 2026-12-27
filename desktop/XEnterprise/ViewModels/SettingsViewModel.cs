@@ -21,6 +21,7 @@ public sealed class SettingsViewModel : ObservableObject
     }
 
     public event Action? Changed;
+    public ProviderOptions AI { get; init; } = new("");
     public UpdatesViewModel Updates { get; init; } = new();
     public bool AutoUpdate
     {

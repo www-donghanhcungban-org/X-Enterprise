@@ -68,7 +68,7 @@
         </StackPanel>
         <TextBlock Text="Hôm nay bạn cần làm gì?" FontSize="28" FontWeight="SemiBold" LetterSpacing="-0.4" />
         <TextBlock Classes="soft" Margin="0,8,0,26" TextWrapping="Wrap" FontSize="15"
-                   Text="Hỏi model chạy ngay trên máy bạn. Nội dung không gửi ra ngoài." />
+                   Text="{Binding Options.AI.Notice}" />
 
         <ItemsControl ItemsSource="{Binding Starters}" IsVisible="{Binding IsOnline}" Margin="0,0,0,10">
           <ItemsControl.ItemsPanel>
@@ -112,6 +112,7 @@
 
     <!-- Ô soạn -->
     <StackPanel Grid.Row="1" MaxWidth="{StaticResource ColumnWidth}" Margin="28,0,28,16">
+      <TextBlock Classes="soft" Text="{Binding Options.AI.Notice}" IsVisible="{Binding Options.AI.External}" TextWrapping="Wrap" Margin="0,0,0,8" />
       <Border Classes="sheet" IsVisible="{Binding IsSlashOpen}" Padding="6" Margin="0,0,0,8">
         <ItemsControl ItemsSource="{Binding Slash}" x:Name="SlashList">
           <ItemsControl.ItemTemplate>

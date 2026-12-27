@@ -190,7 +190,7 @@ public sealed class LmStudioClient : IChatClient, IDisposable
             choices.GetArrayLength() == 0) return tokens is null ? null : new ChatChunk(Tokens: tokens);
         var choice = choices[0];
         string text = "", reasoning = "";
-        if (choice.ValueKind == JsonValueKind.Object && choice.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object)
+        if (choice.ValueKind == JsonValueKind.Object && (choice.TryGetProperty("delta", out var delta) || choice.TryGetProperty("message", out delta)) && delta.ValueKind == JsonValueKind.Object)
         {
             text = Text(delta, "content") ?? "";
             // Tên trường khác nhau giữa các phiên bản LM Studio.

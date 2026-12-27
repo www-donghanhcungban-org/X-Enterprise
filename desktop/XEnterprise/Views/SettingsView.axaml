@@ -84,8 +84,26 @@
               <c:Option Title="{Binding TextSize, StringFormat='Cỡ chữ hội thoại: {0:0}'}">
                 <Slider Minimum="12" Maximum="22" TickFrequency="1" IsSnapToTickEnabled="True" Width="190" Value="{Binding TextSize}" AutomationProperties.Name="Cỡ chữ hội thoại" />
               </c:Option>
+              <StackPanel DataContext="{Binding AI}" Spacing="8" Margin="0,4,0,12">
+                <TextBlock Text="{Binding Current, StringFormat='Đang dùng · {0}'}" TextWrapping="Wrap" />
+                <StackPanel IsEnabled="{Binding !Busy}" Spacing="8">
+                  <ComboBox ItemsSource="{Binding Providers}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" AutomationProperties.Name="Nhà cung cấp AI" />
+                  <StackPanel IsVisible="{Binding IsApi}" Spacing="8">
+                    <TextBox Classes="field" Text="{Binding Address}" IsVisible="{Binding IsCustom}" PlaceholderText="https://…/v1" AutomationProperties.Name="URL gốc Chat Completions" />
+                    <TextBlock Classes="soft" Text="{Binding Address}" IsVisible="{Binding !IsCustom}" TextWrapping="Wrap" />
+                    <TextBox Classes="field" Text="{Binding ModelId}" PlaceholderText="ID model · để trống để tải danh sách" AutomationProperties.Name="ID model" />
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBox Classes="field" Text="{Binding Token}" PasswordChar="●" IsUndoEnabled="False" PlaceholderText="{Binding KeyHint}" AutomationProperties.Name="Khóa API" />
+                      <Button Grid.Column="1" IsVisible="{Binding HasKey}" Content="Xóa khóa" Command="{Binding ForgetCommand}" Margin="8,0,0,0" />
+                    </Grid>
+                    <TextBlock Classes="faint" Text="Áp dụng sẽ mã hóa khóa theo tài khoản Windows. Dịch vụ nhận hội thoại khi bạn gửi và có thể tính phí." TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Content="Áp dụng" Command="{Binding ApplyCommand}" />
+                </StackPanel>
+                <TextBlock Classes="soft" IsVisible="{Binding HasStatus}" Text="{Binding Status}" TextWrapping="Wrap" />
+              </StackPanel>
               <TextBlock Text="Chỉ dẫn chung" Margin="0,6,0,0" />
-              <TextBlock Classes="faint" Text="Gửi kèm mọi hội thoại, ví dụ cách xưng hô hoặc đơn vị đo." Margin="0,3,0,8" TextWrapping="Wrap" />
+              <TextBlock Classes="faint" Text="Gửi kèm hội thoại LM Studio, ví dụ cách xưng hô hoặc đơn vị đo." Margin="0,3,0,8" TextWrapping="Wrap" />
               <TextBox Classes="field" Text="{Binding Instructions}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" MaxHeight="180"
                        t:TelexInput.Enabled="True" PlaceholderText="Trả lời ngắn gọn bằng tiếng Việt, dùng đơn vị mm." AutomationProperties.Name="Chỉ dẫn chung" />
               <TextBlock Text="Địa chỉ LM Studio" Margin="0,16,0,8" />
