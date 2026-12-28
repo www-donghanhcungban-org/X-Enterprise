@@ -712,6 +712,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     {
         if (IsBusy) return false;
         bool exporting = tool == "tutorial" && arguments is ["bloodshot", _];
+        var export = output is null ? null : new ExportArguments(arguments, output);
         using var turn = job = new CancellationTokenSource();
         IsBusy = IsWaiting = true;
         Progress = 0;
@@ -721,7 +722,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         lastFile = null;
         try
         {
-            await foreach (var line in studio.RunAsync(tool, arguments, input, turn.Token))
+            await foreach (var line in studio.RunAsync(tool, export ?? arguments, input, turn.Token))
             {
                 if (line.TryGetProperty("reason", out _)) Device = Text(line, "reason");
                 if (line.TryGetProperty("progress", out var share) && share.TryGetDouble(out double done))
@@ -754,7 +755,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException)
         {
             (Note, IsWaiting) = ("Đang xoá phần dở dang", true);
-            string? left = output is null ? null : await DiscardAsync(output);
+            string? left = output is null ? null : await DiscardAsync(output, export!.Stage);
             toast(left is null ? "Đã dừng. Phần dở dang được xoá." : "Đã dừng nhưng chưa xoá được tệp dở dang “" + left + "”.", null, null);
         }
         catch (StudioProblem ex) when (exporting && Result is not null) { FilmWarning = ex.Message; }
@@ -768,15 +769,21 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         return false;
     }
 
-    /// <summary>Bộ máy bị dừng đúng lúc đang chép tệp ra thì bản chép dở mang tên .xmcp-… nằm cạnh tệp đích.
+    /// <summary>Chỉ dọn các bản chép trong thư mục riêng của lượt bị dừng.
     /// Tiến trình vừa bị dừng nhả tệp chậm một chốc nên thử lại, tối đa hai giây. Trả tên tệp còn sót.</summary>
-    static async Task<string?> DiscardAsync(string output)
+    static async Task<string?> DiscardAsync(string output, string stage)
     {
+        try
+        {
+            if ((File.GetAttributes(stage) & FileAttributes.ReparsePoint) != 0) return Path.GetFileName(stage);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Path.GetFileName(stage); }
         string? left = null;
         int attempts = 40;
         foreach (string path in (string[])[output, .. Beside(output)])
         {
-            string half = Path.Combine(Path.GetDirectoryName(path)!, ".xmcp-" + Path.GetFileName(path));
+            string half = Path.Combine(stage, Path.GetFileName(path));
             while (true)
             {
                 try { File.Delete(half); }
@@ -789,6 +796,9 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
                 break;
             }
         }
+        try { Directory.Delete(stage); }
+        catch (DirectoryNotFoundException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { left ??= Path.GetFileName(stage); }
         return left;
     }
 
