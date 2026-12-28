@@ -4,9 +4,8 @@ import hashlib
 import json
 import unittest
 
+from mep_sample import read_sample, sample
 from openpyxl import load_workbook
-
-from mep_sample import sample
 
 EXPECTED = (("H1", 5), (None, 6), ("H2", None))
 
@@ -49,3 +48,65 @@ class SampleTest(unittest.TestCase):
             self.assertNotEqual(first[0].parent, second[0].parent)
             first[0].unlink()
             self.assertTrue(second[0].is_file())
+
+
+class ReadSampleTest(unittest.TestCase):
+    def test_valid_sources_keep_positions(self):
+        with sample() as (cad, order):
+            parts, rows = read_sample(cad, order)
+            self.assertEqual([p["handle"] for p in parts], ["H1", "H2"])
+            self.assertEqual([r["line"] for r in rows], [5, 6])
+            self.assertTrue(all(r["height"] == 200 for r in rows))
+
+    def test_invalid_cells_have_specific_reasons_and_coordinates(self):
+        for addr, value, reason in (
+            ("B5", None, "trống"),
+            ("B5", 0, "bằng 0"),
+            ("B5", "=100+100", "công thức"),
+            ("E6", True, "số nguyên"),
+            ("D5", "RAD", "phạm vi"),
+            ("D1", None, "trống"),
+            ("B1", "F2", "phạm vi"),
+            ("D1", "cm", "phạm vi"),
+            ("A4", "Length", "tiêu đề"),
+        ):
+            with self.subTest(addr=addr, value=value), sample() as (cad, order):
+                book = load_workbook(order)
+                book.active[addr] = value
+                book.save(order)
+                book.close()
+                with self.assertRaisesRegex(ValueError, f"{addr}.*{reason}"):
+                    read_sample(cad, order)
+
+    def test_ambiguous_sheet_requires_explicit_choice(self):
+        with sample() as (cad, order):
+            book = load_workbook(order)
+            book.copy_worksheet(book.active)
+            book.save(order)
+            book.close()
+            with self.assertRaisesRegex(ValueError, "sheet"):
+                read_sample(cad, order)
+            with self.assertRaisesRegex(ValueError, "sheet"):
+                read_sample(cad, order, sheet="Unknown")
+            self.assertEqual(len(read_sample(cad, order, sheet="DonHang")[1]), 2)
+
+    def test_reject_bad_geometry_scope_and_duplicate_ids(self):
+        with sample() as (cad, order):
+            initial = cad.read_bytes()
+            for key, value in (
+                ("height", None),
+                ("length", 0),
+                ("width", True),
+                ("group", "RAD"),
+                ("handle", "H2"),
+            ):
+                data = json.loads(initial)
+                data["parts"][0][key] = value
+                cad.write_text(json.dumps(data), encoding="utf-8")
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    read_sample(cad, order)
+            data = json.loads(initial)
+            data["scope"][1] = "F2"
+            cad.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "phạm vi"):
+                read_sample(cad, order)
