@@ -303,8 +303,12 @@ def record_job(
     store: Store, agent: Agent, app: str, job_id: str, info: dict[str, Any], *, cancelled: bool, now: datetime | None = None
 ) -> str:  # fmt: skip
     """Đối soát: nếu job đã kết thúc thì cập nhật dòng `commit` còn "chưa rõ" của job đó trong sổ. Trả văn bản cho AI."""
-    now = now or datetime.now(UTC)
     status = str(info.get("status") or "?")
+    final = status in ("done", "error", "abandoned")
+    # Tiến độ chưa kết thúc có thể chỉ có status. Đối soát phải có mã khớp.
+    if (final or "id" in info or info.get("cancelled")) and info.get("id") != job_id:
+        raise CadWriteError("Bridge trả thiếu hoặc sai mã job. Kết quả chưa rõ, KHÔNG gửi lại lệnh.")
+    now = now or datetime.now(UTC)
     lines = [f"job {job_id} ({app}): {status}" + (f", lệnh {info['command']}" if info.get("command") else "")]
     if info.get("elapsedMs") is not None:
         lines.append(f"đã chạy {info['elapsedMs']} ms")
@@ -315,7 +319,6 @@ def record_job(
         )  # fmt: skip
     if info.get("progress") is not None:
         lines.append(f"tiến độ: {json.dumps(info['progress'], ensure_ascii=False)[:300]}")
-    final = status in ("done", "error", "abandoned")
     if final:
         raw = info.get("result")
         body: dict[str, Any] = (
@@ -324,8 +327,9 @@ def record_job(
         text = _short(body, job_status=status)
         with store.transaction():
             cur = store.conn.execute(
-                "UPDATE cad_op SET result = ? WHERE job_id = ? AND phase = 'commit' AND agent_id = ? AND result LIKE ?",
-                (text, job_id, agent.id, f"{_UNKNOWN}%"),
+                "UPDATE cad_op SET result = ? WHERE app = ? AND job_id = ? AND phase = 'commit' "
+                "AND agent_id = ? AND result LIKE ?",
+                (text, app, job_id, agent.id, f"{_UNKNOWN}%"),
             )
             if cur.rowcount:
                 store.append_event(
