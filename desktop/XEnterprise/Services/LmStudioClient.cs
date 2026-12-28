@@ -199,13 +199,23 @@ public sealed class LmStudioClient : IChatClient, IDisposable
         if (strict && choice.ValueKind != JsonValueKind.Object)
             throw new ChatException("Dữ liệu trả lời không hợp lệ.");
         string text = "", reasoning = "";
-        if (choice.ValueKind == JsonValueKind.Object && (choice.TryGetProperty("delta", out var delta) || choice.TryGetProperty("message", out delta)) && delta.ValueKind == JsonValueKind.Object)
+        if (choice.ValueKind == JsonValueKind.Object && (choice.TryGetProperty("delta", out var delta) || choice.TryGetProperty("message", out delta)))
         {
-            text = Text(delta, "content") ?? "";
+            if (strict && delta.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null))
+                throw new ChatException("Dữ liệu trả lời không hợp lệ.");
+            text = ChunkText(delta, "content") ?? "";
             // Tên trường khác nhau giữa các phiên bản LM Studio.
-            reasoning = Text(delta, "reasoning_content") ?? Text(delta, "reasoning") ?? "";
+            reasoning = ChunkText(delta, "reasoning_content") ?? ChunkText(delta, "reasoning") ?? "";
         }
-        return new ChatChunk(reasoning, text, Text(choice, "finish_reason"), tokens);
+        return new ChatChunk(reasoning, text, ChunkText(choice, "finish_reason"), tokens);
+
+        string? ChunkText(JsonElement item, string name)
+        {
+            if (strict && item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value)
+                && value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                throw new ChatException("Dữ liệu trả lời không hợp lệ.");
+            return Text(item, name);
+        }
     }
 
     static JsonElement? Parse(string json)

@@ -202,11 +202,16 @@ public class ProviderTests
         Assert.Equal("ok", received);
     }
 
-    [Fact]
-    public async Task Damaged_stream_is_not_treated_as_a_complete_answer()
+    [Theory]
+    [InlineData("{private")]
+    [InlineData("""{"choices":[{"delta":{"content":42},"finish_reason":"stop"}]}""")]
+    [InlineData("""{"choices":[{"delta":"private","finish_reason":"stop"}]}""")]
+    [InlineData("""{"choices":[{"message":{"content":[]},"finish_reason":"stop"}]}""")]
+    [InlineData("""{"choices":[{"delta":{},"finish_reason":false}]}""")]
+    public async Task Damaged_stream_is_not_treated_as_a_complete_answer(string malformed)
     {
-        const string data = "data: {\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\n\n" +
-            "data: {private\n\ndata: [DONE]\n\n";
+        string data = "data: {\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\n\n" +
+            $"data: {malformed}\n\ndata: [DONE]\n\n";
         using var http = new HttpClient(new Handler(_ => Task.FromResult(new HttpResponseMessage
         {
             Content = new StringContent(data)
