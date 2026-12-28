@@ -9,7 +9,6 @@ import hashlib
 import json
 import os
 import re
-import tempfile
 import threading
 import time
 import types
@@ -156,9 +155,7 @@ def _settle(core: Core, folder: Path, rows: List[Row], goals: Tuple[str, ...]) -
 def _recover(core: Core, out: Path, names: List[str]) -> str:
     """Dọn dấu vết của lần ghép chết giữa chừng; trả câu báo hoặc ""."""
     journal = journal_path(out)
-    tmp = re.compile(rf"\.(?:{'|'.join(map(re.escape, (*names, journal.name)))})\.[a-z0-9_]{{8}}\.tmp")
-    for p in [p for p in out.parent.iterdir() if tmp.fullmatch(p.name)]:  # tệp tạm của `write_atomic` khi bị giết
-        p.unlink(missing_ok=True)
+    # FB-010: Tên tệp tạm không chứng minh nó thuộc về lần ghép trước.
     if not journal.exists():
         return ""
     rows = _load(journal, names)
@@ -190,17 +187,15 @@ def _flock(core: Core, fd: int, folder: Path) -> None:
 
 
 def _lock_fd(folder: Path) -> int:
-    """fd để khoá lượt ghi. Bản vá cục bộ FB-007: Windows không mở được thư mục, nên khoá một tệp trong thư mục tạm,
-    đặt tên theo đường dẫn thật của thư mục để không để lại gì trong dự án."""
+    """FB-007, FB-010: Windows khoá cùng một tệp cạnh đích, kể cả khi hai phiên có TMPDIR riêng."""
     if os.name != "nt":
         return os.open(folder, os.O_RDONLY)
-    name = hashlib.sha256(os.path.normcase(folder.resolve()).encode("utf-8")).hexdigest()[:16]
-    return os.open(Path(tempfile.gettempdir()) / f"xt-compose-{name}.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    return os.open(folder / ".xt-compose.lock", os.O_RDWR | os.O_CREAT, 0o600)
 
 
 @contextlib.contextmanager
 def pair_lock(core: Core, out: Path, backlog: Path) -> Iterator[str]:
-    """Giữ lượt ghi cặp tệp: `flock` trên chính thư mục chứa chúng, nên không có tệp khoá nào để lại. Lấy được khoá thì khôi phục
+    """Giữ lượt ghi cặp tệp trong cùng thư mục. Lấy được khoá thì khôi phục
     lần ghép chết giữa chừng (câu báo trả qua `as`). Gọi lồng trong cùng luồng thì không khoá lại."""
     folder = out.parent
     made = [d for d in (folder, *folder.parents) if not d.exists()]
