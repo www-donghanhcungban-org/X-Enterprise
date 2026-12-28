@@ -2,7 +2,7 @@
 
 ## Đang làm
 
-- D-057 · [Kế hoạch thực hiện](docs/plans/2026-12-28-ke-hoach-thuc-hien.md) sau [rà toàn dự án tại 1a59cb0](docs/ops/AUDIT-REPORT-2026-12-28.md). Tám phát hiện còn mở, gồm năm lỗi chặn phát hành. [T-115, T-116 và T-118](docs/autopilot/PLAN-harden-integrity.md) đã có bản sửa và [kết quả kiểm tự động trên Windows](docs/bang-chung/2026-12-28-toan-ven.md). T-114 và T-117 chưa sửa.
+- D-057 · [Kế hoạch thực hiện](docs/plans/2026-12-28-ke-hoach-thuc-hien.md) sau [rà toàn dự án tại 1a59cb0](docs/ops/AUDIT-REPORT-2026-12-28.md). Tám phát hiện còn mở, gồm năm lỗi chặn phát hành. [T-114 đến T-118](docs/autopilot/PLAN-harden-integrity.md) đã có bản sửa trên các nhánh và [kết quả kiểm tự động trên Windows](docs/bang-chung/2026-12-28-toan-ven.md). T-119 còn phải đối chiếu trên main, hai cửa sổ thật và bản sao DWG.
 - D-056 · [Lộ trình đến 2.0](docs/plans/2026-12-28-x-enterprise.md) và [T-104 đến T-113](docs/autopilot/PLAN.md) từ [PR #169](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/169). Kiểm đường nâng cấp, trình diễn đối soát mẫu CAD và Excel trước khi mở rộng.
 - [GO 0.6.0](docs/ops/GO-NO-GO-v0.6.0.md) đã ký cho nội dung cũ. Vòng công bố đang bị chặn ở bước tạo tag. Tạm dừng phân phối vì phát hiện mới. Giữ nguyên hồ sơ, hai gói và bản quay lui 0.5.0. Cần kiểm G7 và ký đúng nội dung nếu dựng lại.
 
