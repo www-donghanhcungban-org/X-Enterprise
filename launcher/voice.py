@@ -186,7 +186,8 @@ def profiles() -> list[dict[str, Any]]:
 
 
 def digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def profile_folder(name: str) -> Path:
@@ -601,36 +602,101 @@ def record_of(out: Path) -> Path:
     return out.with_name(out.name + ".json")
 
 
-def fresh(out: Path, *beside: Path) -> None:
+def fresh(out: Path, *beside: Path) -> dict[Path, str]:
     """Refuse to replace anything except files that an earlier run made and nobody has changed since."""
     record = record_of(out)
     known: dict[str, str] = {}
+    previous: dict[Path, str] = {}
     with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
-        found = json.loads(record.read_text(encoding="utf-8"))
+        data = record.read_bytes()
+        found = json.loads(data.decode("utf-8"))
         if found["ai_generated"] is True:
             # Windows coi BAI.mp4 và bai.mp4 là một tệp.
             known = {name.casefold(): sha for name, sha in dict(found["files"]).items()}
+            if known:
+                previous[record] = hashlib.sha256(data).hexdigest()
     for path in (record, out, *beside):
         try:
-            ours = (
-                bool(known)
-                if path == record
-                else path.is_file() and known.get(path.name.casefold()) == digest(path)
-            )
+            if path != record and path.is_file() and known.get(path.name.casefold()) == digest(path):
+                previous[path] = known[path.name.casefold()]
+            ours = path in previous
         except OSError:
             ours = False
-        if path.exists() and not ours:
+        if path.is_symlink() or (path.exists() and not ours):
             raise VoiceError(
                 f"Đã có tệp {path.name} không phải do lần trước tạo ra, hoặc đã được sửa sau đó. "
                 "Chọn tên khác, hoặc chuyển tệp đó đi."
             )
+    return previous
+
+
+def _publish(source: Path, target: Path) -> None:
+    """Đặt tệp hoàn chỉnh vào chỗ trống, từ chối nếu tên vừa bị chiếm."""
+    if os.name == "nt":
+        source.rename(target)
+    else:
+        target.hardlink_to(source)
+
+
+def _install(parts: dict[Path, Path], previous: dict[Path, str], stage: Path) -> None:
+    old = stage / "old"
+    old.mkdir()
+    withdrawn = stage / "withdrawn"
+    withdrawn.mkdir()
+    backups: dict[Path, Path] = {}
+    installed: dict[Path, tuple[os.stat_result, str]] = {}
+    try:
+        for target, part in parts.items():
+            fingerprint = part.stat(), digest(part)
+            if target in previous:
+                backup = old / target.name
+                target.replace(backup)
+                backups[target] = backup
+                # Kiểm chính tệp vừa chuyển để bắt cả chỉnh sửa sau lần kiểm trước.
+                if backup.is_symlink() or digest(backup) != previous[target]:
+                    raise VoiceError(f"Tệp {target.name} vừa thay đổi. Chọn tên khác.")
+            _publish(part, target)
+            installed[target] = fingerprint
+    except BaseException as problem:
+        blocked = target
+        failed = False
+        for target in reversed(parts):
+            try:
+                if target in installed:
+                    removed = withdrawn / target.name
+                    target.rename(removed)
+                    identity, expected = installed[target]
+                    if not os.path.samestat(identity, removed.lstat()) or digest(removed) != expected:
+                        _publish(removed, target)
+                    removed.unlink(missing_ok=True)
+                if target in backups:
+                    _publish(backups[target], target)
+                    backups[target].unlink(missing_ok=True)
+            except OSError:
+                failed = True
+        if failed:
+            raise VoiceError(f"Không phục hồi được toàn bộ tệp. Giữ bản cứu tại {stage}.") from problem
+        if isinstance(problem, OSError):
+            raise VoiceError(
+                f"Không ghi được {blocked.name}. Tệp có thể đang mở hoặc vừa thay đổi."
+            ) from problem
+        raise
+    else:
+        for backup in backups.values():
+            with contextlib.suppress(OSError):
+                backup.unlink()
+    finally:
+        with contextlib.suppress(OSError):
+            withdrawn.rmdir()
+        with contextlib.suppress(OSError):
+            old.rmdir()
 
 
 def deliver(made: Path, out: Path, facts: dict[str, Any], beside: dict[Path, Path] | None = None) -> None:
-    """Put a finished file, its companions and its record in place together. If one is locked, none is replaced."""
+    """Publish the main file last. Restore earlier files on failure or report the recovery folder."""
     beside = beside or {}
     # Trong lúc làm, người dùng có thể vừa sửa tệp cũ.
-    fresh(out, *beside)
+    previous = fresh(out, *beside)
     record = {
         "ai_generated": True,
         "tool": MARK,
@@ -639,25 +705,33 @@ def deliver(made: Path, out: Path, facts: dict[str, Any], beside: dict[Path, Pat
         # Lần sau chỉ ghi đè tệp còn đúng mã băm này.
         "files": {target.name: digest(source) for target, source in {**beside, out: made}.items()},
     }
-    note = made.with_name("ho-so.json")
-    note.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
-    # Tệp chính đứng cuối: thấy nó thì chắc chắn đã có đủ hồ sơ và các tệp đi kèm.
-    files = {record_of(out): note, **beside, out: made}
-    # Chép vào cùng thư mục rồi mới đổi tên, nên không ai thấy tệp dở dang.
-    parts = {target: target.with_name(f".xmcp-{target.name}") for target in files}
+    # Desktop biết tên riêng để dọn khi phải dừng hẳn Python. Không nhận đường dẫn tùy ý.
+    name = os.environ.get("XE_EXPORT_STAGE")
+    if name and not re.fullmatch(r"\.xe-export-[0-9a-f]{32}", name):
+        raise VoiceError("Tên thư mục tạm không hợp lệ.")
     target = out
     try:
+        if name:
+            stage = out.parent / name
+            stage.mkdir()
+        else:
+            stage = Path(tempfile.mkdtemp(prefix=".xe-export-", dir=out.parent))
+    except OSError as problem:
+        raise VoiceError(f"Không tạo được thư mục tạm cho {out.name}.") from problem
+    files = {**beside, out: made}
+    parts = {target: stage / target.name for target in (record_of(out), *files)}
+    try:
+        parts[record_of(out)].write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
         for target, source in files.items():
             shutil.copyfile(source, parts[target])
         # Kiểm sau khi chép xong tất cả, để từ lúc kiểm tới lúc thay chỉ còn vài lần đổi tên.
-        for target in files:
+        for target in parts:
             if target.exists():
                 # Tệp chỉ đọc hoặc đang mở trong chương trình khác thì dừng ngay ở đây, khi chưa thay tệp nào.
                 if not os.access(target, os.W_OK):
                     raise PermissionError(f"{target.name} is read-only")
                 target.replace(target)
-        for target, part in parts.items():
-            part.replace(target)
+        _install(parts, previous, stage)
     except OSError as problem:
         raise VoiceError(
             f"Không ghi được {target.name}. Tệp có thể chỉ cho đọc hoặc đang mở trong chương trình khác."
@@ -666,6 +740,8 @@ def deliver(made: Path, out: Path, facts: dict[str, Any], beside: dict[Path, Pat
         for part in parts.values():
             with contextlib.suppress(OSError):
                 part.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            stage.rmdir()
 
 
 def passages(parts: list[str]) -> list[list[str]]:

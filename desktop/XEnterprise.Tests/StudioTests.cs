@@ -17,6 +17,7 @@ namespace XEnterprise.Tests;
 /// <summary>Bộ máy giả: câu hỏi về giọng và bài trả lời ngay, còn việc dài do bài test đẩy từng dòng.</summary>
 sealed class FakeStudio : IStudio
 {
+    public string? ExportFolder { get; private set; }
     static readonly string[] Quick = ["status", "voices", "list", "kinds", "preview", "words"];
     /// <summary>Phần trả lời cho launcher.records.</summary>
     public FakeRecords Records { get; } = new();
@@ -95,6 +96,7 @@ sealed class FakeStudio : IStudio
             foreach (string line in Answer(all)) yield return JsonDocument.Parse(line).RootElement;
             yield break;
         }
+        ExportFolder = (arguments as ExportArguments)?.Stage;
         Jobs.Add((tool, all, input));
         var lines = Lines = Channel.CreateUnbounded<string>();
         await foreach (string line in lines.Reader.ReadAllAsync(cancel)) yield return JsonDocument.Parse(line).RootElement;
@@ -326,19 +328,37 @@ public class StudioTests
     });
 
     [Fact]
+    public Task Early_cancel_preserves_existing_audio_with_the_old_temporary_name() => Run(async (host, studio) =>
+    {
+        studio.Script = "Xin chào";
+        string other = Path.Combine(host.Studio.Folder, ".xmcp-Xin chào.mp3");
+        File.WriteAllText(other, "riêng");
+        var reading = studio.ReadCommand.ExecuteAsync(null);
+        await Host.Until(() => host.Studio.Jobs.Count == 1);
+        Assert.Equal("Xin chào.mp3", Path.GetFileName(After(host.Studio.Jobs[0].Arguments, "--out")));
+        studio.Cancel();
+        await reading;
+        Assert.Equal("riêng", File.ReadAllText(other));
+    });
+
+    [Fact]
     public Task Stopping_while_a_file_is_copied_out_leaves_nothing() => Run(async (host, studio) =>
     {
         studio.Show(StudioSection.Video);
         var building = studio.BuildCommand.ExecuteAsync(null);
         await Host.Until(() => host.Studio.Jobs.Count == 1);
         string output = After(host.Studio.Jobs[0].Arguments, "--out"), name = Path.GetFileNameWithoutExtension(output);
-        string other = Path.Combine(host.Studio.Folder, ".xmcp-video-khac.mp4");
+        string stage = host.Studio.ExportFolder!;
+        Directory.CreateDirectory(stage);
+        string other = Path.Combine(host.Studio.Folder, ".xmcp-" + name + ".mp4");
         foreach (string ending in new[] { ".mp4", ".mp4.json", ".srt", ".jpg" })
-            File.WriteAllText(Path.Combine(host.Studio.Folder, ".xmcp-" + name + ending), "dở");
+            File.WriteAllText(Path.Combine(stage, name + ending), "dở");
         File.WriteAllText(other, "lượt khác");
         studio.Cancel();
         await building;
         Assert.Equal([other], Directory.GetFiles(host.Studio.Folder));
+        Assert.Equal("lượt khác", File.ReadAllText(other));
+        Assert.False(Directory.Exists(stage));
     });
 
     /// <summary>Một tệp chưa xoá được: Windows thì còn chương trình giữ nó, hệ khác thì khoá quyền ghi thư mục.</summary>
@@ -364,7 +384,7 @@ public class StudioTests
         var building = studio.BuildCommand.ExecuteAsync(null);
         await Host.Until(() => host.Studio.Jobs.Count == 1);
         string output = After(host.Studio.Jobs[0].Arguments, "--out");
-        string half = Path.Combine(host.Studio.Folder, ".xmcp-" + Path.GetFileName(output));
+        string half = Path.Combine(Directory.CreateDirectory(host.Studio.ExportFolder!).FullName, Path.GetFileName(output));
         // Tiến trình vừa bị dừng còn giữ tệp thêm một chốc.
         using (Held(half))
         {
@@ -384,7 +404,7 @@ public class StudioTests
         studio.Show(StudioSection.Video);
         var building = studio.BuildCommand.ExecuteAsync(null);
         await Host.Until(() => host.Studio.Jobs.Count == 1);
-        string half = Path.Combine(host.Studio.Folder, ".xmcp-" + Path.GetFileName(After(host.Studio.Jobs[0].Arguments, "--out")));
+        string half = Path.Combine(Directory.CreateDirectory(host.Studio.ExportFolder!).FullName, Path.GetFileName(After(host.Studio.Jobs[0].Arguments, "--out")));
         using (Held(half))
         {
             studio.Cancel();

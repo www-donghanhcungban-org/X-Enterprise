@@ -514,6 +514,96 @@ class ReadTests(unittest.TestCase):
         voice.deliver(folder / "chinh", out, {"voice": "v"}, {beside: folder / "kem"})
         return out, beside
 
+    def test_delivery_leaves_unrelated_temporary_names_alone(self):
+        for name in ("a.mp3", "a.mp4"):
+            other = self.root / (".xmcp-" + name)
+            other.write_bytes(b"private")
+            self.deliver("một", name, name + ".srt")
+            self.assertEqual(other.read_bytes(), b"private")
+
+    def test_interrupted_copy_removes_only_its_own_files(self):
+        other = self.root / ".xmcp-a.mp4"
+        other.write_bytes(b"private")
+        active = self.root / ".xe-export-other"
+        active.mkdir()
+        (active / "a.mp4").write_bytes(b"active")
+        with (
+            patch.object(shutil, "copyfile", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            self.deliver("một", "a.mp4", "a.srt")
+        self.assertEqual(other.read_bytes(), b"private")
+        self.assertEqual((active / "a.mp4").read_bytes(), b"active")
+        self.assertEqual(list(self.root.glob(".xe-export-*")), [active])
+
+    def test_conflict_during_copy_keeps_new_or_edited_output(self):
+        out = self.root / "a.mp4"
+        copy = shutil.copyfile
+
+        def edit(source, target):
+            out.write_bytes(b"user")
+            return copy(source, target)
+
+        for existing in (False, True):
+            if existing:
+                out.unlink()
+                self.deliver("old", "a.mp4", "a.srt")
+            with self.subTest(existing=existing), patch.object(shutil, "copyfile", edit):
+                with self.assertRaises(VoiceError):
+                    self.deliver("new", "a.mp4", "a.srt")
+                self.assertEqual(out.read_bytes(), b"user")
+
+    def test_desktop_stage_is_exclusive(self):
+        stage = self.root / (".xe-export-" + "a" * 32)
+        stage.mkdir()
+        busy = stage / "a.mp4"
+        busy.write_bytes(b"busy")
+        with patch.dict(os.environ, XE_EXPORT_STAGE=stage.name):
+            with self.assertRaises(VoiceError):
+                self.deliver("new", "a.mp4", "a.srt")
+            self.assertEqual(busy.read_bytes(), b"busy")
+            busy.unlink()
+            stage.rmdir()
+            self.deliver("new", "a.mp4", "a.srt")
+            self.assertFalse(stage.exists())
+
+    def test_failure_at_each_step_restores_all_files(self):
+        names = ("a.mp4", "a.srt")
+        self.deliver("old", *names)
+        before = {p: p.read_bytes() for p in self.root.glob("a.*")}
+        publish = voice._publish
+
+        def fail(src, dst):
+            if dst == blocked and src.parent.name != "old":
+                raise PermissionError("locked")
+            return publish(src, dst)
+
+        for blocked in before:
+            with self.subTest(blocked=blocked):
+                with patch.object(voice, "_publish", fail), self.assertRaises(VoiceError):
+                    self.deliver("new", *names)
+                self.assertEqual({p: p.read_bytes() for p in self.root.glob("a.*")}, before)
+                self.assertFalse(list(self.root.glob(".xe-export-*")))
+        self.deliver("retry", *names)
+
+    def test_new_file_at_publish_keeps_both_user_file_and_recovery_copy(self):
+        names = ("a.mp4", "a.srt")
+        out, side = self.deliver("old", *names)
+        publish = voice._publish
+
+        def race(src, dst):
+            if dst == out and src.parent.name != "old":
+                dst.write_bytes(b"user")
+            return publish(src, dst)
+
+        with patch.object(voice, "_publish", race), self.assertRaises(VoiceError) as error:
+            self.deliver("new", *names)
+        (saved,) = self.root.glob(".xe-export-*")
+        self.assertIn(str(saved), str(error.exception))
+        self.assertEqual((saved / "old" / out.name).read_bytes(), b"old")
+        self.assertEqual(out.read_bytes(), b"user")
+        self.assertEqual(side.read_text(encoding="utf-8"), "old kèm")
+
     def test_only_unchanged_files_of_our_own_are_replaced(self):
         names = ("a.mp4", "a.srt")
         out, beside = self.deliver("một", *names)
@@ -549,7 +639,7 @@ class ReadTests(unittest.TestCase):
         copy = shutil.copyfile
 
         def full(source, target):
-            if Path(target).name == ".xmcp-a.mp4":
+            if Path(target).name == "a.mp4":
                 copy(source, target)
                 raise OSError(28, "hết chỗ")
             return copy(source, target)
