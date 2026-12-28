@@ -16,6 +16,7 @@ public sealed record LessonScene(string Title, string Tip, string Say, string? I
 
 public sealed record LessonContent(string Title, string Lang, string Kind, IReadOnlyList<LessonScene> Scenes)
 {
+    internal string? Revision { get; init; }
     /// <summary>Cỡ khung ảnh của bài. Null khi bài mới, lấy theo ảnh đầu tiên.</summary>
     public PixelSize? Size { get; init; }
 }
@@ -34,7 +35,8 @@ public static class LessonFile
     {
         try
         {
-            var lesson = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            string text = File.ReadAllText(path);
+            var lesson = JsonNode.Parse(text)!.AsObject();
             string folder = Path.GetDirectoryName(path)!;
             var size = new PixelSize((int)lesson["size"]![0]!, (int)lesson["size"]![1]!);
             var scenes = lesson["scenes"]!.AsArray().Select(node =>
@@ -50,7 +52,8 @@ public static class LessonFile
                     Source = scene,
                 };
             }).ToArray();
-            return new LessonContent(Words(lesson["title"]), Words(lesson["lang"]), (string?)lesson["kind"] ?? "huong-dan", scenes) { Size = size };
+            return new LessonContent(Words(lesson["title"]), Words(lesson["lang"]), (string?)lesson["kind"] ?? "huong-dan", scenes)
+            { Size = size, Revision = RevisionOf(text) };
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or NullReferenceException or ArgumentException)
         {
@@ -58,13 +61,19 @@ public static class LessonFile
         }
     }
 
+    internal static string RevisionOf(string text) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+
     static string Words(JsonNode? node) => (string?)node ?? throw new FormatException("Thiếu chữ.");
 
     /// <summary>Ảnh đã chép vào thư mục bài, để lần lưu sau dùng lại. Tệp gốc hay cỡ khung bài đổi thì phải chép lại.</summary>
     public sealed class Copies : Dictionary<(string Source, DateTime Written, PixelSize Canvas), (string Name, Rect Place)>;
 
     /// <summary>Ghi bài và chép ảnh vào cùng thư mục. Tệp bài ghi sau cùng, nên bài cũ còn nguyên nếu chép ảnh bị lỗi.</summary>
-    public static void Save(LessonContent lesson, string path, Copies? copies = null)
+    public static void Save(LessonContent lesson, string path, Copies? copies = null) =>
+        SaveRevision(lesson, path, copies);
+
+    internal static string SaveRevision(LessonContent lesson, string path, Copies? copies)
     {
         string folder = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(folder);
@@ -96,8 +105,10 @@ public static class LessonFile
             ["size"] = new JsonArray(canvas.Width, canvas.Height), ["scenes"] = scenes,
         };
         string draft = path + ".tam";
-        File.WriteAllText(draft, file.ToJsonString(Readable));
+        string text = file.ToJsonString(Readable);
+        File.WriteAllText(draft, text);
         File.Move(draft, path, overwrite: true);
+        return RevisionOf(text);
 
         (string Name, Rect Place) Store(string source)
         {

@@ -365,3 +365,10 @@
 - Chọn: Giữ bản gốc khi trạng thái API bất thường, sửa hướng dẫn, ghi nguồn và kiểm lại bản dựng
 - Lý do (tiêu chí chất lượng cuối): Hai lỗi đã đối chiếu độc lập. Tránh mất câu trả lời và xác minh nhầm bộ cài. Chỉ ký sau khi kiểm lại bản dựng.
 - Đường lùi: Giữ bản phát hành 0.5.0 và gỡ bản ứng viên nếu kiểm thử không đạt
+
+### D-054 · 2026-12-28T08:41:26+00:00 · Bảo vệ dữ liệu khi hai cửa sổ Studio làm việc đồng thời như thế nào?
+
+- Phương án: (1) Giữ chỗ tên đầu ra xuyên tiến trình, kiểm phiên bản khi lưu bài và giới hạn môi trường công cụ xuất · (2) Tắt mở Studio độc lập
+- Chọn: Giữ chỗ tên đầu ra xuyên tiến trình, kiểm phiên bản khi lưu bài và giới hạn môi trường công cụ xuất
+- Lý do (tiêu chí chất lượng cuối): Hai bài trùng đầu ra và một bài sửa bản cũ đều làm mất kết quả. Tiến trình con nhận biến khóa giả. Cần giữ tính năng chạy riêng và giữ cả hai bản khi xung đột.
+- Đường lùi: Giữ bản phát hành 0.5.0 nếu ứng viên không vượt cổng.
