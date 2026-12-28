@@ -2,6 +2,7 @@
 
 ## Đang làm
 
+- D-056 · [Lộ trình X-Enterprise đến 2.0](docs/plans/2026-12-28-x-enterprise.md) và [10 việc đợt đầu](docs/autopilot/PLAN.md) đã lập, chưa triển khai. Bắt đầu bằng T-104 và T-105. Giữ ứng viên 0.6.0 tại `1a59cb0` riêng với nhánh kế hoạch. Đã ký GO, chưa công bố do thiếu workflow tạo tag được phép.
 - D-051, D-052 · [Rà soát 28/12](docs/ops/AUDIT-REPORT-2026-12-28.md) có bản sửa cục bộ cho X-Typing, API và các mô-đun. CI chỉ đọc, xuất bản vá khi lõi thay đổi. Desktop Windows đạt 1.072 bài gồm DPAPI, bỏ qua 22 bài. Còn kiểm tra thủ công các cửa sổ và lịch đồng bộ.
 - Windows · 27/12/2026 đã thử trên bản đóng gói. Khi bị từ chối IPC, X-Explorer [hiện cảnh báo](docs/bang-chung/windows-ipc-2026-12-27.png) rồi thoát. Khi IPC hoạt động, mở lần hai dùng lại cửa sổ cũ. Bộ desktop đạt 1.049 bài, 22 bài bỏ qua, không lỗi. Chạy riêng RealWindowTests đạt thêm 1 bài. Xem [số đo và điều kiện thử](TRAPS.md). Phát hành 0.6.0 vẫn NO-GO.
 - D-049, D-050 · Nhánh `feat/chat-providers` thêm [chọn dịch vụ AI và lưu khóa theo tài khoản Windows](desktop/AI-PROVIDERS.md). Đạt 67 bài chat và 13 bài nhà cung cấp.
