@@ -148,9 +148,20 @@ class ReleaseTest(unittest.TestCase):
 
     def test_installer_ships_the_desktop_app(self) -> None:
         script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")
-        self.assertIn('Filename: "{app}\\desktop\\X-Explorer.exe"; Parameters: "--page launch"', script)
+        self.assertIn('Filename: "{app}\\desktop\\X-Enterprise.exe"; Parameters: "--page launch"', script)
         self.assertIn('DestDir: "{app}\\launcher"', script)  # lối tắt cũ còn trỏ vào đây
-        for name in ("X-Explorer.exe", "X-Launch.exe", "AI-Launch.exe"):  # đang chạy thì Windows khoá tệp
+        self.assertIn("AppName=X-Enterprise", script)
+        for module in ("files", "chat", "studio", "launch"):
+            self.assertIn(
+                f'Filename: "{{app}}\\desktop\\X-Enterprise.exe"; Parameters: "--module {module}"', script
+            )
+        self.assertIn('DestName: "X-Explorer.exe"', script)
+        for name in ("X-Enterprise.exe", "X-Explorer.exe", "X-Launch.exe", "AI-Launch.exe"):
             self.assertIn(f"Running('{name}')", script)
         build = (ROOT / "scripts/build-installer.py").read_text(encoding="utf8")
+        self.assertIn('"sync_xtyping.py", "--check"', build)
+        self.assertLess(build.index("pin = verified_core()"), build.index("shutil.rmtree(STAGE)"))
+        self.assertLess(build.index("if verified_core() != pin"), build.index('"publish"'))
+        self.assertLess(build.index('"publish"'), build.rindex("if verified_core() != pin"))
+        self.assertLess(build.rindex("if verified_core() != pin"), build.index("run([find_iscc()"))
         self.assertLess(build.index('"publish"'), build.index("write_text(notices()"))

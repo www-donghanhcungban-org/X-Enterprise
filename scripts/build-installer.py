@@ -57,7 +57,7 @@ def find_iscc() -> str:
 
 
 def notices() -> str:
-    """Giấy phép của mọi gói nằm trong X-Explorer.exe. Thiếu giấy phép của gói nào thì dừng."""
+    """Giấy phép của mọi gói nằm trong X-Enterprise.exe. Thiếu giấy phép của gói nào thì dừng."""
     store = Path(os.environ.get("NUGET_PACKAGES") or Path.home() / ".nuget/packages")
     lock = json.loads((ROOT / "desktop/XEnterprise/packages.lock.json").read_text(encoding="utf-8"))
     packages = {
@@ -103,6 +103,15 @@ def install_hub(site: Path, pip: list[str]) -> None:
         shutil.copytree(package, site, dirs_exist_ok=True)
 
 
+def verified_core() -> bytes:
+    manifest = ROOT / "desktop" / "XTyping.Core" / "SOURCE.json"
+    snapshot = manifest.read_bytes()
+    run([sys.executable, "sync_xtyping.py", "--check"], cwd=ROOT / "scripts")
+    if manifest.read_bytes() != snapshot:
+        raise SystemExit("Nguồn X-Typing thay đổi trong lúc kiểm tra.")
+    return snapshot
+
+
 def main() -> None:
     if sys.prefix == sys.base_prefix:
         raise SystemExit("Cần dùng môi trường ảo riêng để dựng bộ cài")
@@ -115,6 +124,7 @@ def main() -> None:
             raise SystemExit(f"Khóa {name} chưa khớp pyproject.toml")
     if PYTHON_VERSION not in EMBED_SHA256:
         raise SystemExit("Chưa xác minh SHA-256 cho Python nhúng " + PYTHON_VERSION)
+    pin = verified_core()
     if STAGE.exists():
         shutil.rmtree(STAGE)
     STAGE.mkdir(parents=True)
@@ -166,7 +176,11 @@ def main() -> None:
     # 5) ứng dụng desktop: một tệp, máy đích không cần .NET
     desktop = STAGE / "desktop"
     project_file = ROOT / "desktop" / "XEnterprise"
+    if verified_core() != pin:
+        raise SystemExit("Nguồn X-Typing đã đổi trước khi dựng desktop.")
     run(["dotnet", "publish", str(project_file), "-c", "Release", "-r", "win-x64", "-o", str(desktop)])
+    if verified_core() != pin:
+        raise SystemExit("Nguồn X-Typing đã đổi trong lúc dựng desktop. Dừng đóng gói.")
     (desktop / "THIRD-PARTY.txt").write_text(notices(), encoding="utf-8")
 
     # 6) .iss ghi lại kèm BOM UTF-8 (Inno đọc UTF-8 có dấu tiếng Việt chỉ khi có BOM)

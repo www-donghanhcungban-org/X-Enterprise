@@ -18,14 +18,15 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var client = new LmStudioClient(Environment.GetEnvironmentVariable("LM_API_TOKEN"));
-            var model = Compose(client, new Storage(Storage.DefaultFolder), new SystemTyping(), new LocalFiles(), new LocalStudio(),
-                new ProjectBook(ProjectBook.DefaultFolder), new SystemLauncher());
-            model.ShowPage(Program.PageOf(desktop.Args ?? []));
+            var client = new LmStudioClient(Program.Module is null or AppPage.Chat
+                ? Environment.GetEnvironmentVariable("LM_API_TOKEN") : null);
+            var model = Compose(client, new Storage(Program.DataFolder) { KeyFolder = Storage.DefaultFolder }, new SystemTyping(), new LocalFiles(), new LocalStudio(),
+                new ProjectBook(ProjectBook.DefaultFolder), new SystemLauncher(), Program.Module);
+            if (Program.Module is null) model.ShowPage(Program.PageOf(desktop.Args ?? []));
             var window = new MainWindow { DataContext = model };
             desktop.MainWindow = window;
             var closing = new CancellationTokenSource();
-            if (model.Options.AutoUpdate) _ = model.Options.Updates.UpdateAsync();
+            if (Program.Module is null && model.Options.AutoUpdate) _ = model.Options.Updates.UpdateAsync();
             window.Closing += (_, e) =>
             {
                 if (e.CloseReason == Avalonia.Controls.WindowCloseReason.OSShutdown) model.Options.Updates.Cancel();
@@ -44,12 +45,12 @@ public sealed class App : Application
     }
 
     internal MainViewModel Compose(IChatClient client, Storage storage, ISystemTyping system, IFiles files, IStudio studio,
-        ProjectBook projects, ILauncher launcher)
+        ProjectBook projects, ILauncher launcher, AppPage? module = null)
     {
         var settings = storage.LoadSettings();
         var typing = new TypingService(settings, system);
         TelexInput.Service = typing;
-        var model = new MainViewModel(client, storage, settings, typing, files, studio, projects, launcher);
+        var model = new MainViewModel(client, storage, settings, typing, files, studio, projects, launcher, module);
         Use(settings.Theme);
         model.Options.ThemeChanged += Use;
         return model;

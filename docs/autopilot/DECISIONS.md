@@ -302,3 +302,59 @@
 - Chọn: Ghi nguồn từng gói khi khóa, chỉ thêm hai trang wheel CUDA khi cài
 - Lý do (tiêu chí chất lượng cuối): Giữ nguyên 84 phiên bản và 1489 mã băm, kiểm được nguồn và hạn chế tìm chéo kho.
 - Đường lùi: Hoàn tác PR nguồn gói, giữ PyTorch đã vá ở D-043.
+
+### D-045 · 2026-12-26T15:54:12+00:00 · Tích hợp Bloodshot vào X-Studio thế nào?
+
+- Phương án: (1) Xuất MP4 thành dự án độc lập bằng CLI Linux qua WSL hoặc Linux trực tiếp · (2) Thay bộ dựng hiện có bằng bản Windows thử nghiệm
+- Chọn: Xuất MP4 thành dự án độc lập bằng CLI Linux qua WSL hoặc Linux trực tiếp
+- Lý do (tiêu chí chất lượng cuối): Bản 0.1.1 chạy thật trên Ubuntu, giữ nguyên giọng đọc và video gốc, chỉ gọi khi yêu cầu
+- Đường lùi: Bỏ lệnh xuất bloodshot, các bài và MP4 vẫn dùng được
+
+### D-046 · 2026-12-26T17:13:15+00:00 · Ưu tiên cải tiến nào sau rà ngày 27/12?
+
+- Phương án: (1) Giữ MP4, quản lý phần xuất dở, thử lại và bảo toàn tab ngay trong PR Studio · (2) Đổi toàn bộ giao diện và thêm công cụ ngoài
+- Chọn: Giữ MP4, quản lý phần xuất dở, thử lại và bảo toàn tab ngay trong PR Studio
+- Lý do (tiêu chí chất lượng cuối): Hai lỗi gián đoạn, cảnh báo mất nhanh và thao tác liên trang có đường tái hiện. Tái dùng tiến trình, điều khiển và test đã có.
+- Đường lùi: Hoàn tác các commit sửa trong PR 162, giữ các tệp đã xuất.
+
+### D-047 · 2026-12-26T22:45:28+00:00 · Duyệt PLAN-harden 0.6.0 đồng bộ hub, Desktop và add-in?
+
+- Phương án: (1) 0.6.0, đồng bộ phiên bản, kiểm bộ cài và cổng phát hành · (2) 0.5.1 chỉ phát hành bản vá
+- Chọn: 0.6.0, đồng bộ phiên bản, kiểm bộ cài và cổng phát hành
+- Lý do (tiêu chí chất lượng cuối): Có chức năng Studio mới và bản vá, test yêu cầu đồng bộ phiên bản
+- Đường lùi: Giữ v0.5.0 và bộ cài cũ trên GitHub
+
+### D-048 · 2026-12-26T23:07:19+00:00 · Cập nhật 0.6.0 trên Windows thế nào?
+
+- Phương án: (1) Bật theo lựa chọn, kiểm và tải từ GitHub, xác minh SHA-256, chạy lúc thoát tự nguyện. Có nút thủ công. · (2) Chỉ mở trang tải bản mới
+- Chọn: Bật theo lựa chọn, kiểm và tải từ GitHub, xác minh SHA-256, chạy lúc thoát tự nguyện. Có nút thủ công.
+- Lý do (tiêu chí chất lượng cuối): Đúng yêu cầu tự động và thủ công, không ngắt tác vụ hoặc tự khởi động lại máy.
+- Đường lùi: Tắt cập nhật, giữ cài thủ công.
+
+### D-049 · 2026-12-27T00:02:17+00:00 · Kết nối AI đa nhà cung cấp cho Trò chuyện?
+
+- Phương án: (1) API Chat Completions, URL chọn sẵn hoặc riêng, khóa trong phiên · (2) Cài và gọi CLI từng hãng
+- Chọn: API Chat Completions, URL chọn sẵn hoặc riêng, khóa trong phiên
+- Lý do (tiêu chí chất lượng cuối): Dùng chung giao thức, tách lịch sử theo đích, giữ LM Studio mặc định, tránh shell và phụ thuộc mới
+- Đường lùi: Gỡ bộ chọn và API, giữ lịch sử cục bộ
+
+### D-050 · 2026-12-27T00:05:59+00:00 · Lưu khóa API một lần theo yêu cầu mới?
+
+- Phương án: (1) Windows DPAPI CurrentUser, entropy theo URL gốc · (2) Chỉ lưu trong phiên
+- Chọn: Windows DPAPI CurrentUser, entropy theo URL gốc
+- Lý do (tiêu chí chất lượng cuối): Nhập một lần, không lưu rõ, không dùng chung khóa giữa các đích
+- Đường lùi: Xóa khóa và tắt mục API
+
+### D-051 · 2026-12-28T02:41:22+00:00 · Duyệt sửa sau rà soát X-Enterprise và X-Typing ngày 28/12?
+
+- Phương án: (1) Cô lập môi trường bộ gõ, bảo vệ đồng bộ, chặn phản hồi sai và giới hạn hoạt động theo mô-đun · (2) Chỉ đổi giao diện và giữ logic chạy hiện tại
+- Chọn: Cô lập môi trường bộ gõ, bảo vệ đồng bộ, chặn phản hồi sai và giới hạn hoạt động theo mô-đun
+- Lý do (tiêu chí chất lượng cuối): Ứng dụng con đang nhận biến môi trường không cần thiết, đồng bộ có thể ghi dở, mô-đun ngoài chat gọi API khi khởi động. Sửa kèm kiểm thử và giữ cơ chế cập nhật có ký.
+- Đường lùi: Hoàn tác theo từng nhóm. Giữ nguyên khóa DPAPI và bộ lõi đã ghim.
+
+### D-052 · 2026-12-28T03:07:15+00:00 · Đồng bộ lõi X-Typing hằng ngày thế nào khi CI chỉ có quyền đọc?
+
+- Phương án: (1) Đồng bộ vào thư mục làm việc CI, chạy bộ kiểm Windows và lưu bản vá đúng commit · (2) Cho workflow quyền ghi để tự đẩy nhánh và mở PR
+- Chọn: Đồng bộ vào thư mục làm việc CI, chạy bộ kiểm Windows và lưu bản vá đúng commit
+- Lý do (tiêu chí chất lượng cuối): SECURITY.md và test_least_privilege_workflows_and_processes giới hạn contents: read. Người dùng yêu cầu giữ nguyên quyền. Không chạy mã mới với quyền ghi hoặc sửa ngưỡng kiểm tra.
+- Đường lùi: Dừng lịch kiểm, vẫn có thể đồng bộ từ nguồn chính bằng scripts/sync_xtyping.py

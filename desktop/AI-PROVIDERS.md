@@ -1,8 +1,12 @@
-# Nhà cung cấp AI trong Explorer
+# Nhà cung cấp AI trong X-Enterprise
 
 Mở **Cài đặt → Trò chuyện**, chọn dịch vụ, kiểm tra đích, nhập khóa Bearer và ID model rồi bấm **Áp dụng**. Để trống ID để thử GET `/models`, sau đó chọn model bằng Ctrl+M. Nhập ID trực tiếp sẽ bỏ qua bước tải danh sách. Chỉ khi gửi hoặc tạo lại câu trả lời ứng dụng mới POST nội dung hội thoại đến `/chat/completions`. Dùng model hỗ trợ chat văn bản và streaming. Phí, nơi xử lý, lưu dữ liệu và khả năng dùng từng model tùy tài khoản, kể cả khi đi qua cổng trung gian.
 
-Mỗi lần mở ứng dụng đều dùng LM Studio. Khi bấm **Áp dụng**, khóa được [Windows DPAPI](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata) mã hóa theo tài khoản hiện tại và địa chỉ API trước khi ghi vào `api-keys` trong thư mục dữ liệu, kể cả nếu tải danh sách thất bại. Lần sau để trống ô khóa để dùng lại, nhập khóa mới để thay hoặc chọn **Xóa khóa** để gỡ trên máy. Tiến trình chạy dưới cùng tài khoản Windows có thể giải mã. Xóa tại máy không thu hồi khóa ở nhà cung cấp. Lịch sử trên đĩa theo tùy chọn lưu hiện có, tách theo địa chỉ API, dùng chung giữa các khóa cùng địa chỉ. Không nhập bí mật trong URL. Để xem lại hội thoại, áp dụng lại đúng địa chỉ. Chỉ dẫn chung, LM_API_TOKEN, công cụ CAD và Studio vẫn dành cho luồng cục bộ.
+Mỗi lần mở ứng dụng đều dùng LM Studio. Bấm **Lưu khóa** để mã hóa ngay trên máy mà không gửi yêu cầu hoặc đổi dịch vụ. Nếu thay khóa cho kết nối đang dùng khóa đã lưu, yêu cầu tiếp theo sẽ dùng khóa mới. Với kết nối trước đó không dùng khóa, bấm **Áp dụng** để chuyển sang dùng khóa. Ô nhập được xóa sau mỗi lần thử lưu.
+
+Nếu nhập khóa rồi bấm thẳng **Áp dụng**, khóa cũng được [Windows DPAPI](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata) mã hóa theo tài khoản hiện tại và địa chỉ API trước khi ghi vào `api-keys` trong thư mục dữ liệu, kể cả nếu tải danh sách thất bại. Lần sau để trống ô khóa để dùng lại, nhập khóa mới để thay hoặc chọn **Xóa khóa** để gỡ trên máy. Tiến trình chạy dưới cùng tài khoản Windows có thể giải mã. Xóa tại máy không thu hồi khóa ở nhà cung cấp. Lịch sử trên đĩa theo tùy chọn lưu hiện có, tách theo địa chỉ API, dùng chung giữa các khóa cùng địa chỉ. Không nhập bí mật trong URL. Để xem lại hội thoại, áp dụng lại đúng địa chỉ. Chỉ dẫn chung, LM_API_TOKEN, công cụ CAD và Studio vẫn dành cho luồng cục bộ.
+
+Tên dịch vụ ở thanh bên cho biết cấu hình đã chọn. Mỗi phản hồi API, kể cả danh sách model hoặc toàn bộ luồng trả lời, được giới hạn ở 16 MiB. Khi dữ liệu bị hỏng, bị ngắt, bị lọc hoặc model yêu cầu công cụ, hãy kiểm tra cảnh báo trước khi dùng câu trả lời. Nếu đang tạo lại và nhận được một phần câu mới, bấm **Hoàn tác** để lấy lại câu cũ.
 
 ## Địa chỉ riêng
 

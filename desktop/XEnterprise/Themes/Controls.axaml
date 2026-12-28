@@ -400,9 +400,9 @@
     <Setter Property="MinHeight" Value="28" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>
-  <!-- Cửa sổ hẹp: đủ chỗ cho bốn trang và bốn mục của Studio ở bề rộng nhỏ nhất. -->
+  <!-- Cửa sổ hẹp: đủ chỗ cho bốn trang, nút chạy riêng và bốn mục của Studio ở bề rộng nhỏ nhất. -->
   <Style Selector="Grid.narrow Button.page">
-    <Setter Property="Padding" Value="7,5" />
+    <Setter Property="Padding" Value="5,5" />
   </Style>
   <Style Selector="Button.page:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Hover}" />

@@ -38,6 +38,7 @@ sealed class FakeChat : IChatClient
     public bool Unreachable { get; set; } = true;
     public List<IReadOnlyList<ChatTurn>> Requests { get; } = [];
     public List<string> RequestedModels { get; } = [];
+    public int ModelQueries { get; private set; }
     public Channel<ChatChunk> Answer { get; private set; } = Channel.CreateUnbounded<ChatChunk>();
 
     /// <summary>Đặt vào để danh sách model chỉ trả lời khi bài kiểm cho phép.</summary>
@@ -45,6 +46,7 @@ sealed class FakeChat : IChatClient
 
     public async Task<IReadOnlyList<ModelInfo>> ListModelsAsync(string server, CancellationToken cancel)
     {
+        ModelQueries++;
         if (Gate is { } gate) await gate.Task;
         return Problem is null ? [.. Models] : throw new ChatException(Problem) { Unreachable = Unreachable };
     }
@@ -93,13 +95,13 @@ sealed class Host : IDisposable
     public MainWindow Window { get; }
     public TextBox Composer => Find<TextBox>("Composer");
 
-    Host(double width, double height, string? folder, Action<Host>? prepare, AppPage page)
+    Host(double width, double height, string? folder, Action<Host>? prepare, AppPage page, bool standalone)
     {
         ownsFolder = folder is null;
         Folder = folder ?? Directory.CreateTempSubdirectory("xe-test-").FullName;
         Chat = new FakeChat();
         prepare?.Invoke(this);
-        Model = ((App)Application.Current!).Compose(Chat, new Storage(Folder), System, Files, Studio, new ProjectBook(LaunchFolder), Launcher);
+        Model = ((App)Application.Current!).Compose(Chat, new Storage(Folder), System, Files, Studio, new ProjectBook(LaunchFolder), Launcher, standalone ? page : null);
         Model.ShowPage(page);
         Window = new MainWindow { DataContext = Model, Width = width, Height = height };
         if (Environment.GetEnvironmentVariable("XE_SHOTS_SCALE") == "2") Window.SetRenderScaling(2);
@@ -108,15 +110,15 @@ sealed class Host : IDisposable
     }
 
     public static Task Run(Func<Host, Task> test, double width = 1180, double height = 780, string? folder = null,
-        Action<Host>? prepare = null, AppPage page = AppPage.Chat) => Session.Dispatch(async () =>
+        Action<Host>? prepare = null, AppPage page = AppPage.Chat, bool standalone = false) => Session.Dispatch(async () =>
     {
-        using var host = new Host(width, height, folder, prepare, page);
+        using var host = new Host(width, height, folder, prepare, page, standalone);
         await test(host);
         return true;
     }, TestContext.Current.CancellationToken);
 
     public static Task Run(Action<Host> test, double width = 1180, double height = 780, string? folder = null,
-        Action<Host>? prepare = null, AppPage page = AppPage.Chat) => Run(host => { test(host); return Task.CompletedTask; }, width, height, folder, prepare, page);
+        Action<Host>? prepare = null, AppPage page = AppPage.Chat, bool standalone = false) => Run(host => { test(host); return Task.CompletedTask; }, width, height, folder, prepare, page, standalone);
 
     public T Find<T>(string name) where T : Control =>
         Window.GetVisualDescendants().OfType<T>().First(control => control.Name == name);

@@ -113,15 +113,21 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         this.client = client;
         Provider = saved?.Provider ?? provider;
-        Messages.CollectionChanged += (_, _) =>
-        {
-            for (int i = 0; i < Messages.Count; i++) Messages[i].IsLast = i == Messages.Count - 1;
-            OnPropertyChanged(nameof(IsEmpty));
-        };
         Id = saved?.Id ?? Guid.NewGuid();
         Title = saved?.Title ?? "";
         Updated = saved?.Updated ?? DateTimeOffset.UtcNow;
         foreach (var message in saved?.Messages ?? []) Messages.Add(MessageViewModel.From(message));
+        var last = Messages.LastOrDefault();
+        if (last is not null) last.IsLast = true;
+        Messages.CollectionChanged += (_, _) =>
+        {
+            var next = Messages.LastOrDefault();
+            if (last == next) return;
+            if (last is not null) last.IsLast = false;
+            if (next is not null) next.IsLast = true;
+            if (last is null || next is null) OnPropertyChanged(nameof(IsEmpty));
+            last = next;
+        };
     }
 
     public Guid Id { get; }
@@ -242,7 +248,8 @@ public sealed partial class ChatViewModel : ObservableObject
         var turns = new List<ChatTurn>();
         if (instructions.Trim() is { Length: > 0 } system) turns.Add(new ChatTurn("system", system));
         // Câu trả lời lỗi hoặc rỗng không có gì để model đọc lại.
-        turns.AddRange(Messages.Where(m => m.Answer.Length > 0).Select(m => new ChatTurn(m.Role, m.Answer)));
+        foreach (var message in Messages)
+            if (message.Answer is { Length: > 0 } content) turns.Add(new ChatTurn(message.Role, content));
 
         var answer = new MessageViewModel("assistant", model: model.Name)
         {
@@ -273,6 +280,10 @@ public sealed partial class ChatViewModel : ObservableObject
                 if (chunk.Tokens is { } tokens) answer.Tokens = tokens;
                 if (chunk.Finish == "length")
                     answer.Notice = api != null ? "Model đã đạt giới hạn độ dài." : "Câu trả lời bị cắt vì hết độ dài cho phép. Tăng Context Length trong LM Studio nếu cần.";
+                else if (chunk.Finish == "content_filter")
+                    answer.Notice = "Dịch vụ đã lọc một phần hoặc toàn bộ câu trả lời.";
+                else if (chunk.Finish is "tool_calls" or "function_call")
+                    answer.Notice = "Model yêu cầu gọi công cụ. Cuộc trò chuyện này chỉ hỗ trợ văn bản.";
             }
             if (!answer.HasText) answer.Notice ??= "Model không trả lời gì. Thử tạo lại hoặc đổi model.";
         }

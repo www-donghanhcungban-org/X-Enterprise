@@ -83,7 +83,7 @@ public sealed partial class LocalStudio : IStudio
     public async IAsyncEnumerable<JsonElement> RunAsync(string tool, IReadOnlyList<string> arguments, string? input,
         [EnumeratorCancellation] CancellationToken cancel)
     {
-        if (Root is null) throw new StudioProblem("Không thấy bộ máy giọng và video. Mở Explorer từ thư mục X-Enterprise.");
+        if (Root is null) throw new StudioProblem("Không thấy bộ máy giọng và video. Mở X-Enterprise từ thư mục X-Enterprise.");
         string venv = Path.Combine(Root, ".venv");
         if (!HasPython || RealPython(venv) is not { } python) throw new StudioProblem("Dự án chưa có môi trường Python ở " + venv + ".");
         // Thư mục tạm riêng cho mỗi lượt: dừng giữa chừng thì xoá được trọn vẹn phần dở dang.

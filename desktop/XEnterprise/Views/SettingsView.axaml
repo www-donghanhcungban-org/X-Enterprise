@@ -31,7 +31,7 @@
           <StackPanel x:Name="Index" Orientation="Horizontal" Spacing="2">
             <Button Classes="page" Content="Chung" Click="OnIndex" />
             <Button Classes="page" Content="Gõ tiếng Việt" Click="OnIndex" />
-            <Button Classes="page" Content="Trò chuyện" Click="OnIndex" />
+            <Button Classes="page" Content="Trò chuyện" Click="OnIndex" IsVisible="{Binding SupportsChat}" />
             <Button Classes="page" Content="X-Launch" Click="OnIndex" />
           </StackPanel>
         </Border>
@@ -47,10 +47,12 @@
                   <ComboBoxItem Content="Theo Windows" />
                 </ComboBox>
               </c:Option>
-              <c:Option Title="Tự động cập nhật" Note="Khi mở ứng dụng, tải bản ổn định mới từ GitHub. Cài khi bạn thoát.">
+              <c:Option Title="Tự động cập nhật" Note="Khi mở ứng dụng, tải bản ổn định mới từ GitHub. Cài khi bạn thoát."
+                        IsVisible="{Binding !$parent[UserControl].((vm:MainViewModel)DataContext).IsStandalone}">
                 <ToggleSwitch IsChecked="{Binding AutoUpdate}" AutomationProperties.Name="Tự động cập nhật" />
               </c:Option>
-              <c:Option Title="{Binding Updates.VersionLabel}" Note="{Binding Updates.Status}" AutomationProperties.LiveSetting="Polite">
+              <c:Option Title="{Binding Updates.VersionLabel}" Note="{Binding Updates.Status}" AutomationProperties.LiveSetting="Polite"
+                        IsVisible="{Binding !$parent[UserControl].((vm:MainViewModel)DataContext).IsStandalone}">
                 <StackPanel>
                   <Button Classes="pill" Content="Cập nhật" Command="{Binding Updates.UpdateCommand}" IsVisible="{Binding !Updates.CanCancel}" />
                   <Button Classes="pill" Content="Hủy cập nhật" Command="{Binding Updates.CancelCommand}" IsVisible="{Binding Updates.CanCancel}" />
@@ -66,6 +68,9 @@
                   <ComboBoxItem Content="Tắt" />
                 </ComboBox>
               </c:Option>
+              <c:Option Title="X-Typing độc lập" Note="Gõ trên toàn Windows. Bản riêng tự cập nhật từ GitHub theo thiết lập ở khay hệ thống.">
+                <Button Content="Chạy độc lập" Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).RunTypingCommand}" AutomationProperties.Name="Chạy X-Typing độc lập" />
+              </c:Option>
               <c:Option Title="Tự sửa từ sai" Note="Sửa lỗi gõ và giữ nguyên từ tiếng Anh khi bấm dấu cách. Backspace để lấy lại.">
                 <ToggleSwitch IsChecked="{Binding AutoCorrect}" AutomationProperties.Name="Tự sửa từ sai" />
               </c:Option>
@@ -79,7 +84,7 @@
                 <ToggleSwitch IsChecked="{Binding ModernTone}" AutomationProperties.Name="Đặt dấu kiểu mới" />
               </c:Option>
             </StackPanel>
-            <StackPanel>
+            <StackPanel IsVisible="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).SupportsChat}">
               <TextBlock Classes="section" Text="Trò chuyện" />
               <c:Option Title="{Binding TextSize, StringFormat='Cỡ chữ hội thoại: {0:0}'}">
                 <Slider Minimum="12" Maximum="22" TickFrequency="1" IsSnapToTickEnabled="True" Width="190" Value="{Binding TextSize}" AutomationProperties.Name="Cỡ chữ hội thoại" />
@@ -92,11 +97,12 @@
                     <TextBox Classes="field" Text="{Binding Address}" IsVisible="{Binding IsCustom}" PlaceholderText="https://…/v1" AutomationProperties.Name="URL gốc Chat Completions" />
                     <TextBlock Classes="soft" Text="{Binding Address}" IsVisible="{Binding !IsCustom}" TextWrapping="Wrap" />
                     <TextBox Classes="field" Text="{Binding ModelId}" PlaceholderText="ID model · để trống để tải danh sách" AutomationProperties.Name="ID model" />
-                    <Grid ColumnDefinitions="*,Auto">
-                      <TextBox Classes="field" Text="{Binding Token}" PasswordChar="●" IsUndoEnabled="False" PlaceholderText="{Binding KeyHint}" AutomationProperties.Name="Khóa API" />
-                      <Button Grid.Column="1" IsVisible="{Binding HasKey}" Content="Xóa khóa" Command="{Binding ForgetCommand}" Margin="8,0,0,0" />
-                    </Grid>
-                    <TextBlock Classes="faint" Text="Áp dụng sẽ mã hóa khóa theo tài khoản Windows. Dịch vụ nhận hội thoại khi bạn gửi và có thể tính phí." TextWrapping="Wrap" />
+                    <TextBox Classes="field" Text="{Binding Token}" PasswordChar="●" IsUndoEnabled="False" PlaceholderText="{Binding KeyHint}" AutomationProperties.Name="Khóa API" />
+                    <WrapPanel>
+                      <Button IsEnabled="{Binding HasToken}" Content="Lưu khóa" Command="{Binding SaveKeyCommand}" Margin="0,0,8,0" />
+                      <Button IsVisible="{Binding HasKey}" Content="Xóa khóa" Command="{Binding ForgetCommand}" />
+                    </WrapPanel>
+                    <TextBlock Classes="faint" Text="Lưu khóa mã hóa ngay bằng Windows DPAPI mà không gửi yêu cầu. Dịch vụ nhận hội thoại khi bạn gửi và có thể tính phí." TextWrapping="Wrap" />
                   </StackPanel>
                   <Button Content="Áp dụng" Command="{Binding ApplyCommand}" />
                 </StackPanel>

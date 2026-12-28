@@ -20,7 +20,7 @@ public static partial class Shortcut
     {
         if (!OperatingSystem.IsWindows()) throw new LaunchProblem("Lối tắt chỉ tạo được trên Windows.");
         if (Environment.ProcessPath is not { } program || Path.GetFileNameWithoutExtension(program).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-            throw new LaunchProblem("Mở ứng dụng bằng X-Explorer.exe rồi tạo lối tắt.");
+            throw new LaunchProblem("Mở ứng dụng bằng X-Enterprise.exe rồi tạo lối tắt.");
         string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         if (!Directory.Exists(desktop)) throw new LaunchProblem("Không tìm thấy thư mục Màn hình nền.");
         LocalFiles.Writable(desktop);

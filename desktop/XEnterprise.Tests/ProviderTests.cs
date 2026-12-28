@@ -42,6 +42,47 @@ public class ProviderTests
     }
 
     [Fact]
+    public void Invalid_key_is_cleared_without_activating_provider()
+    {
+        var ai = new ProviderOptions("") { Selected = "OpenAI", Token = "invalid key" };
+        ai.SaveKeyCommand.Execute(null);
+        Assert.Empty(ai.Token);
+        Assert.False(ai.HasToken);
+        Assert.Contains("không hợp lệ", ai.Status);
+        Assert.False(ai.External);
+    }
+
+    [Fact]
+    public Task Save_encrypts_offline_and_failed_replacement_keeps_previous_key() => Host.Run(async host =>
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var ai = host.Model.Options.AI;
+        using var http = new HttpClient(new Handler(_ => throw new InvalidOperationException("Unexpected request")));
+        ai.Transport = http;
+        ai.Selected = "OpenAI";
+        ai.Token = "first-test-secret";
+        ai.SaveKeyCommand.Execute(null);
+        Assert.Empty(ai.Token);
+        Assert.True(ai.HasKey, ai.Status);
+        Assert.False(ai.External);
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(host.Folder, "api-keys")));
+        Assert.DoesNotContain("first-test-secret", Encoding.UTF8.GetString(File.ReadAllBytes(file)));
+        ai.ModelId = "test-model";
+        await ai.ApplyAsync();
+        Assert.True(ai.External);
+        var keys = new ApiKeys(host.Folder);
+        Assert.Equal("first-test-secret", keys.Read(ai.Scope));
+        ai.Token = "replacement";
+        ai.SaveKeyCommand.Execute(null);
+        Assert.Empty(ai.Token);
+        Assert.Equal("replacement", keys.Read(ai.Scope));
+        ai.Token = "bad replacement";
+        ai.SaveKeyCommand.Execute(null);
+        Assert.Empty(ai.Token);
+        Assert.Equal("replacement", keys.Read(ai.Scope));
+    });
+
+    [Fact]
     public Task Encrypted_key_survives_restart_and_is_bound_to_the_endpoint() => Host.Run(async host =>
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -125,6 +166,135 @@ public class ProviderTests
         Assert.Equal("private-local", vm.Current.Draft);
         Assert.Equal("qwen-a", vm.Model?.Id);
     });
+
+    [Fact]
+    public async Task Changed_endpoint_cannot_activate_a_late_model_list()
+    {
+        var response = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var http = new HttpClient(new Handler(_ => response.Task));
+        var ai = new ProviderOptions("") { Selected = "API tùy chỉnh", Address = "https://old.example/v1", Transport = http };
+        var pending = ai.ApplyAsync();
+        Assert.True(ai.Busy);
+        ai.Address = "https://new.example/v1";
+        response.SetResult(new HttpResponseMessage
+        {
+            Content = new StringContent("""{"data":[{"id":"old"}]}""")
+        });
+        await pending;
+        Assert.False(ai.Busy);
+        Assert.False(ai.External);
+        Assert.Empty(ai.Models);
+        Assert.Empty(ai.Status);
+    }
+
+    [Fact]
+    public async Task A_multi_line_event_is_parsed_as_one_message()
+    {
+        const string data = ": heartbeat\n\ndata: {\"choices\":[\ndata: {\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n";
+        using var http = new HttpClient(new Handler(_ => Task.FromResult(new HttpResponseMessage
+        {
+            Content = new StringContent(data)
+        })));
+        var api = new ChatApi("https://example.com/v1", () => "", http);
+        var received = "";
+        await foreach (var part in api.ChatAsync("", "m", [], TestContext.Current.CancellationToken))
+            received += part.Text;
+        Assert.Equal("ok", received);
+    }
+
+    [Fact]
+    public async Task Damaged_stream_is_not_treated_as_a_complete_answer()
+    {
+        const string data = "data: {\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\n\n" +
+            "data: {private\n\ndata: [DONE]\n\n";
+        using var http = new HttpClient(new Handler(_ => Task.FromResult(new HttpResponseMessage
+        {
+            Content = new StringContent(data)
+        })));
+        var api = new ChatApi("https://example.com/v1", () => "", http);
+        var received = "";
+        var error = await Assert.ThrowsAsync<ChatException>(async () =>
+        {
+            await foreach (var part in api.ChatAsync("", "m", [], TestContext.Current.CancellationToken))
+                received += part.Text;
+        });
+        Assert.Equal("first", received);
+        Assert.DoesNotContain("private", error.Message);
+    }
+
+    [Theory]
+    [InlineData("content_filter")]
+    [InlineData("tool_calls")]
+    [InlineData("length")]
+    public async Task Partial_regeneration_can_be_undone(string finish)
+    {
+        var json = $$"""{"choices":[{"message":{"content":"partial"},"finish_reason":"{{finish}}"}]}""";
+        using var http = new HttpClient(new Handler(_ => Task.FromResult(new HttpResponseMessage
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        })));
+        var api = new ChatApi("https://example.com/v1", () => "", http);
+        var chat = new ChatViewModel(api, new StoredChat
+        {
+            Messages = [new() { Text = "question" }, new() { Role = "assistant", Text = "original" }]
+        });
+        Assert.False(chat.Messages[0].IsLast);
+        Assert.True(chat.Messages[1].IsLast);
+        Assert.NotNull(await chat.RegenerateAsync("", new ModelInfo("m", "m", "", null), "", api));
+        Assert.True(chat.Messages[^1].HasNotice);
+        Assert.True(chat.PutBack());
+        Assert.Equal("original", chat.Messages[^1].Text);
+        Assert.True(chat.Messages[^1].IsLast);
+    }
+
+    sealed class Unseekable(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override bool CanSeek => false;
+    }
+
+    [Fact]
+    public async Task Streaming_response_has_a_limit_without_content_length()
+    {
+        using var stream = new Unseekable(new byte[ChatApi.MaxResponseBytes + 32]);
+        using var http = new HttpClient(new Handler(_ => Task.FromResult(new HttpResponseMessage
+        {
+            Content = new StreamContent(stream)
+        })));
+        var api = new ChatApi("https://example.com/v1", () => "", http);
+        var error = await Assert.ThrowsAsync<ChatException>(async () =>
+        {
+            await foreach (var chunk in api.ChatAsync("", "m", [], TestContext.Current.CancellationToken)) Assert.Fail();
+        });
+        Assert.Contains("quá lớn", error.Message);
+    }
+
+    [Fact]
+    public async Task Model_list_rejects_oversized_body_before_reading_it()
+    {
+        using var http = new HttpClient(new Handler(_ =>
+        {
+            var content = new StringContent("""{"data":[{"id":"small"}]}""");
+            content.Headers.ContentLength = ChatApi.MaxResponseBytes + 1;
+            return Task.FromResult(new HttpResponseMessage { Content = content });
+        }));
+        var api = new ChatApi("https://example.com/v1", () => "", http);
+        var error = await Assert.ThrowsAsync<ChatException>(() => api.ListModelsAsync("", TestContext.Current.CancellationToken));
+        Assert.Contains("quá lớn", error.Message);
+    }
+
+    [Fact]
+    public void Restored_history_keeps_only_one_last_message_after_edits()
+    {
+        var saved = new StoredChat();
+        for (int i = 0; i < 400; i++)
+            saved.Messages.Add(new StoredMessage { Role = i % 2 == 0 ? "user" : "assistant", Text = "text" });
+        var chat = new ChatViewModel(new FakeChat(), saved);
+        Assert.Same(chat.Messages[^1], Assert.Single(chat.Messages, m => m.IsLast));
+        Assert.True(chat.EditLast());
+        Assert.Same(chat.Messages[^1], Assert.Single(chat.Messages, m => m.IsLast));
+        Assert.True(chat.PutBack());
+        Assert.Same(chat.Messages[^1], Assert.Single(chat.Messages, m => m.IsLast));
+    }
 
     [Fact]
     public async Task Non_streaming_json_and_cancellation()

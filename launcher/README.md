@@ -1,6 +1,6 @@
 # Trợ lý trên máy, giọng đọc và video
 
-Dùng Python để tra hồ sơ, giao việc cho Qwen, đọc văn bản và dựng video. [X-Launch](../desktop/README.md#trang-x-launch) quản lý dự án trong `X-Explorer.exe`. Hai lối tắt `X-Launch.exe` và `AI-Launch.exe` dùng [Forward.cs](Forward.cs) để mở ứng dụng mới. Danh sách vẫn ở `%APPDATA%\AI-Launch\config.json`.
+Dùng Python để tra hồ sơ, giao việc cho Qwen, đọc văn bản và dựng video. [X-Launch](../desktop/README.md#trang-x-launch) quản lý dự án trong `X-Enterprise.exe`. Hai lối tắt `X-Launch.exe` và `AI-Launch.exe` dùng [Forward.cs](Forward.cs) để mở ứng dụng mới. Danh sách vẫn ở `%APPDATA%\AI-Launch\config.json`.
 
 `qwen-local` chỉ tra nguồn, đọc bộ nhớ và truy vấn CAD. Hub loại tài khoản khỏi `token grant --all` và từ chối cấp ghi CAD trực tiếp. Chia câu hỏi bộ nhớ, kể cả `/nhoai`, thành nhóm tối đa bốn mã. Quá bốn mã, tra cứu thường chỉ tìm trong hồ sơ dự án.
 

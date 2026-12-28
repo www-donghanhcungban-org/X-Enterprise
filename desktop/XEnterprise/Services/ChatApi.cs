@@ -8,6 +8,44 @@ namespace XEnterprise.Services;
 
 internal sealed class ChatApi : IChatClient
 {
+    internal const int MaxResponseBytes = 16 * 1024 * 1024;
+
+    // Giới hạn dữ liệu trước khi StreamReader ghép một dòng SSE hoặc JSON vào bộ nhớ.
+    // HttpResponseMessage sở hữu luồng gốc, kể cả khi hết hạn hay vượt giới hạn.
+    sealed class LimitedStream(Stream source) : Stream
+    {
+        int remaining = MaxResponseBytes;
+        int Count(int size)
+        {
+            remaining -= size;
+            if (remaining < 0) throw new ChatException("Phản hồi API quá lớn (tối đa 16 MiB).");
+            return size;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            Count(source.Read(buffer, offset, Math.Min(count, remaining + 1)));
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Count(await source.ReadAsync(buffer[..Math.Min(buffer.Length, remaining + 1)], cancellationToken).ConfigureAwait(false));
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    static async Task<StreamReader> ReaderAsync(HttpContent content, CancellationToken cancel)
+    {
+        if (content.Headers.ContentLength > MaxResponseBytes)
+            throw new ChatException("Phản hồi API quá lớn (tối đa 16 MiB).");
+        return new(new LimitedStream(await content.ReadAsStreamAsync(cancel)), new UTF8Encoding(false, true));
+    }
+
     static readonly HttpClient Shared = new(new HttpClientHandler
     {
         AllowAutoRedirect = false, UseCookies = false, UseProxy = false
@@ -39,7 +77,7 @@ internal sealed class ChatApi : IChatClient
         if (key.Any(c => c is < '!' or > '~')) throw new ChatException("Kiểm tra lại định dạng khóa API.");
         if (key.Length != 0) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
-        if (response.IsSuccessStatusCode) return response;
+        if (response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.PartialContent) return response;
         response.Dispose();
         throw new ChatException((int)response.StatusCode switch
         {
@@ -63,11 +101,12 @@ internal sealed class ChatApi : IChatClient
         try
         {
             using var response = await RequestAsync(request, limit.Token);
-            var json = await response.Content.ReadAsStringAsync(limit.Token);
+            using var reader = await ReaderAsync(response.Content, limit.Token);
+            var json = await reader.ReadToEndAsync(limit.Token);
             var models = LmStudioClient.ParseOpenAi(json)?.Where(m => !string.IsNullOrWhiteSpace(m.Id)).ToArray();
             return models is { Length: > 0 } ? models : throw new ChatException("Không tìm thấy model.");
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or FormatException or InvalidOperationException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or FormatException or InvalidOperationException or DecoderFallbackException)
         {
             cancel.ThrowIfCancellationRequested();
             throw Failure(ex);
@@ -84,7 +123,7 @@ internal sealed class ChatApi : IChatClient
         {
             bool more;
             try { more = await reader.MoveNextAsync(); }
-            catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or FormatException or InvalidOperationException)
+            catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or FormatException or InvalidOperationException or DecoderFallbackException)
             {
                 cancel.ThrowIfCancellationRequested();
                 throw Failure(ex);
@@ -102,21 +141,35 @@ internal sealed class ChatApi : IChatClient
             Content = JsonContent.Create(new { model, messages = turns, stream = true })
         };
         using var response = await RequestAsync(request, cancel);
-        using var stream = await response.Content.ReadAsStreamAsync(cancel);
-        using var reader = new StreamReader(stream);
-        if (response.Content.Headers.ContentType?.MediaType == "application/json")
+        using var reader = await ReaderAsync(response.Content, cancel);
+        if (string.Equals(response.Content.Headers.ContentType?.MediaType, "application/json", StringComparison.OrdinalIgnoreCase))
         {
             yield return Parse(await reader.ReadToEndAsync(cancel)) ?? throw new ChatException("Phản hồi API không có câu trả lời.");
             yield break;
         }
         bool finished = false;
-        while (await reader.ReadLineAsync(cancel) is { } line)
+        var payload = new StringBuilder();
+        while (true)
         {
-            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
-            string data = line[5..].Trim();
+            var line = await reader.ReadLineAsync(cancel);
+            if (line is { Length: > 0 })
+            {
+                if (line.StartsWith("data:", StringComparison.Ordinal))
+                {
+                    if (payload.Length != 0) payload.Append('\n');
+                    payload.Append(line.AsSpan(5));
+                }
+                continue;
+            }
+            // Một sự kiện SSE có thể gồm nhiều dòng data. Chỉ phân tích khi hết sự kiện.
+            if (line is null && payload.Length == 0) break;
+            if (payload.Length == 0) continue;
+            string data = payload.ToString().Trim();
+            payload.Clear();
+            if (data.Length == 0) continue;
             if (data == "[DONE]") yield break;
             if (Parse(data) is not { } chunk) continue;
-            finished |= chunk.Finish != null;
+            finished |= !string.IsNullOrWhiteSpace(chunk.Finish);
             yield return chunk;
         }
         if (!finished) throw new ChatException("Luồng trả lời API bị ngắt.");
@@ -124,7 +177,7 @@ internal sealed class ChatApi : IChatClient
 
     static ChatChunk? Parse(string data)
     {
-        try { return LmStudioClient.ParseChunk(data); }
-        catch (ChatException) { throw new ChatException("API từ chối yêu cầu. Kiểm tra model, khóa và hạn mức."); }
+        try { return LmStudioClient.ParseChunk(data, strict: true); }
+        catch (ChatException) { throw new ChatException("API báo lỗi hoặc trả dữ liệu không hợp lệ. Câu trả lời có thể chưa đủ."); }
     }
 }

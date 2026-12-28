@@ -22,20 +22,22 @@ public sealed partial class MainViewModel : ObservableObject
     readonly ILauncher launcher;
     readonly Storage storage;
     readonly Settings settings;
+    readonly AppPage? module;
     readonly SlashCommand[] commands;
     readonly List<ChatViewModel> chats = [];
     // Hội thoại chưa gửi câu nào. Giữ lại để chữ đang soạn còn nguyên khi xem hội thoại khác.
     readonly Dictionary<string, ChatViewModel> blanks = [];
     int toastNumber, refreshing;
 
-    internal MainViewModel(IChatClient client, Storage storage, Settings settings, TypingService typing, IFiles files, IStudio studio, ProjectBook projects, ILauncher launcher)
+    internal MainViewModel(IChatClient client, Storage storage, Settings settings, TypingService typing, IFiles files, IStudio studio, ProjectBook projects, ILauncher launcher, AppPage? module)
     {
+        this.module = module;
         this.client = client;
         this.storage = storage;
         this.launcher = launcher;
         this.settings = settings;
         Typing = typing;
-        Options = new SettingsViewModel(settings, typing) { AI = new(storage.Folder) };
+        Options = new SettingsViewModel(settings, typing) { AI = new(storage.KeyFolder) };
         Options.AI.Applied += () =>
         {
             refreshing++;
@@ -78,15 +80,24 @@ public sealed partial class MainViewModel : ObservableObject
             new("/phimtat", "Xem phím tắt", "F1", () => IsHelpOpen = true),
         ];
         IsSidebarOpen = settings.SidebarOpen;
-        Page = settings.Page;
+        Page = module ?? settings.Page;
         Files = new FilesViewModel(files, settings, () => Save(storage.Save(settings)), ShowToast);
         Studio = new StudioViewModel(studio, files, storage, settings, () => Save(storage.Save(settings)), ShowToast);
         Studio.CopyRequested += text => CopyRequested?.Invoke(text);
-        Studio.ShowInFiles += ShowInFiles;
-        Launch = new LaunchViewModel(projects, launcher, studio, ShowInFiles, ShowToast);
+        Studio.ShowInFiles += Reveal;
+        void Reveal(string path)
+        {
+            if (!IsStandalone) { ShowInFiles(path); return; }
+            var directory = files.FolderExists(path) ? path : Path.GetDirectoryName(path);
+            if (directory is null || !files.FolderExists(directory)) { ShowToast("Không tìm thấy thư mục."); return; }
+            try { files.Open(directory); }
+            catch (FileProblem ex) { ShowToast(ex.Message); }
+        }
+        Launch = new LaunchViewModel(projects, launcher, studio, Reveal, ShowToast);
         Launch.CopyRequested += text => CopyRequested?.Invoke(text);
         Launch.Cleanup.LetGo = Files.LetGo;
-        foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
+        if (SupportsChat)
+            foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
         Current = Blank();
         Rebuild();
         if (storage.Problem is { } problem) HoldToast(problem);
@@ -115,6 +126,33 @@ public sealed partial class MainViewModel : ObservableObject
     public partial AppPage Page { get; private set; }
     // Lần đầu được đặt khi các trang chưa dựng xong.
     partial void OnPageChanged(AppPage value) => Launch?.OnShown(value == AppPage.Launch);
+    public bool IsStandalone => module.HasValue;
+    public bool SupportsChat => module is null or AppPage.Chat;
+    public string WindowTitle => module switch
+    {
+        AppPage.Files => "Tệp · X-Enterprise",
+        AppPage.Chat => "Trò chuyện · X-Enterprise",
+        AppPage.Studio => "Studio · X-Enterprise",
+        AppPage.Launch => "X-Launch · X-Enterprise",
+        _ => "X-Enterprise",
+    };
+
+    [RelayCommand]
+    void RunStandalone()
+    {
+        if (IsStandalone) return;
+        try
+        {
+            if (Environment.ProcessPath is not { } exe) throw new InvalidOperationException();
+            using var child = System.Diagnostics.Process.Start(Program.ModuleStart(exe, Page));
+            if (child is null) ShowToast("Không mở được cửa sổ độc lập.");
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            ShowToast("Không mở được cửa sổ độc lập. Kiểm tra tệp chạy X-Enterprise.");
+        }
+    }
+
     public bool IsFiles => Page == AppPage.Files;
     public bool IsChat => Page == AppPage.Chat;
     public bool IsStudio => Page == AppPage.Studio;
@@ -129,6 +167,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void ShowPage(AppPage page)
     {
+        if (module.HasValue && page != module) return;
         IsSettingsOpen = IsHelpOpen = IsModelMenuOpen = false;
         if (page == Page) { FocusComposer?.Invoke(); return; }
         Page = page;
@@ -352,11 +391,12 @@ public sealed partial class MainViewModel : ObservableObject
     /// Hỏi lại danh sách model khi người dùng vừa quay lại hoặc sắp chọn, trừ lúc đang trả lời.
     /// Đang hỏi dở đúng địa chỉ này thì chờ: hỏi thêm là bỏ câu trả lời sắp về, và máy chủ chậm thì không bao giờ có danh sách.
     /// </summary>
-    public void CheckModels() { if (!Current.IsBusy && asking != settings.Server) _ = RefreshModelsAsync(); }
+    public void CheckModels() { if (!Options.AI.External && !Current.IsBusy && asking != settings.Server) _ = RefreshModelsAsync(); }
 
     [RelayCommand]
     public async Task RefreshModelsAsync()
     {
+        if (!SupportsChat) return;
         // Máy chủ mở trước khi nạp xong. Nối lúc này thì câu hỏi gửi sớm làm LM Studio nạp thêm một model nữa.
         if (Options.AI.External)
         {
@@ -558,7 +598,7 @@ public sealed partial class MainViewModel : ObservableObject
     void AfterAnswer(ModelInfo used, bool failed)
     {
         // Lỗi giữa chừng thì cập nhật chấm trạng thái. Model vừa được nạp thì cập nhật nhãn, để câu sau không báo “Đang nạp”.
-        if (failed || used.Loaded == false) _ = RefreshModelsAsync();
+        if (!Options.AI.External && (failed || used.Loaded == false)) _ = RefreshModelsAsync();
     }
 
     [RelayCommand]
@@ -649,6 +689,52 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     // ---- Bộ gõ ----
+
+    internal Func<Task<string?>>? PickTyping { get; set; }
+
+    bool YieldToTyping()
+    {
+        bool changed = settings.Typing == TypingMode.BuiltIn;
+        if (changed) Options.TypingIndex = (int)TypingMode.Auto;
+        else Typing.Refresh();
+        return changed;
+    }
+
+    [RelayCommand]
+    internal async Task RunTypingAsync()
+    {
+        if (Typing.SystemRunning)
+        {
+            ShowToast((YieldToTyping() ? "Đã chuyển sang Tự động. " : "") +
+                "X-Typing đang chạy. Nhấp đúp biểu tượng ở khay hệ thống để mở.");
+            return;
+        }
+        if (!OperatingSystem.IsWindows()) { ShowToast("X-Typing độc lập cần Windows."); return; }
+        try
+        {
+            var path = settings.TypingExecutable;
+            string? hash = null;
+            if (TypingApp.ValidPath(path) && File.Exists(path) && settings.TypingDigest is { Length: 64 } digest)
+                hash = TypingApp.Start(path, digest);
+            if (hash is null)
+            {
+                if (PickTyping is null || await PickTyping() is not { } selected) return;
+                hash = TypingApp.Start(selected, null);
+                settings.TypingExecutable = selected;
+                settings.TypingDigest = hash;
+                Save(storage.Save(settings));
+            }
+            if (YieldToTyping())
+                ShowToast("Đã chuyển sang Tự động để tránh gõ dấu hai lần.");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or BadImageFormatException or
+            UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException)
+        {
+            settings.TypingExecutable = settings.TypingDigest = null;
+            Save(storage.Save(settings));
+            ShowToast("Không mở được X-Typing. Bấm lại để chọn X-Typing.exe.");
+        }
+    }
 
     public bool TypingOn => Typing.Vietnamese;
     public string TypingLabel => Typing.Vietnamese ? "VI" : "EN";

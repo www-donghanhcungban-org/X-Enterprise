@@ -390,6 +390,28 @@ public class ContrastTests
         Assert.InRange(Environment.TickCount64 - since, 0, 15000);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Windows_denied_handoff_stops_without_claiming_the_window(int deniedAt)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string name = "XE-test-" + Guid.NewGuid().ToString("N");
+        int attempts = 0;
+        using (new Mutex(false, @"Local\" + name))
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => SingleWindow.Hand(name, "files", (_, _, _) =>
+            {
+                if (++attempts == deniedAt) throw new UnauthorizedAccessException();
+                return false;
+            }));
+        }
+        Assert.Equal(deniedAt, attempts);
+        using var main = new Mutex(false, @"Local\" + name, out bool free);
+        using var mark = new Mutex(false, @"Local\" + name + "-dang-mo", out bool idle);
+        Assert.True(free && idle);
+    }
+
     /// <summary>Trên Linux, lời gọi có thể rơi vào ống vừa phục vụ xong và sắp đóng. Phải gọi lại, không mở cửa sổ thứ hai.</summary>
     [Fact]
     public async Task A_call_dropped_by_the_first_window_is_made_again()
@@ -402,7 +424,12 @@ public class ContrastTests
         using (var closing = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
         {
             calling = Task.Run(() => SingleWindow.Hand(name, "launch"), TestContext.Current.CancellationToken);
-            await closing.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+            // Nếu hệ điều hành từ chối kết nối, bên gọi đã kết thúc và không còn ai mở ống.
+            var connected = closing.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+            await Task.WhenAny(connected, calling);
+            if (calling.IsFaulted || calling.IsCanceled) await calling;
+            Assert.True(connected.IsCompleted, "Bên gọi đã kết thúc trước khi kết nối được với named pipe. Kiểm tra quyền IPC.");
+            await connected;
         }
         var listening = SingleWindow.ListenAsync(name, asked.Add, stop.Token);
         Assert.True(await calling);

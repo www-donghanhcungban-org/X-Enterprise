@@ -30,7 +30,7 @@ public sealed partial class ProviderOptions : ObservableObject
 
     [ObservableProperty] public partial string Selected { get; set; } = Local;
     [ObservableProperty] public partial string Address { get; set; } = "";
-    [ObservableProperty] public partial string Token { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasToken))] public partial string Token { get; set; } = "";
     [ObservableProperty] public partial string ModelId { get; set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStatus))]
     public partial string Status { get; set; } = "";
@@ -39,6 +39,7 @@ public sealed partial class ProviderOptions : ObservableObject
     [ObservableProperty] public partial bool Busy { get; set; }
     public bool IsCustom => Selected == Custom;
     public bool IsApi => Selected != Local;
+    public bool HasToken => !string.IsNullOrWhiteSpace(Token);
     public bool HasKey => DraftScope() is { } scope && keys.Has(scope);
     public string KeyHint => HasKey ? "Đã mã hóa · nhập để thay khóa" : "Khóa API";
     public string Notice => Active == null ? "Hỏi model chạy ngay trên máy bạn. Nội dung không gửi ra ngoài."
@@ -54,6 +55,7 @@ public sealed partial class ProviderOptions : ObservableObject
 
     partial void OnSelectedChanged(string value)
     {
+        draftVersion++;
         Address = Catalog.GetValueOrDefault(value ?? "") ?? "";
         ModelId = Token = Status = "";
         OnPropertyChanged(nameof(IsCustom));
@@ -63,8 +65,17 @@ public sealed partial class ProviderOptions : ObservableObject
 
     partial void OnAddressChanged(string value)
     {
+        draftVersion++;
+        ModelId = "";
         Token = Status = "";
         UpdateKey();
+    }
+
+    int draftVersion;
+    partial void OnModelIdChanged(string value)
+    {
+        draftVersion++;
+        Status = "";
     }
 
     void UpdateKey()
@@ -73,9 +84,12 @@ public sealed partial class ProviderOptions : ObservableObject
         OnPropertyChanged(nameof(KeyHint));
     }
 
-    void Activate(ChatApi? api, IReadOnlyList<ModelInfo> models)
+    bool activeUsesKey;
+
+    void Activate(ChatApi? api, IReadOnlyList<ModelInfo> models, bool usesKey = false)
     {
         Models = models;
+        activeUsesKey = usesKey;
         Active = api;
         Current = api == null ? Local : Selected + " · " + api.Endpoint.Authority;
         OnPropertyChanged(nameof(External));
@@ -99,38 +113,68 @@ public sealed partial class ProviderOptions : ObservableObject
     }
 
     [RelayCommand]
+    void SaveKey()
+    {
+        if (Busy || !IsApi || !HasToken) return;
+        if (PrepareKey() is { } scope)
+            Status = scope == Scope && activeUsesKey
+                ? "Đã mã hóa bằng Windows DPAPI. Kết nối hiện tại sẽ dùng khóa mới từ yêu cầu tiếp theo."
+                : "Đã mã hóa bằng Windows DPAPI. Bấm Áp dụng để dùng dịch vụ này.";
+    }
+
+    string? PrepareKey()
+    {
+        var key = Token.Trim();
+        Token = "";
+        try
+        {
+            string scope = DraftScope() ?? throw new ChatException("Kiểm tra URL gốc. Cần HTTPS hoặc HTTP với IP loopback.");
+            if (key.Length == 0) return scope;
+            if (key.Any(c => c is < '!' or > '~')) throw new ChatException("Khóa API không hợp lệ.");
+            keys.Save(scope, key);
+            UpdateKey();
+            return scope;
+        }
+        catch (ChatException ex) { Status = ex.Message; }
+        catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            Status = "Không lưu được khóa. Kiểm tra quyền ghi và tài khoản Windows.";
+        }
+        return null;
+    }
+
+    [RelayCommand]
     internal async Task ApplyAsync()
     {
         if (Busy) return;
         Busy = true;
+        int version = draftVersion;
         Status = "";
         try
         {
             if (!IsApi) { Activate(null, []); return; }
-            string scope = DraftScope() ?? throw new ChatException("Kiểm tra URL gốc. Cần HTTPS hoặc HTTP với IP loopback.");
-            if (Token.Trim() is { Length: > 0 } key)
-            {
-                if (key.Any(c => c is < '!' or > '~')) throw new ChatException("Khóa API không hợp lệ.");
-                keys.Save(scope, key);
-                Token = "";
-                UpdateKey();
-            }
+            if (PrepareKey() is not { } scope) return;
             bool authenticated = HasKey;
             var api = new ChatApi(Address, () => authenticated ? ReadKey(scope) : "", Transport);
             if (!authenticated && !IsCustom && !api.Endpoint.IsLoopback) throw new ChatException("Nhập khóa API của dịch vụ này.");
-            if (ModelId.Trim() is { Length: > 0 } id) Activate(api, [new(id, id, "", null)]);
+            if (ModelId.Trim() is { Length: > 0 } id) Activate(api, [new(id, id, "", null)], authenticated);
             else
             {
                 Status = "Đang tải danh sách model…";
                 var models = await api.ListModelsAsync("", CancellationToken.None);
-                Activate(api, models);
+                if (version != draftVersion) return;
+                Activate(api, models, authenticated);
             }
             Status = "Đã áp dụng. Mở Trò chuyện để gửi câu hỏi.";
         }
-        catch (ChatException ex) { Status = ex.Message + (Status.Length > 0 ? " Thử nhập ID model trực tiếp." : ""); }
+        catch (ChatException ex)
+        {
+            if (version == draftVersion)
+                Status = ex.Message + (Status.Length > 0 ? " Thử nhập ID model trực tiếp." : "");
+        }
         catch (Exception ex) when (ex is CryptographicException or IOException or UnauthorizedAccessException)
         {
-            Status = "Không lưu được khóa. Kiểm tra quyền ghi và tài khoản Windows.";
+            if (version == draftVersion) Status = "Không thể áp dụng kết nối. Kiểm tra dịch vụ và quyền truy cập.";
         }
         finally { Busy = false; }
     }

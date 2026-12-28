@@ -4,6 +4,8 @@ import http.client
 import importlib.util
 import io
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -353,6 +355,26 @@ class DesktopReportTest(unittest.TestCase):
 
 
 class InstallerTest(unittest.TestCase):
+    def test_installer_rejects_unfinished_or_modified_core(self) -> None:
+        builder = load("build-installer")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            core = root / "desktop/XTyping.Core"
+            (root / "scripts").mkdir()
+            shutil.copy2(ROOT / "scripts/sync_xtyping.py", root / "scripts")
+            shutil.copytree(ROOT / "desktop/XTyping.Core/engine", core / "engine")
+            shutil.copy2(ROOT / "desktop/XTyping.Core/SOURCE.json", core)
+            with patch.object(builder, "ROOT", root):
+                self.assertEqual(builder.verified_core(), (core / "SOURCE.json").read_bytes())
+                lock = core / ".sync-xtyping"
+                lock.mkdir()
+                with self.assertRaises(subprocess.CalledProcessError):
+                    builder.verified_core()
+                lock.rmdir()
+                (core / "engine/Telex.cs").write_bytes(b"modified")
+                with self.assertRaises(subprocess.CalledProcessError):
+                    builder.verified_core()
+
     def test_hub_package_ignores_leftovers_of_an_earlier_build(self) -> None:
         """setuptools chép cả build/lib cũ vào gói, nên mô-đun đã xoá khỏi src từng quay lại trong bộ cài."""
         with patch.object(sys, "argv", ["build-installer.py"]):

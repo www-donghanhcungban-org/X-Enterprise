@@ -150,6 +150,7 @@
                      t:TelexInput.Enabled="True" AutomationProperties.Name="Câu hỏi" />
           </Grid>
           <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto,Auto" Margin="0,6,0,0">
+            <StackPanel Orientation="Horizontal">
             <Button Classes="flat" Padding="8,5" Margin="22,0,0,0" Command="{Binding ToggleTypingCommand}" ToolTip.Tip="{Binding TypingHint}" AutomationProperties.Name="{Binding TypingHint}" Focusable="False">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <Border CornerRadius="4" Padding="5,1" Background="{DynamicResource MintTint}" IsVisible="{Binding TypingOn}">
@@ -161,6 +162,11 @@
                 <TextBlock Text="X-Typing" FontSize="13" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <Button Classes="flat" Padding="6,5" Command="{Binding RunTypingCommand}" Focusable="False"
+                    ToolTip.Tip="Chạy X-Typing độc lập" AutomationProperties.Name="Chạy X-Typing độc lập">
+              <c:Icon Data="{StaticResource IconStandalone}" Size="15" />
+            </Button>
+            </StackPanel>
             <Button Grid.Column="1" Classes="flat" Padding="8,5" Click="OnSlashClick" IsEnabled="{Binding CanSlash}" ToolTip.Tip="Xem lệnh" AutomationProperties.Name="Xem lệnh" Focusable="False">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <c:Icon Data="{StaticResource IconSlash}" Size="15" />

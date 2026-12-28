@@ -180,15 +180,24 @@ public sealed class LmStudioClient : IChatClient, IDisposable
         }
     }
 
-    internal static ChatChunk? ParseChunk(string json)
+    internal static ChatChunk? ParseChunk(string json, bool strict = false)
     {
-        if (Parse(json) is not { ValueKind: JsonValueKind.Object } root) return null;
-        if (root.TryGetProperty("error", out _)) throw new ChatException(Explain(json));
+        if (Parse(json) is not { ValueKind: JsonValueKind.Object } root)
+        {
+            if (strict) throw new ChatException("Dữ liệu trả lời không hợp lệ.");
+            return null;
+        }
+        if (root.TryGetProperty("error", out _)) throw new ChatException(strict ? "API báo lỗi." : Explain(json));
         int? tokens = root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object &&
             usage.TryGetProperty("completion_tokens", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out int n) ? n : null;
-        if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array ||
-            choices.GetArrayLength() == 0) return tokens is null ? null : new ChatChunk(Tokens: tokens);
+        bool hasChoices = root.TryGetProperty("choices", out var choices);
+        if (strict && hasChoices && choices.ValueKind != JsonValueKind.Array)
+            throw new ChatException("Dữ liệu trả lời không hợp lệ.");
+        if (!hasChoices || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+            return tokens is null ? null : new ChatChunk(Tokens: tokens);
         var choice = choices[0];
+        if (strict && choice.ValueKind != JsonValueKind.Object)
+            throw new ChatException("Dữ liệu trả lời không hợp lệ.");
         string text = "", reasoning = "";
         if (choice.ValueKind == JsonValueKind.Object && (choice.TryGetProperty("delta", out var delta) || choice.TryGetProperty("message", out delta)) && delta.ValueKind == JsonValueKind.Object)
         {

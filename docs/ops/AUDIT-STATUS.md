@@ -1,6 +1,6 @@
 # AUDIT-STATUS — X-MCP
 
-> Cập nhật ngày 2026-12-27 · [Rà thay đổi](AUDIT-REPORT-2026-12-27.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-26.md)
+> Cập nhật ngày 2026-12-28 · [Rà thay đổi](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md)
 
 ## Nhóm
 
@@ -10,13 +10,13 @@
 | 2 | SEC | Bảo mật | rút gọn | 807ccf1 | 2026-12-24 | quyền ghi, DPAPI và gỡ cài đặt |
 | 3 | CODE | Chất lượng mã | rút gọn | 1dc6086 | 2026-12-27 | Ruff, mypy và kiểm tra đầu ra Bloodshot |
 | 4 | TEST | Kiểm thử | rút gọn | 1dc6086 | 2026-12-27 | tái hiện lỗi với CLI giả, Python thật, Avalonia và MP4 thật |
-| 5 | PERF | Hiệu năng | rút gọn | 1dc6086 | 2026-12-27 | số lần chép MP4 và số lượt vẽ thử khi chọn lại |
+| 5 | PERF | Hiệu năng | rút gọn | d6905f6 | 2026-12-28 | số lượt duyệt khi tải lịch sử và truy vấn lúc mở mô-đun, chưa đo thời gian Windows |
 | 6 | A11Y | A11y & UX | rút gọn | 1dc6086 | 2026-12-27 | bàn phím, cảnh báo cạnh MP4, cửa sổ hẹp, chưa thử trình đọc màn hình |
 | 7 | DEP | Phụ thuộc | rút gọn | 807ccf1 | 2026-12-24 | hash Python nhúng, thiếu khoá toàn cây |
-| 8 | CI | CI/CD | rút gọn | 807ccf1 | 2026-12-24 | sáu kiểm tra bắt buộc và cấu hình CI |
+| 8 | CI | CI/CD | rút gọn | d6905f6 | 2026-12-28 | 9 workflow tại máy, quyền đồng bộ X-Typing, chưa chạy Actions |
 | 9 | DOC | Tài liệu | rút gọn | 1dc6086 | 2026-12-27 | kiểm liên kết nội bộ và 98 URL ngoài trên 35 tên miền |
 | 10 | DATA | Dữ liệu | rút gọn | 1dc6086 | 2026-12-27 | dừng tiến trình xuất phim trước và sau khi lưu MP4 |
-| 11 | CFG | Cấu hình & bí mật | rút gọn | 807ccf1 | 2026-12-24 | chế độ cài thử và bí mật lúc chạy |
+| 11 | CFG | Cấu hình & bí mật | rút gọn | d6905f6 | 2026-12-28 | biến môi trường X-Typing và phạm vi khóa API |
 | 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 1dc6086 | 2026-12-27 | Studio và X-Launch mở kết quả trong Tệp khi đã đủ tab |
 | 13 | HAR | Harness & quy trình agent | rút gọn | 807ccf1 | 2026-12-24 | rà phần dự án; chưa so .xtemplates/scripts với bản phát hành gốc |
 
@@ -24,6 +24,13 @@
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
+| AUD-SEC-010 | 🔴 | mở | X-Typing có thể nhận token hub và CAD | suy luận: TypingApp.cs cũ chỉ bỏ hai tên biến, còn token từng client và hai bridge | `python scripts/test_desktop.py` | Đã sửa cục bộ theo D-051, cần chạy ModuleTests trên Windows |
+| AUD-DATA-013 | 🟠 | mở | Ghi dở hoặc mất chỉnh sửa trong lúc tải lõi | đo được: thử sửa Telex.cs khi tải và giả lập lỗi thay tệp hoặc bản ghim | `python -m unittest tests.test_sync_xtyping` | Kiểm thử cục bộ đạt, chờ commit |
+| AUD-SEC-011 | 🟠 | mở | Đường clone gán nhầm nguồn cho tệp ngoài bản ghim | đo được: ca clone khác origin không kiểm URL trước khi đọc | `python -m unittest tests.test_sync_xtyping` | Đã kiểm origin, nhánh và blob cục bộ, chờ commit |
+| AUD-CI-008 | 🟠 | mở | Workflow đòi quyền ghi và hai ngoại lệ Ruff thiếu lý do | đo được: hai bài baseline đỏ trước khi sửa | `python -m unittest tests.test_baseline tests.test_sync_xtyping` | D-052, cục bộ đạt, chờ chạy workflow |
+| AUD-CODE-015 | 🟠 | mở | API bỏ qua dữ liệu hỏng, không báo bị lọc và đọc phản hồi không giới hạn | suy luận: ChatApi.cs bỏ qua Parse trả null và ChatViewModel.cs chỉ báo length | `python scripts/test_desktop.py` | Có bản sửa và ProviderTests, chờ chạy |
+| AUD-XFEAT-011 | 🟠 | mở | Bật lại X-Typing khi đang chạy vẫn có thể gõ dấu hai lần | suy luận: RunTypingAsync trả về trước khi chuyển BuiltIn sang Auto | `python scripts/test_desktop.py` | Có bản sửa và ModuleTests, chờ chạy |
+| AUD-PERF-004 | 🟠 | mở | Mô-đun ngoài chat hỏi LM Studio và tải lịch sử, khôi phục lịch sử duyệt lặp | suy luận: OnOpened gọi RefreshModelsAsync và mỗi lần thêm tin duyệt từ đầu | `python scripts/test_desktop.py` | Có bản sửa, chờ kiểm số lần gọi và trạng thái tin cuối |
 | AUD-DATA-012 | 🟠 | đã sửa | Dừng xuất phim có thể để lại bản sao dở | đo được: mock thoát tiến trình sau copy ở bloodshot.py:89 không chạy cleanup | `.venv/Scripts/python.exe -m unittest launcher.test_bloodshot` | #162 |
 | AUD-A11Y-001 | 🟠 | đã sửa | Cảnh báo xuất phim thay mất Hoàn tác và biến mất | suy luận: StudioViewModel.cs:741 thay toast hiện tại, MainViewModel.cs:727–743 | `python scripts/test_desktop.py` | #162 |
 | AUD-XFEAT-010 | 🟢 | đã sửa | Mở từ Studio hoặc X-Launch khi đủ 50 tab đổi tab cũ | suy luận: MainViewModel.cs:86–88 vẫn chuyển trang sau khi FilesViewModel.cs:722 từ chối | `python scripts/test_desktop.py` | #162 |
