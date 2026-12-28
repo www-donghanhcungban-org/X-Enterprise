@@ -1,11 +1,54 @@
 """Đối soát mẫu DEMO, mỗi đơn vị đơn hàng và thân ống chỉ xuất hiện một lần."""
 
+import hashlib
 from collections import defaultdict
+from copy import deepcopy
+from dataclasses import dataclass
+from io import BytesIO
+from pathlib import Path
 
 from mep_orders import align
-from mep_sample import read_sample
+from mep_sample import SCOPE, read_sample
 
 TOLERANCE_MM = 5
+RULE = "DEMO-FAD-1"
+REASONS = {
+    "matched": "Một cặp duy nhất cùng tiết diện, chênh chiều dài không quá 5 mm.",
+    "order_only": "Không có thân ống phù hợp trên bản vẽ.",
+    "cad_only": "Không có đơn vị phù hợp trong đơn hàng.",
+    "review": "Có nhiều cách ghép, cần rà các ứng viên.",
+}
+
+
+@dataclass(frozen=True)
+class _Snapshot:
+    content: bytes
+
+    def read_bytes(self):
+        return self.content
+
+
+def _digest(content):
+    return hashlib.sha256(content).hexdigest()
+
+
+@dataclass(frozen=True)
+class Preview:
+    cad: Path
+    order: Path
+    cad_sha256: str
+    order_sha256: str
+    _rows: list
+
+    @property
+    def rows(self):
+        return deepcopy(self._rows)
+
+    def confirm(self):
+        for source, expected in ((self.cad, self.cad_sha256), (self.order, self.order_sha256)):
+            if _digest(source.read_bytes()) != expected:
+                raise ValueError(f"{source.name} đã thay đổi, cần chạy lại đối soát")
+        return self.rows
 
 
 def _section(item):
@@ -13,7 +56,30 @@ def _section(item):
 
 
 def compare(cad, order, *, sheet=None):
-    parts, rows = read_sample(cad, order, sheet=sheet)
+    return preview(cad, order, sheet=sheet).confirm()
+
+
+def preview(cad, order, *, sheet=None):
+    # Băm và phân tích cùng một bản chụp, kể cả khi đường dẫn đổi giữa lúc đọc.
+    cad, order = Path(cad).absolute(), Path(order).absolute()
+    drawing, workbook = cad.read_bytes(), order.read_bytes()
+    parts, rows = read_sample(_Snapshot(drawing), BytesIO(workbook), sheet=sheet)
+    cad_hash, order_hash = _digest(drawing), _digest(workbook)
+    results = _match(parts, rows)
+    for result in results:
+        result.update(
+            rule=RULE,
+            scope=SCOPE,
+            tolerance_mm=TOLERANCE_MM,
+            sheet=rows[0]["sheet"],
+            cad_sha256=cad_hash,
+            order_sha256=order_hash,
+            reason=REASONS[result["status"]],
+        )
+    return Preview(cad, order, cad_hash, order_hash, results)
+
+
+def _match(parts, rows):
     if sum(row["qty"] for row in rows) > 100_000:
         raise ValueError("Kiểm lại số lượng đơn")
     drawn = defaultdict(list)
