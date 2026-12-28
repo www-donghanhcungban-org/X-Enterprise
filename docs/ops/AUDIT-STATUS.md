@@ -24,6 +24,9 @@
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
+| AUD-CODE-017 | 🟠 | đã sửa | Giữ hoàn tác khi API báo kết thúc bất thường | đo được: Windows 20261228-073700Z đạt 31 ProviderTests gồm JSON và SSE có hoặc thiếu dấu kết thúc | `python scripts/test_desktop.py` | D-053, bản sửa cục bộ cho PR #165, chờ đẩy |
+| AUD-DOC-003 | 🟠 | đã sửa | Hướng dẫn nâng cấp kiểm đúng tệp 0.6.0 | đo được: test_upgrade_instructions_and_notices_match_installer đỏ với 0.5.0, đạt sau sửa trên Linux và Windows | `python -m unittest tests.test_release` | D-053, bản sửa cục bộ cho PR #165, chờ đẩy |
+| AUD-DOC-004 | 🟢 | đã sửa | Đổi tên trong nguồn ghi nhận phần mềm bên thứ ba thành X-Enterprise.exe | đo được: 29 bài tài liệu và phát hành đạt trên Windows, gồm kiểm tên trong nguồn và kịch bản Inno | `python -m unittest tests.test_release` | D-053, bản sửa cục bộ cho PR #165, cần dựng và kiểm lại THIRD-PARTY.txt trong gói mới |
 | AUD-DATA-014 | 🔴 | đã sửa | Hai cửa sổ Studio ghi đè từ điển của nhau | đo được: hai lượt thêm MEP và BIM cùng thành công nhưng chỉ còn BIM tại f979c5a | `python -m unittest launcher.test_voice.PinTests` | nợ-review: #165, c9a3d19 khóa xuyên tiến trình, kiểm thêm và xóa đồng thời trên Windows và Linux |
 | AUD-CODE-016 | 🟠 | đã sửa | API coi đoạn văn bản sai kiểu là kết thúc hợp lệ | đo được: bốn ca sai kiểu không báo lỗi tại f979c5a, cả 28 ca ProviderTests đạt sau sửa | `python scripts/test_desktop.py` | nợ-review: #165, c9a3d19 kiểm kiểu trước khi chấp nhận tín hiệu kết thúc |
 | AUD-SEC-010 | 🔴 | đã sửa | X-Typing có thể nhận token hub và CAD | suy luận: TypingApp.cs cũ chỉ bỏ hai tên biến, còn token từng client và hai bridge | `python scripts/test_desktop.py` | #165, 0f46979. D-051, ModuleTests đạt trên Windows |

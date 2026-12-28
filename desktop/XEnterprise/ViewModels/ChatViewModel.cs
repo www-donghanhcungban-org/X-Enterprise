@@ -284,6 +284,8 @@ public sealed partial class ChatViewModel : ObservableObject
                     answer.Notice = "Dịch vụ đã lọc một phần hoặc toàn bộ câu trả lời.";
                 else if (chunk.Finish is "tool_calls" or "function_call")
                     answer.Notice = "Model yêu cầu gọi công cụ. Cuộc trò chuyện này chỉ hỗ trợ văn bản.";
+                else if (api != null && chunk.Finish is not null and not "stop")
+                    answer.Notice = "Dịch vụ báo trạng thái kết thúc bất thường. Câu trả lời có thể chưa đầy đủ.";
             }
             if (!answer.HasText) answer.Notice ??= "Model không trả lời gì. Thử tạo lại hoặc đổi model.";
         }

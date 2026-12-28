@@ -228,15 +228,21 @@ public class ProviderTests
     }
 
     [Theory]
-    [InlineData("content_filter")]
-    [InlineData("tool_calls")]
-    [InlineData("length")]
-    public async Task Partial_regeneration_can_be_undone(string finish)
+    [InlineData("content_filter", false, false)]
+    [InlineData("tool_calls", false, false)]
+    [InlineData("length", false, false)]
+    [InlineData("error", false, false)]
+    [InlineData("error", true, false)]
+    [InlineData("error", true, true)]
+    public async Task Partial_regeneration_can_be_undone(string finish, bool stream, bool done)
     {
-        var json = $$"""{"choices":[{"message":{"content":"partial"},"finish_reason":"{{finish}}"}]}""";
+        var field = stream ? "delta" : "message";
+        var json = $$"""{"choices":[{"{{field}}":{"content":"partial"},"finish_reason":"{{finish}}"}]}""";
         using var http = new HttpClient(new Handler(_ => Task.FromResult(new HttpResponseMessage
         {
-            Content = new StringContent(json, Encoding.UTF8, "application/json")
+            Content = stream
+                ? new StringContent($"data: {json}\n\n" + (done ? "data: [DONE]\n\n" : ""), Encoding.UTF8, "text/event-stream")
+                : new StringContent(json, Encoding.UTF8, "application/json")
         })));
         var api = new ChatApi("https://example.com/v1", () => "", http);
         var chat = new ChatViewModel(api, new StoredChat

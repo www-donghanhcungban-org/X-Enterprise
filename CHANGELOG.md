@@ -2,15 +2,18 @@
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-27
+## [0.6.0] - Chờ phát hành
 
 ### Added
 
+- X-Enterprise cho phép mở riêng các mô-đun. X-Typing dùng lõi ghim từ kho chính, có kiểm tra cập nhật theo lịch và xuất bản vá để rà soát.
+- Trò chuyện hỗ trợ [kết nối API](desktop/AI-PROVIDERS.md). Ứng dụng mã hóa khóa bằng Windows DPAPI theo tài khoản hiện tại trước khi ghi xuống đĩa.
 - **Cài đặt → Chung** có nút **Cập nhật** và tùy chọn **Tự động cập nhật**. Ứng dụng kiểm tra SHA-256 của bộ cài Windows trước khi mở lúc thoát.
 - Studio có tùy chọn xuất thêm dự án Bloodshot một clip và bảng hình sau khi dựng. Mặc định tắt. Trên Windows, tính năng này cần môi trường Studio của dự án và Bloodshot trong WSL Ubuntu. Khi xuất lỗi hoặc dừng sau bước lưu MP4, chọn **Thử xuất lại** để dùng video vừa lưu.
 
 ### Fixed
 
+- Trò chuyện giữ tùy chọn **Hoàn tác** khi dịch vụ trả về một phần câu trả lời và báo trạng thái kết thúc bất thường.
 - Studio giữ cảnh báo bên cạnh kết quả, bảo toàn Hoàn tác và tránh vẽ lại khi chọn lại cùng thể loại. Khi đã mở 50 tab, việc xem kết quả trong Tệp giữ nguyên tab hiện tại.
 - Hub áp dụng hạn bảy ngày cho khóa chống xử lý trùng ngay cả khi không có lượt ghi xen giữa. Bàn giao kiểm tra bằng chứng theo tên bài kiểm.
 - Bộ máy giọng đọc chuyển sang CPU khi PyTorch không dùng được CUDA.

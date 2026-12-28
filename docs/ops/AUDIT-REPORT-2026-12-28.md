@@ -1,6 +1,35 @@
 # Rà soát X-Enterprise ngày 28/12/2026
 
-Nhánh `feat/chat-providers` tại `dc13ad1` và các thay đổi cục bộ, trên nền `d6905f6`. [Sổ audit](AUDIT-STATUS.md) giữ mở 1 mục đỏ và 6 mục cam đến khi có bằng chứng chạy và commit sửa. Chưa đủ điều kiện phát hành.
+Đợt đầu trên nhánh `feat/chat-providers` tại `dc13ad1`, trên nền `d6905f6`. Xem [sổ audit](AUDIT-STATUS.md) để biết trạng thái từng phát hiện.
+
+## Kết quả Windows sau sửa D-053
+
+Lượt `20261228-073700Z` tại `922d68a` có thay đổi chưa commit. Nhật ký nằm trong `.build/checks-060/20261228-073700Z/` trên máy dựng. Bộ cài cũ chưa chứa các thay đổi này.
+
+| Nhật ký | Kết quả |
+|---|---|
+| `release-docs.err`, `inputs.err`, `addin.log` | 29 bài phát hành và tài liệu, 23 bài đầu vào và 257 bài add-in đạt |
+| `desktop.log` | 1.079 bài đạt, 22 bỏ qua. ProviderTests đạt 31 bài, ChatTests đạt 67 bài |
+| `gate.err`, `gate.log` | Gate trả 0. Hub 676 bài, launcher 167 bài, Office 21 bài. Coverage 99% |
+| `release-check.log` | Blueprint đạt cả 58 lệnh, còn 10 mục cần rà bằng chứng. NO-GO do sổ audit tại thời điểm chạy, vòng bị chặn, cây chưa commit và 179 tệp cần rà |
+
+Đã cập nhật ba dòng trong sổ theo kết quả trên. Các mốc rà tích lũy giữ nguyên. Sau khi tích hợp, cần kiểm tra lại đúng commit trên nhánh chính, đối chiếu gói mới và hoàn tất mục 5 cho 0.6.0.
+
+## Lượt Linux trước khi kiểm trên Windows
+
+**NO-GO** theo `python3 .xtemplates/scripts/xt.py release-check --json` (exit 1). Máy đã đọc được worktree và báo vòng đang bị chặn ở PR #165. Có 57 lệnh kiểm không đạt trong môi trường bị giới hạn Windows và GitHub, hai mục cam mở, cây chưa commit và 181 tệp trong phần nợ rà soát tính cả bản sửa. Chưa có chữ ký cho 0.6.0. Bộ cài từ 922d68a chưa chứa bản sửa D-053.
+
+Trên Linux, Ruff kiểm định dạng và lint 135 tệp, mypy kiểm 90 tệp, tất cả trả 0. Lượt chạy mở rộng 116 bài đạt, bao gồm 38 bài nêu dưới đây.
+
+```sh
+python -m unittest tests.test_sync_xtyping tests.test_baseline tests.test_auth tests.test_release tests.test_docs tests.test_supply_chain tests.test_cli_store.CliStoreTest.test_packaged_launcher_failure_and_missing_app tests.test_cli_store.CliStoreTest.test_launcher_open tests.test_cli_store.CliStoreTest.test_launcher_sync launcher.test_inputs
+```
+
+Chưa đủ điều kiện phát hành. Còn hai mục cam và một mục xanh mới. Giữ mốc kiểm trên nhánh chính cho đến khi xử lý xong PR #165 và rà phần còn lại của khung 3.51.0. Đã đối chiếu mã ứng dụng, add-in, hub, launcher, tài liệu, đồng bộ X-Typing và quy trình CI. Chưa xác nhận toàn bộ thay đổi trong 179 tệp mà cổng phát hành yêu cầu rà.
+
+- **AUD-CODE-017**. Khi tạo lại câu trả lời, trả JSON có nội dung `partial` và `finish_reason` bằng `error`. Hai lượt rà độc lập xác nhận đường đi qua `ChatViewModel.RegenerateAsync` xóa bản cũ vì không có cảnh báo. Bản sửa giữ cảnh báo chung và không hiện dữ liệu trạng thái từ máy chủ. Cần chạy `Partial_regeneration_can_be_undone` với JSON và SSE có hoặc thiếu dấu kết thúc.
+- **AUD-DOC-003 và AUD-DOC-004**. Hai lượt rà độc lập đối chiếu hướng dẫn với VERSION và tên tệp trong thư mục đóng gói. Bài kiểm mới tái hiện sai phiên bản trước khi sửa. Sau sửa, `python -m unittest tests.test_release tests.test_docs launcher.test_inputs` đạt 38 bài trên Linux, exit 0. Cần dựng lại và kiểm cả tệp ghi nguồn bên cạnh X-Enterprise.exe.
+- **BASE-SEC-001**. WSL chỉ tìm thấy `dotnet.exe` trên PATH. Lệnh kiểm nay gọi đích danh tệp này cùng Python Windows, giữ nguyên cả hai bộ kiểm. Các lượt riêng trước sửa đạt 23 bài Python và 257 bài .NET. Phiên WSL bị giới hạn socket chưa chạy được tệp Windows. Lượt Linux dừng khi đóng vòng lặp asyncio sau bài kiểm đầu vào, chưa có kết quả toàn bộ.
 
 ## Phạm vi và quyết định
 

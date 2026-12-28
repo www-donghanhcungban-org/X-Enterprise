@@ -76,6 +76,14 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(manifest["project"]["license"], "MIT")
         self.assertTrue((ROOT / "LICENSE").read_text(encoding="utf-8").startswith("MIT License"))
 
+    def test_upgrade_instructions_and_notices_match_installer(self) -> None:
+        runbook = (ROOT / "docs/ops/RUNBOOK.md").read_text(encoding="utf-8")
+        upgrade = runbook.split("## Trước khi nâng cấp")[1].split("## ")[0]
+        self.assertEqual(re.findall(r"XMCP-Setup-([\d.]+)\.exe", upgrade), [__version__])
+        notice = (ROOT / "installer/GHI-NGUON.md").read_text(encoding="utf-8").splitlines()[0]
+        self.assertIn("X-Enterprise.exe", notice)
+        self.assertIn("X-Enterprise.exe", (ROOT / "installer/xmcp.iss").read_text(encoding="utf-8"))
+
     def test_secret_fields_are_private(self) -> None:
         from unittest.mock import patch
 

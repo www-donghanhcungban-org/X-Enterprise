@@ -358,3 +358,10 @@
 - Chọn: Đồng bộ vào thư mục làm việc CI, chạy bộ kiểm Windows và lưu bản vá đúng commit
 - Lý do (tiêu chí chất lượng cuối): SECURITY.md và test_least_privilege_workflows_and_processes giới hạn contents: read. Người dùng yêu cầu giữ nguyên quyền. Không chạy mã mới với quyền ghi hoặc sửa ngưỡng kiểm tra.
 - Đường lùi: Dừng lịch kiểm, vẫn có thể đồng bộ từ nguồn chính bằng scripts/sync_xtyping.py
+
+### D-053 · 2026-12-28T07:24:59+00:00 · Xử lý lỗi hoàn tác API và hướng dẫn nâng cấp trước khi ký 0.6.0?
+
+- Phương án: (1) Giữ bản gốc khi trạng thái API bất thường, sửa hướng dẫn, ghi nguồn và kiểm lại bản dựng · (2) Hoãn đến bản sau
+- Chọn: Giữ bản gốc khi trạng thái API bất thường, sửa hướng dẫn, ghi nguồn và kiểm lại bản dựng
+- Lý do (tiêu chí chất lượng cuối): Hai lỗi đã đối chiếu độc lập. Tránh mất câu trả lời và xác minh nhầm bộ cài. Chỉ ký sau khi kiểm lại bản dựng.
+- Đường lùi: Giữ bản phát hành 0.5.0 và gỡ bản ứng viên nếu kiểm thử không đạt
