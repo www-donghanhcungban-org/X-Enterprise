@@ -4,6 +4,8 @@ Chủ máy quản lý dịch vụ và quyền CAD. [Báo lỗi](https://github.c
 
 ## Trước khi nâng cấp
 
+Sau 0.6.0, mỗi bản ổn định còn hỗ trợ máy cũ cần `X-Enterprise-Setup-<phiên bản>.exe`, bản sao `XMCP-Setup-<phiên bản>.exe` và `X-Enterprise-Bridge-<phiên bản>.zip`. Đối chiếu từng tệp với SHA-256 đã duyệt. Hai EXE phải cùng số byte và cùng SHA-256. Chỉ chạy một bản. Giữ nguyên AppId, thư mục dữ liệu và lệnh `xmcp`. Máy 0.5.0 nâng cấp thủ công.
+
 1. Ghi `xmcp --version`. Đóng AutoCAD, X-Enterprise, các mô-đun chạy riêng, client AI và stdio. Nếu tác vụ đang chạy, dùng `schtasks /End /TN XMCP-Hub`. Lưu ý tác vụ có thể tự bật lại sau 5 phút. Kiểm kho đã ngừng ghi.
 2. Sao lưu toàn bộ thư mục dữ liệu, gồm `hub.db`, nhật ký SQLite, danh mục và kho con. Giữ riêng hồ sơ ngoài kho và cấu hình client. Chỉ tài khoản hiện tại được đọc bản sao. Thử đọc trên cùng máy và tài khoản Windows.
 3. So `Get-FileHash .\XMCP-Setup-0.6.0.exe -Algorithm SHA256` với SHA-256 công bố cho đúng tệp trên trang phát hành đã duyệt. Dừng nếu thiếu mã đối chiếu hoặc mã không khớp. Cài đè bằng tài khoản thường, lỗi giữa chừng thì chạy lại cùng bộ cài. Tránh dùng trình gỡ 0.4.0 trên thư mục dữ liệu. Cài thử ở thư mục mới với `/SKIPSYSTEM=1` để bỏ qua dịch vụ và add-in.
