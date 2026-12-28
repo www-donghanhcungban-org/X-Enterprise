@@ -6,27 +6,34 @@
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 807ccf1 | 2026-12-24 | ranh giới hub, launcher và cầu CAD |
-| 2 | SEC | Bảo mật | rút gọn | 807ccf1 | 2026-12-24 | quyền ghi, DPAPI và gỡ cài đặt |
-| 3 | CODE | Chất lượng mã | rút gọn | 1dc6086 | 2026-12-27 | Ruff, mypy và kiểm tra đầu ra Bloodshot |
-| 4 | TEST | Kiểm thử | rút gọn | 1dc6086 | 2026-12-27 | tái hiện lỗi với CLI giả, Python thật, Avalonia và MP4 thật |
-| 5 | PERF | Hiệu năng | rút gọn | d6905f6 | 2026-12-28 | số lượt duyệt khi tải lịch sử và truy vấn lúc mở mô-đun, chưa đo thời gian Windows |
-| 6 | A11Y | A11y & UX | rút gọn | 1dc6086 | 2026-12-27 | bàn phím, cảnh báo cạnh MP4, cửa sổ hẹp, chưa thử trình đọc màn hình |
-| 7 | DEP | Phụ thuộc | rút gọn | 807ccf1 | 2026-12-24 | hash Python nhúng, thiếu khoá toàn cây |
-| 8 | CI | CI/CD | rút gọn | d6905f6 | 2026-12-28 | 9 workflow tại máy, quyền đồng bộ X-Typing, chưa chạy Actions |
-| 9 | DOC | Tài liệu | rút gọn | 1dc6086 | 2026-12-27 | kiểm liên kết nội bộ và 98 URL ngoài trên 35 tên miền |
-| 10 | DATA | Dữ liệu | rút gọn | 1dc6086 | 2026-12-27 | dừng tiến trình xuất phim trước và sau khi lưu MP4 |
-| 11 | CFG | Cấu hình & bí mật | rút gọn | d6905f6 | 2026-12-28 | biến môi trường X-Typing và phạm vi khóa API |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 1dc6086 | 2026-12-27 | Studio và X-Launch mở kết quả trong Tệp khi đã đủ tab |
-| 13 | HAR | Harness & quy trình agent | rút gọn | 807ccf1 | 2026-12-24 | rà phần dự án; chưa so .xtemplates/scripts với bản phát hành gốc |
+| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | a4e6a01 | 2026-12-28 | giao tiếp cửa sổ chính và mô-đun, hub và CAD |
+| 2 | SEC | Bảo mật | rút gọn | a4e6a01 | 2026-12-28 | khóa API, môi trường tiến trình, CI và chính sách phụ thuộc |
+| 3 | CODE | Chất lượng mã | rút gọn | a4e6a01 | 2026-12-28 | Studio đồng thời, chat và công cụ cài đặt |
+| 4 | TEST | Kiểm thử | rút gọn | a4e6a01 | 2026-12-28 | ca lỗi API, khôi phục bản nháp và hai lượt xuất cùng tên |
+| 5 | PERF | Hiệu năng | rút gọn | a4e6a01 | 2026-12-28 | tải lại bộ cài và giữ tên đầu ra, chưa đo thời gian dựng thật |
+| 6 | A11Y | A11y & UX | rút gọn | a4e6a01 | 2026-12-28 | nhãn mở thư mục và bố cục, chưa thử trình đọc màn hình |
+| 7 | DEP | Phụ thuộc | rút gọn | a4e6a01 | 2026-12-28 | khóa gói .NET và Python, DPAPI, Pillow và nguồn CUDA |
+| 8 | CI | CI/CD | rút gọn | a4e6a01 | 2026-12-28 | quyền của 9 workflow và kiểm lịch X-Typing ở mức cấu hình |
+| 9 | DOC | Tài liệu | rút gọn | a4e6a01 | 2026-12-28 | runbook, phiên bản cài, nguồn ghi nhận và liên kết nội bộ |
+| 10 | DATA | Dữ liệu | rút gọn | a4e6a01 | 2026-12-28 | bài học, từ điển, tệp video và phục hồi |
+| 11 | CFG | Cấu hình & bí mật | rút gọn | a4e6a01 | 2026-12-28 | danh sách biến môi trường cho Bloodshot, X-Typing và khóa API |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | a4e6a01 | 2026-12-28 | Studio, launcher, X-Launch và cài đặt |
+| 13 | HAR | Harness & quy trình agent | rút gọn | a4e6a01 | 2026-12-28 | đối chiếu blob với manifest, kiểm hai bản vá cục bộ và khóa Compose |
 
 ## Phát hiện
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
-| AUD-CODE-017 | 🟠 | đã sửa | Giữ hoàn tác khi API báo kết thúc bất thường | đo được: Windows 20261228-073700Z đạt 31 ProviderTests gồm JSON và SSE có hoặc thiếu dấu kết thúc | `python scripts/test_desktop.py` | D-053, bản sửa cục bộ cho PR #165, chờ đẩy |
-| AUD-DOC-003 | 🟠 | đã sửa | Hướng dẫn nâng cấp kiểm đúng tệp 0.6.0 | đo được: test_upgrade_instructions_and_notices_match_installer đỏ với 0.5.0, đạt sau sửa trên Linux và Windows | `python -m unittest tests.test_release` | D-053, bản sửa cục bộ cho PR #165, chờ đẩy |
-| AUD-DOC-004 | 🟢 | đã sửa | Đổi tên trong nguồn ghi nhận phần mềm bên thứ ba thành X-Enterprise.exe | đo được: 29 bài tài liệu và phát hành đạt trên Windows, gồm kiểm tên trong nguồn và kịch bản Inno | `python -m unittest tests.test_release` | D-053, bản sửa cục bộ cho PR #165, cần dựng và kiểm lại THIRD-PARTY.txt trong gói mới |
+| AUD-DATA-015 | 🔴 | đã sửa | Studio chọn trùng đầu ra khi hai lượt chạy cùng lúc | đo được: hai bài MP3 và MP4 thất bại trước sửa rồi đạt, mô phỏng ghi đè trên Windows | `python scripts/test_desktop.py` | D-054, PR #166, giữ tên đến khi kết thúc công việc |
+| AUD-DATA-016 | 🔴 | đã sửa | Bản nháp cũ ghi đè cảnh vừa sửa ở cửa sổ khác | đo được: bài kiểm mất cảnh thất bại trước sửa rồi đạt khi kiểm cả lưu bản sao và sửa tiếp | `python scripts/test_desktop.py` | D-054, PR #166, kiểm phiên bản trước khi ghi |
+| AUD-SEC-012 | 🟠 | đã sửa | Tiến trình xuất phim nhận biến chứa khóa | đo được: tiến trình thử trước sửa nhận năm biến giả, sau sửa không nhận | `python -m unittest launcher.test_bloodshot` | D-054, PR #166, xác minh lại trên Linux và Windows |
+| AUD-DOC-005 | 🟠 | đã sửa | Thiếu điều kiện chạy script cài add-in và ghi sai phiên bản gói | đo được: PowerShell 5.1 chặn script khi Restricted, đã bổ sung hướng cài và đối chiếu manifest | `python -m unittest tests.test_docs tests.test_release` | D-054, PR #166, ghi thêm giới hạn tốc độ khung hình Bloodshot |
+| AUD-HAR-007 | 🟢 | chấp nhận | Cảnh báo sai lệch khi checkout đổi LF thành CRLF | đo được: doctor --drift trả 0, 68 tệp khác trên đĩa có blob Git đúng mã băm | | D-055, chủ: X-Enterprise, hạn: 2027-01-15 |
+| AUD-PERF-005 | 🟢 | chấp nhận | Hủy rồi chọn cập nhật lần nữa có thể tải lại bộ cài | suy luận: ReleaseUpdate.cs tải lại khi hủy ở UpdatesViewModel.cs | | D-055, chủ: X-Enterprise, hạn: 2027-01-15 |
+| AUD-XFEAT-012 | 🟢 | chấp nhận | Studio riêng mở thư mục bằng Explorer khi chọn xem trong trang Tệp | suy luận: StudioView.axaml và MainViewModel.cs dùng đích mở khác nhau theo chế độ | | D-055, chủ: X-Enterprise, hạn: 2027-01-15 |
+| AUD-CODE-017 | 🟠 | đã sửa | Giữ hoàn tác khi API báo kết thúc bất thường | đo được: Windows 20261228-073700Z đạt 31 ProviderTests gồm JSON và SSE có hoặc thiếu dấu kết thúc | `python scripts/test_desktop.py` | D-053, đã gộp tại #165 |
+| AUD-DOC-003 | 🟠 | đã sửa | Hướng dẫn nâng cấp kiểm đúng tệp 0.6.0 | đo được: test_upgrade_instructions_and_notices_match_installer đỏ với 0.5.0, đạt sau sửa trên Linux và Windows | `python -m unittest tests.test_release` | D-053, đã gộp tại #165 |
+| AUD-DOC-004 | 🟢 | đã sửa | Đổi tên trong nguồn ghi nhận phần mềm bên thứ ba thành X-Enterprise.exe | đo được: 29 bài tài liệu và phát hành đạt trên Windows, gồm kiểm tên trong nguồn và kịch bản Inno | `python -m unittest tests.test_release` | D-053, đã kiểm THIRD-PARTY.txt trên 2c53838 |
 | AUD-DATA-014 | 🔴 | đã sửa | Hai cửa sổ Studio ghi đè từ điển của nhau | đo được: hai lượt thêm MEP và BIM cùng thành công nhưng chỉ còn BIM tại f979c5a | `python -m unittest launcher.test_voice.PinTests` | nợ-review: #165, c9a3d19 khóa xuyên tiến trình, kiểm thêm và xóa đồng thời trên Windows và Linux |
 | AUD-CODE-016 | 🟠 | đã sửa | API coi đoạn văn bản sai kiểu là kết thúc hợp lệ | đo được: bốn ca sai kiểu không báo lỗi tại f979c5a, cả 28 ca ProviderTests đạt sau sửa | `python scripts/test_desktop.py` | nợ-review: #165, c9a3d19 kiểm kiểu trước khi chấp nhận tín hiệu kết thúc |
 | AUD-SEC-010 | 🔴 | đã sửa | X-Typing có thể nhận token hub và CAD | suy luận: TypingApp.cs cũ chỉ bỏ hai tên biến, còn token từng client và hai bridge | `python scripts/test_desktop.py` | #165, 0f46979. D-051, ModuleTests đạt trên Windows |

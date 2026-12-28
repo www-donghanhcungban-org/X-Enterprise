@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.6.0] - Chờ phát hành
+## [0.6.0] - 2026-12-28
 
 ### Added
 
@@ -12,6 +12,8 @@
 - Studio có tùy chọn xuất thêm dự án Bloodshot một clip và bảng hình sau khi dựng. Mặc định tắt. Trên Windows, tính năng này cần môi trường Studio của dự án và Bloodshot trong WSL Ubuntu. Khi xuất lỗi hoặc dừng sau bước lưu MP4, chọn **Thử xuất lại** để dùng video vừa lưu.
 
 ### Fixed
+
+- Studio giữ tên tệp riêng cho từng lượt xuất đồng thời. Khi bài học đã thay đổi ở cửa sổ khác, bạn có thể lưu bản nháp thành bản sao. Công cụ xuất Bloodshot chỉ nhận các biến môi trường cần thiết.
 
 - Trò chuyện giữ tùy chọn **Hoàn tác** khi dịch vụ trả về một phần câu trả lời và báo trạng thái kết thúc bất thường.
 - Studio giữ cảnh báo bên cạnh kết quả, bảo toàn Hoàn tác và tránh vẽ lại khi chọn lại cùng thể loại. Khi đã mở 50 tab, việc xem kết quả trong Tệp giữ nguyên tab hiện tại.

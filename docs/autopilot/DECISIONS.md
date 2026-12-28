@@ -372,3 +372,10 @@
 - Chọn: Giữ chỗ tên đầu ra xuyên tiến trình, kiểm phiên bản khi lưu bài và giới hạn môi trường công cụ xuất
 - Lý do (tiêu chí chất lượng cuối): Hai bài trùng đầu ra và một bài sửa bản cũ đều làm mất kết quả. Tiến trình con nhận biến khóa giả. Cần giữ tính năng chạy riêng và giữ cả hai bản khi xung đột.
 - Đường lùi: Giữ bản phát hành 0.5.0 nếu ứng viên không vượt cổng.
+
+### D-055 · 2026-12-28T08:54:53+00:00 · Xử lý các điểm nhẹ còn lại trước khi ký 0.6.0?
+
+- Phương án: (1) Theo dõi đến 15/01/2027 và giữ điều kiện ký trên bản đã gộp · (2) Đổi khung và luồng cập nhật trong cùng bản sửa Studio
+- Chọn: Theo dõi đến 15/01/2027 và giữ điều kiện ký trên bản đã gộp
+- Lý do (tiêu chí chất lượng cuối): D-054 xử lý mất dữ liệu và rò biến môi trường. Sai khác CRLF đã đối chiếu bằng blob, nhãn mở thư mục và việc tải lại bộ cài không làm sai nội dung. Giao X-Enterprise xử lý riêng.
+- Đường lùi: Dừng ký nếu có bằng chứng ảnh hưởng an toàn hoặc toàn vẹn.

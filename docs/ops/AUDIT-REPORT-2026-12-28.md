@@ -2,6 +2,41 @@
 
 Đợt đầu trên nhánh `feat/chat-providers` tại `dc13ad1`, trên nền `d6905f6`. Xem [sổ audit](AUDIT-STATUS.md) để biết trạng thái từng phát hiện.
 
+## Kiểm tra trước phát hành sau PR #165
+
+PR #165 đã gộp vào `2c53838`. Git xác nhận cây mã trùng `497e343`. Trên `2c53838`, `loop verify --all` đạt hai Gate và 58 lệnh Blueprint. Bộ cài cùng ZIP qua kiểm mã băm, phiên bản, nội dung gói add-in, mã nguồn nhúng và tệp ghi nhận. Hai tệp dựng lúc đó chưa chứa D-054 và không dùng để phát hành.
+
+### Phạm vi và bằng chứng
+
+- Đã rà phần thay đổi từ `807ccf1`, gồm ứng dụng desktop, Python, add-in, khung, CI, bộ cài, phụ thuộc và tài liệu. Dùng `audit plan --status docs/ops/AUDIT-STATUS.md` để đối chiếu thêm các mốc `1dc6086` và `d6905f6`. Phần khung chỉ rà tích hợp và các bản vá riêng. Không kiểm từng dòng mã của bên thứ ba.
+- Đã kiểm lại bốn bằng chứng Blueprint đã thay đổi. RUNBOOK có chẩn đoán, mã 0/1/2 và đường lùi (BASE-DOC-004, PRF-CLI-001). Các bài auth kiểm lỗi bị từ chối (BASE-ERR-010). LICENSE và pyproject.toml đều ghi MIT (BASE-REPO-004). Trên Windows, `python -m unittest tests.test_auth tests.test_cli tests.test_release tests.test_security_policy tests.test_supply_chain tests.test_sync_xtyping tests.test_docs` đạt 110 bài và `python scripts/check_links.py internal` đạt.
+- Đã so SHA-256 của 112 blob công cụ với manifest. 42 tệp đúng nguyên dạng, 68 tệp chỉ khác CRLF ở bản làm việc, 2 tệp có thay đổi thật (`xt.py` và `xt_blueprint_pair.py`, FB-001 và FB-010). Kiểm ComposeLock, đồng bộ X-Typing và cấu hình workflow đạt 21 bài trên cả WSL và Windows. Cấu hình 9 workflow qua `ci-check`. Chưa chứng minh lượt đồng bộ theo lịch trên GitHub.
+- Hai cảnh báo Dependabot cùng chỉ tới GHSA-rr9w-vmjp-9cg9 trong Pillow. Không tìm thấy lời gọi ImageMath trong mã ứng dụng. Giữ thời hạn đã duyệt tại security-exceptions.json, kiểm lại trước ngày 22/01/2027.
+
+### D-054 và cách tái hiện
+
+| Trường hợp | Trước sửa | Kết quả sau sửa |
+|---|---|---|
+| Hai cửa sổ bắt đầu đọc cùng tám từ đầu hoặc dựng cùng bài | Hai lượt chọn một đường dẫn. Mô phỏng với tệp tạm trên Windows cho thấy kết quả đầu bị ghi đè. | Giữ tên trong suốt tác vụ và dọn khi hủy. Lượt sau chọn hậu tố (2). |
+| Hai người sửa cùng bài tại hai cửa sổ rồi lưu lần lượt | Lượt hai làm mất cảnh đã sửa ở lượt đầu, kể cả khi mở lại bản nháp. | Kiểm phiên bản dưới khóa, giữ bản đã lưu và cho lưu bản sao riêng khi có xung đột. |
+| Khởi chạy tiến trình con với biến khóa giả và WSLENV | Tiến trình con nhận được các biến này. | Giới hạn biến được truyền. Bài thử đạt trên Linux và Windows. Windows gọi được Bloodshot 0.1.1 qua WSL. |
+| Cài thủ công khi chính sách máy chặn script | Lệnh PowerShell dừng trước khi cài. | README nêu điều kiện chạy và đường cài thay thế. Đã đối chiếu phiên bản gói với XML. |
+
+Trên nhánh sửa, hai lớp LessonTests và StudioTests đạt 123 bài, bỏ qua hai bài cần giọng thật. Chạy riêng 36 bài Bloodshot, tài liệu và phát hành đều đạt. Lượt đối chiếu độc lập đã chạy lại ba ca hồi quy desktop và bài kiểm môi trường con. Kiểm thử giao diện dùng hai view model cùng tiến trình. Chưa chạy hai cửa sổ dựng phim thật cùng lúc, cài đè trên máy có dữ liệu thật hoặc thử thêm AutoCAD ngoài phạm vi đã ghi.
+
+Đã kiểm lại phần sửa tại f8b37c5 (PR #166).
+
+### Cài thử bản ứng viên f8b37c5
+
+Ngày 28/12/2026, cả 10 kiểm tra CI đạt trên [PR #166](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/166). Lệnh dựng bộ cài và kiểm gói trả 0. Cài vào thư mục mới với `/SKIPSYSTEM=1 /NOICONS` trên Windows, đối chiếu SHA-256 của 1.805 tệp đã cài với thư mục đóng gói. Tất cả khớp. Python nhúng chạy `-B -m xmcp --version` trả `0.6.0` tại `f8b37c52b0cf5082b2f0402c92c94d8c29580112`. Lượt này không đăng ký tác vụ, không cài add-in vào AutoCAD và không ghi đè bản của người dùng.
+
+| Tệp thử nghiệm | SHA-256 |
+|---|---|
+| XMCP-Setup-0.6.0.exe | `ef2d74bcc7075ae9130ea795ef5c918b051e906718d15ec1a29c6c6f5c94c452` |
+| XmcpBridge-0.6.0.zip | `735519a212b1a35ec6625c8b06001a46bfff7c655112bc5fdcbcb2a948f26765` |
+
+PR #166 đã gộp tại `a4e6a01`. Lệnh `git diff --exit-code f8b37c5 a4e6a01` trả 0. Các mã băm trên chỉ dùng đối chiếu bản thử. Xem hồ sơ ký của v0.6.0 để nhận diện đúng bộ cài phát hành.
+
 ## Kết quả Windows sau sửa D-053
 
 Lượt `20261228-073700Z` tại `922d68a` có thay đổi chưa commit. Nhật ký nằm trong `.build/checks-060/20261228-073700Z/` trên máy dựng. Bộ cài cũ chưa chứa các thay đổi này.
