@@ -379,3 +379,17 @@
 - Chọn: Theo dõi đến 15/01/2027 và giữ điều kiện ký trên bản đã gộp
 - Lý do (tiêu chí chất lượng cuối): D-054 xử lý mất dữ liệu và rò biến môi trường. Sai khác CRLF đã đối chiếu bằng blob, nhãn mở thư mục và việc tải lại bộ cài không làm sai nội dung. Giao X-Enterprise xử lý riêng.
 - Đường lùi: Dừng ký nếu có bằng chứng ảnh hưởng an toàn hoặc toàn vẹn.
+
+### D-056 · 2026-12-28T11:39:17+00:00 · Nên triển khai tầm nhìn X-Enterprise theo thứ tự nào?
+
+- Phương án: (1) Bảo toàn đường nâng cấp, kiểm chứng đối soát bản vẽ và Excel trên một máy rồi mới mở rộng tự động hóa và cộng tác · (2) Xây đồng loạt toàn bộ mô-đun và chuyển lõi sang Rust trước khi thử nghiệp vụ
+- Chọn: Bảo toàn đường nâng cấp, kiểm chứng đối soát bản vẽ và Excel trên một máy rồi mới mở rộng tự động hóa và cộng tác
+- Lý do (tiêu chí chất lượng cuối): Bộ cập nhật 0.6.0 chỉ nhận tên cũ. Đã có công cụ ghép đơn MEP, desktop và hub để đo giá trị trên dữ liệu mẫu. Thử theo từng lát giới hạn rủi ro mất nguồn, sai số và chi phí viết lại.
+- Đường lùi: Giữ nguyên ứng viên 0.6.0, tách các thay đổi theo PR. Nếu thí điểm chưa đạt, giữ luồng kiểm thủ công và điều chỉnh mốc sau theo bằng chứng.
+
+### D-057 · 2026-12-28T12:08:12+00:00 · Sau lần quét 1a59cb0, ưu tiên phát hành, sửa tính toàn vẹn hay thử đối soát MEP?
+
+- Phương án: (1) Sửa các lỗi có thể làm mất dữ liệu và ghi CAD sai trước, kiểm lại trên ứng viên mới, rồi thực hiện T-104 đến T-113 theo D-056 · (2) Đi tiếp theo lịch trình diễn cũ và xử lý các lỗi đã phát hiện ở đợt kế
+- Chọn: Sửa các lỗi có thể làm mất dữ liệu và ghi CAD sai trước, kiểm lại trên ứng viên mới, rồi thực hiện T-104 đến T-113 theo D-056
+- Lý do (tiêu chí chất lượng cuối): Bốn tình huống tái hiện trên dữ liệu giả và bốn đường lỗi C# được đối chiếu độc lập. Chữ ký cũ chỉ gắn với ứng viên cũ. Giữ các thử nghiệm độc lập khi thiếu máy Windows, hoãn công bố đến khi đủ bằng chứng.
+- Đường lùi: Giữ nguyên hai gói và hồ sơ 0.6.0, giữ 0.5.0 để quay lui. Có thể thu hẹp bản thử về đọc và đối chiếu thủ công.
