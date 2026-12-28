@@ -15,7 +15,8 @@ static partial class SingleWindow
     static readonly TimeSpan Patience = TimeSpan.FromSeconds(3), Longest = TimeSpan.FromSeconds(30);
 
     /// <summary>Mỗi thư mục dữ liệu một cửa sổ, nên bản thử với dữ liệu riêng vẫn mở được bên cạnh.</summary>
-    public static string Name => "X-Explorer-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(Storage.DefaultFolder).ToLowerInvariant())))[..16];
+    // Giữ tiền tố IPC để bản cũ và bản mới không cùng ghi vào hồ sơ chính.
+    public static string Name => "X-Explorer-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(Program.DataFolder).ToLowerInvariant())))[..16];
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -27,33 +28,51 @@ static partial class SingleWindow
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool IsIconic(nint window);
 
+    [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int MessageBox(nint owner, string message, string title, uint flags);
+
+    internal static void ReportDenied() => MessageBox(0,
+        "Windows từ chối quyền liên lạc giữa các cửa sổ. X-Enterprise đã dừng lần mở này để bảo vệ cài đặt. " +
+        "Hãy kiểm tra cửa sổ đang mở và chạy ứng dụng bằng cùng tài khoản, cùng mức quyền.",
+        "X-Enterprise", 0x30);
+
     /// <summary>
     /// True khi cửa sổ đang có đã nhận lời. Không ai trả lời thì cứ mở cửa sổ mới, không để người dùng bấm mà không thấy gì.
     /// Cửa sổ mới đó giữ tên luôn, vì tiến trình cũ có thể chỉ đang chờ chép xong rồi thoát.
     /// </summary>
-    public static bool Hand(string name, string page)
+    public static bool Hand(string name, string page) => Hand(name, page, Answered);
+
+    internal static bool Hand(string name, string page, Func<string, string, TimeSpan, bool> ask)
     {
+        Mutex? mutex = null, mark = null;
         try
         {
-            var mutex = new Mutex(false, @"Local\" + name, out bool first);
-            if (!first && Answered(name, page, Patience)) { mutex.Dispose(); return true; }
+            mutex = new Mutex(false, @"Local\" + name, out bool first);
+            if (!first && ask(name, page, Patience)) return true;
             // Không ai trả lời: tiến trình cũ đang chờ chép, hoặc một cửa sổ khác còn đang khởi động.
             // Khởi động có thể lâu hơn một lượt hỏi, nên còn dấu “đang mở” thì hỏi tiếp, không mở thêm.
             long since = Environment.TickCount64;
             while (true)
             {
-                var mark = new Mutex(false, @"Local\" + name + "-dang-mo", out bool alone);
+                mark = new Mutex(false, @"Local\" + name + "-dang-mo", out bool alone);
                 // Bên chờ mà giữ dấu thì dấu còn mãi dù bên đang mở đã xong hoặc đã chết.
-                if (!alone) mark.Dispose();
+                if (!alone) { mark.Dispose(); mark = null; }
                 // Bên kia có thể vừa mở xong và bỏ dấu, nên giành được dấu vẫn hỏi nhanh một lần.
-                if (!first && Answered(name, page, alone ? TimeSpan.FromSeconds(1) : Patience)) { mark.Dispose(); mutex.Dispose(); return true; }
+                if (!first && ask(name, page, alone ? TimeSpan.FromSeconds(1) : Patience)) return true;
                 if (!alone && !first && Environment.TickCount64 - since < Longest.TotalMilliseconds) continue;
                 held.Add(mutex);
-                if (alone && !opening.TryAdd(name, mark)) mark.Dispose();
+                mutex = null;
+                if (mark != null && opening.TryAdd(name, mark)) mark = null;
                 return false;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) when (!OperatingSystem.IsWindows()) { return false; }
+        finally
+        {
+            mark?.Dispose();
+            mutex?.Dispose();
+        }
     }
 
     /// <summary>
@@ -69,7 +88,8 @@ static partial class SingleWindow
             using var limit = new CancellationTokenSource(patience);
             return Task.Run(() => AskAsync(name, page, limit.Token)).GetAwaiter().GetResult();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or TimeoutException) { return false; }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or TimeoutException) { return false; }
+        catch (UnauthorizedAccessException) when (!OperatingSystem.IsWindows()) { return false; }
     }
 
     /// <summary>Hỏi tới khi có trả lời hoặc hết giờ. Lời gọi có thể rơi vào ống mà cửa sổ kia vừa dùng xong và đang đóng.</summary>

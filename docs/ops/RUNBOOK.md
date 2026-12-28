@@ -4,9 +4,9 @@ Chủ máy quản lý dịch vụ và quyền CAD. [Báo lỗi](https://github.c
 
 ## Trước khi nâng cấp
 
-1. Ghi `xmcp --version`. Đóng AutoCAD, X-Launch, client AI và stdio. Nếu tác vụ đang chạy, dùng `schtasks /End /TN XMCP-Hub`. Lưu ý tác vụ có thể tự bật lại sau 5 phút. Kiểm kho đã ngừng ghi.
+1. Ghi `xmcp --version`. Đóng AutoCAD, X-Enterprise, các mô-đun chạy riêng, client AI và stdio. Nếu tác vụ đang chạy, dùng `schtasks /End /TN XMCP-Hub`. Lưu ý tác vụ có thể tự bật lại sau 5 phút. Kiểm kho đã ngừng ghi.
 2. Sao lưu toàn bộ thư mục dữ liệu, gồm `hub.db`, nhật ký SQLite, danh mục và kho con. Giữ riêng hồ sơ ngoài kho và cấu hình client. Chỉ tài khoản hiện tại được đọc bản sao. Thử đọc trên cùng máy và tài khoản Windows.
-3. So `Get-FileHash .\XMCP-Setup-0.5.0.exe -Algorithm SHA256` với bản phát hành đã duyệt. Cài đè bằng tài khoản thường, lỗi giữa chừng thì chạy lại cùng bộ cài. Tránh dùng trình gỡ 0.4.0 trên thư mục dữ liệu. Cài thử ở thư mục mới với `/SKIPSYSTEM=1` để bỏ qua dịch vụ và add-in.
+3. So `Get-FileHash .\XMCP-Setup-0.6.0.exe -Algorithm SHA256` với SHA-256 công bố cho đúng tệp trên trang phát hành đã duyệt. Dừng nếu thiếu mã đối chiếu hoặc mã không khớp. Cài đè bằng tài khoản thường, lỗi giữa chừng thì chạy lại cùng bộ cài. Tránh dùng trình gỡ 0.4.0 trên thư mục dữ liệu. Cài thử ở thư mục mới với `/SKIPSYSTEM=1` để bỏ qua dịch vụ và add-in.
 4. Khởi động hub mới. Kiểm `xmcp doctor --json`, `xmcp repo list` và quyền client chỉ đọc. So `drawing_info` với bản vẽ đang mở trước khi cho ghi. Bản nhúng dùng `.\python\python.exe -m xmcp` từ thư mục cài thay `xmcp`.
 
 Kho ưu tiên `XMCP_HOME`, mặc định Windows ở `%LOCALAPPDATA%\xmcp`, Linux ở `$XDG_DATA_HOME/xmcp` hoặc `~/.local/share/xmcp`. Khi đổi lược đồ, chỉ `xmcp serve` nâng kho sau khi lưu `hub.db.v<số>.bak` bên cạnh. Lệnh khác yêu cầu khởi động hub mới.

@@ -10,9 +10,10 @@
 
 [Setup]
 AppId={{6F1D0C52-8A47-4E39-B2C6-5D9E3A71F0B9}
-AppName=X-MCP
+AppName=X-Enterprise
+SetupMutex=XEnterprise.Setup.6F1D0C52
 AppVersion={#AppVersion}
-AppPublisher=X-MCP
+AppPublisher=X-Enterprise
 DefaultDirName={localappdata}\XMCP
 DisableProgramGroupPage=yes
 DisableDirPage=auto
@@ -45,6 +46,9 @@ Source: "{#Stage}\chay_hub.pyw"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\dang-ky-tac-vu.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\addin\XmcpBridge.bundle\*"; DestDir: "{userappdata}\Autodesk\ApplicationPlugins\XmcpBridge.bundle"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: TouchSystem
 
+; Lối tắt dự án cũ trỏ vào tên tệp trước khi đổi tên ứng dụng.
+Source: "{#Stage}\launcher\X-Launch.exe"; DestDir: "{app}\desktop"; DestName: "X-Explorer.exe"; Flags: ignoreversion; Check: UpgradingXmcp
+
 [InstallDelete]
 ; Chép đè không xoá gói của bản trước. Chỉ xoá thư mục gói, bộ cài chép lại đầy đủ ngay sau đó.
 Type: filesandordirs; Name: "{app}\python\Lib\site-packages"; Check: UpgradingXmcp
@@ -53,9 +57,16 @@ Type: files; Name: "{app}\launcher\ui\*"
 Type: dirifempty; Name: "{app}\launcher\ui"
 Type: files; Name: "{userprograms}\X-MCP AI-Launch.lnk"; Check: TouchSystem
 
+Type: files; Name: "{userprograms}\X-Enterprise Explorer.lnk"; Check: TouchSystem
+
 [Icons]
-Name: "{userprograms}\X-Enterprise Explorer"; Filename: "{app}\desktop\X-Explorer.exe"; WorkingDir: "{app}\desktop"; Check: TouchSystem
-Name: "{userprograms}\X-Launch"; Filename: "{app}\desktop\X-Explorer.exe"; Parameters: "--page launch"; WorkingDir: "{app}\desktop"; Check: TouchSystem
+Name: "{userprograms}\X-Enterprise"; Filename: "{app}\desktop\X-Enterprise.exe"; WorkingDir: "{app}\desktop"; Check: TouchSystem
+Name: "{userprograms}\X-Launch"; Filename: "{app}\desktop\X-Enterprise.exe"; Parameters: "--page launch"; WorkingDir: "{app}\desktop"; Check: TouchSystem
+
+Name: "{userprograms}\X-Enterprise - Tệp"; Filename: "{app}\desktop\X-Enterprise.exe"; Parameters: "--module files"; WorkingDir: "{app}\desktop"; Check: TouchSystem
+Name: "{userprograms}\X-Enterprise - Trò chuyện"; Filename: "{app}\desktop\X-Enterprise.exe"; Parameters: "--module chat"; WorkingDir: "{app}\desktop"; Check: TouchSystem
+Name: "{userprograms}\X-Enterprise - Studio"; Filename: "{app}\desktop\X-Enterprise.exe"; Parameters: "--module studio"; WorkingDir: "{app}\desktop"; Check: TouchSystem
+Name: "{userprograms}\X-Enterprise - X-Launch"; Filename: "{app}\desktop\X-Enterprise.exe"; Parameters: "--module launch"; WorkingDir: "{app}\desktop"; Check: TouchSystem
 
 [Run]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\dang-ky-tac-vu.ps1"" -App ""{app}"""; Flags: runhidden waituntilterminated; Check: TouchSystem; StatusMsg: "Đăng ký hub chạy nền..."
@@ -92,13 +103,22 @@ begin
   StringChangeEx(Folder, '''', '''''', True);
   Query := '$f = ''' + Folder + '''; $busy = Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {' +
     ' $_.ExecutablePath -and $_.ExecutablePath.StartsWith($f, [StringComparison]::OrdinalIgnoreCase) }';
+  if TouchSystem and (ExpandConstant('{param:WAITFOREXIT|0}') = '1') then
+    Query := Query + '; if (-not (Get-ScheduledTask -TaskName XMCP-Hub -ErrorAction Stop).Settings.Enabled) { exit 2 }; ' +
+      '$connections = Get-NetTCPConnection -ErrorAction Stop | Where-Object {' +
+      ' $_.State -eq ''Established'' -and $busy.ProcessId -contains $_.OwningProcess }; ' +
+      'if ($connections) { exit 2 }; $busy = $busy';
   if TouchSystem then
     Query := Query + ' | Where-Object { $_.CommandLine -notmatch ''chay_hub\.pyw|-m xmcp serve'' }';
   Query := Query + '; if ($busy) { exit 1 }';
-  if not Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "' + Query + '"',
+  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -Command "' + Query + '"',
     '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+  begin
     Result := 'Còn chương trình đang dùng Python của X-MCP, hoặc không kiểm tra được. ' +
       'Hãy đóng các công cụ AI đang nối X-MCP rồi chạy lại bộ cài.';
+    if Code = 2 then
+      Result := 'Đã hoãn cập nhật. Hub đang có kết nối hoặc tác vụ XMCP-Hub đang tắt.';
+  end;
 end;
 
 function Running(Name: String): Boolean;
@@ -120,16 +140,24 @@ begin
 end;
 
 function InitializeSetup: Boolean;
+var
+  WaitCount: Integer;
 begin
   Result := True;
+  if TouchSystem and (ExpandConstant('{param:WAITFOREXIT|0}') = '1') then
+    for WaitCount := 1 to 20 do
+    begin
+      if not (Running('X-Enterprise.exe') or Running('X-Explorer.exe')) then break;
+      Sleep(500);
+    end;
   if TouchSystem and Running('acad.exe') then
   begin
     MsgBox('Hãy đóng AutoCAD trước khi cài add-in, rồi chạy lại bộ cài.', mbError, MB_OK);
     Result := False;
   end
-  else if TouchSystem and Running('X-Explorer.exe') then
+  else if TouchSystem and (Running('X-Enterprise.exe') or Running('X-Explorer.exe')) then
   begin
-    MsgBox('Hãy đóng cửa sổ X-Enterprise Explorer rồi chạy lại bộ cài.', mbError, MB_OK);
+    MsgBox('Hãy đóng cửa sổ X-Enterprise rồi chạy lại bộ cài.', mbError, MB_OK);
     Result := False;
   end
   else if TouchSystem and (Running('X-Launch.exe') or Running('AI-Launch.exe')) then

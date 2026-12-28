@@ -22,20 +22,34 @@ public sealed partial class MainViewModel : ObservableObject
     readonly ILauncher launcher;
     readonly Storage storage;
     readonly Settings settings;
+    readonly AppPage? module;
     readonly SlashCommand[] commands;
     readonly List<ChatViewModel> chats = [];
     // Hội thoại chưa gửi câu nào. Giữ lại để chữ đang soạn còn nguyên khi xem hội thoại khác.
-    ChatViewModel? blank;
+    readonly Dictionary<string, ChatViewModel> blanks = [];
     int toastNumber, refreshing;
 
-    internal MainViewModel(IChatClient client, Storage storage, Settings settings, TypingService typing, IFiles files, IStudio studio, ProjectBook projects, ILauncher launcher)
+    internal MainViewModel(IChatClient client, Storage storage, Settings settings, TypingService typing, IFiles files, IStudio studio, ProjectBook projects, ILauncher launcher, AppPage? module)
     {
+        this.module = module;
         this.client = client;
         this.storage = storage;
         this.launcher = launcher;
         this.settings = settings;
         Typing = typing;
-        Options = new SettingsViewModel(settings, typing);
+        Options = new SettingsViewModel(settings, typing) { AI = new(storage.KeyFolder) };
+        Options.AI.Applied += () =>
+        {
+            refreshing++;
+            asking = wanted = StartProblem = null;
+            qwen = null;
+            IsModelMenuOpen = false;
+            Disconnect();
+            Current = Blank();
+            Rebuild();
+            Link = Link.Connecting;
+            _ = RefreshModelsAsync();
+        };
         Options.Changed += () =>
         {
             Save(storage.Save(settings));
@@ -66,15 +80,24 @@ public sealed partial class MainViewModel : ObservableObject
             new("/phimtat", "Xem phím tắt", "F1", () => IsHelpOpen = true),
         ];
         IsSidebarOpen = settings.SidebarOpen;
-        Page = settings.Page;
+        Page = module ?? settings.Page;
         Files = new FilesViewModel(files, settings, () => Save(storage.Save(settings)), ShowToast);
         Studio = new StudioViewModel(studio, files, storage, settings, () => Save(storage.Save(settings)), ShowToast);
         Studio.CopyRequested += text => CopyRequested?.Invoke(text);
-        Studio.ShowInFiles += ShowInFiles;
-        Launch = new LaunchViewModel(projects, launcher, studio, ShowInFiles, ShowToast);
+        Studio.ShowInFiles += Reveal;
+        void Reveal(string path)
+        {
+            if (!IsStandalone) { ShowInFiles(path); return; }
+            var directory = files.FolderExists(path) ? path : Path.GetDirectoryName(path);
+            if (directory is null || !files.FolderExists(directory)) { ShowToast("Không tìm thấy thư mục."); return; }
+            try { files.Open(directory); }
+            catch (FileProblem ex) { ShowToast(ex.Message); }
+        }
+        Launch = new LaunchViewModel(projects, launcher, studio, Reveal, ShowToast);
         Launch.CopyRequested += text => CopyRequested?.Invoke(text);
         Launch.Cleanup.LetGo = Files.LetGo;
-        foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
+        if (SupportsChat)
+            foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
         Current = Blank();
         Rebuild();
         if (storage.Problem is { } problem) HoldToast(problem);
@@ -103,6 +126,33 @@ public sealed partial class MainViewModel : ObservableObject
     public partial AppPage Page { get; private set; }
     // Lần đầu được đặt khi các trang chưa dựng xong.
     partial void OnPageChanged(AppPage value) => Launch?.OnShown(value == AppPage.Launch);
+    public bool IsStandalone => module.HasValue;
+    public bool SupportsChat => module is null or AppPage.Chat;
+    public string WindowTitle => module switch
+    {
+        AppPage.Files => "Tệp · X-Enterprise",
+        AppPage.Chat => "Trò chuyện · X-Enterprise",
+        AppPage.Studio => "Studio · X-Enterprise",
+        AppPage.Launch => "X-Launch · X-Enterprise",
+        _ => "X-Enterprise",
+    };
+
+    [RelayCommand]
+    void RunStandalone()
+    {
+        if (IsStandalone) return;
+        try
+        {
+            if (Environment.ProcessPath is not { } exe) throw new InvalidOperationException();
+            using var child = System.Diagnostics.Process.Start(Program.ModuleStart(exe, Page));
+            if (child is null) ShowToast("Không mở được cửa sổ độc lập.");
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            ShowToast("Không mở được cửa sổ độc lập. Kiểm tra tệp chạy X-Enterprise.");
+        }
+    }
+
     public bool IsFiles => Page == AppPage.Files;
     public bool IsChat => Page == AppPage.Chat;
     public bool IsStudio => Page == AppPage.Studio;
@@ -117,6 +167,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void ShowPage(AppPage page)
     {
+        if (module.HasValue && page != module) return;
         IsSettingsOpen = IsHelpOpen = IsModelMenuOpen = false;
         if (page == Page) { FocusComposer?.Invoke(); return; }
         Page = page;
@@ -158,8 +209,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     ChatViewModel Blank()
     {
-        if (blank is not null) return blank;
-        blank = new ChatViewModel(client);
+        if (blanks.TryGetValue(Options.AI.Scope, out var blank)) return blank;
+        blanks[Options.AI.Scope] = blank = new ChatViewModel(client, provider: Options.AI.Scope);
         blank.Changed += OnChatChanged;
         return blank;
     }
@@ -172,9 +223,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     void OnChatChanged(ChatViewModel chat)
     {
-        if (chat == blank)
+        if (blanks.GetValueOrDefault(chat.Provider) == chat)
         {
-            blank = null;
+            blanks.Remove(chat.Provider);
             chats.Add(chat);
         }
         if (settings.SaveHistory) Save(storage.Save(chat.Store()));
@@ -187,7 +238,7 @@ public sealed partial class MainViewModel : ObservableObject
         var now = DateTimeOffset.Now;
         var rows = new List<object>();
         string? group = null;
-        foreach (var chat in chats.OrderByDescending(c => c.Updated))
+        foreach (var chat in chats.Where(c => c.Provider == Options.AI.Scope).OrderByDescending(c => c.Updated))
         {
             if (wanted.Length > 0 && !Vietnamese.Fold(chat.Title).Contains(wanted, StringComparison.Ordinal) &&
                 !chat.Messages.Any(m => Vietnamese.Fold(m.Answer).Contains(wanted, StringComparison.Ordinal))) continue;
@@ -217,6 +268,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void Open(ChatViewModel chat)
     {
+        if (chat.Provider != Options.AI.Scope) return;
         Current = chat;
         IsSettingsOpen = false;
         if (IsNarrow) IsSidebarOpen = false;
@@ -263,6 +315,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Quay lại hội thoại vừa được hoàn tác. Còn phần đã gỡ trước đó thì mời lấy lại tiếp.</summary>
     void Return(ChatViewModel chat)
     {
+        if (chat.Provider != Options.AI.Scope) return;
         Current = chat;
         FocusComposer?.Invoke();
         if (chat.CanPutBack) OfferBack(chat, "Đã hoàn tác. Bấm lần nữa để lấy lại phần đã gỡ trước đó.");
@@ -322,7 +375,7 @@ public sealed partial class MainViewModel : ObservableObject
         Link.NoModel => "LM Studio đang chạy nhưng chưa có model. Tải một model trong LM Studio.",
         _ => LinkLabel,
     };
-    public string LinkLabel => Link switch
+    public string LinkLabel => Options.AI.External ? Options.AI.Current : Link switch
     {
         _ when IsStarting => "Đang khởi động Qwen 9B",
         Link.Connecting => "Đang kết nối LM Studio",
@@ -338,12 +391,28 @@ public sealed partial class MainViewModel : ObservableObject
     /// Hỏi lại danh sách model khi người dùng vừa quay lại hoặc sắp chọn, trừ lúc đang trả lời.
     /// Đang hỏi dở đúng địa chỉ này thì chờ: hỏi thêm là bỏ câu trả lời sắp về, và máy chủ chậm thì không bao giờ có danh sách.
     /// </summary>
-    public void CheckModels() { if (!Current.IsBusy && asking != settings.Server) _ = RefreshModelsAsync(); }
+    public void CheckModels() { if (!Options.AI.External && !Current.IsBusy && asking != settings.Server) _ = RefreshModelsAsync(); }
 
     [RelayCommand]
     public async Task RefreshModelsAsync()
     {
+        if (!SupportsChat) return;
         // Máy chủ mở trước khi nạp xong. Nối lúc này thì câu hỏi gửi sớm làm LM Studio nạp thêm một model nữa.
+        if (Options.AI.External)
+        {
+            if (!Models.SequenceEqual(Options.AI.Models))
+            {
+                Models.Clear();
+                foreach (var item in Options.AI.Models) Models.Add(item);
+            }
+            Model ??= Models.First();
+            LinkProblem = "";
+            Link = Link.Online;
+            OnPropertyChanged(nameof(HasStart));
+            OnPropertyChanged(nameof(LinkLabel));
+            NotifySend();
+            return;
+        }
         if (IsStarting && LocalTools.IsQwenServer(settings.Server)) Disconnect();
         else await LoadModelsAsync();
     }
@@ -447,9 +516,10 @@ public sealed partial class MainViewModel : ObservableObject
         {
             try { await launcher.StartQwenAsync(tool); }
             catch (LaunchProblem ex) { StartProblem = ex.Message; }
+            if (Options.AI.External) { StartProblem = null; return; }
             wanted = LocalTools.QwenModel;
             // Còn tính là đang khởi động tới khi có danh sách, để không ai bấm thêm lần nữa. Đổi địa chỉ rồi đổi về thì hỏi lại.
-            while (!await LoadModelsAsync() && LocalTools.IsQwenServer(settings.Server)) { }
+            while (!Options.AI.External && !await LoadModelsAsync() && !Options.AI.External && LocalTools.IsQwenServer(settings.Server)) { }
         }
         finally { IsStarting = false; }
         if (StartProblem is { } problem && !IsChat) ShowToast("Chưa khởi động được Qwen 9B. " + problem, "Xem", () => ShowPage(AppPage.Chat));
@@ -475,6 +545,7 @@ public sealed partial class MainViewModel : ObservableObject
     void Remember(ModelInfo model)
     {
         wanted = null;
+        if (Options.AI.External) return;
         settings.Model = model.Name;
         settings.ModelDetail = model.Detail;
         settings.ModelId = model.Id;
@@ -488,7 +559,7 @@ public sealed partial class MainViewModel : ObservableObject
     public event Action<int>? PlaceCaret;
     public event Action<string>? CopyRequested;
 
-    public bool CanSend => !Current.IsBusy && HasModel && !IsSlashOpen && Current.Draft.Trim().Length > 0;
+    public bool CanSend => Current.Provider == Options.AI.Scope && !Current.IsBusy && HasModel && !IsSlashOpen && Current.Draft.Trim().Length > 0;
     void NotifySend()
     {
         OnPropertyChanged(nameof(CanSend));
@@ -503,18 +574,18 @@ public sealed partial class MainViewModel : ObservableObject
         string text = chat.Draft;
         chat.Draft = "";
         StartProblem = wanted = null;
-        await chat.SendAsync(text, settings.Server, model, settings.Instructions);
+        await chat.SendAsync(text, settings.Server, model, Options.AI.External ? "" : settings.Instructions, Options.AI.Active);
         AfterAnswer(model, chat.Messages.LastOrDefault() is { HasNotice: true });
     }
 
     [RelayCommand]
     public async Task RegenerateAsync()
     {
-        if (Current.IsBusy || Model is not { } model) return;
+        if (Current.Provider != Options.AI.Scope || Current.IsBusy || Model is not { } model) return;
         // Đi tiếp với model đang chọn, như khi gửi câu mới: bỏ câu lỗi khởi động và ý định đổi sang Qwen.
         StartProblem = wanted = null;
         var chat = Current;
-        string? problem = await chat.RegenerateAsync(settings.Server, model, settings.Instructions);
+        string? problem = await chat.RegenerateAsync(settings.Server, model, Options.AI.External ? "" : settings.Instructions, Options.AI.Active);
         // Hội thoại vừa bị xoá thì để nguyên thông báo có nút Hoàn tác.
         if (problem is not null && chats.Contains(chat))
         {
@@ -527,7 +598,7 @@ public sealed partial class MainViewModel : ObservableObject
     void AfterAnswer(ModelInfo used, bool failed)
     {
         // Lỗi giữa chừng thì cập nhật chấm trạng thái. Model vừa được nạp thì cập nhật nhãn, để câu sau không báo “Đang nạp”.
-        if (failed || used.Loaded == false) _ = RefreshModelsAsync();
+        if (!Options.AI.External && (failed || used.Loaded == false)) _ = RefreshModelsAsync();
     }
 
     [RelayCommand]
@@ -619,6 +690,52 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ---- Bộ gõ ----
 
+    internal Func<Task<string?>>? PickTyping { get; set; }
+
+    bool YieldToTyping()
+    {
+        bool changed = settings.Typing == TypingMode.BuiltIn;
+        if (changed) Options.TypingIndex = (int)TypingMode.Auto;
+        else Typing.Refresh();
+        return changed;
+    }
+
+    [RelayCommand]
+    internal async Task RunTypingAsync()
+    {
+        if (Typing.SystemRunning)
+        {
+            ShowToast((YieldToTyping() ? "Đã chuyển sang Tự động. " : "") +
+                "X-Typing đang chạy. Nhấp đúp biểu tượng ở khay hệ thống để mở.");
+            return;
+        }
+        if (!OperatingSystem.IsWindows()) { ShowToast("X-Typing độc lập cần Windows."); return; }
+        try
+        {
+            var path = settings.TypingExecutable;
+            string? hash = null;
+            if (TypingApp.ValidPath(path) && File.Exists(path) && settings.TypingDigest is { Length: 64 } digest)
+                hash = TypingApp.Start(path, digest);
+            if (hash is null)
+            {
+                if (PickTyping is null || await PickTyping() is not { } selected) return;
+                hash = TypingApp.Start(selected, null);
+                settings.TypingExecutable = selected;
+                settings.TypingDigest = hash;
+                Save(storage.Save(settings));
+            }
+            if (YieldToTyping())
+                ShowToast("Đã chuyển sang Tự động để tránh gõ dấu hai lần.");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or BadImageFormatException or
+            UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException)
+        {
+            settings.TypingExecutable = settings.TypingDigest = null;
+            Save(storage.Save(settings));
+            ShowToast("Không mở được X-Typing. Bấm lại để chọn X-Typing.exe.");
+        }
+    }
+
     public bool TypingOn => Typing.Vietnamese;
     public string TypingLabel => Typing.Vietnamese ? "VI" : "EN";
     public string TypingHint => Typing.Yielding
@@ -652,7 +769,7 @@ public sealed partial class MainViewModel : ObservableObject
     public partial bool IsSettingsOpen { get; set; }
     partial void OnIsSettingsOpenChanged(bool value)
     {
-        if (!value) return;
+        if (!value) { Options.AI.Token = ""; return; }
         Cover();
         Launch.Reload();
     }

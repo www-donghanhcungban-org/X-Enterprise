@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using XEnterprise.Controls;
@@ -56,6 +57,15 @@ public sealed partial class MainWindow : Window
         base.OnDataContextChanged(e);
         if (model is not null || DataContext is not MainViewModel next) return;
         model = next;
+        model.PickTyping = async () =>
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new()
+            {
+                Title = "Chọn và chạy X-Typing.exe từ nguồn tin cậy",
+                FileTypeFilter = [new FilePickerFileType("X-Typing") { Patterns = ["X-Typing.exe"] }],
+            });
+            return files.SingleOrDefault()?.TryGetLocalPath();
+        };
         model.CopyRequested += text => _ = CopyAsync(text);
         model.FocusComposer += FocusPage;
         model.Models.CollectionChanged += (_, _) => { if (model.IsModelMenuOpen) MarkModels(); };

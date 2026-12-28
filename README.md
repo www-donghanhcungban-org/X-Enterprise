@@ -1,6 +1,8 @@
-# X-MCP
+# X-Enterprise
 
-Hub cục bộ để tra hồ sơ Office, đọc và ghi CAD có kiểm soát, nhắn tin và bàn giao giữa các AI. Đã thử trên AutoCAD 2026. Revit chưa được kiểm chứng.
+[Ứng dụng desktop](desktop/README.md) gồm Tệp, Trò chuyện, Studio và X-Launch. Chọn trang rồi bấm **↗** để chạy độc lập. Với [X-Typing](desktop/README.md#gõ-tiếng-việt), bấm **↗** cạnh bộ gõ trong ô chat.
+
+X-MCP là hub cục bộ để tra hồ sơ Office, đọc và ghi CAD có kiểm soát, nhắn tin và bàn giao giữa các AI. Đã thử trên AutoCAD 2026. Revit chưa được kiểm chứng.
 
 [Tiến độ](PROGRESS.md) · [CLI](docs/cli-reference.md) · [Tool MCP](docs/mcp-reference.md) · [Cấu hình](.env.example) · [Nâng cấp và phục hồi](docs/ops/RUNBOOK.md) · [Bảo mật](SECURITY.md)
 

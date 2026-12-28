@@ -399,17 +399,36 @@ def words() -> dict[str, str]:
     return json.loads(WORDS.read_text(encoding="utf-8")) | own_words()
 
 
+@contextlib.contextmanager
+def dictionary_lock() -> Iterator[None]:
+    # Khóa trên tệp cố định, vì words.json được thay nguyên tệp mỗi lần ghi.
+    try:
+        HOME.mkdir(parents=True, exist_ok=True)
+        with (HOME / "words.lock").open("a+b") as lock:
+            if sys.platform == "win32":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+    except OSError as problem:
+        raise VoiceError(f"Không cập nhật được từ điển riêng: {problem}") from None
+
+
 def keep_words(table: dict[str, str]) -> None:
-    HOME.mkdir(parents=True, exist_ok=True)
     path = HOME / "words.json"
     # Ghi cạnh rồi mới thay, để mất điện giữa chừng không làm mất cả từ điển.
-    made = path.with_suffix(".tam")
-    try:
-        made.write_text(json.dumps(table, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=HOME, suffix=".tam", delete_on_close=False
+    ) as output:
+        made = Path(output.name)
+        output.write(json.dumps(table, ensure_ascii=False, indent=2) + "\n")
+        output.close()
         made.replace(path)
-    except OSError as problem:
-        made.unlink(missing_ok=True)
-        raise VoiceError(f"Không ghi được từ điển riêng {path}: {problem}") from None
 
 
 def saying(text: str) -> str:
@@ -427,15 +446,17 @@ def teach(word: str, say: str) -> dict[str, str]:
     if len(word) > 40 or not word.isprintable() or not re.search(r"[^\s.,;:!?…'\"()\[\]-]", word):
         raise VoiceError("Từ cần sửa phải có chữ, số hoặc ký hiệu và không dài quá 40 ký tự.")
     said = saying(say)
-    keep_words(own_words() | {word: said})
+    with dictionary_lock():
+        keep_words(own_words() | {word: said})
     return {"word": word, "say": said}
 
 
 def unteach(word: str) -> None:
-    table = own_words()
-    if table.pop(word, None) is None:
-        raise VoiceError(f"Từ điển riêng không có “{word}”.")
-    keep_words(table)
+    with dictionary_lock():
+        table = own_words()
+        if table.pop(word, None) is None:
+            raise VoiceError(f"Từ điển riêng không có “{word}”.")
+        keep_words(table)
 
 
 def worker(task: str, device: str, jobs: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:

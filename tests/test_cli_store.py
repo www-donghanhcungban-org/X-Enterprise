@@ -26,7 +26,7 @@ _ID = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.
 class CliStoreTest(unittest.TestCase):
     def test_packaged_launcher_failure_and_missing_app(self) -> None:
         root = self.db.parent
-        app = root / "desktop/X-Explorer.exe"
+        app = root / "desktop/X-Enterprise.exe"
         with (
             mock.patch("sys.platform", "win32"),
             mock.patch("sys.executable", str(root / "runtime/python.exe")),
@@ -87,7 +87,7 @@ class CliStoreTest(unittest.TestCase):
             self.assertEqual(cli.main(["launcher", "open"]), 0)
             start.assert_called_once()
             self.assertEqual(
-                Path(start.call_args.args[0]).parts[-3:], (".build", "desktop", "X-Explorer.exe")
+                Path(start.call_args.args[0]).parts[-3:], (".build", "desktop", "X-Enterprise.exe")
             )
             self.assertEqual(start.call_args.args[2], "--page launch")
 

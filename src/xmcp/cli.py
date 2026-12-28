@@ -463,7 +463,7 @@ def _main(argv: Sequence[str] | None = None) -> int:
             package = Path(__file__).resolve().parent
             source = package.parent.name == "src"
             folder = package.parents[1] / ".build" if source else Path(sys.executable).parent.parent
-            app = folder / "desktop" / "X-Explorer.exe"
+            app = folder / "desktop" / "X-Enterprise.exe"
             if app.is_file():
                 try:
                     os.startfile(str(app), "open", "--page launch", str(app.parent))  # noqa: S606 - fixed local CLI target

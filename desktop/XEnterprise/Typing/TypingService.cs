@@ -88,6 +88,7 @@ internal sealed class TypingService
     public event Action? Changed;
     public string? RulesProblem { get; private set; }
 
+    public bool SystemRunning => system.Running;
     /// <summary>X-Typing của máy đang giữ việc gõ.</summary>
     public bool Yielding => settings.Typing == TypingMode.Auto && systemRunning;
     /// <summary>Bộ gõ tích hợp đang ghép chữ.</summary>

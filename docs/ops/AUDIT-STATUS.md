@@ -1,6 +1,6 @@
 # AUDIT-STATUS — X-MCP
 
-> Cập nhật ngày 2026-12-27 · [Rà thay đổi](AUDIT-REPORT-2026-12-27.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-26.md)
+> Cập nhật ngày 2026-12-28 · [Rà thay đổi](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md)
 
 ## Nhóm
 
@@ -10,13 +10,13 @@
 | 2 | SEC | Bảo mật | rút gọn | 807ccf1 | 2026-12-24 | quyền ghi, DPAPI và gỡ cài đặt |
 | 3 | CODE | Chất lượng mã | rút gọn | 1dc6086 | 2026-12-27 | Ruff, mypy và kiểm tra đầu ra Bloodshot |
 | 4 | TEST | Kiểm thử | rút gọn | 1dc6086 | 2026-12-27 | tái hiện lỗi với CLI giả, Python thật, Avalonia và MP4 thật |
-| 5 | PERF | Hiệu năng | rút gọn | 1dc6086 | 2026-12-27 | số lần chép MP4 và số lượt vẽ thử khi chọn lại |
+| 5 | PERF | Hiệu năng | rút gọn | d6905f6 | 2026-12-28 | số lượt duyệt khi tải lịch sử và truy vấn lúc mở mô-đun, chưa đo thời gian Windows |
 | 6 | A11Y | A11y & UX | rút gọn | 1dc6086 | 2026-12-27 | bàn phím, cảnh báo cạnh MP4, cửa sổ hẹp, chưa thử trình đọc màn hình |
 | 7 | DEP | Phụ thuộc | rút gọn | 807ccf1 | 2026-12-24 | hash Python nhúng, thiếu khoá toàn cây |
-| 8 | CI | CI/CD | rút gọn | 807ccf1 | 2026-12-24 | sáu kiểm tra bắt buộc và cấu hình CI |
+| 8 | CI | CI/CD | rút gọn | d6905f6 | 2026-12-28 | 9 workflow tại máy, quyền đồng bộ X-Typing, chưa chạy Actions |
 | 9 | DOC | Tài liệu | rút gọn | 1dc6086 | 2026-12-27 | kiểm liên kết nội bộ và 98 URL ngoài trên 35 tên miền |
 | 10 | DATA | Dữ liệu | rút gọn | 1dc6086 | 2026-12-27 | dừng tiến trình xuất phim trước và sau khi lưu MP4 |
-| 11 | CFG | Cấu hình & bí mật | rút gọn | 807ccf1 | 2026-12-24 | chế độ cài thử và bí mật lúc chạy |
+| 11 | CFG | Cấu hình & bí mật | rút gọn | d6905f6 | 2026-12-28 | biến môi trường X-Typing và phạm vi khóa API |
 | 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 1dc6086 | 2026-12-27 | Studio và X-Launch mở kết quả trong Tệp khi đã đủ tab |
 | 13 | HAR | Harness & quy trình agent | rút gọn | 807ccf1 | 2026-12-24 | rà phần dự án; chưa so .xtemplates/scripts với bản phát hành gốc |
 
@@ -24,6 +24,18 @@
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
+| AUD-CODE-017 | 🟠 | đã sửa | Giữ hoàn tác khi API báo kết thúc bất thường | đo được: Windows 20261228-073700Z đạt 31 ProviderTests gồm JSON và SSE có hoặc thiếu dấu kết thúc | `python scripts/test_desktop.py` | D-053, bản sửa cục bộ cho PR #165, chờ đẩy |
+| AUD-DOC-003 | 🟠 | đã sửa | Hướng dẫn nâng cấp kiểm đúng tệp 0.6.0 | đo được: test_upgrade_instructions_and_notices_match_installer đỏ với 0.5.0, đạt sau sửa trên Linux và Windows | `python -m unittest tests.test_release` | D-053, bản sửa cục bộ cho PR #165, chờ đẩy |
+| AUD-DOC-004 | 🟢 | đã sửa | Đổi tên trong nguồn ghi nhận phần mềm bên thứ ba thành X-Enterprise.exe | đo được: 29 bài tài liệu và phát hành đạt trên Windows, gồm kiểm tên trong nguồn và kịch bản Inno | `python -m unittest tests.test_release` | D-053, bản sửa cục bộ cho PR #165, cần dựng và kiểm lại THIRD-PARTY.txt trong gói mới |
+| AUD-DATA-014 | 🔴 | đã sửa | Hai cửa sổ Studio ghi đè từ điển của nhau | đo được: hai lượt thêm MEP và BIM cùng thành công nhưng chỉ còn BIM tại f979c5a | `python -m unittest launcher.test_voice.PinTests` | nợ-review: #165, c9a3d19 khóa xuyên tiến trình, kiểm thêm và xóa đồng thời trên Windows và Linux |
+| AUD-CODE-016 | 🟠 | đã sửa | API coi đoạn văn bản sai kiểu là kết thúc hợp lệ | đo được: bốn ca sai kiểu không báo lỗi tại f979c5a, cả 28 ca ProviderTests đạt sau sửa | `python scripts/test_desktop.py` | nợ-review: #165, c9a3d19 kiểm kiểu trước khi chấp nhận tín hiệu kết thúc |
+| AUD-SEC-010 | 🔴 | đã sửa | X-Typing có thể nhận token hub và CAD | suy luận: TypingApp.cs cũ chỉ bỏ hai tên biến, còn token từng client và hai bridge | `python scripts/test_desktop.py` | #165, 0f46979. D-051, ModuleTests đạt trên Windows |
+| AUD-DATA-013 | 🟠 | đã sửa | Ghi dở hoặc mất chỉnh sửa trong lúc tải lõi | đo được: thử sửa Telex.cs khi tải và giả lập lỗi thay tệp hoặc bản ghim | `python -m unittest tests.test_sync_xtyping` | #165, 0f46979. Đã kiểm tra hoàn tác và thay bản ghim |
+| AUD-SEC-011 | 🟠 | đã sửa | Đường clone gán nhầm nguồn cho tệp ngoài bản ghim | đo được: ca clone khác origin không kiểm URL trước khi đọc | `python -m unittest tests.test_sync_xtyping` | #165, 0f46979. Đã kiểm origin, nhánh và blob cục bộ |
+| AUD-CI-008 | 🟠 | đã sửa | Workflow đòi quyền ghi và hai ngoại lệ Ruff thiếu lý do | đo được: hai bài baseline đỏ trước khi sửa | `python -m unittest tests.test_baseline tests.test_sync_xtyping` | #165, 0f46979. D-052, baseline đạt, chưa chạy lịch đồng bộ thực tế |
+| AUD-CODE-015 | 🟠 | đã sửa | API bỏ qua dữ liệu hỏng, không báo bị lọc và đọc phản hồi không giới hạn | suy luận: ChatApi.cs bỏ qua Parse trả null và ChatViewModel.cs chỉ báo length | `python scripts/test_desktop.py` | #165, 0f46979. ProviderTests đạt, kể cả phản hồi sai kiểu ở c9a3d19 |
+| AUD-XFEAT-011 | 🟠 | đã sửa | Bật lại X-Typing khi đang chạy vẫn có thể gõ dấu hai lần | suy luận: RunTypingAsync trả về trước khi chuyển BuiltIn sang Auto | `python scripts/test_desktop.py` | #165, 0f46979. ModuleTests đạt trên Windows |
+| AUD-PERF-004 | 🟠 | đã sửa | Mô-đun ngoài chat hỏi LM Studio và tải lịch sử, khôi phục lịch sử duyệt lặp | suy luận: OnOpened gọi RefreshModelsAsync và mỗi lần thêm tin duyệt từ đầu | `python scripts/test_desktop.py` | #165, 0f46979. Đã kiểm số lượt gọi và trạng thái tin cuối, chưa đo thời gian thực tế |
 | AUD-DATA-012 | 🟠 | đã sửa | Dừng xuất phim có thể để lại bản sao dở | đo được: mock thoát tiến trình sau copy ở bloodshot.py:89 không chạy cleanup | `.venv/Scripts/python.exe -m unittest launcher.test_bloodshot` | #162 |
 | AUD-A11Y-001 | 🟠 | đã sửa | Cảnh báo xuất phim thay mất Hoàn tác và biến mất | suy luận: StudioViewModel.cs:741 thay toast hiện tại, MainViewModel.cs:727–743 | `python scripts/test_desktop.py` | #162 |
 | AUD-XFEAT-010 | 🟢 | đã sửa | Mở từ Studio hoặc X-Launch khi đủ 50 tab đổi tab cũ | suy luận: MainViewModel.cs:86–88 vẫn chuyển trang sau khi FilesViewModel.cs:722 từ chối | `python scripts/test_desktop.py` | #162 |

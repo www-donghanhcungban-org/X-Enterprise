@@ -8,7 +8,7 @@
         x:Class="XEnterprise.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         x:Name="Root"
-        Title="Explorer" Icon="/Assets/app.ico"
+        Title="{Binding WindowTitle}" Icon="/Assets/app.ico"
         Width="1180" Height="780" MinWidth="560" MinHeight="480"
         WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True"
@@ -24,7 +24,7 @@
                 ToolTip.Tip="Ẩn hoặc hiện thanh bên (Ctrl+B)" AutomationProperties.Name="Ẩn hoặc hiện thanh bên">
           <c:Icon Data="{StaticResource IconPanel}" />
         </Button>
-        <Border Grid.Column="1" Classes="pages" Margin="6,0,10,0" VerticalAlignment="Center">
+        <Border Grid.Column="1" IsVisible="{Binding !IsStandalone}" Classes="pages" Margin="6,0,10,0" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="2">
             <Button Classes="page" Classes.current="{Binding IsFiles}" Command="{Binding ShowPageCommand}" CommandParameter="{x:Static s:AppPage.Files}"
                     ToolTip.Tip="Tệp (Ctrl+Shift+E)" AutomationProperties.Name="Tệp">
@@ -54,8 +54,15 @@
                 <TextBlock Text="X-Launch" IsVisible="{Binding !IsNarrow}" />
               </StackPanel>
             </Button>
+            <Button x:Name="RunStandaloneButton" Classes="page" Command="{Binding RunStandaloneCommand}"
+                    ToolTip.Tip="Chạy độc lập trang đang mở" AutomationProperties.Name="Chạy độc lập">
+              <c:Icon Data="{StaticResource IconStandalone}" Size="16" />
+            </Button>
           </StackPanel>
         </Border>
+
+        <TextBlock Grid.Column="1" Text="{Binding WindowTitle}" IsVisible="{Binding IsStandalone}" Margin="8,0,12,0"
+                   VerticalAlignment="Center" MaxWidth="130" TextTrimming="CharacterEllipsis" />
 
         <!-- Tab thư mục -->
         <c:TrailingPanel Grid.Column="2" x:Name="TabBar" IsVisible="{Binding IsFiles}" VerticalAlignment="Bottom" Height="40">
@@ -220,15 +227,19 @@
 
             <Border Grid.Row="1" Classes="footer" Padding="8,0">
               <Grid ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center">
-                <Button Classes="row" Command="{Binding RefreshModelsCommand}" ToolTip.Tip="{Binding LinkLabel, StringFormat='{}{0}. Bấm để thử kết nối lại.'}" AutomationProperties.Name="{Binding LinkLabel}" IsVisible="{Binding IsChat}">
-                  <Grid ColumnDefinitions="Auto,*">
-                    <Panel VerticalAlignment="Center">
-                      <Ellipse Width="8" Height="8" Fill="{DynamicResource Mint}" IsVisible="{Binding IsOnline}" />
-                      <Ellipse Width="8" Height="8" Stroke="{DynamicResource Warn}" StrokeThickness="2" IsVisible="{Binding !IsOnline}" />
-                    </Panel>
-                    <TextBlock Grid.Column="1" Text="{Binding LinkLabel}" FontSize="13" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
-                  </Grid>
-                </Button>
+                <Panel IsVisible="{Binding IsChat}">
+                  <TextBlock Text="{Binding Options.AI.Current}" IsVisible="{Binding Options.AI.External}" FontSize="13"
+                             TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Options.AI.Notice}" />
+                  <Button Classes="row" Command="{Binding RefreshModelsCommand}" ToolTip.Tip="{Binding LinkLabel, StringFormat='{}{0}. Bấm để thử kết nối lại.'}" AutomationProperties.Name="{Binding LinkLabel}" IsVisible="{Binding !Options.AI.External}">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <Panel VerticalAlignment="Center">
+                        <Ellipse Width="8" Height="8" Fill="{DynamicResource Mint}" IsVisible="{Binding IsOnline}" />
+                        <Ellipse Width="8" Height="8" Stroke="{DynamicResource Warn}" StrokeThickness="2" IsVisible="{Binding !IsOnline}" />
+                      </Panel>
+                      <TextBlock Grid.Column="1" Text="{Binding LinkLabel}" FontSize="13" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </Button>
+                </Panel>
                 <Button Grid.Column="1" Classes="square" Command="{Binding ToggleHelpCommand}" ToolTip.Tip="Phím tắt (F1)" AutomationProperties.Name="Phím tắt">
                   <c:Icon Data="{StaticResource IconKeyboard}" />
                 </Button>

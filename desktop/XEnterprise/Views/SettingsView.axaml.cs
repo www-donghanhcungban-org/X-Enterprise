@@ -37,7 +37,9 @@ public sealed partial class SettingsView : UserControl
     {
         // Mục cuối cao ít nhất bằng khung nhìn, để mục nào cũng lên được mép trên và dải mục lục luôn chỉ đúng chỗ.
         ((Control)Sections.Children[^1]).MinHeight = Scroller.Viewport.Height;
-        int current = Math.Max(0, Sections.Children.Count(section => section.Bounds.Y <= Scroller.Offset.Y + 40) - 1);
+        int current = 0;
+        for (int i = 0; i < Sections.Children.Count; i++)
+            if (Sections.Children[i].IsVisible && Sections.Children[i].Bounds.Y <= Scroller.Offset.Y + 40) current = i;
         for (int i = 0; i < Index.Children.Count; i++) Index.Children[i].Classes.Set("current", i == current);
     }
 

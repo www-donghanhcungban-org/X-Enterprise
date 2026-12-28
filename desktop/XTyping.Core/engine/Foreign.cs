@@ -68,7 +68,10 @@ namespace XTyping
             "AFF", "SARS", "ARN", "ASAP", "ORM", "MITS", "XOR", "FIFA", "REST", "COO" };
         // Thế kỷ XIX: the numerals that Telex would read as an i with a tone.
         static readonly System.Text.RegularExpressions.Regex Roman = new System.Text.RegularExpressions.Regex("^(X{0,3}|XL|LX{0,3}|XC)IX$");
-        internal static bool IsForeign(string raw) => Foreign.Contains(raw) || Capitalised.Contains(raw) || Unit(raw) || Camel(raw) || Roman.IsMatch(raw);
+        // A web compound cannot start a Vietnamese syllable. Keep the prefix and
+        // its suffix literal even before a separator (webhook, webchat, ...).
+        internal static bool IsForeign(string raw) => raw.StartsWith("web",StringComparison.OrdinalIgnoreCase) ||
+            Foreign.Contains(raw) || Capitalised.Contains(raw) || Unit(raw) || Camel(raw) || Roman.IsMatch(raw);
         // SoCs, PoE, JavaScript: a capital, small letters and a capital again. A tone or w at the end
         // may just have been typed before Shift was released.
         static bool Camel(string raw)

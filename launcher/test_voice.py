@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -839,7 +840,44 @@ class PinTests(unittest.TestCase):
             self.assertEqual(voice.words()["BOQ"], shipped)
             with self.assertRaisesRegex(VoiceError, "không có “BOQ”"):
                 voice.unteach("BOQ")
-            self.assertEqual([path.name for path in voice.HOME.iterdir()], ["words.json"])
+            self.assertEqual({path.name for path in voice.HOME.iterdir()}, {"words.json", "words.lock"})
+
+    def test_second_studio_reads_the_dictionary_after_the_first_writer_finishes(self):
+        child = """
+import sys
+from pathlib import Path
+from launcher import voice
+voice.HOME = Path(sys.argv[1])
+print("ready", flush=True)
+input()
+voice.unteach("BOQ")
+voice.teach("BIM", "model")
+"""
+        with tempfile.TemporaryDirectory() as folder, patch.object(voice, "HOME", Path(folder)):
+            voice.teach("BOQ", "quantity")
+            with subprocess.Popen(  # noqa: S603 - mã kiểm thử cố định, thư mục tạm riêng
+                [sys.executable, "-c", child, folder], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+            ) as other:
+                self.assertEqual(other.stdout.readline().strip(), b"ready")
+                with voice.dictionary_lock():
+                    table = voice.own_words()
+                    other.stdin.write(b"go\n")
+                    other.stdin.flush()
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        other.wait(timeout=0.3)
+                    voice.keep_words(table | {"MEP": "services"})
+                self.assertEqual(other.wait(timeout=15), 0)
+            self.assertEqual(voice.own_words(), {"MEP": "services", "BIM": "model"})
+
+    def test_failed_dictionary_replace_keeps_old_words_and_releases_lock(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(voice, "HOME", Path(folder)):
+            voice.teach("BOQ", "quantity")
+            with patch.object(Path, "replace", side_effect=PermissionError), self.assertRaises(VoiceError):
+                voice.unteach("BOQ")
+            self.assertEqual(voice.own_words(), {"BOQ": "quantity"})
+            self.assertEqual(list(voice.HOME.glob("*.tam")), [])
+            voice.unteach("BOQ")
+            self.assertEqual(voice.own_words(), {})
 
     def test_words_that_would_spoil_every_sentence_are_refused(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(voice, "HOME", Path(folder)):

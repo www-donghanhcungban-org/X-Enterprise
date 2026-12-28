@@ -1,6 +1,7 @@
 """Lối tắt của bản X-Launch riêng phải mở được ứng dụng desktop."""
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,28 +33,31 @@ class ForwardTest(unittest.TestCase):
             (desktop / "Fake.cs").write_text(FAKE, encoding="utf-8")
             compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
             subprocess.run(  # noqa: S603 - system compiler and the source written above
-                [str(compiler), "/nologo", "/out:X-Explorer.exe", "Fake.cs"],
+                [str(compiler), "/nologo", "/out:X-Enterprise.exe", "Fake.cs"],
                 cwd=desktop,
                 check=True,
                 timeout=60,
             )
             build(root / "launcher")
+            shutil.copy2(root / "launcher/X-Launch.exe", desktop / "X-Explorer.exe")
             got = desktop / "nhan.txt"
             for name, args in (
+                ("X-Explorer.exe", []),
+                ("X-Explorer.exe", ["--launch", "da-01", "--command", "open"]),
                 ("X-Launch.exe", []),
                 ("AI-Launch.exe", ["--launch", "da-01", "--command", "claude"]),
                 ("X-Launch.exe", ["--launch", 'có "ngoặc" và cách\\', "--command", ""]),
             ):
                 with self.subTest(args=args):
                     got.unlink(missing_ok=True)
-                    program = str(root / "launcher" / name)
+                    legacy = name == "X-Explorer.exe"
+                    program = str((desktop if legacy else root / "launcher") / name)
                     subprocess.run([program, *args], check=True, timeout=30)  # noqa: S603 - the program built above in a temporary folder
                     until = time.monotonic() + 10
                     while not got.exists() and time.monotonic() < until:
                         time.sleep(0.05)
-                    self.assertEqual(
-                        got.read_text(encoding="utf-8"), subprocess.list2cmdline(args) or "--page launch"
-                    )
+                    expected = subprocess.list2cmdline(args) if args or legacy else "--page launch"
+                    self.assertEqual(got.read_text(encoding="utf-8"), expected)
 
 
 if __name__ == "__main__":

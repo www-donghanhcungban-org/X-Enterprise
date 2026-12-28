@@ -108,18 +108,26 @@ public sealed partial class ChatViewModel : ObservableObject
     // Những lần gỡ còn lấy lại được, tới khi có câu hỏi mới.
     readonly Stack<Removed> removed = [];
 
-    public ChatViewModel(IChatClient client, StoredChat? saved = null)
+    public string Provider { get; }
+    public ChatViewModel(IChatClient client, StoredChat? saved = null, string provider = "")
     {
         this.client = client;
-        Messages.CollectionChanged += (_, _) =>
-        {
-            for (int i = 0; i < Messages.Count; i++) Messages[i].IsLast = i == Messages.Count - 1;
-            OnPropertyChanged(nameof(IsEmpty));
-        };
+        Provider = saved?.Provider ?? provider;
         Id = saved?.Id ?? Guid.NewGuid();
         Title = saved?.Title ?? "";
         Updated = saved?.Updated ?? DateTimeOffset.UtcNow;
         foreach (var message in saved?.Messages ?? []) Messages.Add(MessageViewModel.From(message));
+        var last = Messages.LastOrDefault();
+        if (last is not null) last.IsLast = true;
+        Messages.CollectionChanged += (_, _) =>
+        {
+            var next = Messages.LastOrDefault();
+            if (last == next) return;
+            if (last is not null) last.IsLast = false;
+            if (next is not null) next.IsLast = true;
+            if (last is null || next is null) OnPropertyChanged(nameof(IsEmpty));
+            last = next;
+        };
     }
 
     public Guid Id { get; }
@@ -154,14 +162,14 @@ public sealed partial class ChatViewModel : ObservableObject
         return line[..(cut > 24 ? cut : 48)].TrimEnd(' ', ',', '.', ';', ':') + "…";
     }
 
-    public async Task SendAsync(string text, string server, ModelInfo model, string instructions)
+    public async Task SendAsync(string text, string server, ModelInfo model, string instructions, IChatClient? api = null)
     {
         text = text.Trim();
         if (text.Length == 0 || IsBusy) return;
         removed.Clear();
         if (Title.Length == 0) Title = TitleFrom(text);
         Messages.Add(new MessageViewModel("user", text));
-        await AnswerAsync(server, model, instructions);
+        await AnswerAsync(server, model, instructions, api);
     }
 
     int LastQuestion()
@@ -182,14 +190,14 @@ public sealed partial class ChatViewModel : ObservableObject
     /// Hỏi lại câu cuối. Trả về lời báo khi lượt mới dở dang: không có chữ nào thì câu trả lời cũ đã về chỗ, có chữ thì
     /// câu cũ còn lấy lại được bằng <see cref="PutBack"/>.
     /// </summary>
-    public async Task<string?> RegenerateAsync(string server, ModelInfo model, string instructions)
+    public async Task<string?> RegenerateAsync(string server, ModelInfo model, string instructions, IChatClient? api = null)
     {
         int at = LastQuestion();
         if (IsBusy || at < 0) return null;
         var old = CutFrom(at + 1);
         bool keep = old.Any(m => m.Answer.Length > 0);
         if (keep) removed.Push(new(old, ""));
-        await AnswerAsync(server, model, instructions);
+        await AnswerAsync(server, model, instructions, api);
         if (!keep) return null;
         var answer = Messages[^1];
         if (answer.Answer.Length == 0)
@@ -235,12 +243,13 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public void Stop() => running?.Cancel();
 
-    async Task AnswerAsync(string server, ModelInfo model, string instructions)
+    async Task AnswerAsync(string server, ModelInfo model, string instructions, IChatClient? api)
     {
         var turns = new List<ChatTurn>();
         if (instructions.Trim() is { Length: > 0 } system) turns.Add(new ChatTurn("system", system));
         // Câu trả lời lỗi hoặc rỗng không có gì để model đọc lại.
-        turns.AddRange(Messages.Where(m => m.Answer.Length > 0).Select(m => new ChatTurn(m.Role, m.Answer)));
+        foreach (var message in Messages)
+            if (message.Answer is { Length: > 0 } content) turns.Add(new ChatTurn(message.Role, content));
 
         var answer = new MessageViewModel("assistant", model: model.Name)
         {
@@ -255,7 +264,7 @@ public sealed partial class ChatViewModel : ObservableObject
         long first = 0;
         try
         {
-            await foreach (var chunk in client.ChatAsync(server, model.Id, turns, cancel.Token))
+            await foreach (var chunk in (api ?? client).ChatAsync(server, model.Id, turns, cancel.Token))
             {
                 if (first == 0 && (chunk.Reasoning.Length > 0 || chunk.Text.Length > 0)) first = Stopwatch.GetTimestamp();
                 if (chunk.Reasoning.Length > 0)
@@ -270,7 +279,13 @@ public sealed partial class ChatViewModel : ObservableObject
                 }
                 if (chunk.Tokens is { } tokens) answer.Tokens = tokens;
                 if (chunk.Finish == "length")
-                    answer.Notice = "Câu trả lời bị cắt vì hết độ dài cho phép. Tăng Context Length trong LM Studio nếu cần.";
+                    answer.Notice = api != null ? "Model đã đạt giới hạn độ dài." : "Câu trả lời bị cắt vì hết độ dài cho phép. Tăng Context Length trong LM Studio nếu cần.";
+                else if (chunk.Finish == "content_filter")
+                    answer.Notice = "Dịch vụ đã lọc một phần hoặc toàn bộ câu trả lời.";
+                else if (chunk.Finish is "tool_calls" or "function_call")
+                    answer.Notice = "Model yêu cầu gọi công cụ. Cuộc trò chuyện này chỉ hỗ trợ văn bản.";
+                else if (api != null && chunk.Finish is not null and not "stop")
+                    answer.Notice = "Dịch vụ báo trạng thái kết thúc bất thường. Câu trả lời có thể chưa đầy đủ.";
             }
             if (!answer.HasText) answer.Notice ??= "Model không trả lời gì. Thử tạo lại hoặc đổi model.";
         }
@@ -300,7 +315,7 @@ public sealed partial class ChatViewModel : ObservableObject
         var kept = removed.Where((part, i) => !part.IsAnswer || old && i == 0).SelectMany(part => part.Messages);
         return new()
         {
-            Id = Id, Title = Title, Updated = Updated,
+            Provider = Provider, Id = Id, Title = Title, Updated = Updated,
             Messages = [.. Messages.Where(m => !m.IsStreaming || m.HasText && !old).Concat(kept).Select(m => m.Store())],
         };
     }

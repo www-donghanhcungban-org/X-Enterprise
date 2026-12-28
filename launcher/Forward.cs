@@ -15,17 +15,19 @@ static class Forward
     static int Main(string[] args)
     {
         string here = AppDomain.CurrentDomain.BaseDirectory;
-        string app = Path.GetFullPath(Path.Combine(here, @"..\desktop\X-Explorer.exe"));
+        string app = Path.GetFullPath(Path.Combine(here, @"..\desktop\X-Enterprise.exe"));
         try
         {
-            var start = new ProcessStartInfo(app, args.Length == 0 ? "--page launch" : Tail(Environment.CommandLine));
+            bool legacyDesktop = Path.GetFileName(Application.ExecutablePath).Equals("X-Explorer.exe", StringComparison.OrdinalIgnoreCase);
+            string arguments = args.Length != 0 ? Tail(Environment.CommandLine) : legacyDesktop ? "" : "--page launch";
+            var start = new ProcessStartInfo(app, arguments);
             start.UseShellExecute = false;
             start.WorkingDirectory = Path.GetDirectoryName(app);
             using (Process.Start(start)) return 0;
         }
         catch (Exception e)
         {
-            MessageBox.Show("Chưa mở được X-Launch.\n\n" + app + "\n" + e.Message + "\n\nCài lại X-MCP để có đủ tệp.", "X-Launch", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("Chưa mở được X-Launch.\n\n" + app + "\n" + e.Message + "\n\nCài lại X-Enterprise để có đủ tệp.", "X-Launch", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

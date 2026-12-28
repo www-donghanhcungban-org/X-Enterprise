@@ -180,23 +180,42 @@ public sealed class LmStudioClient : IChatClient, IDisposable
         }
     }
 
-    internal static ChatChunk? ParseChunk(string json)
+    internal static ChatChunk? ParseChunk(string json, bool strict = false)
     {
-        if (Parse(json) is not { ValueKind: JsonValueKind.Object } root) return null;
-        if (root.TryGetProperty("error", out _)) throw new ChatException(Explain(json));
+        if (Parse(json) is not { ValueKind: JsonValueKind.Object } root)
+        {
+            if (strict) throw new ChatException("Dữ liệu trả lời không hợp lệ.");
+            return null;
+        }
+        if (root.TryGetProperty("error", out _)) throw new ChatException(strict ? "API báo lỗi." : Explain(json));
         int? tokens = root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object &&
             usage.TryGetProperty("completion_tokens", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out int n) ? n : null;
-        if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array ||
-            choices.GetArrayLength() == 0) return tokens is null ? null : new ChatChunk(Tokens: tokens);
+        bool hasChoices = root.TryGetProperty("choices", out var choices);
+        if (strict && hasChoices && choices.ValueKind != JsonValueKind.Array)
+            throw new ChatException("Dữ liệu trả lời không hợp lệ.");
+        if (!hasChoices || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+            return tokens is null ? null : new ChatChunk(Tokens: tokens);
         var choice = choices[0];
+        if (strict && choice.ValueKind != JsonValueKind.Object)
+            throw new ChatException("Dữ liệu trả lời không hợp lệ.");
         string text = "", reasoning = "";
-        if (choice.ValueKind == JsonValueKind.Object && choice.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object)
+        if (choice.ValueKind == JsonValueKind.Object && (choice.TryGetProperty("delta", out var delta) || choice.TryGetProperty("message", out delta)))
         {
-            text = Text(delta, "content") ?? "";
+            if (strict && delta.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null))
+                throw new ChatException("Dữ liệu trả lời không hợp lệ.");
+            text = ChunkText(delta, "content") ?? "";
             // Tên trường khác nhau giữa các phiên bản LM Studio.
-            reasoning = Text(delta, "reasoning_content") ?? Text(delta, "reasoning") ?? "";
+            reasoning = ChunkText(delta, "reasoning_content") ?? ChunkText(delta, "reasoning") ?? "";
         }
-        return new ChatChunk(reasoning, text, Text(choice, "finish_reason"), tokens);
+        return new ChatChunk(reasoning, text, ChunkText(choice, "finish_reason"), tokens);
+
+        string? ChunkText(JsonElement item, string name)
+        {
+            if (strict && item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value)
+                && value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                throw new ChatException("Dữ liệu trả lời không hợp lệ.");
+            return Text(item, name);
+        }
     }
 
     static JsonElement? Parse(string json)

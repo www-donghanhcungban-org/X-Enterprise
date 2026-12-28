@@ -18,6 +18,7 @@ public sealed class StoredMessage
 
 public sealed class StoredChat
 {
+    public string Provider { get; set; } = "";
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Title { get; set; } = "";
     public DateTimeOffset Updated { get; set; } = DateTimeOffset.UtcNow;
@@ -65,6 +66,9 @@ public sealed class Settings
     public double TextSize { get; set; } = 15;
     public string Instructions { get; set; } = "";
     public bool SaveHistory { get; set; } = true;
+    public bool AutoUpdate { get; set; }
+    public string? TypingExecutable { get; set; }
+    public string? TypingDigest { get; set; }
     public TypingMode Typing { get; set; } = TypingMode.Auto;
     public bool Vietnamese { get; set; } = true;
     public bool AutoCorrect { get; set; } = true;
@@ -102,6 +106,7 @@ public sealed class Storage(string folder)
     };
 
     public string Folder { get; } = folder;
+    internal string KeyFolder { get; init; } = folder;
     string Chats => Path.Combine(Folder, "chats");
     string SettingsFile => Path.Combine(Folder, "settings.json");
     string DraftFile => Path.Combine(Folder, "bai-dang-soan.json");

@@ -1,12 +1,12 @@
-# Explorer
+# X-Enterprise
 
-Ứng dụng C# và Avalonia của X-Enterprise, không dùng Electron hay WebView. Mở **Tệp** để duyệt thư mục, **Trò chuyện** để dùng LM Studio với X-Typing, **Studio** để tạo giọng và video, **X-Launch** để mở dự án, terminal hoặc VS Code. [Lối tắt cũ](../launcher/README.md) trỏ về Explorer.
+Ứng dụng C# và Avalonia của X-Enterprise, không dùng Electron hay WebView. Mở **Tệp** để duyệt thư mục, **Trò chuyện** để dùng LM Studio hoặc [dịch vụ AI qua API](AI-PROVIDERS.md) với X-Typing, **Studio** để tạo giọng và video, **X-Launch** để mở dự án, terminal hoặc VS Code. [Lối tắt cũ](../launcher/README.md) trỏ về X-Enterprise.
 
 Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md) và [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md). Xem [ADR-0008 về X-Launch](../docs/adr/0008-x-launch-la-module-cua-ung-dung.md).
 
 ## Chạy
 
-Cần [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0). Trang Trò chuyện cần LM Studio đã nạp một model và bật máy chủ cục bộ (cổng 1234), hoặc bấm **Khởi động Qwen 9B** nếu máy đã cài Qwen. Trang Tệp dùng được ngay.
+Cần [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0). Mặc định Trò chuyện dùng LM Studio đã nạp một model và bật máy chủ cục bộ (cổng 1234), hoặc bấm **Khởi động Qwen 9B** nếu máy đã cài Qwen. Trang Tệp dùng được ngay.
 
 ```powershell
 dotnet run --project desktop/XEnterprise
@@ -18,7 +18,19 @@ Dựng một tệp `.exe` chạy được trên máy chưa cài .NET:
 dotnet publish desktop/XEnterprise -c Release -r win-x64 -o .build/desktop
 ```
 
-Tệp chạy là `X-Explorer.exe`, để không trùng tên với `explorer.exe` của Windows. Mỗi lúc chỉ có một cửa sổ, mở lần nữa thì cửa sổ đang có hiện lên. Thêm `--page files`, `chat`, `studio` hoặc `launch` để mở thẳng một trang. Tệp chưa ký số nên SmartScreen có thể cảnh báo. Nếu LM Studio bật xác thực, đặt token vào biến môi trường `LM_API_TOKEN` trước khi mở ứng dụng. Ứng dụng không lưu token.
+Tệp chạy là `X-Enterprise.exe`. Chọn **Tệp**, **Trò chuyện**, **Studio** hoặc **X-Launch** và bấm **↗** ở cuối dãy trang để chạy độc lập. Mỗi mô-đun chạy trong một tiến trình riêng, vẫn dùng được sau khi đóng cửa sổ chính. Mở lại cùng mô-đun sẽ đưa cửa sổ đó lên trước.
+
+Dùng `X-Enterprise.exe --module chat` để mở riêng Trò chuyện. Thay `chat` bằng `files`, `studio` hoặc `launch` cho các trang còn lại. Cửa sổ độc lập lưu cài đặt, lịch sử và bản nháp riêng trong `modules/<tên trang>`. Các cửa sổ dùng chung kho khóa API theo tài khoản Windows và danh sách dự án X-Launch.
+
+Mở `X-Enterprise.exe` để trở về ứng dụng chính. Thêm `--page files`, `chat`, `studio` hoặc `launch` để mở thẳng một trang. Tệp chưa ký số nên SmartScreen có thể cảnh báo. Nếu LM Studio bật xác thực, đặt token vào biến môi trường `LM_API_TOKEN` trước khi mở ứng dụng. Ứng dụng không lưu token.
+
+## Cập nhật ứng dụng
+
+Trong cửa sổ chính, mở **Cài đặt → Chung → Cập nhật** để tìm và tải bản ổn định mới hơn. Bật **Tự động cập nhật** để thực hiện việc này khi mở ứng dụng. Mặc định tắt. Chọn **Hủy cập nhật** để bỏ lượt hiện tại. Tắt công tắc để ngừng những lần tự động sau. Tệp, Studio và X-Launch khi chạy riêng không tải lịch sử chat hoặc hỏi danh sách model lúc mở.
+
+Khi báo đã kiểm tra bản mới, lưu công việc, đóng AutoCAD và các công cụ AI đang dùng X-MCP rồi thoát X-Enterprise và các cửa sổ độc lập. Bản đã cài chạy trình nâng cấp ngay tại thư mục hiện tại. Bản chạy từ mã nguồn mở trình cài có giao diện. Máy không tự khởi động lại. Nếu thoát khi còn tải, lần sau hãy kiểm tra lại.
+
+Ứng dụng chỉ hỏi GitHub Releases của dự án, không gửi tệp hay nội dung trò chuyện. Ứng dụng kiểm tra kích thước và SHA-256 do GitHub cung cấp trước khi lưu và kiểm tra lại SHA-256 trước khi chạy. Bộ cài chưa ký số. Với bản 0.5.0 trở về trước, hãy cài thủ công bản có tính năng cập nhật trước.
 
 ## Trang Tệp
 
@@ -26,7 +38,7 @@ Tệp chạy là `X-Explorer.exe`, để không trùng tên với `explorer.exe`
 - **Tìm** bằng cách gõ không dấu (`tang 2` khớp `Tầng 2.dwg`). Tên xếp theo giá trị số. Thanh trạng thái hiện số khớp trên tổng. Tìm trong thư mục con trả dần tối đa 5.000 mục. Bấm phải để mở nơi chứa. Nhấn F5 nếu ổ mạng chưa cập nhật.
 - **Xem trước** ảnh, DWG, trang đầu PDF kèm khổ giấy, 60 dòng đầu trang Excel đang mở, video, văn bản và thông tin tệp. PDF và Excel không cần Acrobat hay Office. Loại khác phụ thuộc ảnh thu nhỏ Windows. Không tải tệp OneDrive chỉ để xem trước. Lưới đọc ảnh khi cuộn và rút giữa tên dài.
 - **Mở** tối đa 15 tệp cùng lúc, thư mục mở ở tab nền. Dán đường dẫn tệp lên thanh địa chỉ để chọn trong thư mục chứa. Nút **…** hiện các cấp bị ẩn.
-- **Kéo thả** giữa Explorer, File Explorer, tab, thanh bên và thư mục. Cùng ổ mặc định chuyển, khác ổ chép. Ctrl ép chép, Shift ép chuyển. Giữ trên tab để mở. Khi tìm sâu chỉ thả vào thư mục. Hoàn tác chuyển chỉ khi đích chưa có tệp trùng tên.
+- **Kéo thả** giữa X-Enterprise, File Explorer, tab, thanh bên và thư mục. Cùng ổ mặc định chuyển, khác ổ chép. Ctrl ép chép, Shift ép chuyển. Giữ trên tab để mở. Khi tìm sâu chỉ thả vào thư mục. Hoàn tác chuyển chỉ khi đích chưa có tệp trùng tên.
 - **Đổi tên** bằng Enter hoặc bấm chỗ khác trong cửa sổ. Esc, chuyển trang, tab, thư mục, kiểu xem, lọc, kéo tiêu đề hoặc đổi ứng dụng giữ tên cũ. Ô nhập theo tệp và đóng nếu tệp bị chuyển hoặc xóa. Windows bỏ dấu chấm và khoảng trắng cuối tên nên ứng dụng chặn thao tác với tên có đuôi này.
 - **Xóa hẳn trên WSL, ổ mạng và USB** vì thiếu Thùng rác Windows. Với ổ hỗ trợ, Windows đưa tệp vào Thùng rác. Windows xử lý tiến độ, trùng tên và clipboard chung với File Explorer. Ứng dụng hỏi trước khi đóng nếu thao tác chưa xong.
 
@@ -84,7 +96,7 @@ Cần WSL với Ubuntu. Danh sách dự án của bản X-Launch riêng trước
 - **Xem tệp** mở thư mục dự án ở một tab mới trong trang Tệp, kể cả thư mục nằm trong Linux.
 - Dán địa chỉ kho mã vào ô **Tải từ Git** thì ứng dụng tải về rồi mới thêm. Đường dẫn được điền sẵn theo kiểu hai thư mục cùng tên (`~/projects/kho/kho`). Chỉ nhận HTTPS và SSH, không chạy hook của kho vừa tải. Kho riêng tư cần đăng nhập Git trong Ubuntu trước. Tải chạy nền, vẫn dùng được các dự án khác trong lúc chờ.
 - **Kiểm tra** cho biết thư mục còn đó và lệnh nào chưa cài trong Linux, không chạy lệnh nào.
-- Nút lối tắt ở mỗi lệnh tạo biểu tượng trên màn hình nền, bấm vào là chạy thẳng lệnh đó. Giữ `X-Explorer.exe` nguyên chỗ để lối tắt còn dùng được.
+- Nút lối tắt ở mỗi lệnh tạo biểu tượng trên màn hình nền, bấm vào là chạy thẳng lệnh đó. Giữ `X-Enterprise.exe` nguyên chỗ để lối tắt còn dùng được.
 - Nút sao chép ở mỗi lệnh cho một dòng dán vào PowerShell là chạy, ở đúng thư mục dự án.
 - **Cài đặt › Danh sách dự án** xuất cả danh sách ra một tệp để chuyển sang máy khác. Tệp có nguyên nội dung các lệnh, nên đừng gửi đi nếu trong lệnh có mật khẩu hay token. Khi nhập, dự án mới được thêm vào, dự án trùng mã được cập nhật, dự án khác và cài đặt giữ nguyên. Mỗi dự án có một mã riêng từ lúc thêm, nên cùng một kho mà thêm tay ở hai máy thì nhập xong thành hai mục. Bấm Hoàn tác để trả lại như cũ. Không lệnh nào tự chạy khi nhập.
 - **Cài đặt › Nơi đặt kho mã mới** là thư mục điền sẵn khi tải kho từ Git.
@@ -147,10 +159,17 @@ Thanh bên liệt kê tệp đã tạo, mới nhất trước. Bấm **Dừng** 
 
 ## Gõ tiếng Việt
 
-Lõi trong `XTyping.Core/engine` là bản chép nguyên văn từ [X-typing](https://github.com/www-donghanhcungban-org/X-typing), ghim theo commit ở `SOURCE.json`. Sửa quy tắc gõ ở repo đó, rồi cập nhật tại đây:
+Bấm **↗** cạnh **X-Typing** trong ô chat hoặc **Cài đặt → Gõ tiếng Việt → Chạy độc lập**. Lần đầu, chọn `X-Typing.exe` từ nguồn bạn tin cậy. Ứng dụng nhớ đường dẫn và SHA-256 theo hồ sơ. Khi tệp thay đổi, kể cả sau cập nhật, hãy chọn lại. Nếu đang dùng chế độ **Luôn dùng tích hợp**, cửa sổ khởi chạy sẽ chuyển sang **Tự động** để tránh gõ dấu hai lần.
+
+**Bản độc lập** dùng [cơ chế cập nhật của X-Typing](https://github.com/www-donghanhcungban-org/X-typing/blob/HEAD/src/Updates.cs). Bật **Tự động cập nhật** ở khay hệ thống để kiểm tra GitHub Releases khi mở và mỗi 12 giờ. Bản có khóa công khai kiểm chữ ký và SHA-256 trước khi thay tệp. Thoát hẳn rồi mở lại để dùng bản mới.
+
+**Bản tích hợp** dùng 13 tệp từ [repo chính X-Typing](https://github.com/www-donghanhcungban-org/X-typing), ghim ở [SOURCE.json](XTyping.Core/SOURCE.json). Sau khi có trên nhánh mặc định, [quy trình đồng bộ](../.github/workflows/sync-xtyping.yml) được lên lịch lúc 06:17 giờ Việt Nam mỗi ngày. Khi lõi thay đổi, GitHub Actions đồng bộ vào thư mục làm việc tạm, lưu `xtyping.patch` trong 7 ngày và chạy kiểm thử Windows. Quy trình chỉ có quyền đọc kho. Chỉ dùng bản vá của lượt đã đạt, đối chiếu commit nguồn rồi đưa vào PR. Bản tích hợp đến máy sau khi hợp nhất và phát hành X-Enterprise. Bật **Cài đặt → Chung → Tự động cập nhật** ở cửa sổ chính để nhận bản phát hành.
+
+Để đồng bộ thủ công, dùng GitHub CLI đã đăng nhập hoặc truyền đường dẫn bản clone chính thay cho `--upstream`. Clone cần có `HEAD` trùng `origin/HEAD` và 13 tệp lõi khớp với commit đó. Công cụ kiểm tra bản ghim trước khi tải và trước khi ghi. Nếu không thể hoàn tác, giữ thư mục `desktop/XTyping.Core/.sync-xtyping` để đối chiếu các tệp `.old` với bản ghim trước khi khôi phục.
 
 ```powershell
-python scripts/sync_xtyping.py D:\duong-dan\X-typing
+python scripts/sync_xtyping.py --upstream
+python scripts/sync_xtyping.py --check
 ```
 
 | Chế độ | Cách hoạt động |
@@ -159,9 +178,9 @@ python scripts/sync_xtyping.py D:\duong-dan\X-typing
 | Tích hợp | Luôn dùng bản trong ứng dụng. Tắt X-Typing của máy để tránh ghép dấu hai lần |
 | Tắt | Dành cho bộ gõ khác như UniKey |
 
-Bản đang ghim là X-Typing 1.6.0: giữ nguyên từ tiếng Anh, sửa lỗi gõ theo từ có khả năng nhất, viết hoa đầu câu trong ô câu hỏi. Sửa lỗi và viết hoa tắt được trong Cài đặt. F9 đổi từ đang gõ giữa phím gốc và cách đọc Telex. Muốn đổi cố định một từ thì thêm vào từ điển riêng của X-Typing.
+Trong chế độ Tích hợp, các từ như `webchat`, `webapp` và `webhook` giữ nguyên ngay khi đang gõ. Có thể tắt tự sửa và viết hoa đầu câu trong Cài đặt. F9 đổi từ đang gõ giữa phím gốc và cách đọc Telex. Muốn đổi cố định một từ thì thêm vào từ điển riêng của X-Typing.
 
-**Soát cả câu** tắt sẵn, bật trong Cài đặt. Sau mỗi từ, ứng dụng xét các từ bên cạnh và sửa từ gần như chắc chắn sai (`xây dưng` thành xây dựng). Backspace ngay sau đó để lấy lại. Phần này chạy trong máy. Từ còn lưỡng lự (`sử dung`) được để nguyên, vì ứng dụng không có phần hỏi AI, nhật ký và gửi báo cáo của X-Typing 1.6.0. Khi X-Typing của máy đang chạy thì các cài đặt của X-Typing áp dụng.
+**Soát cả câu** tắt sẵn, bật trong Cài đặt. Sau mỗi từ, ứng dụng xét các từ bên cạnh và sửa từ gần như chắc chắn sai (`xây dưng` thành xây dựng). Backspace ngay sau đó để lấy lại. Phần này chạy trong máy. Từ còn lưỡng lự (`sử dung`) được để nguyên. Bộ gõ tích hợp không hỏi AI, ghi nhật ký gõ hay gửi báo cáo. Khi ứng dụng nhường cho X-Typing của máy thì các cài đặt của X-Typing áp dụng.
 
 Bản tích hợp đọc từ điển riêng `%LOCALAPPDATA%\X-Typing\words.txt` và không ghi vào đó.
 
@@ -169,7 +188,7 @@ Bản tích hợp đọc từ điển riêng `%LOCALAPPDATA%\X-Typing\words.txt`
 
 - Hội thoại, cài đặt, các tab đang mở, thư mục đã ghim và bài hướng dẫn đang soạn dở là tệp JSON ở `%LOCALAPPDATA%\X-Enterprise\desktop`, không mã hóa. Có thể tắt lưu hội thoại trong Cài đặt. Đổi thư mục bằng biến `XE_DESKTOP_DATA`. Tệp cài đặt có chỗ không đọc được thì chỉ chỗ đó về mặc định, và tệp cũ được giữ lại với tên `settings.hong-….json`. Bản nháp bài hướng dẫn không đọc được cũng được giữ, với tên `bai-dang-soan.hong-….json`.
 - Trang Tệp không gửi gì ra ngoài. Tên và nội dung tệp không được đưa cho model.
-- Chỉ nối tới `http` trên chính máy này. Địa chỉ khác bị từ chối, chuyển hướng không được theo.
+- LM Studio chỉ nối trên máy. Dịch vụ [AI qua API](AI-PROVIDERS.md) được chọn riêng trong Cài đặt, dùng HTTPS hoặc HTTP với IP loopback. Không theo chuyển hướng. Khóa được lưu bằng DPAPI cho người dùng Windows hiện tại.
 - Ảnh từ xa trong câu trả lời bị chặn, vì một câu trả lời bị cài cắm có thể dùng địa chỉ ảnh để gửi dữ liệu ra ngoài. Liên kết chỉ mở khi bấm.
 
 ## Kiểm

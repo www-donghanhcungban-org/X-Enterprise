@@ -76,6 +76,14 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(manifest["project"]["license"], "MIT")
         self.assertTrue((ROOT / "LICENSE").read_text(encoding="utf-8").startswith("MIT License"))
 
+    def test_upgrade_instructions_and_notices_match_installer(self) -> None:
+        runbook = (ROOT / "docs/ops/RUNBOOK.md").read_text(encoding="utf-8")
+        upgrade = runbook.split("## Trước khi nâng cấp")[1].split("## ")[0]
+        self.assertEqual(re.findall(r"XMCP-Setup-([\d.]+)\.exe", upgrade), [__version__])
+        notice = (ROOT / "installer/GHI-NGUON.md").read_text(encoding="utf-8").splitlines()[0]
+        self.assertIn("X-Enterprise.exe", notice)
+        self.assertIn("X-Enterprise.exe", (ROOT / "installer/xmcp.iss").read_text(encoding="utf-8"))
+
     def test_secret_fields_are_private(self) -> None:
         from unittest.mock import patch
 
@@ -135,11 +143,33 @@ class ReleaseTest(unittest.TestCase):
         copying = script.split("procedure CurStepChanged", 1)[1].split("\nend;", 1)[0]
         self.assertLess(copying.index("/End /TN XMCP-Hub"), copying.index("Sleep(3000);"))
 
+    def test_updates_defer_when_the_hub_is_in_use_or_disabled(self) -> None:
+        script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")
+        startup = (ROOT / "desktop/XEnterprise/Program.cs").read_text(encoding="utf8")
+        mutex = re.findall(r"^SetupMutex=(.+)$", script, re.MULTILINE)
+        self.assertEqual(len(mutex), 1)
+        self.assertIn(f'Mutex.TryOpenExisting("{mutex[0]}"', startup)
+        ready = script.split("function PrepareToInstall", 1)[1].split("\nend;", 1)[0]
+        for field in ("Get-NetTCPConnection -ErrorAction Stop", "OwningProcess", "Enabled", "exit 2"):
+            self.assertIn(field, ready)
+        self.assertIn("WAITFOREXIT", ready)
+
     def test_installer_ships_the_desktop_app(self) -> None:
         script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")
-        self.assertIn('Filename: "{app}\\desktop\\X-Explorer.exe"; Parameters: "--page launch"', script)
+        self.assertIn('Filename: "{app}\\desktop\\X-Enterprise.exe"; Parameters: "--page launch"', script)
         self.assertIn('DestDir: "{app}\\launcher"', script)  # lối tắt cũ còn trỏ vào đây
-        for name in ("X-Explorer.exe", "X-Launch.exe", "AI-Launch.exe"):  # đang chạy thì Windows khoá tệp
+        self.assertIn("AppName=X-Enterprise", script)
+        for module in ("files", "chat", "studio", "launch"):
+            self.assertIn(
+                f'Filename: "{{app}}\\desktop\\X-Enterprise.exe"; Parameters: "--module {module}"', script
+            )
+        self.assertIn('DestName: "X-Explorer.exe"', script)
+        for name in ("X-Enterprise.exe", "X-Explorer.exe", "X-Launch.exe", "AI-Launch.exe"):
             self.assertIn(f"Running('{name}')", script)
         build = (ROOT / "scripts/build-installer.py").read_text(encoding="utf8")
+        self.assertIn('"sync_xtyping.py", "--check"', build)
+        self.assertLess(build.index("pin = verified_core()"), build.index("shutil.rmtree(STAGE)"))
+        self.assertLess(build.index("if verified_core() != pin"), build.index('"publish"'))
+        self.assertLess(build.index('"publish"'), build.rindex("if verified_core() != pin"))
+        self.assertLess(build.rindex("if verified_core() != pin"), build.index("run([find_iscc()"))
         self.assertLess(build.index('"publish"'), build.index("write_text(notices()"))
