@@ -379,3 +379,10 @@
 - Chọn: Theo dõi đến 15/01/2027 và giữ điều kiện ký trên bản đã gộp
 - Lý do (tiêu chí chất lượng cuối): D-054 xử lý mất dữ liệu và rò biến môi trường. Sai khác CRLF đã đối chiếu bằng blob, nhãn mở thư mục và việc tải lại bộ cài không làm sai nội dung. Giao X-Enterprise xử lý riêng.
 - Đường lùi: Dừng ký nếu có bằng chứng ảnh hưởng an toàn hoặc toàn vẹn.
+
+### D-056 · 2026-12-28T11:39:17+00:00 · Nên triển khai tầm nhìn X-Enterprise theo thứ tự nào?
+
+- Phương án: (1) Bảo toàn đường nâng cấp, kiểm chứng đối soát bản vẽ và Excel trên một máy rồi mới mở rộng tự động hóa và cộng tác · (2) Xây đồng loạt toàn bộ mô-đun và chuyển lõi sang Rust trước khi thử nghiệp vụ
+- Chọn: Bảo toàn đường nâng cấp, kiểm chứng đối soát bản vẽ và Excel trên một máy rồi mới mở rộng tự động hóa và cộng tác
+- Lý do (tiêu chí chất lượng cuối): Bộ cập nhật 0.6.0 chỉ nhận tên cũ. Đã có công cụ ghép đơn MEP, desktop và hub để đo giá trị trên dữ liệu mẫu. Thử theo từng lát giới hạn rủi ro mất nguồn, sai số và chi phí viết lại.
+- Đường lùi: Giữ nguyên ứng viên 0.6.0, tách các thay đổi theo PR. Nếu thí điểm chưa đạt, giữ luồng kiểm thủ công và điều chỉnh mốc sau theo bằng chứng.
