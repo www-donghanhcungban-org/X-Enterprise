@@ -13,9 +13,28 @@ from launcher.voice import VoiceError
 
 
 def run(folder: Path, command: list[str]) -> str:
+    # Bloodshot and FFmpeg only need local files. Do not forward WSLENV or service credentials.
+    allowed = {
+        "PATH",
+        "HOME",
+        "USERPROFILE",
+        "SYSTEMROOT",
+        "WINDIR",
+        "LOCALAPPDATA",
+        "APPDATA",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "WSL_INTEROP",
+        "WSL_DISTRO_NAME",
+    }
     result = subprocess.run(  # noqa: S603 - fixed commands, never a shell
         command,
         cwd=folder,
+        env={key: value for key, value in os.environ.items() if key.upper() in allowed},
         stdin=subprocess.DEVNULL,
         capture_output=True,
         encoding="utf-8",

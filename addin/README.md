@@ -66,7 +66,7 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
 
 ## Cài một lệnh (add-in + hub chạy nền)
 
-Mở PowerShell tại thư mục gốc của repo và chọn một lệnh phù hợp.
+Mở PowerShell tại thư mục gốc của repo nếu chính sách máy cho phép chạy script. Nếu máy chặn script, dùng bộ cài Windows đã phát hành hoặc liên hệ quản trị viên.
 
 ```powershell
 .\scripts\cai-dat.ps1          # đóng AutoCAD trước
@@ -76,7 +76,7 @@ Mở PowerShell tại thư mục gốc của repo và chọn một lệnh phù h
 
 Script dựng add-in vào `ApplicationPlugins` để AutoCAD tự nạp. Tác vụ `XMCP-Hub` chạy nền khi đăng nhập Windows trên `127.0.0.1:8930`. `pythonw.exe` chạy `scripts/chay_hub.pyw` để mở lại hub sau 5 giây nếu lỗi. Nếu cả vòng lặp dừng, tác vụ thử lại mỗi 5 phút. Xem `%LOCALAPPDATA%\xmcp\hub.log`.
 
-Giữ `cai-dat.ps1` ở ASCII vì PowerShell 5.1 đọc UTF-8 thiếu BOM theo ANSI. Gói 0.5.0 dùng giao thức 0.5.1 trong `cad_status`.
+Giữ `cai-dat.ps1` ở ASCII vì PowerShell 5.1 đọc UTF-8 thiếu BOM theo ANSI. Gói 0.6.0 dùng giao thức 0.5.1 trong `cad_status`.
 
 ## Thử lệnh vẽ trên AutoCAD thật
 

@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,6 +29,14 @@ class BloodshotTests(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
         (self.root / ".job").mkdir()
+
+    def test_child_environment_does_not_forward_credentials(self):
+        keys = ("XMCP_TOKEN_CODEX", "DHCB_BRIDGE_TOKEN", "LM_API_TOKEN", "WSLENV", "OTHER_KEY")
+        probe = "import json,os;print(json.dumps(sorted(os.environ)))"
+        with patch.dict(os.environ, dict.fromkeys(keys, "test-only")):
+            names = json.loads(bloodshot.run(self.root, [sys.executable, "-c", probe]))
+        self.assertFalse(set(keys).intersection(names))
+        self.assertIn("PATH", names)
 
     def test_missing_tool_skips_copy(self):
         with (

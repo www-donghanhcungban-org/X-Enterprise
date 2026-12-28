@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -279,7 +280,8 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public async Task ReadAsync()
     {
         string text = Script.Trim();
-        string output = FreePath(Slug(text), ".mp3");
+        using var reservation = ReserveOutput(Slug(text), ".mp3", out string output);
+        if (reservation is null) return;
         List<string> arguments = ["read", "--voice", Voice!.Id, "--out", output];
         if (Check) arguments.AddRange(["--check", IsVietnamese(text) ? "vi" : "en"]);
         await WorkAsync("Đang đọc", "voice", arguments, text, output: output);
@@ -295,12 +297,38 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         return plain.Length == 0 ? "Lời đọc" : plain.Length > 60 ? plain[..60].Trim() : plain;
     }
 
-    string FreePath(string name, string ending)
+    // Hai tiến trình Studio có cùng thư mục Video. Giữ tên tới hết bước dọn khi hủy.
+    // Chỉ giữ handle, không sở hữu mutex theo luồng vì await có thể đổi luồng.
+    Mutex? ReserveOutput(string name, string ending, out string path)
     {
-        string path = Path.Combine(folder, name + ending);
-        for (int number = 2; files.FileExists(path) || Beside(path).Any(files.FileExists); number++)
-            path = Path.Combine(folder, name + " (" + number + ")" + ending);
-        return path;
+        path = "";
+        try
+        {
+            for (int number = 1; ; number++)
+            {
+                var suffix = number == 1 ? "" : $" ({number})";
+                path = Path.Combine(folder, name + suffix + ending);
+                string key = Path.GetFullPath(path).ToUpperInvariant();
+                string id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
+                var handle = new Mutex(false, "XEnterprise.Studio." + id, out bool created);
+                try
+                {
+                    if (created && !files.FileExists(path) && !Beside(path).Any(files.FileExists))
+                        return handle;
+                }
+                catch
+                {
+                    handle.Dispose();
+                    throw;
+                }
+                handle.Dispose();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
+        {
+            Failure = "Không thể giữ tên tệp đầu ra. " + ex.Message;
+            return null;
+        }
     }
 
     /// <summary>Hồ sơ giọng AI, và với video thì thêm phụ đề cùng ảnh bìa.</summary>
@@ -400,7 +428,8 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public async Task BuildAsync()
     {
         string name = Slug(Lesson!.Title) + (Kind is { } kind && kind.Id != Lesson.Kind ? " - " + kind.Name.ToLowerInvariant() : "");
-        string output = FreePath(name, ".mp4");
+        using var reservation = ReserveOutput(name, ".mp4", out string output);
+        if (reservation is null) return;
         List<string> arguments = ["build", Lesson.Path, "--voice", Voice!.Id, "--out", output];
         if (Kind is { } picked) arguments.AddRange(["--kind", picked.Id]);
         if (Music is not null) arguments.AddRange(["--music", Music]);

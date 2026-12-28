@@ -77,6 +77,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
     readonly string folder, pasteFolder;
     readonly PixelSize? size;
     bool loading = true;
+    string? revision;
 
     /// <param name="folder">Thư mục chứa các bài của người dùng.</param>
     /// <param name="path">Bài của người dùng đang sửa. Null thì lưu thành bài mới.</param>
@@ -84,6 +85,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
     internal LessonEditorViewModel(string folder, string pasteFolder, IReadOnlyList<VideoKind> kinds, VideoKind? kind, LessonContent? lesson = null, string? path = null)
     {
         (this.folder, this.pasteFolder, Path, Kinds, size) = (folder, pasteFolder, path, kinds, lesson?.Size);
+        revision = path is null ? null : lesson?.Revision;
         Title = lesson?.Title ?? "";
         IsEnglish = lesson?.Lang == "en";
         Kind = kinds.FirstOrDefault(k => k.Id == lesson?.Kind) ?? kind ?? kinds.FirstOrDefault();
@@ -106,7 +108,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
             scene.Focus is [var x, var y, var width, var height] ? new Rect(x, y, width, height) : null)
         { Points = scene.Points.Split('\n'), Source = scene.Source });
         var editor = new LessonEditorViewModel(folder, pasteFolder, kinds, null, new LessonContent(draft.Title, draft.Lang, draft.Kind, [.. scenes])
-        { Size = draft.Size is [var wide, var high] ? new PixelSize(wide, high) : null }, draft.Path) { edits = 1 };
+        { Size = draft.Size is [var wide, var high] ? new PixelSize(wide, high) : null, Revision = draft.Revision }, draft.Path) { edits = 1 };
         editor.pasted.AddRange(draft.Scenes.SelectMany(scene => new[] { scene.Image, scene.After }).OfType<string>()
             .Where(path => string.Equals(System.IO.Path.GetDirectoryName(path), pasteFolder, StringComparison.OrdinalIgnoreCase)));
         return editor;
@@ -114,6 +116,7 @@ public sealed partial class LessonEditorViewModel : ObservableObject
 
     internal StoredDraft Draft() => new()
     {
+        Revision = revision,
         Path = Path, Title = Title, Lang = IsEnglish ? "en" : "vi", Kind = Kind?.Id ?? "", Size = size is { } known ? [known.Width, known.Height] : null,
         Scenes = [.. Scenes.Select(scene => new StoredScene
         {
@@ -333,9 +336,27 @@ public sealed partial class LessonEditorViewModel : ObservableObject
         int written = edits;
         try
         {
-            // Giữ chỗ trước khi ghi: ghi hỏng hay thoát giữa chừng thì lần sau vẫn vào đúng thư mục này.
+            // Hai cửa sổ dùng chung thư mục bài. Giữ chỗ cả khi chọn tên cho bài mới.
+            using var slot = new Mutex(false, "XEnterprise.Studio.LessonSave", out bool available);
+            if (!available)
+            {
+                Report("Studio đang lưu một bài khác. Hãy thử lưu lại sau.");
+                return;
+            }
             string path = Path ??= System.IO.Path.Combine(NewFolder(), "bai.json");
-            await Task.Run(() => LessonFile.Save(lesson, path, copies));
+            string? updated = await Task.Run(() =>
+            {
+                string? current = File.Exists(path) ? LessonFile.RevisionOf(File.ReadAllText(path)) : null;
+                return current == revision ? LessonFile.SaveRevision(lesson, path, copies) : null;
+            });
+            if (updated is null)
+            {
+                Path = revision = null;
+                copies.Clear();
+                Report("Bài gốc đã thay đổi. Bản nháp vẫn còn. Bấm Lưu bài lần nữa để tạo bản sao.");
+                return;
+            }
+            revision = updated;
             saved = written;
             if (IsChanged) Report("Đã lưu bài, trừ phần vừa sửa trong lúc ghi. Bấm Lưu bài lần nữa.");
             Saved?.Invoke(path);

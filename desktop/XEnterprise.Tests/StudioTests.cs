@@ -920,6 +920,32 @@ public class StudioTests
         await Host.Until(() => !studio.IsBusy);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Concurrent_studios_reserve_outputs_until_the_job_ends(bool video) => Run(async (host, studio) =>
+    {
+        var worker = new FakeStudio { Folder = host.Studio.Folder };
+        using var other = new StudioViewModel(worker, host.Files, new Storage(Path.Combine(host.Folder, "module")),
+            new Settings(), () => { }, (_, _, _) => { });
+        await other.LoadAsync();
+        studio.Script = other.Script = "Lời đọc giống nhau";
+        Task Start(StudioViewModel view) => video ? view.BuildAsync() : view.ReadAsync();
+        var first = Start(studio);
+        var second = Start(other);
+        string original = After(host.Studio.Jobs.Single().Arguments, "--out");
+        string concurrent = After(worker.Jobs.Single().Arguments, "--out");
+        host.Studio.End();
+        worker.End();
+        await Task.WhenAll(first, second);
+        Assert.Equal(Path.Combine(host.Studio.Folder,
+            Path.GetFileNameWithoutExtension(original) + " (2)" + Path.GetExtension(original)), concurrent);
+        var retry = Start(other);
+        worker.End();
+        await retry;
+        Assert.Equal(original, After(worker.Jobs.Last().Arguments, "--out"));
+    });
+
     [Fact]
     public Task Cancelling_film_keeps_the_saved_video_and_can_retry() => Run(async (host, studio) =>
     {

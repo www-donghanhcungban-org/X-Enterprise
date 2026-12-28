@@ -129,6 +129,31 @@ public sealed class LessonTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stale_editor_preserves_the_newer_lesson_and_can_save_a_copy()
+    {
+        string path = Path.Combine(root, "Bài", "bai.json");
+        LessonFile.Save(new LessonContent("Bài", "vi", "meo", [Scene(), Scene(), Scene()]), path);
+        var initial = LessonFile.Load(path);
+        LessonEditorViewModel Editor() => new(root, root, [], null, initial, path);
+        var first = Editor();
+        var second = Editor();
+        first.Scenes[0].Title = "Cửa sổ thứ nhất";
+        second.Scenes[1].Title = "Cửa sổ thứ hai";
+        var restored = LessonEditorViewModel.Restore(second.Draft(), root, root, []);
+        await first.SaveAsync();
+        await restored.SaveAsync();
+        Assert.Equal("Cửa sổ thứ nhất", LessonFile.Load(path).Scenes[0].Title);
+        Assert.True(restored.IsChanged);
+        Assert.Null(restored.Path);
+        await restored.SaveAsync();
+        Assert.NotEqual(path, restored.Path);
+        Assert.Equal("Cửa sổ thứ hai", LessonFile.Load(restored.Path!).Scenes[1].Title);
+        first.Scenes[2].Title = "Sửa tiếp";
+        await first.SaveAsync();
+        Assert.Equal("Sửa tiếp", LessonFile.Load(path).Scenes[2].Title);
+    }
+
+    [Fact]
     public async Task The_renderer_accepts_what_the_editor_writes()
     {
         Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");

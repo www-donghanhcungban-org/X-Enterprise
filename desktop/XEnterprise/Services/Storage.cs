@@ -41,6 +41,7 @@ public sealed class StoredScene
 /// <summary>Bài đang soạn chưa lưu, để tắt ứng dụng hay mất điện không mất công soạn.</summary>
 public sealed class StoredDraft
 {
+    public string? Revision { get; set; }
     /// <summary>Bài đang sửa, null khi là bài mới.</summary>
     public string? Path { get; set; }
     public string Title { get; set; } = "";
