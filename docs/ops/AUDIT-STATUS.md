@@ -6,19 +6,19 @@
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 1a59cb0 | 2026-12-28 | hub, bridge, hàng đợi AutoCAD, cửa sổ độc lập và worker |
-| 2 | SEC | Bảo mật | rút gọn | 1a59cb0 | 2026-12-28 | kiểm quyền và secret-scan trên main, quét lịch sử cục bộ bị chặn |
-| 3 | CODE | Chất lượng mã | rút gọn | 1a59cb0 | 2026-12-28 | tranh chấp luồng, lưu cấu hình, xuất và hủy |
-| 4 | TEST | Kiểm thử | rút gọn | 1a59cb0 | 2026-12-28 | bốn ca Python đỏ, đối chiếu CI, chưa chạy bốn ca C# mới |
+| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 9037226 | 2026-12-29 | hub, bridge, hàng đợi AutoCAD, cửa sổ độc lập và worker |
+| 2 | SEC | Bảo mật | rút gọn | 9037226 | 2026-12-29 | kiểm quyền và secret-scan trên main, quét lịch sử cục bộ bị chặn |
+| 3 | CODE | Chất lượng mã | rút gọn | 9037226 | 2026-12-29 | tranh chấp luồng, lưu cấu hình, xuất và hủy |
+| 4 | TEST | Kiểm thử | rút gọn | 9037226 | 2026-12-29 | kiểm tra CAD, Launch, Studio và launcher theo báo cáo ngày 29/12 |
 | 5 | PERF | Hiệu năng | rút gọn | 1a59cb0 | 2026-12-28 | đọc một mục giả, chưa đo tải thực hoặc UI |
 | 6 | A11Y | A11y & UX | rút gọn | 1a59cb0 | 2026-12-28 | kiểm AXAML và đối chiếu ContrastTests, SplitTests, LookTests trên CI Windows, chưa thử trực tiếp DPI và trình đọc màn hình |
-| 7 | DEP | Phụ thuộc | rút gọn | 1a59cb0 | 2026-12-28 | lockfile, ngoại lệ và dependency-audit trên main |
+| 7 | DEP | Phụ thuộc | rút gọn | 9037226 | 2026-12-29 | lockfile, ngoại lệ và dependency-audit trên main |
 | 8 | CI | CI/CD | rút gọn | 1a59cb0 | 2026-12-28 | 9 workflow, CI main và PR #169, chưa xác minh lịch X-Typing |
-| 9 | DOC | Tài liệu | rút gọn | 1a59cb0 | 2026-12-28 | hồ sơ GO, PROGRESS, PR #169 và bốn bằng chứng Blueprint |
+| 9 | DOC | Tài liệu | rút gọn | 9037226 | 2026-12-29 | hồ sơ GO, PROGRESS, PR #169 và bốn bằng chứng Blueprint |
 | 10 | DATA | Dữ liệu | rút gọn | 1a59cb0 | 2026-12-28 | SQLite, phục hồi, tệp Studio và X-Launch |
 | 11 | CFG | Cấu hình & bí mật | rút gọn | 1a59cb0 | 2026-12-28 | cấu hình X-Launch, quyền workflow và phát hành |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 1a59cb0 | 2026-12-28 | job trùng mã giữa hai ứng dụng, tệp tạm giữa desktop và Python |
-| 13 | HAR | Harness & quy trình agent | rút gọn | 1a59cb0 | 2026-12-28 | doctor, vòng ký, kế hoạch theo đợt và Gate trên WSL |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 9037226 | 2026-12-29 | job trùng mã giữa hai ứng dụng, tệp tạm giữa desktop và Python |
+| 13 | HAR | Harness & quy trình agent | rút gọn | 9037226 | 2026-12-29 | doctor, vòng ký, kế hoạch theo đợt và Gate trên WSL |
 
 ## Phát hiện
 
