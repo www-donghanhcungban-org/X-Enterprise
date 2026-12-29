@@ -1,5 +1,5 @@
 {
-  "avalonia.angle.windows.natives@2.1.27548.20260419": {"contentHash":"l17nI3XVDN3oMnpjf2pnmJg0YTwK4m6NLsn/itAjDMdObTFxN77D5F1M9sRMSfViSY3KKcse1ROczwgoWLJsnA==","license":"file:LICENSE"},
+  "avalonia.angle.windows.natives@2.1.27548.20260419": {"contentHash":"l17nI3XVDN3oMnpjf2pnmJg0YTwK4m6NLsn/itAjDMdObTFxN77D5F1M9sRMSfViSY3KKcse1ROczwgoWLJsnA==","license":"BSD-3-Clause","source":"file:LICENSE"},
   "avalonia.buildservices@12.0.0": {"contentHash":"mHSNmYzSl5TyclIJYDGqygGTTIf6tWOTr0ugKZ76kgRJT65JjmaWyzCB+tfVDVAIgMqpGY2hhQmkBM4rebqf4Q==","license":"MIT"},
   "avalonia.desktop@12.2.2": {"contentHash":"0Zv6D3e2xFy/QDENdrvZjbEtTKhFwRyYKJBBLtoeMxrXuvBr/7S+QclIoIEQR2V7diGLfcZCQXpJ20tl3YLj4A==","license":"MIT"},
   "avalonia.fonts.inter@12.2.2": {"contentHash":"6soWy1h8qtxmfeB1PsSB1UPcQdCbTXCWOZlHGb3brSk+ePC6SzG9ROX7BLc4v2AqYAUw+IMnc8E2OXp1/AnW+Q==","license":"MIT"},
@@ -46,7 +46,7 @@
   "textmatesharp.grammars@3.0.1": {"contentHash":"8Ixt2Tun/nl97rrKqugxcnkHCaB9/4H9KZ5iXwsIgIYn7PO/gPh/F9A9LzhPziMLQdTNrKxw9Q5cum1mXnV3YQ==","license":"MIT"},
   "textmatesharp@3.0.1": {"contentHash":"yCU42yr8gFhaGxuFVfd9LxP4YLa9PmZNtlg77E36vUJQ2FA90hG0ErAI6jS1m1ANdW6yNOPpR4ncXeYTkhdggg==","license":"MIT"},
   "tmds.dbus.protocol@0.94.1": {"contentHash":"11YMr7FnAbL83bQmVxlhbIKHvSLxjO81D12Ej0QMSGXMDTxNA9MTOa4MQxx43nv5el/efuPHwzyrj6a5ha2gug==","license":"MIT"},
-  "xunit.abstractions@2.0.3": {"contentHash":"pot1I4YOxlWjIb5jmwvvQNbTrZ3lJQ+jUGkGjWE3hEFM0l5gOnBWS+H3qsex68s5cO52g+44vpGzhAt+42vwKg==","license":"https://raw.githubusercontent.com/xunit/xunit/master/license.txt"},
+  "xunit.abstractions@2.0.3": {"contentHash":"pot1I4YOxlWjIb5jmwvvQNbTrZ3lJQ+jUGkGjWE3hEFM0l5gOnBWS+H3qsex68s5cO52g+44vpGzhAt+42vwKg==","license":"Apache-2.0","source":"https://raw.githubusercontent.com/xunit/xunit/master/license.txt"},
   "xunit.analyzers@1.18.0": {"contentHash":"OtFMHN8yqIcYP9wcVIgJrq01AfTxijjAqVDy/WeQVSyrDC1RzBWeQPztL49DN2syXRah8TYnfvk035s7L95EZQ==","license":"Apache-2.0"},
   "xunit.analyzers@2.4.0": {"contentHash":"fJIX+GT2UvWVSQZao3edfm39+zRfOHbXVJoU/c0OON2C3fuyO2UWXqvwd/GfDeKbsmNAkHyS34VWtQv0wnydJw==","license":"Apache-2.0"},
   "xunit.assert@2.9.3": {"contentHash":"/Kq28fCE7MjOV42YLVRAJzRF0WmEqsmflm0cfpMjGtzQ2lR5mYVj1/i0Y8uDAOLczkL3/jArrwehfMD0YogMAA==","license":"Apache-2.0"},

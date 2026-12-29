@@ -214,6 +214,22 @@ def run(request: dict[str, Any]) -> Iterator[dict[str, Any]]:
         yield {"vram": round(torch.cuda.max_memory_reserved() / 2**20)}
 
 
+def valid_job(job: Any, task: str) -> bool:
+    if not isinstance(job, dict) or type(job.get("id")) not in (int, str):
+        return False
+    if task == "listen":
+        return all(isinstance(job.get(key), str) and job[key] for key in ("wav", "text", "lang"))
+    sentences = job.get("sentences")
+    return (
+        isinstance(job.get("out"), str)
+        and bool(job["out"])
+        and isinstance(sentences, list)
+        and bool(sentences)
+        and all(isinstance(sentence, str) for sentence in sentences)
+        and type(job.get("seed", 7)) is int
+    )
+
+
 def main() -> None:
     try:
         request = json.loads(sys.stdin.buffer.read())
@@ -225,7 +241,7 @@ def main() -> None:
         or request.get("device") not in ("cpu", "gpu")
         or not isinstance(request.get("words"), dict)
         or not isinstance(request.get("jobs"), list)
-        or not all(isinstance(job, dict) and "id" in job for job in request["jobs"])
+        or not all(valid_job(job, request["task"]) for job in request["jobs"])
     ):
         raise SystemExit("Yêu cầu giọng đọc không hợp lệ.")
     out = sys.stdout

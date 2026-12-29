@@ -20,6 +20,18 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 class WorkerInputTests(unittest.TestCase):
+    def test_invalid_jobs_and_stills_are_rejected_before_processing(self):
+        for worker, data in (
+            (voice_worker, {"task": "read", "device": "cpu", "words": {}, "jobs": [{"id": 1}]}),
+            (tutorial_render, {"root": ".", "kind": "huong-dan", "scenes": [{}], "stills": [None]}),
+        ):
+            with (
+                self.subTest(worker=worker.__name__),
+                patch("sys.stdin", io.TextIOWrapper(io.BytesIO(json.dumps(data).encode()))),
+                self.assertRaisesRegex(SystemExit, "không hợp lệ"),
+            ):
+                worker.main()
+
     def test_bad_envelopes_fail_before_loading_models_or_rendering(self):
         for worker in (tutorial_render, voice_worker):
             for data in (b"{", b"null", b"[]", b'{"jobs":[null],"scenes":[false]}'):
