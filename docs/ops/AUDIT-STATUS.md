@@ -1,24 +1,24 @@
 # AUDIT-STATUS — X-Enterprise
 
-> Cập nhật ngày 2026-12-29 · [Rà toàn dự án](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md) · [Rà thay đổi đến #182](AUDIT-DELTA-182.md)
+> Cập nhật ngày 2026-12-29 · [Rà toàn dự án](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md) · [Rà thay đổi đến #182](AUDIT-DELTA-182.md) · [Rà 0.7.0](AUDIT-DELTA-193.md)
 
 ## Nhóm
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 3213365 | 2026-12-29 | Ranh giới giữa API, trình cập nhật và dữ liệu M1 |
-| 2 | SEC | Bảo mật | rút gọn | 3213365 | 2026-12-29 | Giữ host và lỗi REST, so tên và hash bộ cài, CI #182 |
-| 3 | CODE | Chất lượng mã | rút gọn | 3213365 | 2026-12-29 | Đọc song song, đổi tên hai khung và chọn bộ cài |
-| 4 | TEST | Kiểm thử | rút gọn | 3213365 | 2026-12-29 | Kiểm tra REST, mẫu M1 và hồi quy desktop |
+| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | cf1a932 | 2026-12-29 | Tách tải bộ cài, kiểm tra nguồn và đối chiếu MEP |
+| 2 | SEC | Bảo mật | rút gọn | cf1a932 | 2026-12-29 | Kiểm URL tải, SHA-256, quyền ghi job phát hành và thay nguồn MEP |
+| 3 | CODE | Chất lượng mã | rút gọn | cf1a932 | 2026-12-29 | Kiểm chọn tên EXE, ghi đồng thời và huỷ xuất MEP |
+| 4 | TEST | Kiểm thử | rút gọn | cf1a932 | 2026-12-29 | 35 bài MEP, 3 bài nghiệm thu, ghim lượt Windows và ba mã băm |
 | 5 | PERF | Hiệu năng | rút gọn | 1a59cb0 | 2026-12-28 | đọc một mục giả, chưa đo tải thực hoặc UI |
 | 6 | A11Y | A11y & UX | rút gọn | 1a59cb0 | 2026-12-28 | kiểm AXAML và đối chiếu ContrastTests, SplitTests, LookTests trên CI Windows, chưa thử trực tiếp DPI và trình đọc màn hình |
-| 7 | DEP | Phụ thuộc | rút gọn | 9037226 | 2026-12-29 | lockfile, ngoại lệ và dependency-audit trên main |
-| 8 | CI | CI/CD | rút gọn | 1a59cb0 | 2026-12-28 | 9 workflow, CI main và PR #169, chưa xác minh lịch X-Typing |
-| 9 | DOC | Tài liệu | rút gọn | 3213365 | 2026-12-29 | Đối chiếu PR #177 đến #182, kế hoạch và bằng chứng Idle |
+| 7 | DEP | Phụ thuộc | rút gọn | cf1a932 | 2026-12-29 | Đối chiếu csproj, pyproject và bản dựng bằng phụ thuộc đã khóa |
+| 8 | CI | CI/CD | rút gọn | cf1a932 | 2026-12-29 | Kiểm job ghi sau G7, còn đổi workflow 0.6 sang ba tệp ở bước công bố |
+| 9 | DOC | Tài liệu | rút gọn | cf1a932 | 2026-12-29 | Kiểm hướng dẫn nâng cấp và đối chiếu ba bản ghi với lượt 52482717988 |
 | 10 | DATA | Dữ liệu | rút gọn | 1a59cb0 | 2026-12-28 | SQLite, phục hồi, tệp Studio và X-Launch |
 | 11 | CFG | Cấu hình & bí mật | rút gọn | 1a59cb0 | 2026-12-28 | cấu hình X-Launch, quyền workflow và phát hành |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 3213365 | 2026-12-29 | Đổi tên giữa hai khung, tách chọn gói khỏi tải, giữ phạm vi review |
-| 13 | HAR | Harness & quy trình agent | rút gọn | 3213365 | 2026-12-29 | Kiểm tra Git Bash, cờ D-057 và đối chiếu kế hoạch |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | cf1a932 | 2026-12-29 | Kiểm tên EXE tương thích và khác biệt M1 giữa CAD và đơn |
+| 13 | HAR | Harness & quy trình agent | rút gọn | cf1a932 | 2026-12-29 | doctor --json qua Git Bash đạt, đối chiếu AGENTS và kế hoạch |
 
 ## Phát hiện
 
