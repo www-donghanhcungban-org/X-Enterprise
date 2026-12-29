@@ -49,6 +49,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd ../X-Enterprise-release-060
+          export PATH="/mingw64/bin:/usr/bin:$PATH"
           python - <<'PY'
           import os, sys
           from pathlib import Path
@@ -107,19 +108,43 @@ jobs:
           else:
               require(mode == "prepare", "Missing draft")
               draft = None
-          if mode == "publish":
-              assets = draft["assets"]
+          def check_release(record, is_draft):
+              require(record["draft"] is is_draft and record["tag_name"] == tag
+                      and record["target_commitish"] == source, "Release changed")
+              assets = record["assets"]
               require(len(assets) == 2 and {
                   a["name"]: a["digest"] for a in assets if a["state"] == "uploaded"
               } == {k: "sha256:" + v for k, v in expected.items()}, "Invalid assets")
+
+          def check_tag():
+              obj = api("git/ref/tags/" + tag)["object"]
+              require(obj["type"] == "tag", "Expected annotated tag")
+              note = api("git/tags/" + obj["sha"])
+              require(note["tag"] == tag and note["object"]["type"] == "commit"
+                      and note["object"]["sha"] == source, "Unexpected tag target")
+
           require(api("git/ref/heads/main")["object"]["sha"] == os.environ["GITHUB_SHA"], "Stale main")
           refs = api("git/matching-refs/tags/" + tag)
-          require(all(r["ref"] != "refs/tags/" + tag for r in refs), "Tag already exists")
+          ref = "refs/tags/" + tag
+          exists = any(r["ref"] == ref for r in refs)
+          if exists:
+              require(mode == "publish", "Tag already exists")
+              check_tag()
           fields = dict(tag_name=tag, target_commitish=source, name="X-Enterprise " + tag,
                         body=body, prerelease=False)
           if mode == "prepare" and draft is None:
               draft = api("releases", "POST", draft=True, **fields)
           elif mode == "publish":
-              draft = api(f"releases/{draft['id']}", "PATCH", draft=False, **fields)
+              path = f"releases/{draft['id']}"
+              check_release(api(path), True)
+              if not exists:
+                  note = api("git/tags", "POST", tag=tag, message=fields["name"], object=source, type="commit")
+                  api("git/refs", "POST", ref=ref, sha=note["sha"])
+              check_tag()
+              check_release(api(path), True)
+              draft = api(path, "PATCH", draft=False, **fields)
+              check_release(draft, False)
+              check_release(api(path), False)
+              check_tag()
           print(draft["html_url"])
           PY

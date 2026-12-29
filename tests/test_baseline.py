@@ -235,6 +235,17 @@ class BaselineTest(unittest.TestCase):
         self.assertIn('runs[0]["conclusion"] == "success"', release)
         self.assertIn("require(len(assets) == 2", release)
         self.assertLess(release.index('"Invalid assets"'), release.index("draft=False"))
+        publish = release.split('elif mode == "publish":')[1]
+        self.assertIn('obj["type"] == "tag"', release)
+        self.assertIn('note["object"]["sha"] == source', release)
+        before_publish, after_publish = publish.split('api(path, "PATCH"')
+        self.assertLess(
+            before_publish.index("check_release(api(path), True)"), before_publish.index('api("git/tags"')
+        )
+        self.assertIn('api("git/refs", "POST", ref=ref, sha=note["sha"])', before_publish)
+        self.assertIn("check_release(api(path), True)", before_publish.split("check_tag()")[1])
+        self.assertIn("check_release(api(path), False)", after_publish)
+        self.assertIn("check_tag()", after_publish)
 
     def test_least_privilege_workflows_and_processes(self) -> None:
         """SEC-006: workflow khai quyền tối thiểu; không sudo/root trong mã chạy; quyền token được tài liệu hoá."""
