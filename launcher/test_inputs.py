@@ -13,10 +13,22 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from launcher import tutorial, voice
+from launcher import tutorial, tutorial_render, voice, voice_worker
 from launcher.voice import VoiceError
 
 REPO = Path(__file__).resolve().parents[1]
+
+
+class WorkerInputTests(unittest.TestCase):
+    def test_bad_envelopes_fail_before_loading_models_or_rendering(self):
+        for worker in (tutorial_render, voice_worker):
+            for data in (b"{", b"null", b"[]", b'{"jobs":[null],"scenes":[false]}'):
+                with (
+                    self.subTest(worker=worker.__name__, data=data),
+                    patch("sys.stdin", io.TextIOWrapper(io.BytesIO(data))),
+                    self.assertRaisesRegex(SystemExit, "không hợp lệ"),
+                ):
+                    worker.main()
 
 
 class Temporary(unittest.TestCase):

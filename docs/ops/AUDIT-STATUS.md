@@ -25,8 +25,8 @@
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
 | AUD-DOC-006 | 🟠 | đã sửa | Kế hoạch giao lại T-104 và T-105 sau khi đã gộp | đo được: plan waves tại 3213365 vẫn giao T-104 và T-105 | `python .xtemplates/scripts/xt.py plan waves --plan docs/autopilot/PLAN.md --max 2` | D-058, đối chiếu #181 và #182 |
-| AUD-TEST-004 | 🟢 | chấp nhận | Bốn bài đọc PR cần chạy riêng ngoài CI | đo được: scripts/test_pr_reads.py đạt 4, discover trong tests không tìm thấy | | D-058, chủ: X-Enterprise, hạn: 2027-01-15 |
-| AUD-CODE-019 | 🟢 | chấp nhận | Ruff báo I001 ở mẫu thử M1 ngoài phạm vi lint chuẩn | đo được: tools/test_mep_sample.py dòng 3 | | D-058, chủ: X-Enterprise, hạn: 2027-01-15 |
+| AUD-TEST-004 | 🟢 | đã sửa | Bốn bài đọc PR cần chạy riêng ngoài CI | đo được: discover tìm thấy và chạy đạt 4 bài | `python -m unittest discover -s tests -t . -p test_pr_reads.py` | D-058, 075e33d chuyển vào tests |
+| AUD-CODE-019 | 🟢 | đã sửa | Ruff báo I001 ở mẫu thử M1 ngoài phạm vi lint chuẩn | đo được: kiểm lại không còn I001 | `.venv/Scripts/ruff check --select I tools/test_mep_sample.py` | D-058, #190 |
 | AUD-CODE-018 | 🔴 | đã sửa | Có thể ghi sau khi AutoCAD báo chưa bắt đầu | đo được: AutoCAD 2026 báo chưa bắt đầu, Idle thật đã rút hàng đợi, số lần gọi muộn bằng 0, layout và handle giữ nguyên | `dotnet test addin/tests/XmcpPure.Tests` | T-114, PR #173, python docs/bang-chung/integrity/idle/run.py |
 | AUD-DATA-017 | 🔴 | đã sửa | Studio dùng tên tạm trùng tệp có sẵn | đo được: voice.py:647–668, mất .xmcp-a.mp4 sau khi xuất | `python -m unittest launcher.test_voice` | T-115, PR #170, test_delivery_leaves_unrelated_temporary_names_alone và studio_race |
 | AUD-DATA-018 | 🔴 | đã sửa | Hủy Studio xóa tệp dù lượt này chưa tạo | suy luận: StudioViewModel.cs:316,754–782, tạo .xmcp-a.mp3 rồi hủy khi worker còn chờ | `python scripts/test_desktop.py` | T-115, PR #170, StudioTests và hai cửa sổ thật trên mã f9e75f6 |
@@ -40,7 +40,7 @@
 | AUD-SEC-012 | 🟠 | đã sửa | Tiến trình xuất phim nhận biến chứa khóa | đo được: tiến trình thử trước sửa nhận năm biến giả, sau sửa không nhận | `python -m unittest launcher.test_bloodshot` | D-054, PR #166, xác minh lại trên Linux và Windows |
 | AUD-DOC-005 | 🟠 | đã sửa | Thiếu điều kiện chạy script cài add-in và ghi sai phiên bản gói | đo được: PowerShell 5.1 chặn script khi Restricted, đã bổ sung hướng cài và đối chiếu manifest | `python -m unittest tests.test_docs tests.test_release` | D-054, PR #166, ghi thêm giới hạn tốc độ khung hình Bloodshot |
 | AUD-HAR-007 | 🟢 | chấp nhận | Cảnh báo sai lệch khi checkout đổi LF thành CRLF | đo được: doctor --drift trả 0, 68 tệp khác trên đĩa có blob Git đúng mã băm | | D-055, chủ: X-Enterprise, hạn: 2027-01-15 |
-| AUD-PERF-005 | 🟢 | chấp nhận | Hủy rồi chọn cập nhật lần nữa có thể tải lại bộ cài | suy luận: ReleaseUpdate.cs tải lại khi hủy ở UpdatesViewModel.cs | | D-055, chủ: X-Enterprise, hạn: 2027-01-15 |
+| AUD-PERF-005 | 🟢 | đã sửa | Hủy rồi chọn cập nhật lần nữa có thể tải lại bộ cài | đo được: hai lượt tải giảm còn một, tệp bị sửa cùng cỡ vẫn tải lại | `python scripts/test_desktop.py` | D-055, 075e33d |
 | AUD-XFEAT-012 | 🟢 | chấp nhận | Studio riêng mở thư mục bằng Explorer khi chọn xem trong trang Tệp | suy luận: StudioView.axaml và MainViewModel.cs dùng đích mở khác nhau theo chế độ | | D-055, chủ: X-Enterprise, hạn: 2027-01-15 |
 | AUD-CODE-017 | 🟠 | đã sửa | Giữ hoàn tác khi API báo kết thúc bất thường | đo được: Windows 20261228-073700Z đạt 31 ProviderTests gồm JSON và SSE có hoặc thiếu dấu kết thúc | `python scripts/test_desktop.py` | D-053, đã gộp tại #165 |
 | AUD-DOC-003 | 🟠 | đã sửa | Hướng dẫn nâng cấp kiểm đúng tệp 0.6.0 | đo được: test_upgrade_instructions_and_notices_match_installer đỏ với 0.5.0, đạt sau sửa trên Linux và Windows | `python -m unittest tests.test_release` | D-053, đã gộp tại #165 |

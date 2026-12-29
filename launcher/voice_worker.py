@@ -14,9 +14,6 @@ from collections.abc import Callable, Iterator
 from contextlib import redirect_stdout
 from typing import Any
 
-import numpy as np
-import soundfile
-
 RATE = 48_000
 # Khoảng nghỉ giữa hai câu trong một đoạn đọc.
 PAUSE = 0.32
@@ -57,6 +54,8 @@ def spoken(text: str, words: dict[str, str]) -> list[str]:
 
 
 def reader(request: dict[str, Any], gpu: bool) -> Work:
+    import numpy as np
+    import soundfile
     from vieneu import Vieneu
 
     # ONNX là đường CPU của chính thư viện, không cần tới torch.
@@ -151,6 +150,7 @@ def timed(text: str, heard: list[dict[str, Any]], length: float) -> list[dict[st
 
 
 def listener(request: dict[str, Any], gpu: bool) -> Work:
+    import soundfile
     import torch
     import torchaudio
     from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor, pipeline
@@ -215,7 +215,19 @@ def run(request: dict[str, Any]) -> Iterator[dict[str, Any]]:
 
 
 def main() -> None:
-    request = json.loads(sys.stdin.buffer.read())
+    try:
+        request = json.loads(sys.stdin.buffer.read())
+    except (ValueError, RecursionError):
+        raise SystemExit("JSON giọng đọc không hợp lệ.") from None
+    if (
+        not isinstance(request, dict)
+        or request.get("task") not in ("listen", "read")
+        or request.get("device") not in ("cpu", "gpu")
+        or not isinstance(request.get("words"), dict)
+        or not isinstance(request.get("jobs"), list)
+        or not all(isinstance(job, dict) and "id" in job for job in request["jobs"])
+    ):
+        raise SystemExit("Yêu cầu giọng đọc không hợp lệ.")
     out = sys.stdout
     # Thư viện in thông báo ra stdout; chỉ JSON được đi trên luồng này.
     with redirect_stdout(sys.stderr):

@@ -104,17 +104,23 @@ def runtime() -> None:
     INSTALLED.write_text(lock_id(), encoding="ascii")
 
 
+def ffmpeg_ready(folder: Path) -> bool:
+    """Kiểm kích thước cả hai tệp so với lúc giải nén gói đã xác minh."""
+    try:
+        sizes = [(folder / name).stat().st_size for name in ("ffmpeg.exe", "ffprobe.exe")]
+        marker = (folder / "goi.txt").read_text(encoding="ascii")
+        return min(sizes) > 0 and marker.split() == [FFMPEG[1], *map(str, sizes)]
+    except (OSError, UnicodeError):
+        return False
+
+
 def ffmpeg() -> None:
     """Static FFmpeg with libx264 and libass, which X-Studio's renderer needs."""
     folder = HOME / "ffmpeg"
     url, expected = FFMPEG
     # Ghi sau cùng: thiếu dấu này thì tệp .exe có thể là bản cụt của một lượt cài bị ngắt.
     done = folder / "goi.txt"
-    if (
-        all((folder / name).is_file() for name in ("ffmpeg.exe", "ffprobe.exe"))
-        and done.is_file()
-        and done.read_text(encoding="utf-8", errors="replace").strip() == expected
-    ):
+    if ffmpeg_ready(folder):
         return
     folder.mkdir(parents=True, exist_ok=True)
     archive = folder / "ffmpeg.zip"
@@ -124,7 +130,8 @@ def ffmpeg() -> None:
         archive.unlink()
         raise SystemExit("Mã SHA-256 của FFmpeg không khớp. Đã bỏ tệp tải về.")
     with zipfile.ZipFile(archive) as bundle:
-        # ffmpeg.exe đứng cuối, vì launcher.voice thấy nó thì coi như đã đủ bộ.
+        sizes = {Path(item.filename).name: item.file_size for item in bundle.infolist()}
+        done.unlink(missing_ok=True)
         for item in sorted(bundle.namelist(), key=lambda item: Path(item).name == "ffmpeg.exe"):
             name = Path(item).name
             if name in {"ffmpeg.exe", "ffprobe.exe", "LICENSE"}:
@@ -132,7 +139,7 @@ def ffmpeg() -> None:
                 part.write_bytes(bundle.read(item))
                 part.replace(folder / name)
     archive.unlink()
-    done.write_text(expected, encoding="ascii")
+    done.write_text(f"{expected} {sizes['ffmpeg.exe']} {sizes['ffprobe.exe']}", encoding="ascii")
 
 
 if __name__ == "__main__":
