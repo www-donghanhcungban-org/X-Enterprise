@@ -48,8 +48,8 @@ Chưa có hạn hợp đồng. Mục tiêu nội bộ là ngày làm việc th�
 
 ### Lát 4 — Bằng chứng và bàn giao
 
-- [ ] `T-112` Thử cài sạch, nâng cấp thủ công từ 0.5.0, nâng cấp từ ứng viên 0.6.0 và quay lui trên máy thử. Lập báo cáo đã lọc, kiểm đủ phiên bản, hash, kết quả và trạng thái dữ liệu trước sau. Không đạt khi thiếu lượt thật (sau: T-107; files: docs/bang-chung/upgrade-next/, tests/test_upgrade_evidence.py) — Gate: `.venv/Scripts/python.exe -m unittest tests.test_upgrade_evidence`
-- [ ] `T-113` Chạy trình diễn M1–M4, lưu đáp án, kết quả, sai khác và thời gian đo được. Kiểm báo cáo khớp lần chạy mẫu và liên kết bằng chứng nâng cấp, ghi việc còn thiếu cho 0.7 (sau: T-111, T-112; files: docs/bang-chung/mep-demo/, tools/test_mep_handoff.py, PROGRESS.md) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_handoff.py`
+- [x] `T-112` Thử cài sạch, nâng cấp thủ công từ 0.5.0, nâng cấp từ ứng viên 0.6.0 và quay lui trên máy thử. Lập báo cáo đã lọc, kiểm đủ phiên bản, hash, kết quả và trạng thái dữ liệu trước sau. Không đạt khi thiếu lượt thật (sau: T-107; files: docs/bang-chung/upgrade-next/, tests/test_upgrade_evidence.py) — Gate: `.venv/Scripts/python.exe -m unittest tests.test_upgrade_evidence`
+- [x] `T-113` Chạy trình diễn M1–M4, lưu đáp án, kết quả, sai khác và thời gian đo được. Kiểm báo cáo khớp lần chạy mẫu và liên kết bằng chứng nâng cấp, ghi việc còn thiếu cho 0.7 (sau: T-111, T-112; files: docs/bang-chung/mep-demo/, tools/test_mep_handoff.py, PROGRESS.md) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_handoff.py`
 
 ## Cách nghiệm thu
 

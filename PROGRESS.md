@@ -3,7 +3,7 @@
 ## Đang làm
 
 - Ngày 29/12/2026 đã phát hành [v0.6.0](https://github.com/www-donghanhcungban-org/X-Enterprise/releases/tag/v0.6.0) tại 8834b48. [G7 và phát hành](https://github.com/www-donghanhcungban-org/X-Enterprise/actions/runs/52463238069) đạt. Đã đối chiếu SHA-256 của EXE và ZIP.
-- T-104 đến T-111 đã qua kiểm thử cục bộ. Đối chiếu [mẫu M1–M4](docs/bang-chung/mep-demo/README.md) đạt, 33 bài MEP đạt. T-112 cần máy Windows cô lập để thử cài mới, nâng cấp và quay lui. T-113 còn thiếu biên bản T-112 và nghiệm thu cuối. Chưa chốt phát hành 0.7.
+- T-104 đến T-113 đã qua kiểm thử. [Ba lượt thử Windows](docs/bang-chung/upgrade-next/trials.json) và [đối chiếu M1–M4](docs/bang-chung/mep-demo/README.md) đạt. Còn kiểm G7 và ký GO cho 0.7.0.
 
 - Lần chạy desktop đầu của T-106 phát hiện lỗi đổi tên thư mục khi đang tìm sâu. Trên `fix/files-rename-search`, bài `Late_search_results_cannot_restore_the_old_folder_name` giữ kết quả cũ đến khi tên đã đổi trên đĩa. Bài này thất bại trước sửa, đạt sau sửa. Chạy riêng `Found_files_follow_the_new_name_of_their_folder` từ 5/10 lên 10/10 lượt đạt.
 
