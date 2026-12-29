@@ -613,7 +613,21 @@ def effects(path: Path, seconds: float, moments: list[tuple[float, str]]) -> Non
 
 
 def main() -> None:
-    lesson = json.loads(sys.stdin.buffer.read())
+    try:
+        lesson = json.loads(sys.stdin.buffer.read())
+    except (ValueError, RecursionError):
+        raise SystemExit("JSON bài học không hợp lệ.") from None
+    if (
+        not isinstance(lesson, dict)
+        or not isinstance(lesson.get("root"), str)
+        or not lesson["root"].strip()
+        or not isinstance(lesson.get("scenes"), list)
+        or not lesson["scenes"]
+        or not all(isinstance(scene, dict) for scene in lesson["scenes"])
+        or not isinstance(lesson.get("kind"), str)
+        or lesson["kind"] not in KINDS
+    ):
+        raise SystemExit("Yêu cầu dựng bài không hợp lệ.")
     root = Path(lesson["root"])
 
     def tell(share: float, note: str) -> None:

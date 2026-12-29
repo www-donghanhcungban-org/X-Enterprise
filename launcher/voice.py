@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from launcher.setup_voice import HOME, INSTALLED, MODELS, PYTHON, lock_id, matches, snapshot
+from launcher.setup_voice import HOME, INSTALLED, MODELS, PYTHON, ffmpeg_ready, lock_id, matches, snapshot
 
 WORKER = Path(__file__).with_name("voice_worker.py")
 WORDS = Path(__file__).with_name("voice_words.json")
@@ -113,7 +113,7 @@ def installed() -> bool:
     pinned = json.loads(MODELS.read_text(encoding="utf-8"))
     return (
         PYTHON.is_file()
-        and FFMPEG.is_file()
+        and ffmpeg_ready(FFMPEG.parent)
         and says(INSTALLED, lock_id())
         and all(
             says(snapshot(repo, model["revision"]).parents[1] / "refs/main", model["revision"])

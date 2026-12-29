@@ -216,7 +216,7 @@ public sealed class Commands
             var lines = parts.OfType<Line>().ToList();
             var texts = parts.OfType<DBText>().Select(t => t.TextString).Order().ToList();
             Check("mảnh ở layer 0 nhận layer của block", lines.Count == 2 && lines.Any(l => l.Layer == "XT-ONG" && Math.Abs(l.Length - 200) < 1e-6));
-            Check("mảnh ByBlock nhận màu của block", lines.Any(l => l.Layer == "XT-DIM" && l.Color.IsByLayer));
+            Check("mảnh ByBlock khác layer giữ màu đỏ của XT-ONG", lines.Any(l => l.Layer == "XT-DIM" && l.ColorIndex == 1));
             Check("thuộc tính thành chữ, bỏ thuộc tính ẩn", texts.SequenceEqual(["QUAT 01", "const"], StringComparer.Ordinal) || texts.SequenceEqual(["const", "QUAT 01"]), string.Join("|", texts));
             var nested = parts.OfType<BlockReference>().Single();
             var values = nested.AttributeCollection.Cast<ObjectId>().Select(i => ((AttributeReference)tr.GetObject(i, OpenMode.ForRead)).TextString).ToList();

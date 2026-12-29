@@ -177,7 +177,7 @@ python -m launcher.tutorial build launcher\lessons\explorer\vi.json --bloodshot
 
 Trên Windows, cài CLI trong WSL Ubuntu tại `~/.local/bin/bloodshot` như trên Linux. Ubuntu 26.04 x64 cần `ffmpeg`, `libglu1-mesa`, `libexif12` và các thư viện FFmpeg 8. Chỉ dùng MP4 cục bộ tin cậy ở ổ đĩa WSL đọc được. Bloodshot 0.1.1 nhận tốc độ từ 1 đến 240 khung hình mỗi giây. Studio kiểm tra `bloodshot version` trước khi sao chép. Thư mục `bloodshot-*` cạnh video chỉ xuất hiện sau khi kiểm tra dự án và hai đầu tệp PNG. Các lệnh dựng bài cũ chạy độc lập với Bloodshot.
 
-Video, phụ đề `.srt`, ảnh bìa và hồ sơ `.mp4.json` nằm trong thư mục `Video` cạnh clone chính. Dựng lại chỉ ghi đè tệp do lần trước tạo ra và chưa ai sửa, nên phụ đề bạn đã chỉnh tay luôn còn. `preview` vẽ một khung hình trong khoảng một giây, tiện khi soạn bài. `--at` từ 0 đến 20 giây. `--out` phải là `.png`, và không ghi đè tệp có sẵn không phải PNG hay ảnh của chính bài.
+Video, phụ đề `.srt`, ảnh bìa và hồ sơ `.mp4.json` nằm trong thư mục `Video` cạnh clone chính. Dựng lại chỉ ghi đè tệp do lần trước tạo ra và chưa ai sửa, nên phụ đề bạn đã chỉnh tay luôn còn. `preview` vẽ một khung hình trong khoảng một giây, tiện khi soạn bài. `--at` từ 0 đến 20 giây. Chọn tên `.png` mới cho `--out`. Nếu đã có ảnh giống hệt, lệnh giữ nguyên ảnh đó. Nếu ảnh khác, lệnh yêu cầu chọn tên mới.
 
 | Thể loại | Dùng khi |
 |---|---|

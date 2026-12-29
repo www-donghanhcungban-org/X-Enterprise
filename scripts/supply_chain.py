@@ -80,18 +80,51 @@ def package_licenses() -> dict[str, set[str]]:
 def check_licenses(policy: dict[str, Any], packages: dict[str, set[str]], today: date) -> list[str]:
     allow = set(policy.get("allow", []))
     problems = _check_entries(policy.get("exceptions", []), "package", today)
-    excepted = {
-        str(e["package"]).lower()
-        for e in policy.get("exceptions", [])
-        if isinstance(e, dict) and "package" in e
-    }
+    excepted: set[tuple[str, str]] = set()
+    entries = policy.get("exceptions", [])
+    if isinstance(entries, list):
+        for entry in entries:
+            if not isinstance(entry, dict) or "package" not in entry:
+                continue
+            license_id = entry.get("license")
+            if not isinstance(license_id, str) or not license_id.strip():
+                problems.append(f"{entry['package']}: thiếu license của ngoại lệ")
+                continue
+            excepted.add((str(entry["package"]).lower(), license_id))
     for name, licenses in sorted(packages.items()):
-        if name in excepted:
+        aliases = {"Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0"}
+        if licenses and all((name, aliases.get(item, item)) in excepted for item in licenses):
             continue
         if not licenses:
             problems.append(f"{name}: không rõ license")
         elif not licenses & allow:
             problems.append(f"{name}: {sorted(licenses)} không nằm trong allowlist")
+    return problems
+
+
+def check_nuget_inventory(locks: Iterable[Path], inventory: dict[str, Any]) -> list[str]:
+    """Đối chiếu giấy phép đã ghi từ nuspec với đúng nội dung gói trong mọi tệp khóa."""
+    seen: set[str] = set()
+    problems: list[str] = []
+    for path in locks:
+        for group in json.loads(path.read_text(encoding="utf-8-sig"))["dependencies"].values():
+            for name, package in group.items():
+                if package["type"].lower() == "project":
+                    continue
+                key = f"{name}@{package['resolved']}".lower()
+                seen.add(key)
+                record = inventory.get(key, {})
+                if (
+                    not isinstance(record, dict)
+                    or not isinstance(record.get("license"), str)
+                    or not record["license"].strip()
+                    or not package.get("contentHash")
+                    or record.get("contentHash") != package["contentHash"]
+                ):
+                    problems.append(f"{path.name}: cần rà giấy phép NuGet {key}")
+    problems.extend(f"NuGet không còn trong tệp khóa: {key}" for key in sorted(inventory.keys() - seen))
+    if not seen:
+        problems.append("Không tìm thấy gói NuGet")
     return problems
 
 
@@ -135,10 +168,13 @@ def added_packages(diff: str) -> set[str]:
     names = lambda pattern, text: {_canonical(n) for n in pattern.findall(text)}  # noqa: E731 - lambda cục bộ ngắn
     # Chỉ đọc khoá JSON trong packages.lock.json: voice-models.json cũng có tên tệp thụt 6 dấu cách.
     files = re.split(r"^diff --git ", diff, flags=re.MULTILINE)
-    nuget = "\n".join(part for part in files if part.partition("\n")[0].endswith("packages.lock.json"))
-    return (names(_PINNED, diff) - names(_REMOVED, diff)) | (
-        names(_NUGET_PINNED, nuget) - names(_NUGET_REMOVED, nuget)
-    )
+    added: set[str] = set()
+    for part in files:
+        # Xóa ở tệp khác không miễn rà soát gói vừa thêm vào tệp này.
+        added.update(names(_PINNED, part) - names(_REMOVED, part))
+        if part.partition("\n")[0].endswith("packages.lock.json"):
+            added.update(names(_NUGET_PINNED, part) - names(_NUGET_REMOVED, part))
+    return added
 
 
 def _canonical(name: str) -> str:
@@ -209,6 +245,8 @@ def main(argv: list[str] | None = None, *, fetch: Callable[[], list[dict[str, An
         problems = check_pr_dependencies(added_packages(diff), os.environ.get("PR_BODY", ""))
     elif command == "licenses":
         problems = check_licenses(_load(LICENSE_POLICY, {}), package_licenses(), today)
+        locks = [path for tree in ("desktop", "addin") for path in (ROOT / tree).rglob("packages.lock.json")]
+        problems.extend(check_nuget_inventory(locks, _load(ROOT / "docs/ops/nuget-licenses.json", {})))
     elif command == "exceptions":
         flags, problems = ignore_flags(_load(VULN_EXCEPTIONS, []), today)
         if flags:

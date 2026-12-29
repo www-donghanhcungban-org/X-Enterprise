@@ -850,7 +850,9 @@ class PinTests(unittest.TestCase):
             snapshot = home / "models/hub/models--a--b/snapshots/r1"
             for path, content in (
                 (home / "python.exe", b""),
-                (home / "ffmpeg.exe", b""),
+                (home / "ffmpeg.exe", b"fake"),
+                (home / "ffprobe.exe", b"fake"),
+                (home / "goi.txt", f"{setup_voice.FFMPEG[1]} 4 4".encode()),
                 (home / "khoa.txt", setup_voice.lock_id().encode()),
                 (home / "models/hub/models--a--b/refs/main", b"r1"),
                 (snapshot / "m.py", code),
@@ -910,6 +912,12 @@ class PinTests(unittest.TestCase):
                 for name in ("ffmpeg.exe", "ffprobe.exe", "LICENSE"):
                     self.assertEqual((made / name).read_text(encoding="utf-8"), f"day du {name}")
             self.assertEqual(fetch.call_count, 2)
+            for name in ("ffmpeg.exe", "ffprobe.exe"):
+                (made / name).write_bytes(b"cut")
+                self.assertFalse(setup_voice.ffmpeg_ready(made))
+                setup_voice.ffmpeg()
+                self.assertTrue(setup_voice.ffmpeg_ready(made))
+            self.assertEqual(fetch.call_count, 4)
             self.assertEqual([*made.glob("*.part"), *made.glob("*.zip")], [])
 
     def test_model_weights_are_never_pickles(self):

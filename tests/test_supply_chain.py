@@ -41,6 +41,19 @@ def run(*args: str, fetch: Any = None) -> tuple[int, str, str]:
 
 
 class LicenseTest(unittest.TestCase):
+    def test_nuget_license_is_bound_to_locked_content(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            lock = Path(folder) / "packages.lock.json"
+            item = {"type": "Transitive", "resolved": "1.0", "contentHash": "abc"}
+            lock.write_text(json.dumps({"dependencies": {"net10.0": {"Lib": item}}}), encoding="utf-8")
+            record = {"license": "MIT", "contentHash": "abc"}
+            inventory = {"lib@1.0": record}
+            self.assertEqual(sc.check_nuget_inventory([lock], inventory), [])
+            self.assertTrue(sc.check_nuget_inventory([], inventory))
+            self.assertTrue(sc.check_nuget_inventory([lock], {}))
+            for change in ({"license": ""}, {"contentHash": "def"}):
+                self.assertTrue(sc.check_nuget_inventory([lock], {"lib@1.0": record | change}))
+
     def test_installed_packages_are_allowed(self) -> None:
         """Môi trường đang chạy test: mọi gói (kể cả transitive) có license trong allowlist hoặc ngoại lệ còn hạn."""
         code, _, err = run("licenses")
@@ -61,7 +74,10 @@ class LicenseTest(unittest.TestCase):
             {"package": "c", **GOOD, "expires": "không-phải-ngày"},
         ):
             self.assertTrue(sc.check_licenses({"allow": [], "exceptions": [entry]}, packages, TODAY), entry)
-        ok = {"package": "C", **GOOD}
+        ok = {"package": "C", "license": "GPL-3.0", **GOOD}
+        for changed in (set(), {"GPL-2.0"}, {"GPL-3.0", "GPL-2.0"}):
+            self.assertTrue(sc.check_licenses({"exceptions": [ok]}, {"c": changed}, TODAY))
+        self.assertTrue(sc.check_licenses({"exceptions": [{"package": "C", **GOOD}]}, packages, TODAY))
         self.assertEqual(sc.check_licenses({"allow": [], "exceptions": [ok]}, packages, TODAY), [])
         self.assertTrue(sc.check_licenses({"exceptions": "x"}, packages, TODAY))
         self.assertTrue(sc.check_licenses({"exceptions": ["x"]}, packages, TODAY))
@@ -157,6 +173,12 @@ class NewDependencyTest(unittest.TestCase):
     def test_only_truly_new_packages_are_detected(self) -> None:
         self.assertEqual(sc.added_packages(self.DIFF), {"foo-bar", "httpx"})
         self.assertEqual(sc.added_packages(""), set())
+
+    def test_move_between_lockfiles_requires_review(self) -> None:
+        diff = (
+            "diff --git a/dev.txt b/dev.txt\n-requests==2.0\ndiff --git a/run.txt b/run.txt\n+requests==2.0\n"
+        )
+        self.assertEqual(sc.added_packages(diff), {"requests"})
 
     def test_pr_body_must_name_each_new_package(self) -> None:
         added = {"foo-bar", "httpx"}
