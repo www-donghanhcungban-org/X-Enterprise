@@ -38,13 +38,13 @@ Chưa có hạn hợp đồng. Mục tiêu nội bộ là ngày làm việc th�
 
 - [x] `T-106` Nối hàm đã thử vào ReleaseUpdate, kiểm đúng URL, hủy, sai kích thước, hash sai và không tự tải khi tắt. Thử bằng HTTP giả (sau: T-105; files: desktop/XEnterprise/Services/ReleaseUpdate.cs, desktop/XEnterprise.Tests/UpdateTests.cs) — Gate: `.venv/Scripts/python.exe scripts/test_desktop.py`
 - [x] `T-107` Chuẩn hóa tên EXE, ZIP và bản sao tương thích ở đầu ra bản kế tiếp. Kiểm hash hai EXE, AppId, cấu hình và ghi chú nâng cấp bằng tệp giả. Giữ đường dựng 0.6.0 (sau: T-106; files: installer/, scripts/build-installer.py, tests/test_release.py, tests/test_release_assets.py, README.md, desktop/README.md, docs/ops/RUNBOOK.md) — Gate: `.venv/Scripts/python.exe -m unittest tests.test_release_assets tests.test_release tests.test_docs`
-- [ ] `T-108` Kiểm khung, hệ, sheet, đơn vị và chiều cao trước ghép mẫu. Phân biệt ô trống, 0, công thức chưa kiểm và nhiều sheet. Không đổi cách đọc hồ sơ cũ ngoài luồng mới (sau: T-104; files: tools/mep_sample.py, tools/test_mep_sample.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_sample.py`
+- [x] `T-108` Kiểm khung, hệ, sheet, đơn vị và chiều cao trước ghép mẫu. Phân biệt ô trống, 0, công thức chưa kiểm và nhiều sheet. Không đổi cách đọc hồ sơ cũ ngoài luồng mới (sau: T-104; files: tools/mep_sample.py, tools/test_mep_sample.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_sample.py`
 
 ### Lát 3 — Đối soát có thể kiểm lại
 
-- [ ] `T-109` Dùng lại bộ ghép đơn trên dữ liệu hợp lệ. Phân loại M1–M3, trả hết ứng viên khi mơ hồ, kiểm không đếm hai lần và không ghép khác chiều cao (sau: T-108; files: tools/mep_compare.py, tools/test_mep_compare.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_compare.py`
-- [ ] `T-110` Gắn hash nguồn, phiên bản quy tắc và vị trí cho từng dòng. Thay tệp cùng tên sau xem trước phải làm kết quả cũ mất hiệu lực theo M4 (sau: T-109; files: tools/mep_compare.py, tools/test_mep_compare.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_compare.py`
-- [ ] `T-111` Thêm lệnh chạy mẫu cục bộ và xuất bảng JSON mới, so với đáp án M1, kiểm hủy trước ghi, chạy lại và không đè tệp. Kiểm cả các bài MEP cũ (sau: T-110; files: tools/mep_demo.py, tools/test_mep_demo.py, docs/plans/demo-mep.md) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p "test_mep*.py"`
+- [x] `T-109` Dùng lại bộ ghép đơn trên dữ liệu hợp lệ. Phân loại M1–M3, trả hết ứng viên khi mơ hồ, kiểm không đếm hai lần và không ghép khác chiều cao (sau: T-108; files: tools/mep_compare.py, tools/test_mep_compare.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_compare.py`
+- [x] `T-110` Gắn hash nguồn, phiên bản quy tắc và vị trí cho từng dòng. Thay tệp cùng tên sau xem trước phải làm kết quả cũ mất hiệu lực theo M4 (sau: T-109; files: tools/mep_compare.py, tools/test_mep_compare.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_compare.py`
+- [x] `T-111` Thêm lệnh chạy mẫu cục bộ và xuất bảng JSON mới, so với đáp án M1, kiểm hủy trước ghi, chạy lại và không đè tệp. Kiểm cả các bài MEP cũ (sau: T-110; files: tools/mep_demo.py, tools/test_mep_demo.py, docs/plans/demo-mep.md) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p "test_mep*.py"`
 
 ### Lát 4 — Bằng chứng và bàn giao
 
