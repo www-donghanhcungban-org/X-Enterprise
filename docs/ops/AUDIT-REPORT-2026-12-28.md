@@ -2,6 +2,12 @@
 
 ## Đối chiếu ngày 29/12/2026
 
+Sau [PR #174](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/174), mã ứng dụng tại `f9e75f6` trùng bản đã chạy 1.093 bài desktop trên Windows, bỏ qua 22. Có 186 bài Launch và 65 bài Studio đạt. Kiểm lại hai cửa sổ trên cùng mã ứng dụng với [bài thử riêng](https://github.com/www-donghanhcungban-org/X-Enterprise/blob/32980d8/docs/bang-chung/integrity/2026-12-29-windows.md) cho đúng các SHA-256 đã lưu. Đã rà lại đường hoàn tác cả lô và đọc cấu hình X-Launch. Cấu hình sai kiểu bị từ chối trước khi thay tệp hoặc bản sao.
+
+Studio đã qua các ca xung đột, hủy và phục hồi của PR #170. Thử trên thư mục tạm Windows có dấu, từ chối tạo tệp và thư mục con bằng ACL, xác nhận tạo thư mục con bị từ chối. Lệnh xuất dừng khi không tạo được vùng tạm. SHA-256 của phim cũ, hồ sơ JSON và tệp riêng không đổi. Chỉ thay ACL của thư mục thử và khôi phục ngay sau kiểm tra.
+
+Chạy `.venv/Scripts/python.exe -m docs.bang-chung.integrity.studio_race` từ gốc repo. Cả 10 lượt với hai tiến trình cùng xuất vào đích mới đều có đúng một lượt thành công. Phim, phụ đề và mã băm trong hồ sơ khớp cùng lượt, tệp riêng nguyên vẹn. Bài dùng dữ liệu giả và đồng bộ ngay trước khi đặt tệp, không gọi FFmpeg. Chưa kiểm mất điện. [Sổ hiện tại](AUDIT-STATUS.md) còn AUD-CODE-018 cần thử Idle trên bản sao DWG.
+
 Tại `a8547d4`, nguồn và bài kiểm tra của nhánh tài liệu trùng với main. [PR #171](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/171) sửa AUD-XFEAT-013. Đã rà lại điều kiện cập nhật trong `record_job` và chạy cả ca trùng mã giữa ứng dụng, khác tác nhân, khác pha, phản hồi sai mã và đối soát lặp. Kết quả Windows đạt 106 bài và doctest trả 0.
 
 ```powershell
@@ -9,7 +15,7 @@ Tại `a8547d4`, nguồn và bài kiểm tra của nhánh tài liệu trùng v�
 .venv/Scripts/python.exe -B -m doctest docs/bang-chung/2026-12-28-toan-ven.md
 ```
 
-[Sổ hiện tại](AUDIT-STATUS.md) còn năm lỗi đỏ và hai lỗi cam. Bảng dưới lưu số liệu lần rà đầu. PR #173 đã gộp, còn cần kiểm Idle khi AutoCAD bận trên bản sao DWG. Hai cửa sổ Windows đã được thử riêng trên nhánh `test/integrity-windows` tại `32980d8` với bộ dựng phim giả. Chưa dùng kết quả nhánh đó để đóng các lỗi trên main.
+Bảng dưới lưu số liệu lần rà đầu.
 
 ## Rà toàn dự án sau PR #168 tại `1a59cb0`
 
