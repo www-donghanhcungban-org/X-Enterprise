@@ -106,6 +106,7 @@ public sealed partial class ProjectBook(string folder)
             var root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
             root = root?["config"] as JsonObject ?? root;
             if (root?["projects"] is not JsonArray list || root["version"]?.GetValue<int>() != 1) throw new FormatException();
+            ValidateSettings(root);
             if (list.Count == 0) throw new LaunchProblem("Danh sách trong tệp đang trống.");
             if (list.Count > MostProjects) throw new LaunchProblem("Chưa nhập gì. Tệp có " + list.Count + " dự án, danh sách chỉ chứa được " + MostProjects + ".");
             incoming = [.. list.Select(Incoming)];
@@ -119,6 +120,7 @@ public sealed partial class ProjectBook(string folder)
 
         List<string> added = [];
         List<JsonNode> replaced = [];
+        Dictionary<string, JsonNode> imported = [];
         Change(projects =>
         {
             foreach (var (project, entry) in incoming)
@@ -127,16 +129,21 @@ public sealed partial class ProjectBook(string folder)
                 {
                     projects.Add(entry);
                     added.Add(project.Id);
+                    imported.Add(project.Id, entry.DeepClone());
                 }
                 else if (!Parse(saved).Same(project with { Opened = Parse(saved).Opened }))
                 {
                     replaced.Add(saved.DeepClone());
                     foreach (var (name, value) in Fields(project)) saved[name] = value;
+                    imported.Add(project.Id, saved.DeepClone());
                 }
             }
         });
         return (added.Count, replaced.Count, () => Change(projects =>
         {
+            foreach (var (id, expected) in imported)
+                if (!JsonNode.DeepEquals(Find(projects, id), expected))
+                    throw new LaunchProblem("Một dự án vừa nhập đã bị sửa hoặc xóa ở nơi khác. Chưa hoàn tác dự án nào.");
             foreach (string id in added) if (Find(projects, id) is { } found) projects.Remove(found);
             foreach (var old in replaced) if (Find(projects, Text((JsonObject)old, "id")) is { } found) projects[projects.IndexOf(found)] = old.DeepClone();
         }));
@@ -225,9 +232,21 @@ public sealed partial class ProjectBook(string folder)
 
     // ---- Đọc và ghi tệp ----
 
+    static void ValidateSettings(JsonObject root)
+    {
+        if (!root.TryGetPropertyValue("settings", out var node)) return;
+        if (node is not JsonObject settings) throw new FormatException();
+        foreach (string key in new[] { "terminal", "theme", "defaultProjectPath" })
+            if (settings.TryGetPropertyValue(key, out var text) && text?.GetValueKind() != JsonValueKind.String)
+                throw new FormatException();
+        if (settings.TryGetPropertyValue("keepOpen", out var keep) &&
+            keep?.GetValueKind() is not (JsonValueKind.True or JsonValueKind.False)) throw new FormatException();
+    }
+
     static JsonArray Projects(JsonObject root)
     {
         if (root["projects"] is JsonArray found) return found;
+        if (root.ContainsKey("projects")) throw new FormatException();
         var made = new JsonArray();
         root["projects"] = made;
         return made;
@@ -271,6 +290,16 @@ public sealed partial class ProjectBook(string folder)
             if (file.Length > MostBytes) throw new LaunchProblem(ConfigFile + " vượt quá 2 MB. Tệp được giữ nguyên.");
             var root = JsonNode.Parse(File.ReadAllText(ConfigFile))?.AsObject() ?? throw new JsonException("Tệp trống.");
             if (root["version"]?.GetValue<int>() != 1) throw new JsonException("Phiên bản cấu hình chưa được hỗ trợ.");
+            ValidateSettings(root);
+            HashSet<string> ids = [];
+            foreach (var item in Projects(root))
+            {
+                if (item is not JsonObject project || !ids.Add(Text(project, "id"))) throw new FormatException();
+                if (project.TryGetPropertyValue("commands", out var commands) &&
+                    (commands is not JsonArray list || list.Any(command => command is not JsonObject)))
+                    throw new FormatException();
+                _ = Parse(project);
+            }
             return root;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException || IsBadShape(ex)) { throw Broken(ex); }
