@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
+### Added
+
+- Đối chiếu mẫu FAD với đơn hàng Excel, giữ danh sách ứng viên khi mơ hồ và xuất JSON kèm nguồn từng dòng. Tính năng đang thử nghiệm trên dữ liệu giả.
+
+### Changed
+
+- Trình cập nhật nhận bộ cài X-Enterprise và tên XMCP tương thích, kiểm kích thước và SHA-256 trước khi lưu. Giữ bản 0.6.0 để quay lui.
+
 ## [0.6.0] - 2026-12-28
 
 ### Added
