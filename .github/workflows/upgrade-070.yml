@@ -7,20 +7,33 @@ permissions:
   contents: read
 jobs:
   trial:
-    if: github.repository == 'www-donghanhcungban-org/X-Enterprise'
+    if: github.repository == 'www-donghanhcungban-org/X-Enterprise' && github.actor == 'www-donghanhcungban-org' && github.ref == 'refs/heads/ci/upgrade-070'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 9b7b54638d00227518ef066831c43172a644a692
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: "10.0.x"
       - name: Fetch pinned installers
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v0.5.0 -p XMCP-Setup-0.5.0.exe -O 0.5.0.exe
-          gh release download v0.6.0 -p XMCP-Setup-0.6.0.exe -O 0.6.0.exe
-          gh api repos/www-donghanhcungban-org/X-Enterprise/releases/assets/963667893 -H "Accept: application/octet-stream" > 0.7.0.exe
+          Set-Location $env:RUNNER_TEMP
+          gh release download v0.5.0 -R www-donghanhcungban-org/X-Enterprise -p XMCP-Setup-0.5.0.exe -O 0.5.0.exe
+          gh release download v0.6.0 -R www-donghanhcungban-org/X-Enterprise -p XMCP-Setup-0.6.0.exe -O 0.6.0.exe
+          gh release download v0.6.0 -R www-donghanhcungban-org/X-Enterprise -p XmcpBridge-0.6.0.zip -O bridge.zip
+          gh release download is-6_7_1 -R jrsoftware/issrc -p innosetup-6.7.1.exe -O compiler.exe
       - name: Install, upgrade, open modules and roll back
-        run: python scripts/upgrade_trial.py
+        shell: pwsh
+        run: |
+          Set-Location $env:RUNNER_TEMP
+          python "$env:GITHUB_WORKSPACE/scripts/upgrade_trial.py"

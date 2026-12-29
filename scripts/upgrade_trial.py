@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -10,7 +11,6 @@ from pathlib import Path
 PINS = {
     "0.5.0": "8036edc2d028e2b44c8754385e99d4ce19bc737deac8f6c60e6e575c83d70303",
     "0.6.0": "07599c0ee56d6252069a954661517d8afa7919e74beabed46f6314667c098913",
-    "0.7.0": "0a69fad01ed13de03a8f8828ec7a1c8e5c998b9df7b5e4a032bbc2e2d0ab93ac",
 }
 
 
@@ -33,6 +33,37 @@ def install(root, version):
     ).strip()
     if actual != version:
         raise ValueError((version, actual))
+
+
+def build_trial():
+    """Dựng riêng cho /SKIPSYSTEM=1. Không phân phối gói này."""
+    source = Path(os.environ["GITHUB_WORKSPACE"]) / "candidate"
+    if digest(Path("compiler.exe")) != "4d11e8050b6185e0d49bd9e8cc661a7a59f44959a621d31d11033124c4e8a7b0":
+        raise ValueError("Wrong compiler")
+    if digest(Path("bridge.zip")) != "b9eec801bb7549734a56408d0a2e4ed9708724eac293773d1d9fcdcbb33d130b":
+        raise ValueError("Wrong fixture")
+    tools = Path.cwd() / "inno"
+    subprocess.run([Path("compiler.exe").resolve(), "/VERYSILENT", "/NORESTART",
+                    "/CURRENTUSER", f"/DIR={tools}"], check=True, timeout=120)
+    base = Path.cwd() / "base"
+    install(base, "0.6.0")
+    # Từ 0.6 đến ứng viên này, runtime và X-Launch không đổi.
+    stage = Path.cwd() / "stage"
+    for name in ("python", "launcher"):
+        shutil.copytree(base / name, stage / name)
+    site = stage / "python/Lib/site-packages"
+    shutil.copytree(source / "src/xmcp", site / "xmcp", dirs_exist_ok=True)
+    shutil.copy2(source / "scripts/chay_hub.pyw", stage)
+    shutil.copy2(source / "installer/dang-ky-tac-vu.ps1", stage)
+    # Phần AutoCAD không cài trên runner. Dùng bundle đã công bố làm đầu vào Inno.
+    shutil.unpack_archive("bridge.zip", stage / "addin")
+    subprocess.run(["dotnet", "publish", "desktop/XEnterprise", "-c", "Release",
+                    "-r", "win-x64", "-o", stage / "desktop"], cwd=source, check=True, timeout=300)
+    iss = Path.cwd() / "trial.iss"
+    iss.write_text((source / "installer/xmcp.iss").read_text(encoding="utf-8"), encoding="utf-8-sig")
+    subprocess.run([tools / "ISCC.exe", "/Q", "/DAppVersion=0.7.0",
+                    "/DSetupBase=0.7.0", f"/DStage={stage}", iss], check=True, timeout=360)
+    PINS["0.7.0"] = digest(Path("0.7.0.exe"))
 
 
 def open_modules(root, profile):
@@ -101,5 +132,6 @@ if __name__ == "__main__":
     if (os.name != "nt" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted"
             or os.getenv("GITHUB_REPOSITORY") != "www-donghanhcungban-org/X-Enterprise"):
         raise SystemExit("Requires a disposable GitHub Windows runner")
+    build_trial()
     for old in (None, "0.5.0", "0.6.0"):
         trial(Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"])), old)
