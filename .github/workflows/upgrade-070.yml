@@ -1,0 +1,26 @@
+name: Windows upgrade 0.7.0
+on:
+  push:
+    branches: [ci/upgrade-070]
+    paths: [.github/workflows/upgrade-070.yml, scripts/upgrade_trial.py]
+permissions:
+  contents: read
+jobs:
+  trial:
+    if: github.repository == 'www-donghanhcungban-org/X-Enterprise'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch pinned installers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.5.0 -p XMCP-Setup-0.5.0.exe -O 0.5.0.exe
+          gh release download v0.6.0 -p XMCP-Setup-0.6.0.exe -O 0.6.0.exe
+          gh api repos/www-donghanhcungban-org/X-Enterprise/releases/assets/963667893 -H "Accept: application/octet-stream" > 0.7.0.exe
+      - name: Install, upgrade, open modules and roll back
+        run: python scripts/upgrade_trial.py
