@@ -1,0 +1,136 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace XEnterprise.Mep.AutoCAD.Core
+{
+    /// <summary>
+    /// Cài đặt chung, lưu ở %APPDATA%\X-Enterprise\MEP\settings.txt (dạng khoa=giatri, số dùng dấu chấm).
+    /// Quy ước: bản vẽ vẽ theo tỷ lệ 1:1 thật; ký hiệu và chữ vẽ theo mm trên giấy rồi nhân tỷ lệ.
+    /// </summary>
+    public static class Settings
+    {
+        static Dictionary<string, string> _map;
+
+        static string FilePath => Path.Combine(Env.DataDir, "settings.txt");
+
+        static Dictionary<string, string> Map
+        {
+            get
+            {
+                if (_map == null) Load();
+                return _map;
+            }
+        }
+
+        static void Load()
+        {
+            _map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!File.Exists(FilePath)) return;
+                foreach (var line in File.ReadAllLines(FilePath, Encoding.UTF8))
+                {
+                    int i = line.IndexOf('=');
+                    if (i > 0) _map[line.Substring(0, i).Trim()] = line.Substring(i + 1);
+                }
+            }
+            catch (Exception ex) { Log.Error("Settings.Load", ex); }
+        }
+
+        static void Save()
+        {
+            try
+            {
+                File.WriteAllLines(FilePath, Map.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(kv => kv.Key + "=" + kv.Value), new UTF8Encoding(false));
+            }
+            catch (Exception ex) { Log.Error("Settings.Save", ex); }
+        }
+
+        public static string Get(string key, string def)
+        {
+            string v;
+            return Map.TryGetValue(key, out v) ? v : def;
+        }
+
+        public static double GetDouble(string key, double def)
+        {
+            string v; double d;
+            return Map.TryGetValue(key, out v) && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? d : def;
+        }
+
+        public static int GetInt(string key, int def)
+        {
+            string v; int d;
+            return Map.TryGetValue(key, out v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out d) ? d : def;
+        }
+
+        public static bool GetBool(string key, bool def)
+        {
+            string v;
+            if (!Map.TryGetValue(key, out v)) return def;
+            return v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static readonly object Sync = new object();
+
+        public static void Set(string key, object value)
+        {
+            string s = value is bool b ? (b ? "1" : "0") : Convert.ToString(value, CultureInfo.InvariantCulture);
+            lock (Sync)
+            {
+                // đọc lại file trước khi ghi: 2 phiên AutoCAD cùng mở không xoá giá trị đã nhớ của nhau
+                Load();
+                _map[key] = s ?? "";
+                Save();
+            }
+        }
+
+        // ------------------------------------------------------------------ cài đặt chung
+
+        /// <summary>Mẫu số tỷ lệ bản vẽ (100 = 1/100). Ký hiệu, chữ được nhân hệ số này.</summary>
+        public static double Scale
+        {
+            get { var s = GetDouble("TyLe", 100); return s > 0 ? s : 100; }
+            set { Set("TyLe", value); }
+        }
+
+        /// <summary>Chiều cao chữ trên giấy (mm).</summary>
+        public static double TextPaperHeight
+        {
+            get { var h = GetDouble("CaoChu", 2.5); return h > 0 ? h : 2.5; }
+            set { Set("CaoChu", value); }
+        }
+
+        /// <summary>Đơn vị bản vẽ: "mm" (mặc định), "cm" hoặc "m".</summary>
+        public static string Unit
+        {
+            get { var u = Get("DonVi", "mm"); return u == "m" || u == "cm" ? u : "mm"; }
+            set { Set("DonVi", value); }
+        }
+
+        /// <summary>1 đơn vị bản vẽ = ? mét.</summary>
+        public static double UnitToMeter => Unit == "m" ? 1.0 : Unit == "cm" ? 0.01 : 0.001;
+
+        /// <summary>1 mm thật = ? đơn vị bản vẽ.</summary>
+        public static double MmToUnit => 0.001 / UnitToMeter;
+
+        /// <summary>Đổi kích thước thật (mm) sang đơn vị bản vẽ. VD ống gió rộng 500 mm.</summary>
+        public static double Mm(double mm) => mm * MmToUnit;
+
+        /// <summary>Đổi chiều dài bản vẽ sang mét (để tính khối lượng).</summary>
+        public static double ToMeter(double drawingLength) => drawingLength * UnitToMeter;
+
+        /// <summary>Hệ số chèn block ký hiệu (ký hiệu vẽ theo mm giấy).</summary>
+        public static double SymbolScale => Scale * MmToUnit;
+
+        /// <summary>Chiều cao chữ trong bản vẽ (đơn vị bản vẽ).</summary>
+        public static double TextHeight => TextPaperHeight * Scale * MmToUnit;
+
+        /// <summary>Đổi số đo trên giấy (mm) sang đơn vị bản vẽ theo tỷ lệ hiện tại.</summary>
+        public static double Paper(double paperMm) => paperMm * Scale * MmToUnit;
+    }
+}

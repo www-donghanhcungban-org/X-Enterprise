@@ -1,0 +1,72 @@
+XE_BANKINH · PCCC · Vẽ vòng bán kính bảo vệ
+XE_CAIDAT · CHUNG · Cài đặt (tỷ lệ, cỡ chữ, đơn vị)...
+XE_CAODO · CTN · Ghi cao độ ống thoát theo độ dốc
+XE_CAPNHATSTT · CHUNG · Cập nhật STT + xuất bảng
+XE_CHEPCHU · CHUNG · Chép nội dung chữ
+XE_CHEPXOAY · CHUNG · Chép + xoay
+XE_CHONLOC · CHUNG · Chọn lọc nhanh
+XE_CHONOG · DHKK · Tính chọn kích thước ống gió
+XE_CHONONG · CTN · Tính chọn đường kính ống cấp
+XE_CHUYENLAYER · CHUNG · Chuyển sang layer chuẩn XE
+XE_CONGSO · CHUNG · Cộng số trong chữ
+XE_DANHSO · CHUNG · Đánh số tự tăng
+XE_DAUHO · CHUNG · Tìm đầu ống hở
+XE_DEMBLOCK · CHUNG · Thống kê block theo tên
+XE_DIDAY · DIEN · Đi dây nối thiết bị
+XE_DMBV · CHUNG · Danh mục bản vẽ
+XE_DOIBLOCK · CHUNG · Đổi block
+XE_DOIGIUA · CHUNG · Dời theo trung điểm
+XE_DOIXOAY · CHUNG · Dời + xoay
+XE_DTONG · DHKK · Tính diện tích tôn ống gió
+XE_GHIDAI · CHUNG · Ghi chiều dài lên đoạn
+XE_GHIDNCC · PCCC · Ghi DN ống chữa cháy
+XE_GHIMACH · DIEN · Ghi ký hiệu mạch
+XE_GHIOG · DHKK · Ghi kích thước ống gió
+XE_GHIONG · CTN · Ghi chú ống
+XE_GIAODIEN · CHUNG · Chọn giao diện: Ribbon / Menubar
+XE_GOMENU · CHUNG · Ẩn menu trong phiên hiện tại
+XE_HUONGDAN · CHUNG · Hướng dẫn sử dụng
+XE_INTUDONG · CHUNG · In tự động theo khung tên
+XE_KLNHAN · CHUNG · Bóc chiều dài theo nhãn kích thước
+XE_KLVUNG · CHUNG · Khối lượng theo phòng / khu
+XE_KYHIEUCTN · CTN · Chèn ký hiệu CTN
+XE_KYHIEUDIEN · DIEN · Chèn ký hiệu điện
+XE_MANGCAP · DIEN · Vẽ máng / thang cáp
+XE_MIENGGIO · DHKK · Đặt miệng gió
+XE_NAPMENU · CHUNG · Nạp lại giao diện X-MEP
+XE_NOIPLINE · CHUNG · Line → Pline + đổi layer
+XE_NUOCNGUNG · DHKK · Vẽ ống nước ngưng
+XE_OGCN · DHKK · Vẽ ống gió chữ nhật
+XE_OGTRON · DHKK · Vẽ ống gió tròn
+XE_ONGCC · PCCC · Vẽ ống chữa cháy
+XE_ONGCTN · CTN · Vẽ ống cấp thoát nước
+XE_ONGDONG · DHKK · Vẽ ống đồng gas (cặp lỏng/hơi)
+XE_ONGDUNG · CTN · Ký hiệu ống đứng
+XE_RAIBAOCHAY · PCCC · Rải đầu báo cháy
+XE_RAIDEN · DIEN · Rải đèn trong vùng
+XE_RAISPK · PCCC · Rải đầu phun sprinkler
+XE_STT · CHUNG · Đánh STT + dim tuyến ống
+XE_STTKIEM · CHUNG · Kiểm STT trùng / thiếu
+XE_TAB · CHUNG · Mở tab X-MEP trên ribbon
+XE_TAOLAYER · CHUNG · Tạo bộ layer chuẩn XE
+XE_THAYCHU · CHUNG · Thay chữ hàng loạt
+XE_THIETBIPCCC · PCCC · Chèn thiết bị PCCC
+XE_THONGTIN · CHUNG · Thông tin X-MEP
+XE_THUVIEN · CHUNG · Thư viện block của tôi
+XE_TIMBLOCK · CHUNG · Tìm block
+XE_TIMCHU · CHUNG · Tìm chữ
+XE_TINHDONG · DIEN · Tính dòng điện và chọn CB
+XE_TINHSPK · PCCC · Tính lưu lượng đầu phun
+XE_TKDIEN · DIEN · Thống kê thiết bị điện
+XE_TKDIM · CHUNG · Thống kê dim
+XE_TKMG · DHKK · Thống kê miệng gió
+XE_TKONGCTN · CTN · Thống kê chiều dài ống CTN
+XE_TKPCCC · PCCC · Thống kê thiết bị PCCC
+XE_TKTBCTN · CTN · Thống kê thiết bị CTN
+XE_TONGDAI · CHUNG · Tổng chiều dài theo layer
+XE_TONGDT · CHUNG · Tổng diện tích theo layer
+XE_TRUNG · CHUNG · Tìm trùng / chồng
+XE_XOADAU · CHUNG · Xoá dấu kiểm
+XE_XUATKL · CHUNG · Xuất khối lượng sang Excel
+XE_XUATTEXT · CHUNG · Xuất chữ ra Excel
+XE_ZOOMBANG · CHUNG · Zoom từ bảng thống kê

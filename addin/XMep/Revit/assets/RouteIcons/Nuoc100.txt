@@ -1,0 +1,44 @@
+1|Đặt độ dốc||||Cài đặt độ dốc cho hệ thống Plumbing
+2|Nối 2 cút 45°||||Kết nối 2 ống Pipe bằng 2 phụ kiện Elbow 45 độ
+3|2×45° → 90°||||Chuyển đổi từ 2 phụ kiện Elbow 45 độ về 1 phụ kiện Elbow 90 độ
+4|90° → 2×45°||||Chuyển đổi từ 1 phụ kiện Elbow 90 độ về 2 phụ kiện Elbow 45 độ
+5|Nối 2 ống||||Kết nối 2 ống Pipe bằng phụ kiện Siphon
+6|Từ cút 90°||||Chuyển đổi từ 1 phụ kiện Elbow 90 độ về 1 phụ kiện Siphon
+7|Từ 2 cút 45°||||Chuyển đổi từ 2 phụ kiện Elbow 45 độ về 1 phụ kiện Siphon
+8|Xi phông 45°||||Tạo phụ kiện Siphon từ ống đứng kết nối ống nhánh dạng 45 độ
+9|Xi phông 90°||||Tạo phụ kiện Siphon từ ống đứng kết nối ống nhánh dạng 90 độ
+10|Xi phông 180°||||Tạo phụ kiện Siphon từ ống đứng kết nối ống nhánh dạng 180 độ
+11|T + 90°||||Tạo thông hơi cho ống nhánh bằng 1 Tee và 1 Elbow 90 độ
+12|T + 2×90°||||Tạo thông hơi cho ống nhánh bằng 1 Tee và 2 Elbow 90 độ
+13|T + 90° + 45°||||Tạo thông hơi cho ống nhánh bằng 1 Tee, 1 Elbow 90 độ và 1 Elbow 45 độ
+14|Hai tê||||Tạo thông hơi cho ống nhánh bằng 2 Tee
+15|2T + 90°||||Tạo thông hơi cho ống nhánh bằng 2 Tee và 1 Elbow 90 độ
+16|2T + 45°||||Tạo thông hơi cho ống nhánh bằng 2 Tee và 1 Elbow 45 độ
+17|Giữa trục||||Tạo thông hơi giữa ống trục
+18|Đỉnh trục||||Tạo thông hơi đỉnh ống trục
+19|Y + 1 cút · L1||||Kết nối ống nhánh thoát nước với ống chính bằng 1 Y và 1 Elbow 45 độ loại 1
+20|Y + 1 cút · L2||||Kết nối ống nhánh thoát nước với ống chính bằng 1 Y và 1 Elbow 45 độ loại 2
+21|Y + 2 cút · L1||||Kết nối ống nhánh thoát nước với ống chính bằng 1 Y và 2 Elbow 45 độ loại 1
+22|Y + 2 cút · L2||||Kết nối ống nhánh thoát nước với ống chính bằng 1 Y và 2 Elbow 45 độ loại 2
+23|Y + 3 cút · L1||||Kết nối ống nhánh thoát nước với ống chính bằng 1 Y và 3 Elbow 45 độ loại 1
+24|Y + 3 cút · L2||||Kết nối ống nhánh thoát nước với ống chính bằng 1 Y và 3 Elbow 45 độ loại 2
+25|Thiết bị 45°||||Kết nối ống nhánh thoát nước với thiết bị vệ sinh dạng 45 độ
+26|Thiết bị 90°||||Kết nối ống nhánh thoát nước với thiết bị vệ sinh dạng 90 độ
+27|Thiết bị 180°||||Kết nối ống nhánh thoát nước với thiết bị vệ sinh dạng 180 độ
+28|Thoát sàn 45°||||Kết nối ống nhánh thoát nước với thoát sàn dạng 45 độ
+29|Thoát sàn 90°||||Kết nối ống nhánh thoát nước với thoát sàn dạng 90 độ
+30|Thoát sàn 180°||||Kết nối ống nhánh thoát nước với thoát sàn dạng 180 độ
+31|Nhánh trục L1||||Kết nối ống nhánh thoát nước với ống trục đứng loại 1
+32|Nhánh trục L2||||Kết nối ống nhánh thoát nước với ống trục đứng loại 2
+33|Trục gom 45°||||Kết nối ống trục đứng thoát nước với ống gom chính dạng 45 độ
+34|Trục gom 90°||||Kết nối ống trục đứng thoát nước với ống gom chính dạng 90 độ
+35|Trục gom 180°||||Kết nối ống trục đứng thoát nước với ống gom chính dạng 180 độ
+36|Cửa thăm nhánh||||Tạo thông tắc ống nhánh thoát nước
+37|Cửa thăm trục||||Tạo thông tắc ống trục thoát nước
+38|Giảm tốc trục||||Tạo chi tiết giảm tốc ống trục thoát nước
+39|Thông hơi ngưng||||Thông hơi nước ngưng
+40|Bẫy vòng lên||||Bẫy loại 1
+41|Xả phía máy||||Bẫy loại 2
+42|Xả phía ra||||Bẫy loại 3
+43|Căn tim và nối||||Align Branch LT
+44|Cài bẫy ngưng||||Setting Plumbing

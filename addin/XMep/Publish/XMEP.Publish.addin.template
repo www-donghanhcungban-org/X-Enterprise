@@ -1,0 +1,10 @@
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>X-MEP Publish</Name>
+    <Assembly>XMEP.Issue.R79.2024.dll</Assembly>
+    <AddInId>1c94ad4a-8738-462d-b567-498329686752</AddInId>
+    <FullClassName>XMEP.Issue.App</FullClassName>
+    <VendorId>XMEP</VendorId>
+    <VendorDescription>X-Enterprise</VendorDescription>
+  </AddIn>
+</RevitAddIns>

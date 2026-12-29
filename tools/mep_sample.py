@@ -99,7 +99,8 @@ def sample():
             for handle, length in (("H1", 1000), ("H2", 1200))
         ]
         snapshot = dict(version=1, scope=scope, tolerance=5, parts=parts)
-        cad.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
+        # M1 đã lưu SHA-256 của bản Windows. Cùng mẫu phải cho cùng byte trên cả WSL.
+        cad.write_text(json.dumps(snapshot, indent=2), encoding="utf-8", newline="\r\n")
         book = Workbook()
         try:
             sheet = book.active

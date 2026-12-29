@@ -24,6 +24,7 @@ from .store import Store
 INSTRUCTIONS = (
     "Đọc/sửa bản vẽ-mô hình đang mở trong AutoCAD hoặc Revit qua bridge Dhcb-Tools. "
     "Đọc: cad_status, cad_catalog, cad_query (limit bắt buộc), cad_block_catalog (kho block MEP). "
+    "Tra danh mục X-MEP cục bộ qua cad_catalog(app=autocad, search=xmep:), thêm từ khóa sau dấu hai chấm. "
     "Ghi (cần quyền cad_write): cad_preview → người dùng duyệt → cad_commit; không bao giờ ghi khi chưa xem trước."
 )
 App = Literal["autocad", "revit", "dxf"]
@@ -91,6 +92,8 @@ def build_cad_server(
         who(ctx)
 
         def build() -> str:
+            if app == "autocad" and search and search.casefold().startswith("xmep:"):
+                return cad_tools.mep_catalog(search[5:], limit, max_chars)
             read, write = factory(app), write_factory(app)
             text = cad_tools.catalog(read, search=search, limit=limit, max_chars=max_chars)
             if repr(write) != repr(read):  # lệnh ghi nằm ở bridge khác bridge đọc: gộp để AI thấy cả hai

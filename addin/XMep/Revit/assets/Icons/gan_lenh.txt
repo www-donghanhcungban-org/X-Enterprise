@@ -1,0 +1,17 @@
+# GẮN ICON CHO LỆNH X-MEP — mỗi dòng:  <tên lớp lệnh> = <tên icon trong gói>   (không đuôi, không cỡ)
+# Đổi icon: sửa dòng rồi build lại (không sửa mã). Tên icon: Icons\DANH_SACH_ICON.txt (tools\nhan-icon.ps1 tạo từ gói phiên vẽ icon).
+# Lệnh không có dòng / icon chưa có trong gói → nút dùng icon chữ (vd KQ, NK) — không bao giờ mất nút.
+
+# Đổi kiểu ống gió = đổi KIỂU NỐI C / TDC / V theo cạnh lớn → icon nối bích TDC
+XMEP.Revit.Lenh.DoiKieuOng = hvac_noi_tdc
+# (bảng kiểu nối nằm ngay trong hộp thoại Đổi kiểu ống gió — không còn nút / cửa sổ riêng, anh 21/11)
+
+# Đặt giá đỡ ống gió (panel Giá đỡ) → icon giá V: ống ngồi trên thanh V, 2 ty ren lên sàn (vẽ 22/11, ICON_REVIT\v3\icons_gd)
+XMEP.Revit.Lenh.DatGiaDo = hvac_gia_do
+
+# Icon hệ thống (anh duyệt 21/11, gói GOI_GIAO_ICON_REVIT_2111 png\he_thong) — thay icon chữ KQ / NK
+XMEP.Revit.Lenh.KetQuaLanTruoc = he_ket_qua
+XMEP.Revit.Lenh.MoNhatKy = he_nhat_ky
+
+# Bốc KL ống gió (panel Khối lượng, 23/11) → icon ống gió → bảng tính Excel (hvac_kl_excel, đã nhúng đủ 5 cỡ)
+XMEP.Revit.Lenh.BocKLOngGio = hvac_kl_excel

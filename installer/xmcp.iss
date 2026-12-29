@@ -41,6 +41,9 @@ AllowCancelDuringInstall=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
+#ifdef WithRevit
+Source: "{#Stage}\revit\*"; DestDir: "{userappdata}\Autodesk\Revit\Addins\2024"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: TouchSystem
+#endif
 Source: "{#Stage}\desktop\*"; DestDir: "{app}\desktop"; Flags: ignoreversion
 ; Tệp nhỏ mở trang X-Launch của ứng dụng, vì lối tắt đã tạo và đã ghim còn trỏ tới đây.
 Source: "{#Stage}\launcher\*"; DestDir: "{app}\launcher"; Flags: ignoreversion
