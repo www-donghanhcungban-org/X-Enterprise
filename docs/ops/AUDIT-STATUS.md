@@ -1,6 +1,6 @@
 # AUDIT-STATUS — X-Enterprise
 
-> Cập nhật ngày 2026-12-28 · [Rà toàn dự án](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md)
+> Cập nhật ngày 2026-12-29 · [Rà toàn dự án](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md)
 
 ## Nhóm
 
@@ -31,7 +31,7 @@
 | AUD-DATA-020 | 🟠 | mở | Lỗi thay phim để lại phụ đề và hồ sơ khác phiên bản | đo được: voice.py:659–664, PermissionError ở lần thay cuối để lại phim cũ với phụ đề mới | `python -m unittest launcher.test_voice` | T-116, doctest 020 |
 | AUD-DATA-021 | 🔴 | mở | Hoàn tác nhập X-Launch làm mất thay đổi ở cửa sổ khác | suy luận: ProjectBook.cs:138–142, sửa ở cửa sổ khác rồi hoàn tác theo id | `python scripts/test_desktop.py` | T-117, cần thử Windows |
 | AUD-DATA-022 | 🟠 | mở | Đổi tùy chọn ghi đè danh sách dự án sai kiểu | suy luận: ProjectBook.cs:228–233,290–306, trường projects kiểu object bị thay bằng mảng rỗng khi Save | `python scripts/test_desktop.py` | T-117, cần thử Windows |
-| AUD-XFEAT-013 | 🟠 | mở | Đối soát job cập nhật nhầm dòng của ứng dụng khác | đo được: cad_write.py:327–328, cùng agent và job-9, trả lời Revit làm AutoCAD cũng thành công | `python -m unittest tests.test_cad_job` | T-118, doctest 013 |
+| AUD-XFEAT-013 | 🟠 | đã sửa | Đối soát job cập nhật nhầm dòng của ứng dụng khác | đo được: test_same_job_across_apps kiểm hai lượt với job-9, chỉ đúng dòng Revit được chốt và một sự kiện được ghi | `python -m unittest tests.test_cad_job` | T-118, PR #171 tại dc9da64, kiểm lại trên a8547d4 và doctest 013 |
 | AUD-DATA-015 | 🔴 | đã sửa | Studio chọn trùng đầu ra khi hai lượt chạy cùng lúc | đo được: hai bài MP3 và MP4 thất bại trước sửa rồi đạt, mô phỏng ghi đè trên Windows | `python scripts/test_desktop.py` | D-054, PR #166, giữ tên đến khi kết thúc công việc |
 | AUD-DATA-016 | 🔴 | đã sửa | Bản nháp cũ ghi đè cảnh vừa sửa ở cửa sổ khác | đo được: bài kiểm mất cảnh thất bại trước sửa rồi đạt khi kiểm cả lưu bản sao và sửa tiếp | `python scripts/test_desktop.py` | D-054, PR #166, kiểm phiên bản trước khi ghi |
 | AUD-SEC-012 | 🟠 | đã sửa | Tiến trình xuất phim nhận biến chứa khóa | đo được: tiến trình thử trước sửa nhận năm biến giả, sau sửa không nhận | `python -m unittest launcher.test_bloodshot` | D-054, PR #166, xác minh lại trên Linux và Windows |

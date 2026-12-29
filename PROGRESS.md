@@ -2,11 +2,11 @@
 
 ## Đang làm
 
-- Ngày 28/12, [#171](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/171) còn mở. `python .xtemplates/scripts/xt.py merge-check --pr 171` trả MERGE sau 21,43 giây, trong khi hook chỉ có 15 giây ([FB-018](docs/xtemplates-feedback/FB-018.md)). Giữ thứ tự PR theo D-057. G7 tại `14854e5` đạt 58 kiểm tra Blueprint nhưng vẫn NO-GO.
+- Ngày 29/12, main tại `a8547d4` đã gộp #171 (sổ CAD), #172 (L4) và #173 (Idle). Còn [FB-018](docs/xtemplates-feedback/FB-018.md) về thời gian kiểm lệnh gộp. Chưa ký lại G7.
 - D-056 · Các nhánh chưa gộp. T-105 `feat/release-asset` tại `6cf31d2` đạt 8 bài chọn bộ cài. T-106 `feat/update-download` tại `dc77ba2` đạt 12 bài HTTP giả, chạy lại desktop đạt 1.096 bài, bỏ qua 22. T-108 `feat/mep-validate` tại `a234dc1` dựa trên mẫu `521f2e0`, đạt 6 bài `test_mep_sample.py`. Kiểm riêng các nhánh, chưa nghiệm thu trên main.
 - Lần chạy desktop đầu của T-106 phát hiện lỗi đổi tên thư mục khi đang tìm sâu. Trên `fix/files-rename-search`, bài `Late_search_results_cannot_restore_the_old_folder_name` giữ kết quả cũ đến khi tên đã đổi trên đĩa. Bài này thất bại trước sửa, đạt sau sửa. Chạy riêng `Found_files_follow_the_new_name_of_their_folder` từ 5/10 lên 10/10 lượt đạt.
 
-- D-057 · [Kế hoạch thực hiện](docs/plans/2026-12-28-ke-hoach-thuc-hien.md) sau [rà toàn dự án tại 1a59cb0](docs/ops/AUDIT-REPORT-2026-12-28.md). Tám phát hiện còn mở, gồm năm lỗi chặn phát hành. [T-114 đến T-118](docs/autopilot/PLAN-harden-integrity.md) đã có bản sửa trên các nhánh và [kết quả kiểm tự động trên Windows](docs/bang-chung/2026-12-28-toan-ven.md). T-119 còn phải đối chiếu trên main, hai cửa sổ thật và bản sao DWG.
+- D-057 · [Đối chiếu trên main](docs/ops/AUDIT-REPORT-2026-12-28.md) đã xác nhận T-118. Bảy phát hiện còn mở, gồm năm lỗi đỏ. [T-119](docs/autopilot/PLAN-harden-integrity.md) còn kiểm trên main, thư mục bị từ chối ghi và bản sao DWG. Hai cửa sổ thật đã đạt trên nhánh riêng tại `32980d8`.
 - D-056 · [Lộ trình đến 2.0](docs/plans/2026-12-28-x-enterprise.md) và [T-104 đến T-113](docs/autopilot/PLAN.md) từ [PR #169](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/169). Kiểm đường nâng cấp, trình diễn đối soát mẫu CAD và Excel trước khi mở rộng.
 - [GO 0.6.0](docs/ops/GO-NO-GO-v0.6.0.md) đã ký cho nội dung cũ. Vòng công bố đang bị chặn ở bước tạo tag. Tạm dừng phân phối vì phát hiện mới. Giữ nguyên hồ sơ, hai gói và bản quay lui 0.5.0. Cần kiểm G7 và ký đúng nội dung nếu dựng lại.
 

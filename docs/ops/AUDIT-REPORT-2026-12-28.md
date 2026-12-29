@@ -1,5 +1,16 @@
 # Rà soát X-Enterprise ngày 28/12/2026
 
+## Đối chiếu ngày 29/12/2026
+
+Tại `a8547d4`, nguồn và bài kiểm tra của nhánh tài liệu trùng với main. [PR #171](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/171) sửa AUD-XFEAT-013. Đã rà lại điều kiện cập nhật trong `record_job` và chạy cả ca trùng mã giữa ứng dụng, khác tác nhân, khác pha, phản hồi sai mã và đối soát lặp. Kết quả Windows đạt 106 bài và doctest trả 0.
+
+```powershell
+.venv/Scripts/python.exe -m unittest tests.test_cad_job launcher.test_voice launcher.test_tutorial
+.venv/Scripts/python.exe -B -m doctest docs/bang-chung/2026-12-28-toan-ven.md
+```
+
+[Sổ hiện tại](AUDIT-STATUS.md) còn năm lỗi đỏ và hai lỗi cam. Bảng dưới lưu số liệu lần rà đầu. PR #173 đã gộp, còn cần kiểm Idle khi AutoCAD bận trên bản sao DWG. Hai cửa sổ Windows đã được thử riêng trên nhánh `test/integrity-windows` tại `32980d8` với bộ dựng phim giả. Chưa dùng kết quả nhánh đó để đóng các lỗi trên main.
+
 ## Rà toàn dự án sau PR #168 tại `1a59cb0`
 
 **Đề nghị giữ lại ứng viên 0.6.0.** Năm phát hiện mới có thể làm mất thay đổi hoặc ghi sau khi đã báo chưa chạy. Ba phát hiện khác có thể làm sai trạng thái hoặc kết quả. [D-057](../autopilot/DECISIONS.md) ưu tiên xử lý trước đợt trình diễn MEP. [Hồ sơ GO](GO-NO-GO-v0.6.0.md) ghi quyết định ở thời điểm ký và được giữ nguyên.
