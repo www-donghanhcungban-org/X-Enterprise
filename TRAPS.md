@@ -1,5 +1,31 @@
 # Lỗi môi trường khi kiểm thử
 
+## Windows · Git báo dubious ownership ngày 28/12/2026
+
+Ở bản sao chính `C:/X-Enterprise/X-Enterprise` tại `14854e5`, chủ thư mục là nhóm Administrators. Git trả 128 và `xt.py stage status` không xác minh được lịch sử. Sau khi kiểm đúng đường dẫn và chủ sở hữu, chạy `git -c safe.directory=C:/X-Enterprise/X-Enterprise rev-parse HEAD`. Với lệnh Python gọi Git con, dùng cấu hình tương ứng trong môi trường riêng của tiến trình con. Không đặt ngoại lệ toàn máy hoặc dùng ký tự đại diện.
+
+Để tái hiện từ gốc bản sao này bằng Python, giữ nguyên các mục cấu hình có sẵn và chỉ bổ sung đường dẫn đã kiểm tra.
+
+```python
+import os
+import subprocess
+from pathlib import Path
+
+root = Path("C:/X-Enterprise/X-Enterprise")
+if Path.cwd().resolve() != root or not (root / ".git").is_dir():
+    raise SystemExit("Sai bản sao")
+env = os.environ.copy()
+i = int(env.get("GIT_CONFIG_COUNT", "0"))
+env[f"GIT_CONFIG_KEY_{i}"] = "safe.directory"
+env[f"GIT_CONFIG_VALUE_{i}"] = root.as_posix()
+env["GIT_CONFIG_COUNT"] = str(i + 1)
+subprocess.run(["python", ".xtemplates/scripts/xt.py", "stage", "status"], env=env, check=True)
+```
+
+Kiểm lại được lịch sử và 15 bài `tests.test_baseline` đạt khi chạy trực tiếp. Cổng G7 vẫn cần Git Bash tạo được signal pipe và Python đọc, dọn được `TemporaryDirectory`. Trong phiên giới hạn quyền, cả hai thao tác đều báo WinError 5, kể cả khi chuyển thư mục tạm sang `.build`. WSL báo `E_ACCESSDENIED`. Chạy lại `release-check` trên máy có đủ các điều kiện này trước khi kết luận về bản phát hành.
+
+Khi chạy lại trên Windows có quyền IPC, Git đọc HEAD trực tiếp, Git Bash và thư mục tạm đều hoạt động. `release-check` tại `14854e5` chạy đủ 58 lệnh Blueprint và tất cả đều đạt. Kết quả chung vẫn là NO-GO. Hạn 15 giây của hook kiểm lệnh gộp là lỗi riêng, xem [FB-018](docs/xtemplates-feedback/FB-018.md).
+
 ## WSL giới hạn socket ngày 28/12/2026
 
 `dotnet.exe` và các lệnh trong `.venv/bin` chuyển sang Windows đều gặp `UtilBindVsockAnyPort:309: socket failed 1`. Python Linux chạy được với môi trường riêng, nhưng `tests.test_cad_bridge.ClientTest.test_ports_and_validation` gặp `PermissionError` ngay khi tạo socket cho máy chủ giả. Không thay `.venv` Windows, nới quyền hoặc hạ ngưỡng kiểm thử. Xem [kết quả và phần cần chạy lại](docs/ops/AUDIT-REPORT-2026-12-28.md).
