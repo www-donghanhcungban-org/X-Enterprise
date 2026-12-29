@@ -14,11 +14,11 @@
 | 6 | A11Y | A11y & UX | rút gọn | 1a59cb0 | 2026-12-28 | kiểm AXAML và đối chiếu ContrastTests, SplitTests, LookTests trên CI Windows, chưa thử trực tiếp DPI và trình đọc màn hình |
 | 7 | DEP | Phụ thuộc | rút gọn | cf1a932 | 2026-12-29 | Đối chiếu csproj, pyproject và bản dựng bằng phụ thuộc đã khóa |
 | 8 | CI | CI/CD | rút gọn | cf1a932 | 2026-12-29 | Kiểm job ghi sau G7, còn đổi workflow 0.6 sang ba tệp ở bước công bố |
-| 9 | DOC | Tài liệu | rút gọn | cf1a932 | 2026-12-29 | Kiểm hướng dẫn nâng cấp và đối chiếu ba bản ghi với lượt 52482717988 |
+| 9 | DOC | Tài liệu | rút gọn | 969b70b | 2026-12-29 | Đối chiếu báo cáo #193 với sổ và các lệnh kiểm ADR, runbook, giấy phép trong #194 |
 | 10 | DATA | Dữ liệu | rút gọn | 1a59cb0 | 2026-12-28 | SQLite, phục hồi, tệp Studio và X-Launch |
 | 11 | CFG | Cấu hình & bí mật | rút gọn | 1a59cb0 | 2026-12-28 | cấu hình X-Launch, quyền workflow và phát hành |
 | 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | cf1a932 | 2026-12-29 | Kiểm tên EXE tương thích và khác biệt M1 giữa CAD và đơn |
-| 13 | HAR | Harness & quy trình agent | rút gọn | cf1a932 | 2026-12-29 | doctor --json qua Git Bash đạt, đối chiếu AGENTS và kế hoạch |
+| 13 | HAR | Harness & quy trình agent | rút gọn | 969b70b | 2026-12-29 | #194 thêm 10 lệnh kiểm, giữ tiêu chí và ngưỡng. 68 lệnh đạt trên main, không đổi xt.yaml |
 
 ## Phát hiện
 
