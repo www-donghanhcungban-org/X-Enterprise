@@ -80,13 +80,20 @@ def package_licenses() -> dict[str, set[str]]:
 def check_licenses(policy: dict[str, Any], packages: dict[str, set[str]], today: date) -> list[str]:
     allow = set(policy.get("allow", []))
     problems = _check_entries(policy.get("exceptions", []), "package", today)
-    excepted = {
-        str(e["package"]).lower()
-        for e in policy.get("exceptions", [])
-        if isinstance(e, dict) and "package" in e
-    }
+    excepted: set[tuple[str, str]] = set()
+    entries = policy.get("exceptions", [])
+    if isinstance(entries, list):
+        for entry in entries:
+            if not isinstance(entry, dict) or "package" not in entry:
+                continue
+            license_id = entry.get("license")
+            if not isinstance(license_id, str) or not license_id.strip():
+                problems.append(f"{entry['package']}: thiếu license của ngoại lệ")
+                continue
+            excepted.add((str(entry["package"]).lower(), license_id))
     for name, licenses in sorted(packages.items()):
-        if name in excepted:
+        aliases = {"Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0"}
+        if licenses and all((name, aliases.get(item, item)) in excepted for item in licenses):
             continue
         if not licenses:
             problems.append(f"{name}: không rõ license")

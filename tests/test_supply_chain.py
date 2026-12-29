@@ -61,7 +61,10 @@ class LicenseTest(unittest.TestCase):
             {"package": "c", **GOOD, "expires": "không-phải-ngày"},
         ):
             self.assertTrue(sc.check_licenses({"allow": [], "exceptions": [entry]}, packages, TODAY), entry)
-        ok = {"package": "C", **GOOD}
+        ok = {"package": "C", "license": "GPL-3.0", **GOOD}
+        for changed in (set(), {"GPL-2.0"}, {"GPL-3.0", "GPL-2.0"}):
+            self.assertTrue(sc.check_licenses({"exceptions": [ok]}, {"c": changed}, TODAY))
+        self.assertTrue(sc.check_licenses({"exceptions": [{"package": "C", **GOOD}]}, packages, TODAY))
         self.assertEqual(sc.check_licenses({"allow": [], "exceptions": [ok]}, packages, TODAY), [])
         self.assertTrue(sc.check_licenses({"exceptions": "x"}, packages, TODAY))
         self.assertTrue(sc.check_licenses({"exceptions": ["x"]}, packages, TODAY))

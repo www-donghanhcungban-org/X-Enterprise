@@ -1,4 +1,11 @@
 * text=auto
+# Giữ nguyên LF khi Git trên Windows giải nén các tệp có mã băm trong manifest.
+.claude/agents/** text=auto eol=lf
+.claude/skills/** text=auto eol=lf
+.claude/hooks/** text=auto eol=lf
+.agents/skills/** text=auto eol=lf
+.xtemplates/scripts/** text=auto eol=lf
+.github/** text=auto eol=lf
 *.sh text eol=lf
 *.ps1 text eol=crlf
 *.png binary
