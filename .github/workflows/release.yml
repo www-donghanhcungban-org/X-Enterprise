@@ -7,7 +7,7 @@ on:
         description: Prepare a draft, upload both files manually, then run publish
         type: choice
         required: true
-        options: [prepare, publish]
+        options: [verify, prepare, publish]
 
 permissions:
   contents: read
@@ -19,7 +19,7 @@ env:
 
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main' && github.repository == 'www-donghanhcungban-org/X-Enterprise'
+    if: github.repository == 'www-donghanhcungban-org/X-Enterprise' && (inputs.operation == 'verify' || github.ref == 'refs/heads/main')
     runs-on: windows-latest
     timeout-minutes: 35
     env:
@@ -31,11 +31,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.13"
+          python-version: "3.15"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: "10.0.x"
       - name: Install locked dependencies for Windows Blueprint checks
         shell: bash
         run: |
-          git merge-base --is-ancestor "$SOURCE" HEAD
+          git merge-base --is-ancestor "$SOURCE" origin/main
           git worktree add --detach ../X-Enterprise-release-060 "$SOURCE"
           cd ../X-Enterprise-release-060
           test "$(cat VERSION)" = 0.6.0
@@ -49,20 +52,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd ../X-Enterprise-release-060
-          export PATH="/mingw64/bin:/usr/bin:$PATH"
+          export GIT_BASH_DIR="$(cygpath -w /bin)"
           python - <<'PY'
-          import os, sys
+          import os, subprocess, sys
           from pathlib import Path
-          sys.path.insert(0, ".xtemplates/scripts")
+          candidate = Path.cwd()
+          sys.path.insert(0, str(candidate / ".xtemplates/scripts"))
           import xt, xt_release_ops
-          if not xt_release_ops.approved_for_tag(
-              xt, Path.cwd(), Path(os.environ["GITHUB_WORKSPACE"]), os.environ["SOURCE"]
-          ):
-              sys.exit("G7 approval missing")
+          # Windows searches the parent process directory before System32 (WSL).
+          # xt sets each child cwd to the signed worktree.
+          os.chdir(os.environ["GIT_BASH_DIR"])
+          subprocess.run(["bash", "-c", 'echo "$MACHTYPE"; cygpath -w . && git rev-parse HEAD'],
+                         cwd=candidate, check=True)
+          try:
+              if not xt_release_ops.approved_for_tag(
+                  xt, candidate, Path(os.environ["GITHUB_WORKSPACE"]), os.environ["SOURCE"]
+              ):
+                  sys.exit("G7 approval missing")
+          except ValueError:
+              report = xt._blueprint_run(candidate / "BLUEPRINT.md")
+              for row in report["checks"]:
+                  if row["exit_code"]:
+                      print(row["id"], "exit", row["exit_code"])
+                      for line in row["output_tail"].splitlines():
+                          if line.startswith(("ERROR:", "FAIL:", "fatal:", "gh:", "ModuleNotFoundError:")):
+                              print(xt.redact(line)[:240])
+              raise
           PY
 
   release:
     needs: verify
+    if: github.ref == 'refs/heads/main' && github.repository == 'www-donghanhcungban-org/X-Enterprise' && (inputs.operation == 'prepare' || inputs.operation == 'publish')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

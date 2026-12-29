@@ -223,10 +223,12 @@ class BaselineTest(unittest.TestCase):
         )
         self.assertIn(
             "if: github.ref == 'refs/heads/main' && github.repository == 'www-donghanhcungban-org/X-Enterprise'",
-            before,
+            release,
         )
         self.assertIn("if not xt_release_ops.approved_for_tag(", before)
         self.assertTrue(release.startswith("    needs: verify\n"))
+        self.assertIn("&& (inputs.operation == 'prepare' || inputs.operation == 'publish')", release)
+        self.assertIn('dotnet-version: "10.0.x"', before)
         self.assertIn("    permissions:\n      actions: read\n      contents: write\n    steps:", release)
         self.assertNotIn("uses:", release)
         self.assertNotIn("checkout", release)
