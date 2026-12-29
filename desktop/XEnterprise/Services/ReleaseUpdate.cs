@@ -27,6 +27,17 @@ internal sealed record ReleaseUpdate(Version Version, string Path, string Digest
             throw new InvalidDataException();
         if (version <= Current) return null;
         var (name, size, digest) = ReleaseAsset.Select(release.GetProperty("assets"), version);
+        var update = new ReleaseUpdate(version, System.IO.Path.Combine(folder, name), digest);
+        if (File.Exists(update.Path) && !File.GetAttributes(update.Path).HasFlag(FileAttributes.ReparsePoint))
+        {
+            await using var cached = new FileStream(update.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+            if (cached.Length == size && Convert.ToHexString(await SHA256.HashDataAsync(cached, token))
+                    .Equals(digest, StringComparison.OrdinalIgnoreCase))
+            {
+                token.ThrowIfCancellationRequested();
+                return update;
+            }
+        }
 
         // Chỉ dựng URL từ phiên bản đã kiểm. Không chạy đường dẫn trong nội dung phát hành.
         string url = $"https://github.com/{Repo}/releases/download/{tag}/{name}";
@@ -35,7 +46,6 @@ internal sealed record ReleaseUpdate(Version Version, string Path, string Digest
         if (response.Content.Headers.ContentLength != size) throw new InvalidDataException();
         Directory.CreateDirectory(folder);
         string temp = System.IO.Path.Combine(folder, Guid.NewGuid().ToString("N") + ".part");
-        var update = new ReleaseUpdate(version, System.IO.Path.Combine(folder, name), digest);
         try
         {
             await using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, true))

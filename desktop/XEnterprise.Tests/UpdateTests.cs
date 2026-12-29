@@ -84,6 +84,30 @@ public class UpdateTests
     }
 
     [Fact]
+    public async Task Retry_after_cancel_reuses_only_verified_bytes()
+    {
+        using var server = new Releases("v90.0.0", prefix: "X-Enterprise");
+        using var client = new HttpClient(server);
+        string folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var vm = new UpdatesViewModel { Client = client, Folder = folder };
+            await vm.UpdateAsync();
+            vm.Cancel();
+            await vm.UpdateAsync();
+            Assert.Equal(1, server.Downloads);
+            Assert.True(vm.CanCancel);
+            vm.Cancel();
+            var path = Assert.Single(Directory.GetFiles(folder));
+            File.WriteAllText(path, "tampered!");
+            await vm.UpdateAsync();
+            Assert.Equal(2, server.Downloads);
+            Assert.Equal("installer", File.ReadAllText(path));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
     public async Task Cancellation_during_download_does_not_replace_an_existing_installer()
     {
         using var cancel = new CancellationTokenSource();

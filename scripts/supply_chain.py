@@ -135,10 +135,13 @@ def added_packages(diff: str) -> set[str]:
     names = lambda pattern, text: {_canonical(n) for n in pattern.findall(text)}  # noqa: E731 - lambda cục bộ ngắn
     # Chỉ đọc khoá JSON trong packages.lock.json: voice-models.json cũng có tên tệp thụt 6 dấu cách.
     files = re.split(r"^diff --git ", diff, flags=re.MULTILINE)
-    nuget = "\n".join(part for part in files if part.partition("\n")[0].endswith("packages.lock.json"))
-    return (names(_PINNED, diff) - names(_REMOVED, diff)) | (
-        names(_NUGET_PINNED, nuget) - names(_NUGET_REMOVED, nuget)
-    )
+    added: set[str] = set()
+    for part in files:
+        # Xóa ở tệp khác không miễn rà soát gói vừa thêm vào tệp này.
+        added.update(names(_PINNED, part) - names(_REMOVED, part))
+        if part.partition("\n")[0].endswith("packages.lock.json"):
+            added.update(names(_NUGET_PINNED, part) - names(_NUGET_REMOVED, part))
+    return added
 
 
 def _canonical(name: str) -> str:

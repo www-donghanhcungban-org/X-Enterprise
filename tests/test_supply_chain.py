@@ -158,6 +158,12 @@ class NewDependencyTest(unittest.TestCase):
         self.assertEqual(sc.added_packages(self.DIFF), {"foo-bar", "httpx"})
         self.assertEqual(sc.added_packages(""), set())
 
+    def test_move_between_lockfiles_requires_review(self) -> None:
+        diff = (
+            "diff --git a/dev.txt b/dev.txt\n-requests==2.0\ndiff --git a/run.txt b/run.txt\n+requests==2.0\n"
+        )
+        self.assertEqual(sc.added_packages(diff), {"requests"})
+
     def test_pr_body_must_name_each_new_package(self) -> None:
         added = {"foo-bar", "httpx"}
         self.assertEqual(sc.check_pr_dependencies(set(), ""), [])
