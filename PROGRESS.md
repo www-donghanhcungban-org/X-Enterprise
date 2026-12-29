@@ -2,6 +2,8 @@
 
 ## Đang làm
 
+- 29/12/2026 · [Rà sau #196 và #197](docs/ops/AUDIT-DELTA-197.md) tại `6224110`. Đã xử lý 7/9 ngoại lệ, còn AUD-CI-002 và AUD-TEST-002 theo D-061. D-062 bổ sung kiểm giấy phép và đầu vào Studio. Bản 0.7.0 cần kiểm lại G7 và lập hồ sơ GO mới cho nội dung đã thay đổi.
+
 - Ngày 29/12/2026 đã phát hành [v0.6.0](https://github.com/www-donghanhcungban-org/X-Enterprise/releases/tag/v0.6.0) tại 8834b48. [G7 và phát hành](https://github.com/www-donghanhcungban-org/X-Enterprise/actions/runs/52463238069) đạt. Đã đối chiếu SHA-256 của EXE và ZIP.
 - T-104 đến T-113 đã qua kiểm thử. [Ba lượt thử Windows](docs/bang-chung/upgrade-next/trials.json) và [đối chiếu M1–M4](docs/bang-chung/mep-demo/README.md) đạt. Còn kiểm G7 và ký GO cho 0.7.0.
 

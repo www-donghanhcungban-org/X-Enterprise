@@ -6,19 +6,21 @@
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | cf1a932 | 2026-12-29 | Tách tải bộ cài, kiểm tra nguồn và đối chiếu MEP |
-| 2 | SEC | Bảo mật | rút gọn | cf1a932 | 2026-12-29 | Kiểm URL tải, SHA-256, quyền ghi job phát hành và thay nguồn MEP |
-| 3 | CODE | Chất lượng mã | rút gọn | cf1a932 | 2026-12-29 | Kiểm chọn tên EXE, ghi đồng thời và huỷ xuất MEP |
-| 4 | TEST | Kiểm thử | rút gọn | cf1a932 | 2026-12-29 | 35 bài MEP, 3 bài nghiệm thu, ghim lượt Windows và ba mã băm |
-| 5 | PERF | Hiệu năng | rút gọn | 1a59cb0 | 2026-12-28 | đọc một mục giả, chưa đo tải thực hoặc UI |
-| 6 | A11Y | A11y & UX | rút gọn | 1a59cb0 | 2026-12-28 | kiểm AXAML và đối chiếu ContrastTests, SplitTests, LookTests trên CI Windows, chưa thử trực tiếp DPI và trình đọc màn hình |
-| 7 | DEP | Phụ thuộc | rút gọn | cf1a932 | 2026-12-29 | Đối chiếu csproj, pyproject và bản dựng bằng phụ thuộc đã khóa |
-| 8 | CI | CI/CD | rút gọn | cf1a932 | 2026-12-29 | Kiểm job ghi sau G7, còn đổi workflow 0.6 sang ba tệp ở bước công bố |
-| 9 | DOC | Tài liệu | rút gọn | 969b70b | 2026-12-29 | Đối chiếu báo cáo #193 với sổ và các lệnh kiểm ADR, runbook, giấy phép trong #194 |
-| 10 | DATA | Dữ liệu | rút gọn | 1a59cb0 | 2026-12-28 | SQLite, phục hồi, tệp Studio và X-Launch |
-| 11 | CFG | Cấu hình & bí mật | rút gọn | 1a59cb0 | 2026-12-28 | cấu hình X-Launch, quyền workflow và phát hành |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | cf1a932 | 2026-12-29 | Kiểm tên EXE tương thích và khác biệt M1 giữa CAD và đơn |
-| 13 | HAR | Harness & quy trình agent | rút gọn | 969b70b | 2026-12-29 | #194 thêm 10 lệnh kiểm, giữ tiêu chí và ngưỡng. 68 lệnh đạt trên main, không đổi xt.yaml |
+| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 6224110 | 2026-12-29 | Ranh giới worker, trình tải và giao dịch CAD |
+| 2 | SEC | Bảo mật | rút gọn | 6224110 | 2026-12-29 | Kiểm mã băm bộ cài, dữ liệu vào, CI quét bí mật |
+| 3 | CODE | Chất lượng mã | rút gọn | 6224110 | 2026-12-29 | Màu ByBlock, tệp PNG, cấu trúc JSON, đường dẫn |
+| 4 | TEST | Kiểm thử | rút gọn | 6224110 | 2026-12-29 | Kiểm discover, AutoCAD, desktop và Python |
+| 5 | PERF | Hiệu năng | rút gọn | 6224110 | 2026-12-29 | Đếm lượt tải khi hủy và thử lại, chưa đo mạng thật |
+| 6 | A11Y | A11y & UX | rút gọn | 6224110 | 2026-12-29 | Nhãn nút và tooltip, chưa thử trình đọc màn hình |
+| 7 | DEP | Phụ thuộc | rút gọn | 6224110 | 2026-12-29 | Đối chiếu 64 cặp gói NuGet, ngoại lệ Python và tệp khóa |
+| 8 | CI | CI/CD | rút gọn | 6224110 | 2026-12-29 | Kiểm lệnh licenses trong CI và discover |
+| 9 | DOC | Tài liệu | rút gọn | 6224110 | 2026-12-29 | Đối chiếu hướng dẫn Studio với nhãn và bước cập nhật FFmpeg |
+| 10 | DATA | Dữ liệu | rút gọn | 6224110 | 2026-12-29 | Giữ ảnh PNG khác nội dung, kiểm tệp tải lại |
+| 11 | CFG | Cấu hình & bí mật | rút gọn | 6224110 | 2026-12-29 | Rà chính sách giấy phép và dấu cài FFmpeg |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 6224110 | 2026-12-29 | Mở thư mục ở Studio riêng và tích hợp, hợp đồng CLI |
+| 13 | HAR | Harness & quy trình agent | rút gọn | 6224110 | 2026-12-29 | Kiểm LF trên checkout Windows mới, còn khác biệt tùy chỉnh |
+
+[Bằng chứng rà thay đổi #196 và #197](AUDIT-DELTA-197.md)
 
 ## Phát hiện
 
