@@ -124,6 +124,8 @@ Hai lệnh cuối chạy riêng các kiểm tra của khung. Trên Windows, trì
 
 Dùng trong trang **Studio** của [Explorer](../desktop/README.md#trang-studio), hoặc bằng lệnh. Tất cả chạy trên máy. Lý do chọn ở [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md).
 
+Nếu đã cài giọng đọc trước 0.7.0, chạy `python launcher/setup_voice.py --only ffmpeg` để tải lại FFmpeg và lưu kích thước hai tệp thực thi. Lệnh này giữ nguyên các model đã tải.
+
 Cài trên Windows x64 với [uv](https://docs.astral.sh/uv/) và khoảng 11 GB trống. Bản GPU cần driver NVIDIA hỗ trợ CUDA 13.2. Chế độ tự động dùng CPU nếu thiếu VRAM hoặc PyTorch không dùng được CUDA. Khi ép dùng GPU, ứng dụng báo lỗi để bạn kiểm tra driver. Nếu đã cài bản CUDA 12.8, chạy `python launcher/setup_voice.py --only runtime` để cập nhật thư viện và giữ các model đã tải.
 
 ```powershell

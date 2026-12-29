@@ -51,7 +51,12 @@ class LicenseTest(unittest.TestCase):
             self.assertEqual(sc.check_nuget_inventory([lock], inventory), [])
             self.assertTrue(sc.check_nuget_inventory([], inventory))
             self.assertTrue(sc.check_nuget_inventory([lock], {}))
-            for change in ({"license": ""}, {"contentHash": "def"}):
+            for change in (
+                {"license": ""},
+                {"license": "UNKNOWN"},
+                {"license": "BSD-2-Clause"},
+                {"contentHash": "def"},
+            ):
                 self.assertTrue(sc.check_nuget_inventory([lock], {"lib@1.0": record | change}))
 
     def test_installed_packages_are_allowed(self) -> None:
@@ -61,6 +66,7 @@ class LicenseTest(unittest.TestCase):
 
     def test_unknown_and_disallowed_licenses_are_reported(self) -> None:
         policy = {"allow": ["MIT"], "exceptions": []}
+        self.assertTrue(sc.check_licenses(policy, {"mixed": {"MIT", "GPL-3.0"}}, TODAY))
         problems = sc.check_licenses(policy, {"a": {"MIT"}, "b": set(), "c": {"GPL-3.0"}}, TODAY)
         self.assertEqual(len(problems), 2)
         self.assertTrue(any("b: không rõ" in p for p in problems))

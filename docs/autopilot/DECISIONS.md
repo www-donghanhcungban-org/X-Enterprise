@@ -414,3 +414,17 @@
 - Chọn: Máy Windows dùng một lần trên GitHub Actions với dữ liệu giả và bộ cài kiểm SHA-256
 - Lý do (tiêu chí chất lượng cuối): Máy phát triển có dữ liệu thật. Lỗi tiêu điểm chỉ ghi nhận trên CI. Giữ kiểm tra nhấp chuột và đợi trạng thái giao diện.
 - Đường lùi: Dừng job, giữ bản 0.6.0
+
+### D-061 · 2026-12-29T12:53:51+00:00 · Xử lý hai ngoại lệ còn lại sau PR 196 thế nào?
+
+- Phương án: (1) Giữ kiểm tra NuGet nghiêm ngặt và theo dõi lỗi LaunchTests với bằng chứng khởi động mới · (2) Đóng cả hai vì CI lần này đã đạt
+- Chọn: Giữ kiểm tra NuGet nghiêm ngặt và theo dõi lỗi LaunchTests với bằng chứng khởi động mới
+- Lý do (tiêu chí chất lượng cuối): Một lượt CI đạt không loại trừ cảnh báo mới hay lỗi khởi động hiếm. Giữ hạn và chủ của cả hai mục.
+- Đường lùi: Rà lại khi tái hiện được hoặc có biện pháp phòng ngừa đã kiểm.
+
+### D-062 · 2026-12-29T12:54:40+00:00 · Xử lý phát hiện sau rà #196 thế nào?
+
+- Phương án: (1) Kiểm allowlist SPDX, chỉ chấp nhận BSD-2-Clause cho Markdig 1.8.0 theo nuspec, kiểm dữ liệu con và sửa hướng dẫn · (2) Chỉ đối chiếu contentHash và tên license
+- Chọn: Kiểm allowlist SPDX, chỉ chấp nhận BSD-2-Clause cho Markdig 1.8.0 theo nuspec, kiểm dữ liệu con và sửa hướng dẫn
+- Lý do (tiêu chí chất lượng cuối): UNKNOWN lọt qua khi khớp contentHash. ANGLE kèm LICENSE BSD ba điều khoản, xunit.abstractions trỏ tới giấy phép Apache 2.0. Giới hạn Markdig theo đúng phiên bản.
+- Đường lùi: Gỡ mục theo phiên bản khi đổi phụ thuộc, giữ kiểm tra bắt buộc.

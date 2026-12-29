@@ -91,19 +91,24 @@ def check_licenses(policy: dict[str, Any], packages: dict[str, set[str]], today:
                 problems.append(f"{entry['package']}: thiếu license của ngoại lệ")
                 continue
             excepted.add((str(entry["package"]).lower(), license_id))
+    aliases = {"Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0"}
     for name, licenses in sorted(packages.items()):
-        aliases = {"Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0"}
+        if name == "pywin32" and "Python Software Foundation License" in licenses:
+            licenses = licenses - {"PSF"}
         if licenses and all((name, aliases.get(item, item)) in excepted for item in licenses):
             continue
         if not licenses:
             problems.append(f"{name}: không rõ license")
-        elif not licenses & allow:
+        elif not licenses <= allow:
             problems.append(f"{name}: {sorted(licenses)} không nằm trong allowlist")
     return problems
 
 
 def check_nuget_inventory(locks: Iterable[Path], inventory: dict[str, Any]) -> list[str]:
     """Đối chiếu giấy phép đã ghi từ nuspec với đúng nội dung gói trong mọi tệp khóa."""
+    policy = _load(LICENSE_POLICY, {})
+    allowed = set(policy.get("allow", []))
+    scoped = policy.get("nuget_package_allow", {})
     seen: set[str] = set()
     problems: list[str] = []
     for path in locks:
@@ -118,6 +123,7 @@ def check_nuget_inventory(locks: Iterable[Path], inventory: dict[str, Any]) -> l
                     not isinstance(record, dict)
                     or not isinstance(record.get("license"), str)
                     or not record["license"].strip()
+                    or (record["license"] not in allowed and scoped.get(key) != record["license"])
                     or not package.get("contentHash")
                     or record.get("contentHash") != package["contentHash"]
                 ):

@@ -12,6 +12,9 @@
     "PSF-2.0",
     "Python Software Foundation License"
   ],
+  "nuget_package_allow": {
+    "markdig@1.8.0": "BSD-2-Clause"
+  },
   "exceptions": [
     {
       "package": "pathspec",

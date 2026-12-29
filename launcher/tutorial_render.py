@@ -633,8 +633,23 @@ def main() -> None:
     def tell(share: float, note: str) -> None:
         print(json.dumps({"progress": round(share, 3), "note": note}, ensure_ascii=False), flush=True)
 
-    if lesson.get("stills"):
-        for number, (index, t) in enumerate(lesson["stills"]):
+    if "stills" in lesson:
+        stills = lesson["stills"]
+        if (
+            not isinstance(stills, list)
+            or not stills
+            or not all(
+                isinstance(pair, list)
+                and len(pair) == 2
+                and type(pair[0]) is int
+                and 0 <= pair[0] < len(lesson["scenes"])
+                and type(pair[1]) in (int, float)
+                and 0 <= pair[1] <= 20
+                for pair in stills
+            )
+        ):
+            raise SystemExit("Khung hình không hợp lệ.")
+        for number, (index, t) in enumerate(stills):
             Scene(lesson, index).frame(t).save(root / f"still-{number}.png")
         return
 
