@@ -31,6 +31,11 @@ public sealed record WordInfo(string Word, string Say, bool Own);
 /// <summary>Lỗi của bộ máy giọng và video, đã viết thành câu cho người dùng.</summary>
 public sealed class StudioProblem(string message) : Exception(message);
 
+internal sealed class ExportArguments(IEnumerable<string> arguments, string output) : List<string>(arguments)
+{
+    public string Stage { get; } = Path.Combine(Path.GetDirectoryName(output)!, ".xe-export-" + Guid.NewGuid().ToString("N"));
+}
+
 /// <summary>Bộ máy giọng, video và tra hồ sơ của dự án, chạy ở nền và trả từng dòng JSON.</summary>
 public interface IStudio
 {
@@ -100,6 +105,8 @@ public sealed partial class LocalStudio : IStudio
         };
         foreach (string argument in new[] { "-X", "utf8", "-c", Gate, "launcher." + tool, "--json" }.Concat(arguments)) start.ArgumentList.Add(argument);
         start.Environment["TEMP"] = start.Environment["TMP"] = scratch;
+        start.Environment.Remove("XE_EXPORT_STAGE");
+        if (arguments is ExportArguments export) start.Environment["XE_EXPORT_STAGE"] = Path.GetFileName(export.Stage);
         // Cùng ổ với MP4 để chuyển nguyên thư mục khi đã kiểm xong. Chỉ dọn vùng của lượt này.
         string? film = null;
         if (tool == "tutorial" && (arguments switch
