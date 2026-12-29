@@ -8,7 +8,7 @@ X-MCP là hub cục bộ để tra hồ sơ Office, đọc và ghi CAD có kiể
 
 ## Cài một file (Windows + AutoCAD 2026)
 
-Đóng AutoCAD, chạy `XMCP-Setup-<phiên bản>.exe` từ Releases bằng tài khoản thường. Bộ cài chưa ký nên SmartScreen có thể cảnh báo. Không cần cài riêng Python hoặc .NET.
+Đóng AutoCAD và chạy bộ cài từ Releases bằng tài khoản thường. Đến 0.6.0 dùng `XMCP-Setup-<phiên bản>.exe`. Bản kế tiếp dùng `X-Enterprise-Setup-<phiên bản>.exe`. Bộ cài chưa ký nên SmartScreen có thể cảnh báo. Không cần cài riêng Python hoặc .NET.
 
 - AutoCAD tự nạp tab **X-MCP** từ `ApplicationPlugins`.
 - Hub và desktop ở `%LOCALAPPDATA%\XMCP`. Tác vụ `XMCP-Hub` tự chạy khi đăng nhập và khởi động lại khi lỗi.

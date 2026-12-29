@@ -4,6 +4,9 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
+#ifndef SetupBase
+  #define SetupBase "XMCP-Setup-" + AppVersion
+#endif
 #ifndef Stage
   #error "Thiếu /DStage=<thư mục chuẩn bị>"
 #endif
@@ -23,7 +26,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-OutputBaseFilename=XMCP-Setup-{#AppVersion}
+OutputBaseFilename={#SetupBase}
 OutputDir={#Stage}\..
 UninstallFilesDir={app}\uninstall
 ; Do not inherit the legacy recursive deletion of the user's data directory.

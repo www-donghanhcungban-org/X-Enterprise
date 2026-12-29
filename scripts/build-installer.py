@@ -1,8 +1,8 @@
-"""Dựng XMCP-Setup-<phiên bản>.exe: add-in AutoCAD + hub (Python nhúng + mcp) + ứng dụng desktop trong một bộ cài Inno Setup.
+"""Dựng bộ cài Inno Setup gồm add-in AutoCAD, hub và ứng dụng desktop.
 
 Chạy:  .venv\\Scripts\\python scripts\\build-installer.py
 Cần: AutoCAD 2026 + .NET SDK 10 (build add-in), Inno Setup 6 (iscc), mạng (tải Python nhúng, pip).
-Kết quả: .build\\installer\\XMCP-Setup-<phiên bản>.exe (không ký số: Windows SmartScreen có thể cảnh báo lần đầu).
+Kết quả trong .build\\installer. Từ sau 0.6.0 có thêm tên X-Enterprise.
 """
 
 from __future__ import annotations
@@ -112,6 +112,35 @@ def verified_core() -> bytes:
     return snapshot
 
 
+def asset_names(version: str) -> tuple[str, str, str | None]:
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
+        raise ValueError("Phiên bản phải gồm ba số nguyên không âm")
+    old = f"XMCP-Setup-{version}.exe"
+    if tuple(map(int, version.split("."))) <= (0, 6, 0):
+        return old, f"XmcpBridge-{version}.zip", None
+    return f"X-Enterprise-Setup-{version}.exe", f"X-Enterprise-Bridge-{version}.zip", old
+
+
+def finish_assets(folder: Path, version: str) -> None:
+    name, archive, legacy = asset_names(version)
+    exe = folder / name
+    artifacts = [exe, folder / archive]
+    if legacy:
+        copy = folder / legacy
+        if not copy.exists():
+            with exe.open("rb") as source, copy.open("xb") as target:
+                shutil.copyfileobj(source, target)
+        artifacts.append(copy)
+    digests = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in artifacts}
+    if legacy and digests[exe] != digests[folder / legacy]:
+        raise FileExistsError("Bản tương thích khác nội dung. Dùng thư mục đầu ra sạch.")
+    for artifact, digest in digests.items():
+        artifact.with_name(artifact.name + ".sha256").write_text(
+            f"{digest}  {artifact.name}\n", encoding="ascii", newline="\n"
+        )
+        print(artifact, artifact.stat().st_size, "byte; sha256", digest)
+
+
 def main() -> None:
     if sys.prefix == sys.base_prefix:
         raise SystemExit("Cần dùng môi trường ảo riêng để dựng bộ cài")
@@ -186,15 +215,15 @@ def main() -> None:
     # 6) .iss ghi lại kèm BOM UTF-8 (Inno đọc UTF-8 có dấu tiếng Việt chỉ khi có BOM)
     iss = OUT / "xmcp.iss"
     iss.write_text((ROOT / "installer" / "xmcp.iss").read_text(encoding="utf-8"), encoding="utf-8-sig")
-    run([find_iscc(), f"/DAppVersion={version}", f"/DStage={STAGE}", str(iss)])
-    exe = OUT / f"XMCP-Setup-{version}.exe"
-    print(exe, exe.stat().st_size, "byte; sha256", hashlib.sha256(exe.read_bytes()).hexdigest())
-    archive = shutil.make_archive(str(OUT / f"XmcpBridge-{version}"), "zip", STAGE / "addin", bundle.name)
-    for artifact in (exe, Path(archive)):
-        digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
-        artifact.with_name(artifact.name + ".sha256").write_text(
-            f"{digest}  {artifact.name}\n", encoding="ascii", newline="\n"
-        )
+    run([find_iscc(), *compiler_args(version, STAGE, iss)])
+    _, archive, _ = asset_names(version)
+    shutil.make_archive(str(OUT / Path(archive).stem), "zip", STAGE / "addin", bundle.name)
+    finish_assets(OUT, version)
+
+
+def compiler_args(version: str, stage: Path, iss: Path) -> list[str]:
+    setup, _, _ = asset_names(version)
+    return [f"/DAppVersion={version}", f"/DStage={stage}", f"/DSetupBase={Path(setup).stem}", str(iss)]
 
 
 if __name__ == "__main__":
