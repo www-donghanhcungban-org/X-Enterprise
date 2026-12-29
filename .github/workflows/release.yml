@@ -52,19 +52,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd ../X-Enterprise-release-060
-          export PATH="/mingw64/bin:/usr/bin:$PATH"
+          export GIT_BASH_DIR="$(cygpath -w /bin)"
           python - <<'PY'
-          import os, sys
+          import os, subprocess, sys
           from pathlib import Path
-          sys.path.insert(0, ".xtemplates/scripts")
+          candidate = Path.cwd()
+          sys.path.insert(0, str(candidate / ".xtemplates/scripts"))
           import xt, xt_release_ops
+          # Windows searches the parent process directory before System32 (WSL).
+          # xt sets each child cwd to the signed worktree.
+          os.chdir(os.environ["GIT_BASH_DIR"])
+          subprocess.run(["bash", "-c", 'echo "$MACHTYPE"; cygpath -w . && git rev-parse HEAD'],
+                         cwd=candidate, check=True)
           try:
               if not xt_release_ops.approved_for_tag(
-                  xt, Path.cwd(), Path(os.environ["GITHUB_WORKSPACE"]), os.environ["SOURCE"]
+                  xt, candidate, Path(os.environ["GITHUB_WORKSPACE"]), os.environ["SOURCE"]
               ):
                   sys.exit("G7 approval missing")
           except ValueError:
-              report = xt._blueprint_run(Path("BLUEPRINT.md"))
+              report = xt._blueprint_run(candidate / "BLUEPRINT.md")
               for row in report["checks"]:
                   if row["exit_code"]:
                       print(row["id"], "exit", row["exit_code"])
