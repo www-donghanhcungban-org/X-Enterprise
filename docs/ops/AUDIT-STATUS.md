@@ -1,29 +1,32 @@
 # AUDIT-STATUS — X-Enterprise
 
-> Cập nhật ngày 2026-12-29 · [Rà toàn dự án](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md)
+> Cập nhật ngày 2026-12-29 · [Rà toàn dự án](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md) · [Rà thay đổi đến #182](AUDIT-DELTA-182.md)
 
 ## Nhóm
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 9037226 | 2026-12-29 | hub, bridge, hàng đợi AutoCAD, cửa sổ độc lập và worker |
-| 2 | SEC | Bảo mật | rút gọn | 9037226 | 2026-12-29 | kiểm quyền và secret-scan trên main, quét lịch sử cục bộ bị chặn |
-| 3 | CODE | Chất lượng mã | rút gọn | 9037226 | 2026-12-29 | tranh chấp luồng, lưu cấu hình, xuất và hủy |
-| 4 | TEST | Kiểm thử | rút gọn | 9037226 | 2026-12-29 | kiểm tra CAD, Launch, Studio và launcher theo báo cáo ngày 29/12 |
+| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 3213365 | 2026-12-29 | Ranh giới giữa API, trình cập nhật và dữ liệu M1 |
+| 2 | SEC | Bảo mật | rút gọn | 3213365 | 2026-12-29 | Giữ host và lỗi REST, so tên và hash bộ cài, CI #182 |
+| 3 | CODE | Chất lượng mã | rút gọn | 3213365 | 2026-12-29 | Đọc song song, đổi tên hai khung và chọn bộ cài |
+| 4 | TEST | Kiểm thử | rút gọn | 3213365 | 2026-12-29 | Kiểm tra REST, mẫu M1 và hồi quy desktop |
 | 5 | PERF | Hiệu năng | rút gọn | 1a59cb0 | 2026-12-28 | đọc một mục giả, chưa đo tải thực hoặc UI |
 | 6 | A11Y | A11y & UX | rút gọn | 1a59cb0 | 2026-12-28 | kiểm AXAML và đối chiếu ContrastTests, SplitTests, LookTests trên CI Windows, chưa thử trực tiếp DPI và trình đọc màn hình |
 | 7 | DEP | Phụ thuộc | rút gọn | 9037226 | 2026-12-29 | lockfile, ngoại lệ và dependency-audit trên main |
 | 8 | CI | CI/CD | rút gọn | 1a59cb0 | 2026-12-28 | 9 workflow, CI main và PR #169, chưa xác minh lịch X-Typing |
-| 9 | DOC | Tài liệu | rút gọn | 9037226 | 2026-12-29 | hồ sơ GO, PROGRESS, PR #169 và bốn bằng chứng Blueprint |
+| 9 | DOC | Tài liệu | rút gọn | 3213365 | 2026-12-29 | Đối chiếu PR #177 đến #182, kế hoạch và bằng chứng Idle |
 | 10 | DATA | Dữ liệu | rút gọn | 1a59cb0 | 2026-12-28 | SQLite, phục hồi, tệp Studio và X-Launch |
 | 11 | CFG | Cấu hình & bí mật | rút gọn | 1a59cb0 | 2026-12-28 | cấu hình X-Launch, quyền workflow và phát hành |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 9037226 | 2026-12-29 | job trùng mã giữa hai ứng dụng, tệp tạm giữa desktop và Python |
-| 13 | HAR | Harness & quy trình agent | rút gọn | 9037226 | 2026-12-29 | doctor, vòng ký, kế hoạch theo đợt và Gate trên WSL |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 3213365 | 2026-12-29 | Đổi tên giữa hai khung, tách chọn gói khỏi tải, giữ phạm vi review |
+| 13 | HAR | Harness & quy trình agent | rút gọn | 3213365 | 2026-12-29 | Kiểm tra Git Bash, cờ D-057 và đối chiếu kế hoạch |
 
 ## Phát hiện
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
+| AUD-DOC-006 | 🟠 | đã sửa | Kế hoạch giao lại T-104 và T-105 sau khi đã gộp | đo được: plan waves tại 3213365 vẫn giao T-104 và T-105 | `python .xtemplates/scripts/xt.py plan waves --plan docs/autopilot/PLAN.md --max 2` | D-058, đối chiếu #181 và #182 |
+| AUD-TEST-004 | 🟢 | chấp nhận | Bốn bài đọc PR cần chạy riêng ngoài CI | đo được: scripts/test_pr_reads.py đạt 4, discover trong tests không tìm thấy | | D-058, chủ: X-Enterprise, hạn: 2027-01-15 |
+| AUD-CODE-019 | 🟢 | chấp nhận | Ruff báo I001 ở mẫu thử M1 ngoài phạm vi lint chuẩn | đo được: tools/test_mep_sample.py dòng 3 | | D-058, chủ: X-Enterprise, hạn: 2027-01-15 |
 | AUD-CODE-018 | 🔴 | đã sửa | Có thể ghi sau khi AutoCAD báo chưa bắt đầu | đo được: AutoCAD 2026 báo chưa bắt đầu, Idle thật đã rút hàng đợi, số lần gọi muộn bằng 0, layout và handle giữ nguyên | `dotnet test addin/tests/XmcpPure.Tests` | T-114, PR #173, python docs/bang-chung/integrity/idle/run.py |
 | AUD-DATA-017 | 🔴 | đã sửa | Studio dùng tên tạm trùng tệp có sẵn | đo được: voice.py:647–668, mất .xmcp-a.mp4 sau khi xuất | `python -m unittest launcher.test_voice` | T-115, PR #170, test_delivery_leaves_unrelated_temporary_names_alone và studio_race |
 | AUD-DATA-018 | 🔴 | đã sửa | Hủy Studio xóa tệp dù lượt này chưa tạo | suy luận: StudioViewModel.cs:316,754–782, tạo .xmcp-a.mp3 rồi hủy khi worker còn chờ | `python scripts/test_desktop.py` | T-115, PR #170, StudioTests và hai cửa sổ thật trên mã f9e75f6 |

@@ -2,8 +2,8 @@
 
 ## Đang làm
 
-- Ngày 29/12, main tại `9037226` đã gộp đến #176. G7 còn chặn ở verify và review_debt. T-103 vẫn dừng, chưa ký lại hoặc phát hành.
-- D-056 · Các nhánh chưa gộp. T-105 `feat/release-asset` tại `6cf31d2` đạt 8 bài chọn bộ cài. T-106 `feat/update-download` tại `dc77ba2` đạt 12 bài HTTP giả, chạy lại desktop đạt 1.096 bài, bỏ qua 22. T-108 `feat/mep-validate` tại `a234dc1` dựa trên mẫu `521f2e0`, đạt 6 bài `test_mep_sample.py`. Kiểm riêng các nhánh, chưa nghiệm thu trên main.
+- D-058 · Ngày 29/12, main tại `3213365` đã gộp #177–#182. #177 và #180 sửa tìm kiếm khi đổi tên. #178 rút ngắn kiểm tra gộp, #179 đối chiếu T-114 đến T-119. [Rà thay đổi](docs/ops/AUDIT-DELTA-182.md). G7 chưa được xác nhận. T-103 vẫn dừng, chưa ký lại hoặc phát hành.
+- D-056 · T-104 đã gộp tại `b282c76`, hai bài mẫu M1 đạt. T-105 đã gộp tại `3213365`, tám bài chọn gói đạt. T-106 và T-108 đã có trên nhánh riêng, cần kiểm lại khi tích hợp. Không chạy lại vòng ký để xử lý cờ D-057 về PR #177 đã gộp.
 - Lần chạy desktop đầu của T-106 phát hiện lỗi đổi tên thư mục khi đang tìm sâu. Trên `fix/files-rename-search`, bài `Late_search_results_cannot_restore_the_old_folder_name` giữ kết quả cũ đến khi tên đã đổi trên đĩa. Bài này thất bại trước sửa, đạt sau sửa. Chạy riêng `Found_files_follow_the_new_name_of_their_folder` từ 5/10 lên 10/10 lượt đạt.
 
 - D-057 · [Đối chiếu sau PR #174 trên main](docs/ops/AUDIT-REPORT-2026-12-28.md) tại `f9e75f6` xác nhận T-114 đến T-118. Đã kiểm hai cửa sổ, hai tiến trình xuất, thư mục bị từ chối ghi và Idle trong AutoCAD 2026 trên bản sao DWG. Còn kiểm G7 trước khi phát hành.
