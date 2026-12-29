@@ -275,6 +275,12 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     {
         loading?.Cancel();
         var mine = loading = new CancellationTokenSource();
+        // Kết quả tìm trước khi đổi tên có thể về trong lúc chờ ListAsync.
+        // Giữ danh sách đã cập nhật và chỉ nhận kết quả của lượt đọc mới.
+        var previousSearch = searching;
+        searching = null;
+        previousSearch?.Cancel();
+        IsSearching = false;
         string path = Path;
         IsLoading = true;
         var clock = Stopwatch.StartNew();
@@ -307,6 +313,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         Arrange();
         IsSlow = false;
         if (Searches && Problem is null) await SearchAsync(fresh: false);
+        if (mine != loading) return;
         // Mục cần chọn không có trong danh sách (tệp ẩn, vừa bị xoá) thì thôi, để lần đọc sau không bất ngờ nhảy tới nó.
         if (!IsSearching && Reveal is { } wanted && !Items.Any(item => string.Equals(item.Path, wanted, StringComparison.OrdinalIgnoreCase)))
             Reveal = null;
