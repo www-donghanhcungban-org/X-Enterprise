@@ -2,7 +2,7 @@
 
 ## Đang làm
 
-- Ngày 29/12, main tại `a8547d4` đã gộp #171 (sổ CAD), #172 (L4) và #173 (Idle). Còn [FB-018](docs/xtemplates-feedback/FB-018.md) về thời gian kiểm lệnh gộp. Chưa ký lại G7.
+- Ngày 29/12, main tại `9037226` đã gộp đến #176. G7 còn chặn ở verify và review_debt. T-103 vẫn dừng, chưa ký lại hoặc phát hành.
 - D-056 · Các nhánh chưa gộp. T-105 `feat/release-asset` tại `6cf31d2` đạt 8 bài chọn bộ cài. T-106 `feat/update-download` tại `dc77ba2` đạt 12 bài HTTP giả, chạy lại desktop đạt 1.096 bài, bỏ qua 22. T-108 `feat/mep-validate` tại `a234dc1` dựa trên mẫu `521f2e0`, đạt 6 bài `test_mep_sample.py`. Kiểm riêng các nhánh, chưa nghiệm thu trên main.
 - Lần chạy desktop đầu của T-106 phát hiện lỗi đổi tên thư mục khi đang tìm sâu. Trên `fix/files-rename-search`, bài `Late_search_results_cannot_restore_the_old_folder_name` giữ kết quả cũ đến khi tên đã đổi trên đĩa. Bài này thất bại trước sửa, đạt sau sửa. Chạy riêng `Found_files_follow_the_new_name_of_their_folder` từ 5/10 lên 10/10 lượt đạt.
 
@@ -23,7 +23,7 @@
 
 ## Tiếp theo
 
-Ưu tiên T-114…T-119 theo D-057. Khi thiếu máy thử, tiếp tục mẫu độc lập T-104 và kiểm chọn bộ cài T-105. Giữ mở các bước cần thử thật. Các việc CAD đã có từ trước vẫn cần đối chiếu khi có máy AutoCAD 2026.
+Tiếp tục các nhánh mẫu MEP và cập nhật bộ cài theo D-056. T-112 cần máy thử Windows riêng.
 
 1. D-001 · `drawing_purge` đã có kiểm tra bảo toàn trước commit. Chạy `dotnet test addin/tests/XmcpPure.Tests` và `dotnet build addin/autocad`. Thử DWG nhiều layout trên AutoCAD 2026, lưu và mở lại trước khi bật dọn hàng loạt.
 2. Thử và gộp UNDO sau ghi, `text_replace` với MText xen mã định dạng, đo ghi DWG nặng, job dài và `/cancel`. Rà lệnh còn phụ thuộc Dhcb-Tools (CSV, thuộc tính, vẽ). `layer_set` đã qua hub, `entity_delete` mới thử trực tiếp add-in.
@@ -38,7 +38,7 @@
 
 ## Bàn giao phiên
 
-- Trên Windows, 106 bài Python liên quan đạt, bộ desktop đạt 1.083 bài và bỏ qua 22 bài. Tiếp tục T-114 với hai thứ tự Idle và hết giờ, sau đó T-117. Giữ mở T-119 đến khi có bằng chứng thử hai cửa sổ Windows và bản sao DWG trong AutoCAD.
+- T-114 đến T-118 đã đối chiếu trên main. T-119 có [kết quả Windows và AutoCAD](docs/ops/AUDIT-REPORT-2026-12-28.md). Giữ riêng quyết định G7.
 
 - Lệnh chia việc đợt đầu là `python3 .xtemplates/scripts/xt.py plan waves --plan docs/autopilot/PLAN-harden-integrity.md --max 2`. Vòng ký cũ vẫn bị chặn. Không dùng kết quả GO cũ cho bản sửa. Hạn rà nợ gần nhất là 15/01/2027.
 - Trước X-Templates v3.47.0 là `50940b9` (#96). Sau khi di chuyển, kiểm `.venv/Scripts/python.exe -c "import xmcp; print(xmcp.__file__)"`.
