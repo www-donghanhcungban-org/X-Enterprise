@@ -93,7 +93,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     /// Một mục vừa đổi tên: nơi đang mở, những nơi đã qua và danh sách đều đi theo tên mới.
     /// Thư mục đọc lại có thể lâu, và phím nhấn trong lúc đó phải dùng đúng đường dẫn.
     /// </summary>
-    internal void Renamed(string from, string to)
+    internal void Renamed(string from, string to, bool refreshSearch = true)
     {
         // Trong Linux, “a” và “A” là hai thư mục khác nhau.
         var same = from.StartsWith(@"\\wsl", StringComparison.OrdinalIgnoreCase) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
@@ -105,6 +105,10 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
             foreach (string place in places) trail.Push(place);
         }
         if (IsIn(Path, from, same)) { _ = ShowAsync(Now(Path)); return; }
+        // Khung khác có thể đang chờ lô đầu tiên, kể cả khi chưa hiện tên cũ.
+        // Tab thực hiện đổi tên được RefreshAsync riêng sau khi cập nhật các tab.
+        if (refreshSearch && Searches && IsIn(from, Path.TrimEnd('\\', '/'), same))
+            _ = SearchAsync(fresh: false);
         // Có đúng tên đó thì chỉ đổi nó. Tab mở bằng đường dẫn gõ tay có thể viết hoa thường khác đi, lúc đó mới bỏ qua khác biệt này.
         var how = all.Concat(found).Any(item => IsIn(item.Path, from, StringComparison.Ordinal)) ? StringComparison.Ordinal : same;
         if (!Items.Any(item => IsIn(item.Path, from, how))) return;
@@ -275,6 +279,12 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     {
         loading?.Cancel();
         var mine = loading = new CancellationTokenSource();
+        // Kết quả tìm trước khi đổi tên có thể về trong lúc chờ ListAsync.
+        // Giữ danh sách đã cập nhật và chỉ nhận kết quả của lượt đọc mới.
+        var previousSearch = searching;
+        searching = null;
+        previousSearch?.Cancel();
+        IsSearching = false;
         string path = Path;
         IsLoading = true;
         var clock = Stopwatch.StartNew();
@@ -307,6 +317,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         Arrange();
         IsSlow = false;
         if (Searches && Problem is null) await SearchAsync(fresh: false);
+        if (mine != loading) return;
         // Mục cần chọn không có trong danh sách (tệp ẩn, vừa bị xoá) thì thôi, để lần đọc sau không bất ngờ nhảy tới nó.
         if (!IsSearching && Reveal is { } wanted && !Items.Any(item => string.Equals(item.Path, wanted, StringComparison.OrdinalIgnoreCase)))
             Reveal = null;
@@ -985,7 +996,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             string renamed = files.Rename(item.Path, name);
             tab.Reveal = renamed;
             // Tab đang hiện mục này, đang mở nó hoặc thư mục con của nó, đi theo tên mới.
-            foreach (var open in Tabs) open.Renamed(item.Path, renamed);
+            foreach (var open in Tabs) open.Renamed(item.Path, renamed, refreshSearch: open != tab);
             Remember();
             await tab.RefreshAsync();
         }, [item.Path]);

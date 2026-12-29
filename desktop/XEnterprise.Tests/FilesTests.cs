@@ -35,11 +35,16 @@ sealed class FakeFiles : IFiles
         if (BeforeList is { } wait) await wait(folder);
         return [.. await disk.ListAsync(folder, cancel), .. Twins.Where(twin => Path.GetDirectoryName(twin.Path) == folder)];
     }
+    public Func<Task>? BeforeResults { get; set; }
     public async IAsyncEnumerable<IReadOnlyList<FileItem>> FindAsync(string folder, string name, bool hidden, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel)
     {
         Finds++;
         if (BeforeFind is { } wait) await wait().WaitAsync(cancel);
-        await foreach (var batch in disk.FindAsync(folder, name, hidden, cancel)) yield return batch;
+        await foreach (var batch in disk.FindAsync(folder, name, hidden, cancel))
+        {
+            if (BeforeResults is { } hold) await hold();
+            yield return batch;
+        }
     }
     public Func<FileItem, Task>? BeforeThumb { get; set; }
     public async Task<Avalonia.Media.Imaging.Bitmap?> ThumbAsync(FileItem item, CancellationToken cancel)
@@ -1307,6 +1312,65 @@ public class FilesTests
     });
 
     /// <summary>Kết quả tìm sâu nằm trong thư mục vừa đổi tên cũng đi theo tên mới.</summary>
+    [Fact]
+    public Task Late_search_results_cannot_restore_the_old_folder_name() => Run(async (host, root) =>
+    {
+        var tab = host.Model.Files.Current;
+        tab.Deep = true;
+        tab.Filter = "ve";
+        await Host.Until(() => !tab.IsSearching && tab.Items.Count == 1);
+        var results = new TaskCompletionSource();
+        var list = new TaskCompletionSource();
+        bool captured = false;
+        host.Files.BeforeResults = () => { captured = true; return results.Task; };
+        var previous = tab.RefreshAsync();
+        await Host.Until(() => captured);
+        host.Files.BeforeList = _ => list.Task;
+        var rename = host.Model.Files.RenameAsync(tab, tab.Items.Single(), "ve moi");
+        try
+        {
+            results.SetResult();
+            await previous;
+            Assert.Equal(Path.Combine(root, "ve moi"), Assert.Single(tab.Items).Path);
+        }
+        finally
+        {
+            list.SetResult();
+            await rename;
+        }
+        Assert.Equal(Path.Combine(root, "ve moi"), Assert.Single(tab.Selected).Path);
+    });
+
+    [Fact]
+    public Task Other_pane_drops_stale_results_after_nested_rename() => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        string folder = Path.Combine(root, "Hồ sơ");
+        Directory.CreateDirectory(Path.Combine(folder, "drawing123"));
+        files.IsSplit = true;
+        var search = files.Other!;
+        await Host.Until(() => !search.IsLoading);
+        await files.Current.GoAsync(folder);
+        search.Deep = true;
+        search.Filter = "drawing123";
+        await Host.Until(() => !search.IsSearching && search.Items.Count == 1);
+        var release = new TaskCompletionSource();
+        bool captured = false;
+        host.Files.BeforeResults = () => { captured = true; return release.Task; };
+        var previous = search.RefreshAsync();
+        try
+        {
+            await Host.Until(() => captured);
+            host.Files.BeforeResults = null;
+            var item = files.Current.Items.Single(i => i.Name == "drawing123");
+            Assert.True(await files.RenameAsync(files.Current, item, "drawing123 new"));
+        }
+        finally { release.TrySetResult(); }
+        await previous;
+        await Host.Until(() => !search.IsSearching && !search.IsLoading);
+        Assert.Equal(Path.Combine(folder, "drawing123 new"), Assert.Single(search.Items).Path);
+    });
+
     [Fact]
     public Task Found_files_follow_the_new_name_of_their_folder() => Run(async (host, root) =>
     {
