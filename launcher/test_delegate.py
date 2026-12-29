@@ -85,8 +85,13 @@ class DelegateTest(unittest.TestCase):
         result.returncode = 0
         result.stderr = LOG
         result.stdout = b"B [end of text]"
-        self.assertEqual(delegate.run("classify", "Excel", labels="CAD,OFFICE"), "OFFICE")
-        self.assertNotIn("Excel", str(invoke.call_args))
+        # XT_CHANGED_FILES có thể chứa tên tệp Excel. Dùng nội dung riêng của
+        # truy vấn và tránh in cả môi trường tiến trình nếu kiểm tra thất bại.
+        marker = "Excel-D63-kiem-tra-du-lieu-rieng"
+        with patch.dict("os.environ", {"XT_CHANGED_FILES": "addin/XMep/Revit/src/Main/XuatExcelKL.cs"}):
+            self.assertEqual(delegate.run("classify", marker, labels="CAD,OFFICE"), "OFFICE")
+        self.assertFalse(marker in str(invoke.call_args), "Nội dung truy vấn lọt vào tham số tiến trình")
+        self.assertFalse("Excel" in str(invoke.call_args.args), "Câu lệnh chứa nội dung phân loại")
         result.stdout = b"unfinished"
         with self.assertRaises(ValueError):
             delegate.run("lookup", "Q")

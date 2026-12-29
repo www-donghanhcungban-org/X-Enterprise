@@ -1,0 +1,57 @@
+# X-MEP · Đối chiếu trước nghiệm thu
+
+Theo [D-063](../../adr/0009-x-mep.md) và [kế hoạch chung](../../autopilot/PLAN.md#x-mep). Chỉ thử trên dữ liệu mẫu và bản sao. Dùng môi trường phát triển của repo từ thư mục gốc.
+
+## Đọc báo cáo AutoCAD
+
+Đối chiếu đơn vị bản vẽ với `XE_CAIDAT` trước khi nhập. Ví dụ cho bản vẽ mm và cấu hình mm.
+
+```powershell
+.venv/Scripts/python.exe tools/xmep.py DEMO.xlsx --drawing-unit mm --configured-unit mm
+```
+
+| Lệnh xuất | Dữ liệu cần kiểm |
+|---|---|
+| `XE_XUATKL` | Block theo layer, chiều dài m, diện tích m², DIM và chữ. Tổng DIM chỉ cộng số đo thẳng. Tọa độ chữ giữ đơn vị bản vẽ. |
+| `XE_KLNHAN` | Số đoạn và mét theo layer, kích thước. Đối chiếu cả tổng nhóm và tổng cuối. Ghi lại lựa chọn vẽ hai nét khi chạy lệnh. |
+| `XE_KLVUNG` | Từng vùng và phần ngoài vùng. Trong ma trận này, ô số trống do lệnh xuất tương ứng 0. Kiểm tổng riêng theo đơn vị cái hoặc m. |
+
+Đầu ra JSON giữ SHA-256 của tệp nguồn, tên sheet và số dòng. Lệnh yêu cầu hai đơn vị khai báo trùng nhau. Người rà vẫn phải xác minh thiết lập khi xuất. Các số đo đã quy đổi giữ nguyên. Dừng nếu có công thức, lỗi ô, tổng sai hay thiếu dữ liệu bắt buộc. `review_required=true` và `segment_matching=false` vì bảng gộp thiếu định danh từng đoạn. Đối soát từng đoạn theo [M1–M4](../mep-demo/README.md). Kiểm riêng cách đếm block lồng, Xref và vùng chồng lấn.
+
+## Kiểm tự động
+
+```powershell
+.venv/Scripts/python.exe -m unittest tests.test_xmep tests.test_release_assets
+.venv/Scripts/python.exe -m unittest discover -s tools -p "test*me*.py"
+.venv/Scripts/python.exe -m unittest tests.test_xmep_catalog
+.venv/Scripts/python.exe addin/XMep/build_revit.py --core
+.venv/Scripts/python.exe scripts/build-installer.py --preview
+.venv/Scripts/python.exe addin/tests/AcadConsole/xmep.py --preview
+```
+
+Tra danh mục khi AutoCAD đóng bằng `cad_catalog(app="autocad", search="xmep:KL", limit=10)`. So kết quả với tên lệnh đăng ký trong module AutoCAD. Kiểm riêng việc thu hồi quyền. Tra cứu chỉ trả mô tả. Việc ghi qua hub vẫn cần quyền, bản xem trước và phê duyệt cho đúng tài liệu.
+
+## Mốc kiểm ngày 30/12/2026
+
+- Nhánh `feat/x-mep` từ `e6fa888`, bản thử Windows trước commit. AutoCAD Core Console 2026 nạp DLL từ thư mục dựng thử. `XE_THONGTIN` trả số bản trong `VERSION`. `XE_XUATKL` xuất đủ năm sheet. Một LINE từ (0,0) đến (1000,0) cho 1 m ở `ChieuDai!D2`. Trình đọc trả một dòng trên layer 0, yêu cầu rà lại. SHA-256 XLSX là `f92d73285b082b0a7b4a61d99d2e9a422a54e5306f2cce290d3764a0de412e8d`.
+- Hai EXE thử có cùng SHA-256 `b32b819ffdc5beedeee0dde95056e5eed03321569b42e9a8873220668699dc26`. ZIP có SHA-256 `f0999e086967f2e0ac875b68179440b4ae529c7bc13e4a7f724fd680f52c09ba`. Cả ba khớp tệp kiểm đi kèm. Sáu tệp trong ZIP khớp từng byte với thư mục dựng, gồm hai DLL và thông báo MIT. Bản thử nội bộ 0.7.0 chưa có Revit, tách khỏi ứng viên phát hành.
+- Trên Windows đạt 19 bài về lộ trình, add-in, tra cứu MCP và đóng gói cùng 42 bài Excel và MEP. MCP tìm được đúng 72 lệnh mà không mở bridge. Phiên thử từ chối token cũ ngay sau khi đổi và nhận token mới. Hai dự án AutoCAD và Layout biên dịch không lỗi, không cảnh báo. Ba ca kiểm lõi Revit đạt. Máy thiếu Revit 2024 nên chưa nghiệm thu thao tác trên RVT, xuất PDF, DWG và Rev.
+
+## Nghiệm thu từng phiên bản
+
+| Bản đích | Thử nâng cấp từ và quay lui về | Phần kiểm tăng thêm |
+|---|---|---|
+| 0.8.0 | 0.7.0 | 72 lệnh AutoCAD và bundle |
+| 0.9.0 | 0.8.0 | Revit, tài nguyên và ba dạng báo cáo Excel |
+| 0.10.0 | 0.9.0 | PDF, DWG, Rev và bảo toàn bản cũ |
+| 0.11.0 | 0.10.0 | Danh mục cục bộ, quyền và ngoại tuyến |
+| 0.12.0 | 0.11.0 | Thử M1–M6 và bàn giao hồ sơ có thể khôi phục |
+
+Các dòng này là kế hoạch. Chưa có bằng chứng phát hành cho các mốc trên.
+
+## Còn phải thử trên Windows
+
+1. Dựng ở thư mục thử riêng với AutoCAD 2026 và Revit 2024 bằng `.venv/Scripts/python.exe scripts/build-installer.py --preview --revit`. Xác minh quyền phân phối tài nguyên trước khi đưa gói ra ngoài. Kiểm sự hiện diện của hai manifest, sáu DLL nghiệp vụ, DLL Publish, DLL Layout, script CAD, 25 family và thông báo MIT. Thiếu API thì giữ nguyên gói trước.
+2. Kiểm cả chế độ cài cô lập và cài trên máy thử. `/SKIPSYSTEM=1` bỏ qua đăng ký add-in. Thử Ribbon, bàn phím và DPI trên ứng dụng thật. Dùng bản sao RVT để thử dựng tuyến, giá đỡ, thay đổi và Undo. Kiểm các tham số dùng chung của family cũ và chạy lại để phát hiện đặt trùng.
+3. Xuất từ ít nhất hai sheet có Rev khác nhau, kiểm đúng thứ tự, tên, số trang và giá trị trong khung. Thử tên DWG trùng, đường dẫn bị từ chối, hủy và hai tiến trình. So SHA-256 nguồn và kết quả cũ. Xem trước phải giữ nguyên mô hình.
+4. Thử M5–M6, nâng cấp và quay lui trên hồ sơ giả. Khi cần khôi phục, đóng Autodesk, phục hồi bundle cũ, gỡ đúng hai manifest X-MEP của lần thử và khôi phục cấu hình đã sao lưu. Không xóa thư mục Addins dùng chung. Ghi commit, mã băm, môi trường, lệnh và kết quả thực tế cho T-128.

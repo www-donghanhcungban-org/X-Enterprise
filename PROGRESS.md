@@ -2,6 +2,8 @@
 
 ## Đang làm
 
+- 30/12/2026 · D-063, D-064 · [X-MEP trong lộ trình chung](docs/autopilot/PLAN.md#x-mep). [Đã kiểm trên Windows](docs/bang-chung/x-mep/README.md) với AutoCAD 2026, Excel và danh mục MCP 72 lệnh. Tiến từng mốc 0.8.0 (CAD), 0.9.0 (Revit và Excel), 0.10.0 (Publish), 0.11.0 (tra lệnh và quyền), 0.12.0 (T-128, bàn giao). Còn thử trên Revit 2024, kiểm M5–M6, nâng cấp và quay lui giữa hai bản liền kề. Bản dựng thử X-MEP 0.7.0 chỉ dùng đối chiếu nội bộ, tách khỏi ứng viên phát hành.
+
 - 29/12/2026 · [Rà sau #196 và #197](docs/ops/AUDIT-DELTA-197.md) tại `6224110`. Đã xử lý 7/9 ngoại lệ, còn AUD-CI-002 và AUD-TEST-002 theo D-061. D-062 bổ sung kiểm giấy phép và đầu vào Studio. Bản 0.7.0 cần kiểm lại G7 và lập hồ sơ GO mới cho nội dung đã thay đổi.
 
 - Ngày 29/12/2026 đã phát hành [v0.6.0](https://github.com/www-donghanhcungban-org/X-Enterprise/releases/tag/v0.6.0) tại 8834b48. [G7 và phát hành](https://github.com/www-donghanhcungban-org/X-Enterprise/actions/runs/52463238069) đạt. Đã đối chiếu SHA-256 của EXE và ZIP.

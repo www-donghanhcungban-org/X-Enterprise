@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>X-MEP Professional Revit 2024</Name>
+    <Assembly>XMEP.Pro.Single.dll</Assembly>
+    <AddInId>368bd27f-76fe-44af-8882-a30c6b2077cd</AddInId>
+    <FullClassName>XMEP.Professional</FullClassName>
+    <VendorId>XMEP</VendorId>
+    <VendorDescription>X-Enterprise</VendorDescription>
+  </AddIn>
+</RevitAddIns>

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
+from importlib.resources import files
 from typing import Any
 
 from .cad_bridge import Bridge, BridgeError, as_list, load_token, load_xmcp_token
@@ -156,3 +157,23 @@ def run_query(
     if notes:
         text += "\n[hub đã cắt: " + "; ".join(notes) + "]"
     return fit(text, cap(max_chars))
+
+
+def mep_catalog(term: str, limit: int, max_chars: int) -> str:
+    """Tên lệnh nhập bằng tay trong AutoCAD. Không chuyển nội dung tìm kiếm tới bridge."""
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise CadToolError("Giới hạn danh mục X-MEP phải từ 1 đến 100.")
+    needle = term.strip().casefold()
+    data = files("xmcp").joinpath("data/xmep.txt").read_text(encoding="utf8")
+    rows = [r for r in data.splitlines() if needle in r.casefold()]
+    shown = rows[:limit]
+    budget = cap(max_chars)
+    # Luôn giữ nguyên tên lệnh và mô tả cùng dòng.
+    while True:
+        header = (
+            f"X-MEP · {len(rows)} kết quả · Hiện {len(shown)} · Chỉ tra cứu. Lệnh thủ công có thể sửa bản vẽ."
+        )
+        result = "\n".join([header, *shown])
+        if len(result) <= budget:
+            return result
+        shown.pop()

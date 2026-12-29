@@ -22,7 +22,7 @@ xmcp = "xmcp.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-xmcp = ["py.typed", "data/kho_block_mep/*"]
+xmcp = ["py.typed", "data/kho_block_mep/*", "data/xmep.txt"]
 
 [tool.ruff]
 line-length = 110

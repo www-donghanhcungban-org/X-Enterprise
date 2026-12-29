@@ -20,6 +20,7 @@ import urllib.request
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / ".build" / "installer"
@@ -141,10 +142,49 @@ def finish_assets(folder: Path, version: str) -> None:
         print(artifact, artifact.stat().st_size, "byte; sha256", digest)
 
 
+def include_mep(version: str, *, preview: bool) -> bool:
+    asset_names(version)  # Kiểm cú pháp trước khi so sánh theo số.
+    return preview or tuple(map(int, version.split("."))) >= (0, 8, 0)
+
+
+def write_manifest(bundle: Path, *, with_mep: bool) -> None:
+    """Giữ manifest cài tay chỉ gồm bridge. Đăng ký thêm X-MEP khi có đủ tệp."""
+    source = ROOT / "addin/autocad/PackageContents.xml"
+    destination = bundle / source.name
+    tree = ElementTree.parse(source)  # noqa: S314 - manifest cố định của dự án
+    if with_mep:
+        components = tree.find("Components")
+        if components is None:
+            raise ValueError("Thiếu Components trong manifest AutoCAD")
+        ElementTree.SubElement(
+            components,
+            "ComponentEntry",
+            AppName="XEnterprise.Mep.AutoCAD",
+            ModuleName="./Contents/2026/XEnterprise.Mep.AutoCAD.dll",
+            AppDescription="X-MEP cho AutoCAD 2026",
+            LoadOnAutoCADStartup="True",
+        )
+    required = [bundle / entry.attrib["ModuleName"] for entry in tree.iter("ComponentEntry")]
+    if with_mep:
+        required.append(bundle / "X-MEP-NOTICES.txt")
+    for item in required:
+        if not item.is_file() or not item.stat().st_size:
+            raise FileNotFoundError(item)
+    if with_mep:
+        ElementTree.indent(tree)
+        tree.write(destination, encoding="utf-8", xml_declaration=True)
+    else:
+        shutil.copy2(source, destination)
+
+
 def main() -> None:
     if sys.prefix == sys.base_prefix:
         raise SystemExit("Cần dùng môi trường ảo riêng để dựng bộ cài")
     version = addin_version()
+    preview = "--preview" in sys.argv
+    with_mep = include_mep(version, preview=preview)
+    if "--revit" in sys.argv and not preview and tuple(map(int, version.split("."))) < (0, 9, 0):
+        raise SystemExit("Trước 0.9.0 chỉ dựng Revit trong gói thử --preview")
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     for name, dependencies in (("runtime", project["project"]["dependencies"]), ("build", project["build-system"]["requires"])):
         locked = (ROOT / "requirements" / f"{name}.txt").read_text(encoding="utf-8")
@@ -166,7 +206,16 @@ def main() -> None:
     contents.mkdir(parents=True)
     for name in ("XmcpBridge.AutoCAD.dll", "XmcpBridge.AutoCAD.deps.json", "XmcpBridge.AutoCAD.runtimeconfig.json"):
         shutil.copy2(ADDIN_OUT / name, contents / name)
-    shutil.copy2(ROOT / "addin" / "autocad" / "PackageContents.xml", bundle / "PackageContents.xml")
+    mep = ROOT / "addin" / "XMep"
+    if with_mep:
+        mep_out = ADDIN_OUT / "mep"
+        run(["dotnet", "build", str(mep / "AutoCAD"), "-c", "Release", "-o", str(mep_out)])
+        shutil.copy2(mep_out / "XEnterprise.Mep.AutoCAD.dll", contents)
+        shutil.copy2(mep / "THIRD-PARTY.txt", bundle / "X-MEP-NOTICES.txt")
+    write_manifest(bundle, with_mep=with_mep)
+
+    if "--revit" in sys.argv:
+        run([sys.executable, str(mep / "build_revit.py"), "--output", str(STAGE / "revit")])
 
     # 2) Python nhúng (tải một lần, giữ trong .build\installer\dl)
     zip_path = DL / Path(EMBED_URL).name
@@ -191,8 +240,11 @@ def main() -> None:
     run([*pip, "--target", str(site), "--only-binary=:all:", "--require-hashes", "-r", str(locks / "runtime.txt")])
     install_hub(site, pip)
 
-    revision = subprocess.check_output(
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=10
+    git = shutil.which("git")
+    if not git:
+        raise SystemExit("Cần Git để xác nhận phiên bản nguồn của bộ cài")
+    revision = subprocess.check_output(  # noqa: S603 - Git trên máy dựng, đối số cố định
+        [Path(git).resolve(), "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=10
     ).strip()
     (site / "xmcp" / "build.txt").write_text(f"{revision} {datetime.now(UTC).date()}\n", encoding="ascii")
     run([str(py_dir / "python.exe"), "-B", "-m", "xmcp", "--version"])
@@ -215,15 +267,31 @@ def main() -> None:
     # 6) .iss ghi lại kèm BOM UTF-8 (Inno đọc UTF-8 có dấu tiếng Việt chỉ khi có BOM)
     iss = OUT / "xmcp.iss"
     iss.write_text((ROOT / "installer" / "xmcp.iss").read_text(encoding="utf-8"), encoding="utf-8-sig")
-    run([find_iscc(), *compiler_args(version, STAGE, iss)])
+    run([find_iscc(), *compiler_args(version, STAGE, iss, require_revit="--revit" in sys.argv)])
     _, archive, _ = asset_names(version)
     shutil.make_archive(str(OUT / Path(archive).stem), "zip", STAGE / "addin", bundle.name)
     finish_assets(OUT, version)
 
 
-def compiler_args(version: str, stage: Path, iss: Path) -> list[str]:
+def compiler_args(version: str, stage: Path, iss: Path, *, require_revit: bool = False) -> list[str]:
     setup, _, _ = asset_names(version)
-    return [f"/DAppVersion={version}", f"/DStage={stage}", f"/DSetupBase={Path(setup).stem}", str(iss)]
+    options = []
+    revit = stage / "revit"
+    if revit.exists() or require_revit:
+        required = [
+            "XMEP.addin",
+            "XMEP.Publish.addin",
+            "XMEP/XEnterprise.Mep.Layout.dll",
+            "XMEP/XMEP.Issue.R79.2024.dll",
+            "XMEP/XMEP_DocCad.scr",
+            "XMEP/THIRD-PARTY.txt",
+            *(f"XMEP/XMEP.Pro.{part}.dll" for part in ("Core", "Main", "Dim", "Level", "Route", "Single")),
+        ]
+        for name in required:
+            if not (revit / name).is_file() or not (revit / name).stat().st_size:
+                raise FileNotFoundError(f"Gói Revit chưa đủ thành phần: {name}")
+        options.append("/DWithRevit")
+    return [*options, f"/DAppVersion={version}", f"/DStage={stage}", f"/DSetupBase={Path(setup).stem}", str(iss)]
 
 
 if __name__ == "__main__":
