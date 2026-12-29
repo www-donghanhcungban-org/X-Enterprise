@@ -46,7 +46,7 @@ jobs:
           .venv/Scripts/python.exe -m pip install --only-binary=:all: --require-hashes -r requirements/build.txt -r requirements/dev.txt
           .venv/Scripts/python.exe -m pip install --no-index --no-build-isolation -e '.[dev]'
           .venv/Scripts/python.exe -m pip check
-      - name: Check signed source against main
+      - name: Check signed source against the dispatched revision
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,12 +57,18 @@ jobs:
           import os, subprocess, sys
           from pathlib import Path
           candidate = Path.cwd()
+          # Windows can expose a short RUNNER~1 alias. Restore checks the full path.
+          temp_root = str(Path(os.environ["RUNNER_TEMP"]).resolve(strict=True))
+          os.environ.update(TEMP=temp_root, TMP=temp_root, TMPDIR=temp_root)
           sys.path.insert(0, str(candidate / ".xtemplates/scripts"))
           import xt, xt_release_ops
           # Windows searches the parent process directory before System32 (WSL).
           # xt sets each child cwd to the signed worktree.
           os.chdir(os.environ["GIT_BASH_DIR"])
           subprocess.run(["bash", "-c", 'echo "$MACHTYPE"; cygpath -w . && git rev-parse HEAD'],
+                         cwd=candidate, check=True)
+          subprocess.run([str(candidate / ".venv/Scripts/python.exe"), "-m", "unittest",
+                          "tests.test_cli_store.CliStoreTest.test_memory_grant_and_snapshot"],
                          cwd=candidate, check=True)
           try:
               if not xt_release_ops.approved_for_tag(
