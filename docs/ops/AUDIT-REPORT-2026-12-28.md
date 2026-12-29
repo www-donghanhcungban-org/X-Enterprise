@@ -1,5 +1,13 @@
 # Rà soát X-Enterprise ngày 28/12/2026
 
+## Đối chiếu ngày 29/12 trên main sau PR #176
+
+Ba lượt rà độc lập từ `1a59cb0` đến `9037226` bao phủ các nhóm ARCH, SEC, CODE, TEST, DEP, DOC, XFEAT và HAR do `audit plan` chỉ ra. Cụm CAD đạt 10 bài sổ job và 5 bài điều phối. Cụm Launch và Studio đạt 11 bài chọn lọc trên bản dựng có sẵn. Cụm launcher đạt 67 bài và tài liệu đạt 17 bài. Không có thay đổi gói trong hai dự án .NET được rà. Chưa kiểm lại lịch sử bằng gitleaks cục bộ.
+
+- Kế hoạch còn giao lại T-114 đến T-118 dù đã có bằng chứng. Đồng bộ với PROGRESS và kiểm bằng `python .xtemplates/scripts/xt.py plan waves --plan docs/autopilot/PLAN-harden-integrity.md --max 2`.
+- Đường dẫn DLL chứa dấu làm hỏng bước ghi script ASCII. Chuyển đường dẫn sang biến môi trường của tiến trình AutoCAD riêng. Chạy lại `python docs/bang-chung/integrity/idle/run.py` trong thư mục có chữ “bản thử” đạt `rejected=True calls=0 Idle=True pass=True`. DWG giữ nguyên SHA-256 `9ec783cbcc526c18527be0173759e493a2d24520f0c7d29f598e15aadf780914`.
+- G7 trên `9037226` trả NO-GO do verify và review_debt dù 58 lệnh blueprint đạt. Doctor qua Git Bash báo 0 lỗi, cảnh báo D-057, dung lượng tạm thấp và phiên bản khung. Giữ T-103 dừng.
+
 ## Đối chiếu ngày 29/12/2026
 
 **AUD-CODE-018 đã kiểm trên AutoCAD 2026 có giao diện.** Chạy `python docs/bang-chung/integrity/idle/run.py` trên Windows với .NET SDK 10 và bản mẫu Label Block.dwg đi kèm Autodesk. Bài thử biên dịch trực tiếp MainThread và PureDispatch của main tại `f9e75f6`. Trong phiên riêng, lệnh giữ luồng chính đến khi yêu cầu hết hạn sau 200 ms. Hàm đếm thay thao tác ghi để kiểm số lần được gọi. Một yêu cầu thứ hai chạy ở Idle xác nhận hàng đợi đã được xử lý. Không lưu DWG.
