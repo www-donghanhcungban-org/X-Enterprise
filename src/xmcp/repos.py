@@ -74,12 +74,14 @@ def wsl_to_windows(path: str, distro: str | None) -> str | None:
 
 def windows_to_wsl(win_path: str) -> tuple[str, str | None]:
     """Ngược lại: trả `(đường dẫn WSL, distro hoặc None)`."""
-    unc = _UNC.match(win_path)
+    if not inputs.is_line(win_path, inputs.MAX_PATH):
+        raise RepoError(f"đường dẫn phải là một dòng, tối đa {inputs.MAX_PATH} ký tự")
+    unc = _UNC.fullmatch(win_path)
     if unc:
         if not _valid_distro(unc.group(1)):
             raise RepoError(f"tên distro không hợp lệ: {unc.group(1)!r}")
         return _check_posix("/" + (unc.group(2) or "").replace("\\", "/")), unc.group(1)
-    drive = _DRIVE.match(win_path)
+    drive = _DRIVE.fullmatch(win_path)
     if drive:
         rest = (drive.group(2) or "").replace("\\", "/")
         return _check_posix(f"/mnt/{drive.group(1).lower()}" + (f"/{rest}" if rest else "")), None

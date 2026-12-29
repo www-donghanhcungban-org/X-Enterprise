@@ -70,6 +70,12 @@ class PathMappingTest(unittest.TestCase):
         with self.assertRaises(RepoError):
             windows_to_wsl("C:\\a\\..\\b")
 
+    def test_windows_paths_must_be_one_line(self) -> None:
+        for path in (r"C:\Users\a", r"\\wsl.localhost\Ubuntu\home", r"\\wsl$\Ubuntu"):
+            for ending in ("\n", "\r", "\r\n"):
+                with self.subTest(path=path, ending=ending), self.assertRaises(RepoError):
+                    windows_to_wsl(path + ending)
+
     def test_backslash_cannot_hide_dot_dot(self) -> None:
         # Trước đây `/mnt/c/a\..\..\Windows` qua phép kiểm '..' rồi thành `C:\a\..\..\Windows` = `C:\Windows`.
         with self.assertRaises(RepoError):

@@ -181,6 +181,13 @@ class TutorialInputs(Temporary):
         self.assertIn("ảnh của bài", self.refused(tutorial, "preview", self.lesson, "--out", picture))
         self.assertEqual(picture.read_bytes(), before)
 
+    def test_preview_preserves_an_unrelated_valid_png(self):
+        out = self.root / "photo.png"
+        Image.new("RGB", (8, 8), "blue").save(out)
+        original = out.read_bytes()
+        self.assertIn("ảnh khác", self.refused(tutorial, "preview", self.lesson, "--out", out))
+        self.assertEqual(out.read_bytes(), original)
+
     def test_a_preview_may_be_drawn_again(self):
         out = self.root / "moi/THU.PNG"
         for _ in range(2):

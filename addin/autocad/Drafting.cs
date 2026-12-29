@@ -332,7 +332,7 @@ public static partial class Writes
 
             void Append(Entity entity, BlockReference source, bool inheritLayer)
             {
-                Inherit(entity, source, db, inheritLayer);
+                Inherit(entity, source, db, tr, inheritLayer);
                 space.AppendEntity(entity);
                 tr.AddNewlyCreatedDBObject(entity, true);
                 created.Add(entity.Handle.ToString());
@@ -395,7 +395,7 @@ public static partial class Writes
         && ((DBDictionary)tr.GetObject(reference.ExtensionDictionary, OpenMode.ForRead)).Contains("ACAD_FILTER");
 
     /// <summary>Mảnh ở layer 0 hoặc ByBlock nhận layer/màu/nét của tham chiếu, để bản vẽ nhìn không đổi sau khi phá.</summary>
-    private static void Inherit(Entity entity, BlockReference source, Database db, bool inheritLayer)
+    private static void Inherit(Entity entity, BlockReference source, Database db, Transaction tr, bool inheritLayer)
     {
         if (inheritLayer && entity.LayerId == db.LayerZero)
         {
@@ -404,7 +404,10 @@ public static partial class Writes
 
         if (entity.Color.IsByBlock)
         {
-            entity.Color = source.Color;
+            // ByLayer trên mảnh khác layer sẽ lấy màu của layer đích sau khi phá.
+            entity.Color = source.Color.IsByLayer && entity.LayerId != source.LayerId
+                ? ((LayerTableRecord)tr.GetObject(source.LayerId, OpenMode.ForRead)).Color
+                : source.Color;
         }
 
         if (entity.LinetypeId == db.ByBlockLinetype)

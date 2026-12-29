@@ -232,7 +232,15 @@ def preview(path: Path, number: int, at: float, out: Path, kind: str | None) -> 
         for _ in render(request | {"kind": kind or lesson["kind"]}):
             pass
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes((Path(folder) / "still-0.png").read_bytes())
+        frame = (Path(folder) / "still-0.png").read_bytes()
+        try:
+            with out.open("xb") as target:
+                target.write(frame)
+        except FileExistsError as error:
+            # Vẽ lại cùng khung hình là thao tác lặp an toàn, không thay ảnh khác.
+            with out.open("rb") as current:
+                if current.read(len(frame) + 1) != frame:
+                    raise VoiceError(f"Đã có ảnh khác tại {out.name}. Chọn tên khác.") from error
 
 
 def build(
