@@ -1342,6 +1342,36 @@ public class FilesTests
     });
 
     [Fact]
+    public Task Other_pane_drops_stale_results_after_nested_rename() => Run(async (host, root) =>
+    {
+        var files = host.Model.Files;
+        string folder = Path.Combine(root, "Hồ sơ");
+        Directory.CreateDirectory(Path.Combine(folder, "drawing123"));
+        files.IsSplit = true;
+        var search = files.Other!;
+        await Host.Until(() => !search.IsLoading);
+        await files.Current.GoAsync(folder);
+        search.Deep = true;
+        search.Filter = "drawing123";
+        await Host.Until(() => !search.IsSearching && search.Items.Count == 1);
+        var release = new TaskCompletionSource();
+        bool captured = false;
+        host.Files.BeforeResults = () => { captured = true; return release.Task; };
+        var previous = search.RefreshAsync();
+        try
+        {
+            await Host.Until(() => captured);
+            host.Files.BeforeResults = null;
+            var item = files.Current.Items.Single(i => i.Name == "drawing123");
+            Assert.True(await files.RenameAsync(files.Current, item, "drawing123 new"));
+        }
+        finally { release.TrySetResult(); }
+        await previous;
+        await Host.Until(() => !search.IsSearching && !search.IsLoading);
+        Assert.Equal(Path.Combine(folder, "drawing123 new"), Assert.Single(search.Items).Path);
+    });
+
+    [Fact]
     public Task Found_files_follow_the_new_name_of_their_folder() => Run(async (host, root) =>
     {
         var tab = host.Model.Files.Current;
