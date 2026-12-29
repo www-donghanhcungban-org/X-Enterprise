@@ -42,9 +42,9 @@ Chưa có hạn hợp đồng. Mục tiêu nội bộ là ngày làm việc th�
 
 ### Lát 3 — Đối soát có thể kiểm lại
 
-- [ ] `T-109` Dùng lại bộ ghép đơn trên dữ liệu hợp lệ. Phân loại M1–M3, trả hết ứng viên khi mơ hồ, kiểm không đếm hai lần và không ghép khác chiều cao (sau: T-108; files: tools/mep_compare.py, tools/test_mep_compare.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_compare.py`
-- [ ] `T-110` Gắn hash nguồn, phiên bản quy tắc và vị trí cho từng dòng. Thay tệp cùng tên sau xem trước phải làm kết quả cũ mất hiệu lực theo M4 (sau: T-109; files: tools/mep_compare.py, tools/test_mep_compare.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_compare.py`
-- [ ] `T-111` Thêm lệnh chạy mẫu cục bộ và xuất bảng JSON mới, so với đáp án M1, kiểm hủy trước ghi, chạy lại và không đè tệp. Kiểm cả các bài MEP cũ (sau: T-110; files: tools/mep_demo.py, tools/test_mep_demo.py, docs/plans/demo-mep.md) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p "test_mep*.py"`
+- [x] `T-109` Dùng lại bộ ghép đơn trên dữ liệu hợp lệ. Phân loại M1–M3, trả hết ứng viên khi mơ hồ, kiểm không đếm hai lần và không ghép khác chiều cao (sau: T-108; files: tools/mep_compare.py, tools/test_mep_compare.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_compare.py`
+- [x] `T-110` Gắn hash nguồn, phiên bản quy tắc và vị trí cho từng dòng. Thay tệp cùng tên sau xem trước phải làm kết quả cũ mất hiệu lực theo M4 (sau: T-109; files: tools/mep_compare.py, tools/test_mep_compare.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_compare.py`
+- [x] `T-111` Thêm lệnh chạy mẫu cục bộ và xuất bảng JSON mới, so với đáp án M1, kiểm hủy trước ghi, chạy lại và không đè tệp. Kiểm cả các bài MEP cũ (sau: T-110; files: tools/mep_demo.py, tools/test_mep_demo.py, docs/plans/demo-mep.md) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p "test_mep*.py"`
 
 ### Lát 4 — Bằng chứng và bàn giao
 
