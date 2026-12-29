@@ -5,19 +5,93 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from mcp import Client
-
 from tests.fake_bridge import TOKEN, FakeBridge
 from xmcp import cad_write
 from xmcp.auth import Agent, issue_agent
 from xmcp.cad_bridge import BridgeClient
-from xmcp.cad_server import build_cad_server
 from xmcp.store import Store
 
 _PENDING = (
     "INSERT INTO cad_op(agent_id, app, command, phase, result, job_id, at) VALUES (?, 'autocad', 'c', 'commit',"
     " 'chưa rõ: timeout', 'job-9', '2026-12-19T00:00:00Z')"
 )
+
+
+class JobLedgerTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.store = Store.open(":memory:")
+        self.addCleanup(self.store.close)
+        self.writer, _ = issue_agent(self.store, "writer", "claude-code", cad_write=True)
+        self.reader, _ = issue_agent(self.store, "reader", "gemini")
+        self.store.conn.execute(_PENDING, (self.writer.id,))
+
+    def events(self) -> list[str]:
+        return [
+            row["ref"]
+            for row in self.store.conn.execute("SELECT ref FROM event WHERE kind = 'cad.commit.reconciled'")
+        ]
+
+    def test_same_job_across_apps(self) -> None:
+        other, _ = issue_agent(self.store, "other", "gemini", cad_write=True)
+        pending = "chưa rõ: timeout"
+        self.store.conn.executemany(
+            "INSERT INTO cad_op(agent_id, app, command, phase, result, job_id, at) "
+            "VALUES (?, 'revit', 'c', ?, ?, ?, '2026-12-19T00:00:00Z')",
+            [
+                (self.writer.id, "commit", pending, "job-9"),
+                (other.id, "commit", pending, "job-9"),
+                (self.writer.id, "preview", pending, "job-9"),
+                (self.writer.id, "commit", "đã chốt", "job-9"),
+                (self.writer.id, "commit", pending, "job-8"),
+            ],
+        )
+        info = {"id": "job-9", "status": "done", "result": {"success": True, "summary": "ok"}}
+        for _ in range(2):
+            cad_write.record_job(self.store, self.writer, "revit", "job-9", info, cancelled=False)
+        results = [row["result"] for row in self.store.conn.execute("SELECT result FROM cad_op ORDER BY id")]
+        self.assertIn('"success": true', results.pop(1))
+        self.assertEqual(results, [pending, pending, pending, "đã chốt", pending])
+        self.assertEqual(self.events(), ["revit:job-9"])
+
+    def test_wrong_or_missing_response_id(self) -> None:
+        for info in (
+            {"id": "job-8", "status": "done"},
+            {"id": "job-8", "status": "running"},
+            {"status": "abandoned"},
+        ):
+            with self.subTest(info=info), self.assertRaises(cad_write.CadWriteError):
+                cad_write.record_job(self.store, self.writer, "autocad", "job-9", info, cancelled=False)
+        self.assertEqual(self.events(), [])
+        self.assertEqual(
+            self.store.conn.execute("SELECT result FROM cad_op").fetchone()[0], "chưa rõ: timeout"
+        )
+
+    def test_failed_job_reconciles_as_failure(self) -> None:
+        info = {"id": "job-9", "status": "error", "error": "Lỗi thực thi: hỏng"}
+        out = cad_write.record_job(self.store, self.writer, "autocad", "job-9", info, cancelled=False)
+        self.assertIn("thất bại", out)
+        self.assertIn("hỏng", self.store.conn.execute("SELECT result FROM cad_op").fetchone()["result"])
+
+    def test_only_the_owner_agent_row_is_reconciled(self) -> None:
+        info = {"id": "job-9", "status": "done", "result": {"success": True, "summary": "ok"}}
+        cad_write.record_job(self.store, self.reader, "autocad", "job-9", info, cancelled=False)
+        self.assertTrue(
+            self.store.conn.execute("SELECT result FROM cad_op").fetchone()["result"].startswith("chưa rõ")
+        )
+
+    def test_unfinished_job_does_not_touch_the_ledger(self) -> None:
+        info = {"id": "job-9", "status": "running", "elapsedMs": 10, "progress": {"done": 3}}
+        out = cad_write.record_job(self.store, self.writer, "autocad", "job-9", info, cancelled=False)
+        self.assertIn("chưa xong", out)
+        self.assertIn("tiến độ", out)
+        self.assertTrue(
+            self.store.conn.execute("SELECT result FROM cad_op").fetchone()["result"].startswith("chưa rõ")
+        )
+
+    def test_cancel_of_queued_job_reports_not_run(self) -> None:
+        info = {"id": "job-2", "status": "abandoned", "cancelled": True}
+        out = cad_write.record_job(self.store, self.writer, "autocad", "job-2", info, cancelled=True)
+        self.assertIn("KHÔNG chạy", out)
 
 
 class CadJobTest(unittest.IsolatedAsyncioTestCase):
@@ -31,6 +105,10 @@ class CadJobTest(unittest.IsolatedAsyncioTestCase):
         self.reader, _ = issue_agent(self.store, "reader", "gemini")
 
     async def call(self, agent: Agent, tool: str, args: dict[str, Any]) -> tuple[bool, str]:
+        from mcp import Client
+
+        from xmcp.cad_server import build_cad_server
+
         server = build_cad_server(
             self.store,
             fixed_agent=agent,
@@ -87,36 +165,6 @@ class CadJobTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("đã cập nhật sổ", again)  # đối soát lần hai không làm gì thêm
         kinds = [r["kind"] for r in self.store.conn.execute("SELECT kind FROM event")]
         self.assertEqual(kinds.count("cad.commit.reconciled"), 1)
-
-    async def test_failed_job_reconciles_as_failure(self) -> None:
-        self.store.conn.execute(_PENDING, (self.writer.id,))
-        info = {"id": "job-9", "status": "error", "error": "Lỗi thực thi: hỏng"}
-        out = cad_write.record_job(self.store, self.writer, "autocad", "job-9", info, cancelled=False)
-        self.assertIn("thất bại", out)
-        self.assertIn("hỏng", self.store.conn.execute("SELECT result FROM cad_op").fetchone()["result"])
-
-    async def test_only_the_owner_agent_row_is_reconciled(self) -> None:
-        self.store.conn.execute(_PENDING, (self.writer.id,))
-        info = {"id": "job-9", "status": "done", "result": {"success": True, "summary": "ok"}}
-        cad_write.record_job(self.store, self.reader, "autocad", "job-9", info, cancelled=False)
-        self.assertTrue(
-            self.store.conn.execute("SELECT result FROM cad_op").fetchone()["result"].startswith("chưa rõ")
-        )
-
-    async def test_unfinished_job_does_not_touch_the_ledger(self) -> None:
-        self.store.conn.execute(_PENDING, (self.writer.id,))
-        info = {"id": "job-9", "status": "running", "elapsedMs": 10, "progress": {"done": 3}}
-        out = cad_write.record_job(self.store, self.writer, "autocad", "job-9", info, cancelled=False)
-        self.assertIn("chưa xong", out)
-        self.assertIn("tiến độ", out)
-        self.assertTrue(
-            self.store.conn.execute("SELECT result FROM cad_op").fetchone()["result"].startswith("chưa rõ")
-        )
-
-    async def test_cancel_of_queued_job_reports_not_run(self) -> None:
-        info = {"id": "job-2", "status": "abandoned", "cancelled": True}
-        out = cad_write.record_job(self.store, self.writer, "autocad", "job-2", info, cancelled=True)
-        self.assertIn("KHÔNG chạy", out)
 
 
 if __name__ == "__main__":

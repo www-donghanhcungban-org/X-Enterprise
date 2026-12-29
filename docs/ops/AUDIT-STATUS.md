@@ -1,29 +1,40 @@
-# AUDIT-STATUS — X-MCP
+# AUDIT-STATUS — X-Enterprise
 
-> Cập nhật ngày 2026-12-28 · [Rà thay đổi](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md)
+> Cập nhật ngày 2026-12-29 · [Rà toàn dự án](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md) · [Rà thay đổi đến #182](AUDIT-DELTA-182.md)
 
 ## Nhóm
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | a4e6a01 | 2026-12-28 | giao tiếp cửa sổ chính và mô-đun, hub và CAD |
-| 2 | SEC | Bảo mật | rút gọn | a4e6a01 | 2026-12-28 | khóa API, môi trường tiến trình, CI và chính sách phụ thuộc |
-| 3 | CODE | Chất lượng mã | rút gọn | a4e6a01 | 2026-12-28 | Studio đồng thời, chat và công cụ cài đặt |
-| 4 | TEST | Kiểm thử | rút gọn | a4e6a01 | 2026-12-28 | ca lỗi API, khôi phục bản nháp và hai lượt xuất cùng tên |
-| 5 | PERF | Hiệu năng | rút gọn | a4e6a01 | 2026-12-28 | tải lại bộ cài và giữ tên đầu ra, chưa đo thời gian dựng thật |
-| 6 | A11Y | A11y & UX | rút gọn | a4e6a01 | 2026-12-28 | nhãn mở thư mục và bố cục, chưa thử trình đọc màn hình |
-| 7 | DEP | Phụ thuộc | rút gọn | a4e6a01 | 2026-12-28 | khóa gói .NET và Python, DPAPI, Pillow và nguồn CUDA |
-| 8 | CI | CI/CD | rút gọn | a4e6a01 | 2026-12-28 | quyền của 9 workflow và kiểm lịch X-Typing ở mức cấu hình |
-| 9 | DOC | Tài liệu | rút gọn | a4e6a01 | 2026-12-28 | runbook, phiên bản cài, nguồn ghi nhận và liên kết nội bộ |
-| 10 | DATA | Dữ liệu | rút gọn | a4e6a01 | 2026-12-28 | bài học, từ điển, tệp video và phục hồi |
-| 11 | CFG | Cấu hình & bí mật | rút gọn | a4e6a01 | 2026-12-28 | danh sách biến môi trường cho Bloodshot, X-Typing và khóa API |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | a4e6a01 | 2026-12-28 | Studio, launcher, X-Launch và cài đặt |
-| 13 | HAR | Harness & quy trình agent | rút gọn | a4e6a01 | 2026-12-28 | đối chiếu blob với manifest, kiểm hai bản vá cục bộ và khóa Compose |
+| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 3213365 | 2026-12-29 | Ranh giới giữa API, trình cập nhật và dữ liệu M1 |
+| 2 | SEC | Bảo mật | rút gọn | 3213365 | 2026-12-29 | Giữ host và lỗi REST, so tên và hash bộ cài, CI #182 |
+| 3 | CODE | Chất lượng mã | rút gọn | 3213365 | 2026-12-29 | Đọc song song, đổi tên hai khung và chọn bộ cài |
+| 4 | TEST | Kiểm thử | rút gọn | 3213365 | 2026-12-29 | Kiểm tra REST, mẫu M1 và hồi quy desktop |
+| 5 | PERF | Hiệu năng | rút gọn | 1a59cb0 | 2026-12-28 | đọc một mục giả, chưa đo tải thực hoặc UI |
+| 6 | A11Y | A11y & UX | rút gọn | 1a59cb0 | 2026-12-28 | kiểm AXAML và đối chiếu ContrastTests, SplitTests, LookTests trên CI Windows, chưa thử trực tiếp DPI và trình đọc màn hình |
+| 7 | DEP | Phụ thuộc | rút gọn | 9037226 | 2026-12-29 | lockfile, ngoại lệ và dependency-audit trên main |
+| 8 | CI | CI/CD | rút gọn | 1a59cb0 | 2026-12-28 | 9 workflow, CI main và PR #169, chưa xác minh lịch X-Typing |
+| 9 | DOC | Tài liệu | rút gọn | 3213365 | 2026-12-29 | Đối chiếu PR #177 đến #182, kế hoạch và bằng chứng Idle |
+| 10 | DATA | Dữ liệu | rút gọn | 1a59cb0 | 2026-12-28 | SQLite, phục hồi, tệp Studio và X-Launch |
+| 11 | CFG | Cấu hình & bí mật | rút gọn | 1a59cb0 | 2026-12-28 | cấu hình X-Launch, quyền workflow và phát hành |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 3213365 | 2026-12-29 | Đổi tên giữa hai khung, tách chọn gói khỏi tải, giữ phạm vi review |
+| 13 | HAR | Harness & quy trình agent | rút gọn | 3213365 | 2026-12-29 | Kiểm tra Git Bash, cờ D-057 và đối chiếu kế hoạch |
 
 ## Phát hiện
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
+| AUD-DOC-006 | 🟠 | đã sửa | Kế hoạch giao lại T-104 và T-105 sau khi đã gộp | đo được: plan waves tại 3213365 vẫn giao T-104 và T-105 | `python .xtemplates/scripts/xt.py plan waves --plan docs/autopilot/PLAN.md --max 2` | D-058, đối chiếu #181 và #182 |
+| AUD-TEST-004 | 🟢 | chấp nhận | Bốn bài đọc PR cần chạy riêng ngoài CI | đo được: scripts/test_pr_reads.py đạt 4, discover trong tests không tìm thấy | | D-058, chủ: X-Enterprise, hạn: 2027-01-15 |
+| AUD-CODE-019 | 🟢 | chấp nhận | Ruff báo I001 ở mẫu thử M1 ngoài phạm vi lint chuẩn | đo được: tools/test_mep_sample.py dòng 3 | | D-058, chủ: X-Enterprise, hạn: 2027-01-15 |
+| AUD-CODE-018 | 🔴 | đã sửa | Có thể ghi sau khi AutoCAD báo chưa bắt đầu | đo được: AutoCAD 2026 báo chưa bắt đầu, Idle thật đã rút hàng đợi, số lần gọi muộn bằng 0, layout và handle giữ nguyên | `dotnet test addin/tests/XmcpPure.Tests` | T-114, PR #173, python docs/bang-chung/integrity/idle/run.py |
+| AUD-DATA-017 | 🔴 | đã sửa | Studio dùng tên tạm trùng tệp có sẵn | đo được: voice.py:647–668, mất .xmcp-a.mp4 sau khi xuất | `python -m unittest launcher.test_voice` | T-115, PR #170, test_delivery_leaves_unrelated_temporary_names_alone và studio_race |
+| AUD-DATA-018 | 🔴 | đã sửa | Hủy Studio xóa tệp dù lượt này chưa tạo | suy luận: StudioViewModel.cs:316,754–782, tạo .xmcp-a.mp3 rồi hủy khi worker còn chờ | `python scripts/test_desktop.py` | T-115, PR #170, StudioTests và hai cửa sổ thật trên mã f9e75f6 |
+| AUD-DATA-019 | 🔴 | đã sửa | Xuất Studio ghi đè tệp mới xuất hiện trong lúc chép | đo được: voice.py:633–660, a.mp3 chứa film thay cho from user | `python -m unittest launcher.test_voice` | T-116, PR #170, test_conflict_during_copy_keeps_new_or_edited_output |
+| AUD-DATA-020 | 🟠 | đã sửa | Lỗi thay phim để lại phụ đề và hồ sơ khác phiên bản | đo được: voice.py:659–664, PermissionError ở lần thay cuối để lại phim cũ với phụ đề mới | `python -m unittest launcher.test_voice` | T-116, PR #170, test_failure_at_each_step_restores_all_files và studio_race |
+| AUD-DATA-021 | 🔴 | đã sửa | Hoàn tác nhập X-Launch làm mất thay đổi ở cửa sổ khác | suy luận: ProjectBook.cs:138–142, sửa ở cửa sổ khác rồi hoàn tác theo id | `python scripts/test_desktop.py` | T-117, PR #174, ImportGuardChecksWholeBatch và hai cửa sổ thật |
+| AUD-DATA-022 | 🟠 | đã sửa | Đổi tùy chọn ghi đè danh sách dự án sai kiểu | suy luận: ProjectBook.cs:228–233,290–306, trường projects kiểu object bị thay bằng mảng rỗng khi Save | `python scripts/test_desktop.py` | T-117, PR #174, ImportGuardRejectsInvalidConfig giữ tệp và bản sao |
+| AUD-XFEAT-013 | 🟠 | đã sửa | Đối soát job cập nhật nhầm dòng của ứng dụng khác | đo được: test_same_job_across_apps kiểm hai lượt với job-9, chỉ đúng dòng Revit được chốt và một sự kiện được ghi | `python -m unittest tests.test_cad_job` | T-118, PR #171 tại dc9da64, kiểm lại trên a8547d4 và doctest 013 |
 | AUD-DATA-015 | 🔴 | đã sửa | Studio chọn trùng đầu ra khi hai lượt chạy cùng lúc | đo được: hai bài MP3 và MP4 thất bại trước sửa rồi đạt, mô phỏng ghi đè trên Windows | `python scripts/test_desktop.py` | D-054, PR #166, giữ tên đến khi kết thúc công việc |
 | AUD-DATA-016 | 🔴 | đã sửa | Bản nháp cũ ghi đè cảnh vừa sửa ở cửa sổ khác | đo được: bài kiểm mất cảnh thất bại trước sửa rồi đạt khi kiểm cả lưu bản sao và sửa tiếp | `python scripts/test_desktop.py` | D-054, PR #166, kiểm phiên bản trước khi ghi |
 | AUD-SEC-012 | 🟠 | đã sửa | Tiến trình xuất phim nhận biến chứa khóa | đo được: tiến trình thử trước sửa nhận năm biến giả, sau sửa không nhận | `python -m unittest launcher.test_bloodshot` | D-054, PR #166, xác minh lại trên Linux và Windows |
@@ -54,7 +65,7 @@
 | AUD-DOC-001 | 🟠 | đã sửa | Chạy lại setup không thu hồi quyền ghi CAD như người đọc có thể hiểu | đo được: setup_client.py:148–149,171 giữ cad_write=1 khi chạy lại không cờ | `.venv/Scripts/python.exe scripts/check_links.py internal` và đối chiếu README với tests/test_setup_client.py:86–94 | D-042, c1bafd9 |
 | AUD-XFEAT-008 | 🟢 | đã sửa | Hướng dẫn thiếu điều kiện giữ nguyên tên trường khi thử lại | đo được: đổi cmd thành check_name với cùng khóa trả IdempotencyError | `.venv/Scripts/python.exe -m unittest tests.test_idempotency.RetentionTest` và rà README | D-042, c1bafd9 |
 | AUD-SEC-001 | 🔴 | đã sửa | SECURITY.md hứa nút Report a vulnerability trong khi repo chưa bật tính năng này, nên người báo lỗi không có kênh riêng tư | đo được: `gh api repos/www-donghanhcungban-org/X-MCP/private-vulnerability-reporting` → `{"enabled":false}`; SECURITY.md:5 | `gh api repos/www-donghanhcungban-org/X-MCP/private-vulnerability-reporting --jq .enabled` → true | đã sửa ở PR #63 (câu chữ), bật tính năng 2026-12-19; nợ-review: #63 |
-| AUD-CI-001 | 🟢 | chấp nhận | dependency-audit chạy pip-audit trên cả môi trường có pip-audit và gói phụ thuộc của nó, nên advisory mới cho công cụ có thể làm đỏ oan | suy luận: `.venv-audit` cài `-e . pip-audit` (dependency-audit.yml); chưa tái hiện | | nợ-review: #63, D-017, chủ: X-MCP, hạn: 2027-01-15 |
+| AUD-CI-001 | 🟢 | đã sửa | Quét môi trường ứng dụng lẫn phụ thuộc của công cụ pip-audit | đo được: git show 3e65c5a:.github/workflows/dependency-audit.yml tách .venv-tool và .venv-audit, quét môi trường đích bằng --path | | PR #139, đối chiếu lại tại 1a59cb0, workflow dependency-audit đạt |
 | AUD-CI-002 | 🟢 | chấp nhận | job gate chạy `dotnet test`, mà csproj bật TreatWarningsAsErrors cộng NuGetAudit; advisory mới cho gói test làm gate đỏ trên mọi PR, kể cả PR không đụng .NET | đo được: thử thêm SharpZipLib 1.3.2 → `error NU1903` làm restore thất bại (báo cáo reviewer PR #63) | | có từ trước PR #63; nợ-review: #63, D-017, chủ: X-MCP, hạn: 2027-01-15 |
 | AUD-DATA-001 | 🔴 | đã sửa | Gỡ cài đặt có thể xoá kho người dùng | suy luận: UninstallDelete bao trùm thư mục ứng dụng ở 68e6bc5 | `python -m unittest tests.test_release` | 539648d |
 | AUD-DATA-002 | 🟠 | đã sửa | Phát lại làm mất hiệu lực sao lưu, chủ đề Unicode có thể trùng | suy luận: ghi lặp và hai dạng Unicode trong tests/test_memory.py | `.venv/Scripts/python.exe -m unittest tests.test_memory` | 539648d |
@@ -117,3 +128,5 @@
 | AUD-TEST-002 | 🟢 | chấp nhận | LaunchTests từng đỏ một lần khi dựng phiên headless | suy luận: rà 3c16354 |  | D-040, chủ: X-MCP, hạn: 2027-01-24 |
 | AUD-DEP-005 | 🟢 | chấp nhận | Cổng license chỉ quét Python, ngoại lệ license không giới hạn phạm vi, newdeps bỏ sót gói chuyển giữa các tệp khoá | suy luận: scripts/supply_chain.py ở 3c16354 |  | D-040, chủ: X-MCP, hạn: 2027-01-24 |
 | AUD-TEST-003 | 🟠 | đã sửa | Tầng HTTP của add-in, cửa mà tiến trình nào trên máy cũng gọi được, chưa có bài kiểm input xấu | suy luận: kiểm kê đầu vào ở 41e0f07, còn mở ở 3c16354 | `dotnet test addin/tests/XmcpPure.Tests` | PR #142: tách phép kiểm ra PureHttp.cs |
+| AUD-CI-009 | 🔴 | đã sửa | Công bố bản nháp không bảo đảm tag có chú thích | suy luận: fc5125f chỉ PATCH bản nháp, thiếu đối tượng tag theo BASE-REPO-006 | `python -m unittest tests.test_baseline.BaselineTest.test_release_write_is_isolated_after_g7` | nợ-review: #185, 460a665 tạo tag và kiểm lại kiểu, phiên bản, commit |
+| AUD-CI-010 | 🟠 | đã sửa | Gói trên bản nháp có thể thay sau lần đọc đầu | suy luận: fc5125f dùng danh sách cũ trước PATCH | `python -m unittest tests.test_baseline.BaselineTest.test_release_write_is_isolated_after_g7` | nợ-review: #185, 460a665 đọc lại và kiểm SHA-256 ngay trước và sau công bố |

@@ -214,12 +214,48 @@ class BaselineTest(unittest.TestCase):
         ]
         self.assertEqual(hits, [])
 
+    def test_release_write_is_isolated_after_g7(self) -> None:
+        text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        before, release = text.split("\n  release:\n")
+        self.assertEqual(
+            re.findall(r"(?m)^  ([\w-]+):", text),
+            ["workflow_dispatch", "contents", "SOURCE", "verify", "release"],
+        )
+        self.assertIn(
+            "if: github.ref == 'refs/heads/main' && github.repository == 'www-donghanhcungban-org/X-Enterprise'",
+            release,
+        )
+        self.assertIn("if not xt_release_ops.approved_for_tag(", before)
+        self.assertTrue(release.startswith("    needs: verify\n"))
+        self.assertIn("&& (inputs.operation == 'prepare' || inputs.operation == 'publish')", release)
+        self.assertIn('dotnet-version: "10.0.x"', before)
+        self.assertIn("    permissions:\n      actions: read\n      contents: write\n    steps:", release)
+        self.assertNotIn("uses:", release)
+        self.assertNotIn("checkout", release)
+        self.assertNotIn("secrets.", text)
+        self.assertEqual(release.count("run: |"), 1)
+        self.assertIn('runs[0]["conclusion"] == "success"', release)
+        self.assertIn("require(len(assets) == 2", release)
+        self.assertLess(release.index('"Invalid assets"'), release.index("draft=False"))
+        publish = release.split('elif mode == "publish":')[1]
+        self.assertIn('obj["type"] == "tag"', release)
+        self.assertIn('note["object"]["sha"] == source', release)
+        before_publish, after_publish = publish.split('api(path, "PATCH"')
+        self.assertLess(
+            before_publish.index("check_release(api(path), True)"), before_publish.index('api("git/tags"')
+        )
+        self.assertIn('api("git/refs", "POST", ref=ref, sha=note["sha"])', before_publish)
+        self.assertIn("check_release(api(path), True)", before_publish.split("check_tag()")[1])
+        self.assertIn("check_release(api(path), False)", after_publish)
+        self.assertIn("check_tag()", after_publish)
+
     def test_least_privilege_workflows_and_processes(self) -> None:
         """SEC-006: workflow khai quyền tối thiểu; không sudo/root trong mã chạy; quyền token được tài liệu hoá."""
         for path in (ROOT / ".github" / "workflows").glob("*.yml"):
             text = path.read_text(encoding="utf-8")
             self.assertRegex(text, r"(?m)^permissions:\s*\n\s+contents: read", path.name)
-            self.assertNotRegex(text, r"(?m)^\s+(contents|packages|actions|id-token): write", path.name)
+            writes = re.findall(r"(?m)^\s*(contents|packages|actions|id-token):\s*write\b", text)
+            self.assertEqual(writes, ["contents"] if path.name == "release.yml" else [], path.name)
         runtime = [
             p
             for p in tracked()

@@ -517,6 +517,73 @@ public class LaunchTests
         Assert.Equal(["# Dự án khác", "Bản vẽ"], Rows(launch));
     });
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public Task ImportGuardChecksWholeBatch(int index, bool remove) => Run((host, _) =>
+    {
+        var root = Config(host);
+        var list = root["projects"]!.AsArray();
+        list[0]!["name"] = "Đã đổi";
+        list.RemoveAt(1);
+        var extra = list[0]!.DeepClone();
+        extra["id"] = "ngoai";
+        list.Add(extra);
+        Seed(host, root.ToJsonString());
+        string file = Path.Combine(host.Folder, "nhập.json");
+        File.WriteAllText(file, Saved);
+        var batch = new ProjectBook(host.LaunchFolder).Import(file);
+        Assert.Equal((1, 1), (batch.Added, batch.Changed));
+        var other = new ProjectBook(host.LaunchFolder);
+        string id = index == 0 ? "x-hub" : index == 1 ? "ban-ve" : "ngoai";
+        if (remove) other.Remove(id);
+        else other.MarkOpened(id, DateTimeOffset.UnixEpoch);
+        if (index == 2)
+        {
+            batch.Undo();
+            Assert.Equal(2, other.Load().Projects.Count);
+            Assert.Equal(DateTimeOffset.UnixEpoch, other.Load().Projects.Single(p => p.Id == id).Opened);
+            Assert.Equal("Đã đổi", other.Load().Projects[0].Name);
+            return;
+        }
+        var before = File.ReadAllBytes(ConfigFile(host));
+        string backup = Path.Combine(host.LaunchFolder, "config.backup.json");
+        var previous = File.ReadAllBytes(backup);
+        Assert.Throws<LaunchProblem>(batch.Undo);
+        Assert.Equal(before, File.ReadAllBytes(ConfigFile(host)));
+        Assert.Equal(previous, File.ReadAllBytes(backup));
+    });
+
+    [Theory]
+    [InlineData("projects", "{}")]
+    [InlineData("projects", "null")]
+    [InlineData("projects", "[null]")]
+    [InlineData("settings", "[]")]
+    [InlineData("settings", """{"keepOpen":"false"}""")]
+    public Task ImportGuardRejectsInvalidConfig(string key, string value) => Run((host, _) =>
+    {
+        var book = new ProjectBook(host.LaunchFolder);
+        var options = book.Load().Options;
+        var root = Config(host);
+        root[key] = JsonNode.Parse(value);
+        Seed(host, root.ToJsonString());
+        var before = File.ReadAllBytes(ConfigFile(host));
+        string file = Path.Combine(host.Folder, "nhập.json");
+        File.WriteAllText(file, Saved);
+        string backup = Path.Combine(host.LaunchFolder, "config.backup.json");
+        File.WriteAllText(backup, "cũ");
+        Assert.Throws<LaunchProblem>(() => book.Save(options, options with { KeepOpen = true }));
+        Assert.Throws<LaunchProblem>(() => book.Import(file));
+        Assert.Equal(before, File.ReadAllBytes(ConfigFile(host)));
+        Assert.Equal("cũ", File.ReadAllText(backup));
+        Seed(host, """{"version":1}""");
+        book.Save(options, options with { KeepOpen = true });
+        Assert.Empty(book.Load().Projects);
+    });
+
     [Fact]
     public Task Importing_keeps_what_the_file_does_not_mention() => Run((host, launch) =>
     {
