@@ -407,3 +407,10 @@
 - Chọn: Token ngắn hạn chỉ ở job phát hành sau G7
 - Lý do (tiêu chí chất lượng cuối): Chỉ workflow_dispatch trên main, job ghi không checkout hay thực thi mã ứng viên, kiểm CI và digest, không lưu khóa
 - Đường lùi: Gỡ workflow release và khôi phục chính sách chỉ đọc toàn bộ
+
+### D-060 · 2026-12-29T07:47:41+00:00 · Thử nâng cấp 0.7 và kiểm lại lỗi tiêu điểm ở đâu?
+
+- Phương án: (1) Máy Windows dùng một lần trên GitHub Actions với dữ liệu giả và bộ cài kiểm SHA-256 · (2) Cài đè máy phát triển
+- Chọn: Máy Windows dùng một lần trên GitHub Actions với dữ liệu giả và bộ cài kiểm SHA-256
+- Lý do (tiêu chí chất lượng cuối): Máy phát triển có dữ liệu thật. Lỗi tiêu điểm chỉ ghi nhận trên CI. Giữ kiểm tra nhấp chuột và đợi trạng thái giao diện.
+- Đường lùi: Dừng job, giữ bản 0.6.0

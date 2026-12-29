@@ -479,19 +479,27 @@ public sealed class LessonTests : IDisposable
         .First(button => button.IsEffectivelyVisible && (button.Content as string ?? AutomationProperties.GetName(button)) == name);
 
     [Fact]
-    public Task The_warning_leads_to_the_empty_box() => Run((host, studio) =>
+    public Task The_warning_leads_to_the_empty_box() => Run(async (host, studio) =>
     {
         studio.NewLesson();
         Host.Settle();
         var editor = studio.Editor!;
         void Go() => host.Click(host.Find<TextBlock>("LessonProblem").FindAncestorOfType<Button>()!);
-        void Lands(string box) => Assert.Equal(box, (host.Window.FocusManager!.GetFocusedElement() as Control)?.Name);
+        async Task Lands(string box)
+        {
+            // FocusProblem chuyển tiêu điểm qua Dispatcher sau khi bố cục đổi.
+            string? Current() => (host.Window.FocusManager!.GetFocusedElement() as Control)?.Name;
+            await Host.Until(() => Current() == box);
+            Assert.Equal(box, Current());
+        }
         host.Find<TextBlock>("LessonProblem").FindAncestorOfType<Button>()!.Focus();
         Go();
-        Lands("TitleBox");
+        await Lands("TitleBox");
         host.Type("Bai");
+        await Host.Until(() => editor.Title == "Bai" &&
+            host.Find<TextBlock>("LessonProblem").Text == "Cần ít nhất ba cảnh, hiện có 0.");
         Go();
-        Lands("AddPictures");
+        await Lands("AddPictures");
         for (int i = 0; i < 4; i++) editor.AddText();
         Fill(editor);
         Assert.False(host.Find<TextBlock>("LessonProblem").IsEffectivelyVisible);
@@ -502,15 +510,14 @@ public sealed class LessonTests : IDisposable
         Assert.Equal("Cảnh 2 chưa có lời đọc, còn 1 cảnh khác chưa xong.", host.Find<TextBlock>("LessonProblem").Text);
         Go();
         Assert.Same(editor.Scenes[1], editor.Scene);
-        Lands("SayBox");
+        await Lands("SayBox");
         host.Type("xong");
         Assert.Equal([false, false, true, false], Dots(host));
         Assert.Equal("Cảnh 3 chưa có dòng gợi ý.", editor.Problem);
         Go();
-        Lands("TipBox");
+        await Lands("TipBox");
         host.Type("xong");
         Assert.Equal([false, false, false, false], Dots(host));
-        return Task.CompletedTask;
     });
 
     /// <summary>Các ý còn trong bài thì máy dựng vẫn kiểm và vẫn vẽ, dù thể loại nào.</summary>
