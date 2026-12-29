@@ -393,3 +393,10 @@
 - Chọn: Sửa các lỗi có thể làm mất dữ liệu và ghi CAD sai trước, kiểm lại trên ứng viên mới, rồi thực hiện T-104 đến T-113 theo D-056
 - Lý do (tiêu chí chất lượng cuối): Bốn tình huống tái hiện trên dữ liệu giả và bốn đường lỗi C# được đối chiếu độc lập. Chữ ký cũ chỉ gắn với ứng viên cũ. Giữ các thử nghiệm độc lập khi thiếu máy Windows, hoãn công bố đến khi đủ bằng chứng.
 - Đường lùi: Giữ nguyên hai gói và hồ sơ 0.6.0, giữ 0.5.0 để quay lui. Có thể thu hẹp bản thử về đọc và đối chiếu thủ công.
+
+### D-058 · 2026-12-29T02:53:02+00:00 · Xử lý G7 sau khi gộp 177 đến 182 thế nào?
+
+- Phương án: (1) Rà thay đổi, đồng bộ kế hoạch theo Gate thật và kiểm lại trên main · (2) Chờ đến cuối đợt 0.7 mới rà lại
+- Chọn: Rà thay đổi, đồng bộ kế hoạch theo Gate thật và kiểm lại trên main
+- Lý do (tiêu chí chất lượng cuối): Tránh giao lại việc đã gộp. Giữ nguyên chặn phát hành và chờ xác nhận cho cờ D-057.
+- Đường lùi: Mở lại mục tương ứng khi kiểm thử phát hiện hồi quy.

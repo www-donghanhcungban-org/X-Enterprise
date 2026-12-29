@@ -31,8 +31,8 @@ Chưa có hạn hợp đồng. Mục tiêu nội bộ là ngày làm việc th�
 
 ### Lát 1 — Chuẩn đầu vào và đầu ra
 
-- [ ] `T-104` Tạo mẫu FAD và XLSX tạm M1 cùng đáp án độc lập, ghi thời gian làm tay nếu có người thử. Kiểm handle, hai dòng Excel, số lượng và bất biến hai phía (files: tools/test_mep_sample.py, tools/mep_sample.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_sample.py`
-- [ ] `T-105` Tách hàm chọn tệp cập nhật, kiểm tên mới và cũ, trùng tên, sai bản, thiếu hash, hai tên khác nội dung. Giữ đường tải hiện hành đến T-106 (files: desktop/XEnterprise/Services/ReleaseAsset.cs, desktop/XEnterprise.Tests/ReleaseAssetTests.cs) — Gate: `.venv/Scripts/python.exe scripts/test_desktop.py`
+- [x] `T-104` Tạo mẫu FAD và XLSX tạm M1 cùng đáp án độc lập, ghi thời gian làm tay nếu có người thử. Kiểm handle, hai dòng Excel, số lượng và bất biến hai phía (files: tools/test_mep_sample.py, tools/mep_sample.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_sample.py`
+- [x] `T-105` Tách hàm chọn tệp cập nhật, kiểm tên mới và cũ, trùng tên, sai bản, thiếu hash, hai tên khác nội dung. Giữ đường tải hiện hành đến T-106 (files: desktop/XEnterprise/Services/ReleaseAsset.cs, desktop/XEnterprise.Tests/ReleaseAssetTests.cs) — Gate: `.venv/Scripts/python.exe scripts/test_desktop.py`
 
 ### Lát 2 — Tương thích và nhập liệu
 
