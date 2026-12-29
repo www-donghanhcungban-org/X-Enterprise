@@ -400,3 +400,10 @@
 - Chọn: Rà thay đổi, đồng bộ kế hoạch theo Gate thật và kiểm lại trên main
 - Lý do (tiêu chí chất lượng cuối): Tránh giao lại việc đã gộp. Giữ nguyên chặn phát hành và chờ xác nhận cho cờ D-057.
 - Đường lùi: Mở lại mục tương ứng khi kiểm thử phát hiện hồi quy.
+
+### D-059 · 2026-12-29T04:49:41+00:00 · Công bố v0.6.0 qua workflow bằng quyền nào?
+
+- Phương án: (1) Token ngắn hạn chỉ ở job phát hành sau G7 · (2) Khóa ghi dài hạn riêng
+- Chọn: Token ngắn hạn chỉ ở job phát hành sau G7
+- Lý do (tiêu chí chất lượng cuối): Chỉ workflow_dispatch trên main, job ghi không checkout hay thực thi mã ứng viên, kiểm CI và digest, không lưu khóa
+- Đường lùi: Gỡ workflow release và khôi phục chính sách chỉ đọc toàn bộ
