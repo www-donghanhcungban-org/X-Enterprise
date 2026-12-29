@@ -14,7 +14,7 @@ def main():
     source = acad / "Sample/ActiveX/SheetSetVBA/Label Block.dwg"
     build = here.parents[3] / ".build"
     build.mkdir(exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix="idle119-", dir=build))
+    root = Path(tempfile.mkdtemp(prefix="idle119-bản thử-", dir=build))
     print(root, flush=True)
     subprocess.run(  # noqa: S603 - SDK cố định, chỉ dùng đường dẫn cục bộ do bài thử tạo.
         [
@@ -35,10 +35,15 @@ def main():
     with copy.open("xb") as out:
         out.write(data)
     with script.open("x", encoding="ascii") as out:
-        out.write(f'(command "_.NETLOAD" "{(root / "Idle.dll").as_posix()}")\nXEIDLE119\n')
+        out.write('(command "_.NETLOAD" (getenv "XE_IDLE119_DLL"))\nXEIDLE119\n')
     proc = subprocess.Popen(  # noqa: S603 - AutoCAD cố định, DWG và script riêng của bài thử.
         [str(acad / "acad.exe"), str(copy), "/nologo", "/b", str(script)],
-        env={**os.environ, "XMCP_AUTOCAD_PORT": "8791", "XE_IDLE119_ROOT": str(root)},
+        env={
+            **os.environ,
+            "XMCP_AUTOCAD_PORT": "8791",
+            "XE_IDLE119_ROOT": str(root),
+            "XE_IDLE119_DLL": (root / "Idle.dll").as_posix(),
+        },
     )
     print("CAD test PID", proc.pid, flush=True)
     for _ in range(90):
