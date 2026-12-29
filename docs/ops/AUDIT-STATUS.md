@@ -24,7 +24,7 @@
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
-| AUD-CODE-018 | 🔴 | mở | Có thể ghi sau khi AutoCAD báo chưa bắt đầu | suy luận: MainThread.cs:27–41, timer thắng sau IsCompleted trước khi Idle đặt started | `dotnet test addin/tests/XmcpPure.Tests` | T-114, cần thử trên host |
+| AUD-CODE-018 | 🔴 | đã sửa | Có thể ghi sau khi AutoCAD báo chưa bắt đầu | đo được: AutoCAD 2026 báo chưa bắt đầu, Idle thật đã rút hàng đợi, số lần gọi muộn bằng 0, layout và handle giữ nguyên | `dotnet test addin/tests/XmcpPure.Tests` | T-114, PR #173, python docs/bang-chung/integrity/idle/run.py |
 | AUD-DATA-017 | 🔴 | đã sửa | Studio dùng tên tạm trùng tệp có sẵn | đo được: voice.py:647–668, mất .xmcp-a.mp4 sau khi xuất | `python -m unittest launcher.test_voice` | T-115, PR #170, test_delivery_leaves_unrelated_temporary_names_alone và studio_race |
 | AUD-DATA-018 | 🔴 | đã sửa | Hủy Studio xóa tệp dù lượt này chưa tạo | suy luận: StudioViewModel.cs:316,754–782, tạo .xmcp-a.mp3 rồi hủy khi worker còn chờ | `python scripts/test_desktop.py` | T-115, PR #170, StudioTests và hai cửa sổ thật trên mã f9e75f6 |
 | AUD-DATA-019 | 🔴 | đã sửa | Xuất Studio ghi đè tệp mới xuất hiện trong lúc chép | đo được: voice.py:633–660, a.mp3 chứa film thay cho from user | `python -m unittest launcher.test_voice` | T-116, PR #170, test_conflict_during_copy_keeps_new_or_edited_output |

@@ -2,11 +2,17 @@
 
 ## Đối chiếu ngày 29/12/2026
 
+**AUD-CODE-018 đã kiểm trên AutoCAD 2026 có giao diện.** Chạy `python docs/bang-chung/integrity/idle/run.py` trên Windows với .NET SDK 10 và bản mẫu Label Block.dwg đi kèm Autodesk. Bài thử biên dịch trực tiếp MainThread và PureDispatch của main tại `f9e75f6`. Trong phiên riêng, lệnh giữ luồng chính đến khi yêu cầu hết hạn sau 200 ms. Hàm đếm thay thao tác ghi để kiểm số lần được gọi. Một yêu cầu thứ hai chạy ở Idle xác nhận hàng đợi đã được xử lý. Không lưu DWG.
+
+- Kết quả `rejected=True calls=0 Idle=True pass=True`. Có 3 layout, 1 đối tượng, SHA-256 của danh sách layout và handle trước và sau đều là `E195512D29C93BDFED7540DA33453C071ECD7A4320C54004EDC18C2AE0111961`.
+- Tệp nguồn và bản sao sau khi AutoCAD thoát đều khớp dữ liệu ban đầu, SHA-256 `9ec783cbcc526c18527be0173759e493a2d24520f0c7d29f598e15aadf780914`.
+- `dotnet test addin/tests/XmcpPure.Tests` đạt 262 bài, không bỏ qua. Ca đã nhận việc rồi mới hết giờ được kiểm ở bộ .NET với cả nhánh trả kết quả và ném lỗi, không gửi lại. Chưa thử nhánh này bằng thao tác ghi lên DWG thật.
+
 Sau [PR #174](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/174), mã ứng dụng tại `f9e75f6` trùng bản đã chạy 1.093 bài desktop trên Windows, bỏ qua 22. Có 186 bài Launch và 65 bài Studio đạt. Kiểm lại hai cửa sổ trên cùng mã ứng dụng với [bài thử riêng](https://github.com/www-donghanhcungban-org/X-Enterprise/blob/32980d8/docs/bang-chung/integrity/2026-12-29-windows.md) cho đúng các SHA-256 đã lưu. Đã rà lại đường hoàn tác cả lô và đọc cấu hình X-Launch. Cấu hình sai kiểu bị từ chối trước khi thay tệp hoặc bản sao.
 
 Studio đã qua các ca xung đột, hủy và phục hồi của PR #170. Thử trên thư mục tạm Windows có dấu, từ chối tạo tệp và thư mục con bằng ACL, xác nhận tạo thư mục con bị từ chối. Lệnh xuất dừng khi không tạo được vùng tạm. SHA-256 của phim cũ, hồ sơ JSON và tệp riêng không đổi. Chỉ thay ACL của thư mục thử và khôi phục ngay sau kiểm tra.
 
-Chạy `.venv/Scripts/python.exe -m docs.bang-chung.integrity.studio_race` từ gốc repo. Cả 10 lượt với hai tiến trình cùng xuất vào đích mới đều có đúng một lượt thành công. Phim, phụ đề và mã băm trong hồ sơ khớp cùng lượt, tệp riêng nguyên vẹn. Bài dùng dữ liệu giả và đồng bộ ngay trước khi đặt tệp, không gọi FFmpeg. Chưa kiểm mất điện. [Sổ hiện tại](AUDIT-STATUS.md) còn AUD-CODE-018 cần thử Idle trên bản sao DWG.
+Chạy `.venv/Scripts/python.exe -m docs.bang-chung.integrity.studio_race` từ gốc repo. Cả 10 lượt với hai tiến trình cùng xuất vào đích mới đều có đúng một lượt thành công. Phim, phụ đề và mã băm trong hồ sơ khớp cùng lượt, tệp riêng nguyên vẹn. Bài dùng dữ liệu giả và đồng bộ ngay trước khi đặt tệp, không gọi FFmpeg. Chưa kiểm mất điện. [Sổ hiện tại](AUDIT-STATUS.md) đã ghi nhận kết quả Idle của AUD-CODE-018 trên bản sao DWG.
 
 Tại `a8547d4`, nguồn và bài kiểm tra của nhánh tài liệu trùng với main. [PR #171](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/171) sửa AUD-XFEAT-013. Đã rà lại điều kiện cập nhật trong `record_job` và chạy cả ca trùng mã giữa ứng dụng, khác tác nhân, khác pha, phản hồi sai mã và đối soát lặp. Kết quả Windows đạt 106 bài và doctest trả 0.
 
