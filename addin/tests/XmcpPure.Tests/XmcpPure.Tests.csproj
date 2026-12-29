@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\autocad\PureDispatch.cs" Link="PureDispatch.cs" />
     <Compile Include="..\..\autocad\Pure.cs" Link="Pure.cs" />
     <Compile Include="..\..\autocad\PureDraft.cs" Link="PureDraft.cs" />
     <Compile Include="..\..\autocad\PureHttp.cs" Link="PureHttp.cs" />

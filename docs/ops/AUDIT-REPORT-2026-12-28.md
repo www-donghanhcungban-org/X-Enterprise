@@ -1,5 +1,82 @@
 # Rà soát X-Enterprise ngày 28/12/2026
 
+## Đối chiếu ngày 29/12/2026
+
+**AUD-CODE-018 đã kiểm trên AutoCAD 2026 có giao diện.** Chạy `python docs/bang-chung/integrity/idle/run.py` trên Windows với .NET SDK 10 và bản mẫu Label Block.dwg đi kèm Autodesk. Bài thử biên dịch trực tiếp MainThread và PureDispatch của main tại `f9e75f6`. Trong phiên riêng, lệnh giữ luồng chính đến khi yêu cầu hết hạn sau 200 ms. Hàm đếm thay thao tác ghi để kiểm số lần được gọi. Một yêu cầu thứ hai chạy ở Idle xác nhận hàng đợi đã được xử lý. Không lưu DWG.
+
+- Kết quả `rejected=True calls=0 Idle=True pass=True`. Có 3 layout, 1 đối tượng, SHA-256 của danh sách layout và handle trước và sau đều là `E195512D29C93BDFED7540DA33453C071ECD7A4320C54004EDC18C2AE0111961`.
+- Tệp nguồn và bản sao sau khi AutoCAD thoát đều khớp dữ liệu ban đầu, SHA-256 `9ec783cbcc526c18527be0173759e493a2d24520f0c7d29f598e15aadf780914`.
+- `dotnet test addin/tests/XmcpPure.Tests` đạt 262 bài, không bỏ qua. Ca đã nhận việc rồi mới hết giờ được kiểm ở bộ .NET với cả nhánh trả kết quả và ném lỗi, không gửi lại. Chưa thử nhánh này bằng thao tác ghi lên DWG thật.
+
+Sau [PR #174](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/174), mã ứng dụng tại `f9e75f6` trùng bản đã chạy 1.093 bài desktop trên Windows, bỏ qua 22. Có 186 bài Launch và 65 bài Studio đạt. Kiểm lại hai cửa sổ trên cùng mã ứng dụng với [bài thử riêng](https://github.com/www-donghanhcungban-org/X-Enterprise/blob/32980d8/docs/bang-chung/integrity/2026-12-29-windows.md) cho đúng các SHA-256 đã lưu. Đã rà lại đường hoàn tác cả lô và đọc cấu hình X-Launch. Cấu hình sai kiểu bị từ chối trước khi thay tệp hoặc bản sao.
+
+Studio đã qua các ca xung đột, hủy và phục hồi của PR #170. Thử trên thư mục tạm Windows có dấu, từ chối tạo tệp và thư mục con bằng ACL, xác nhận tạo thư mục con bị từ chối. Lệnh xuất dừng khi không tạo được vùng tạm. SHA-256 của phim cũ, hồ sơ JSON và tệp riêng không đổi. Chỉ thay ACL của thư mục thử và khôi phục ngay sau kiểm tra.
+
+Chạy `.venv/Scripts/python.exe -m docs.bang-chung.integrity.studio_race` từ gốc repo. Cả 10 lượt với hai tiến trình cùng xuất vào đích mới đều có đúng một lượt thành công. Phim, phụ đề và mã băm trong hồ sơ khớp cùng lượt, tệp riêng nguyên vẹn. Bài dùng dữ liệu giả và đồng bộ ngay trước khi đặt tệp, không gọi FFmpeg. Chưa kiểm mất điện. [Sổ hiện tại](AUDIT-STATUS.md) đã ghi nhận kết quả Idle của AUD-CODE-018 trên bản sao DWG.
+
+Tại `a8547d4`, nguồn và bài kiểm tra của nhánh tài liệu trùng với main. [PR #171](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/171) sửa AUD-XFEAT-013. Đã rà lại điều kiện cập nhật trong `record_job` và chạy cả ca trùng mã giữa ứng dụng, khác tác nhân, khác pha, phản hồi sai mã và đối soát lặp. Kết quả Windows đạt 106 bài và doctest trả 0.
+
+```powershell
+.venv/Scripts/python.exe -m unittest tests.test_cad_job launcher.test_voice launcher.test_tutorial
+.venv/Scripts/python.exe -B -m doctest docs/bang-chung/2026-12-28-toan-ven.md
+```
+
+Bảng dưới lưu số liệu lần rà đầu.
+
+## Rà toàn dự án sau PR #168 tại `1a59cb0`
+
+**Đề nghị giữ lại ứng viên 0.6.0.** Năm phát hiện mới có thể làm mất thay đổi hoặc ghi sau khi đã báo chưa chạy. Ba phát hiện khác có thể làm sai trạng thái hoặc kết quả. [D-057](../autopilot/DECISIONS.md) ưu tiên xử lý trước đợt trình diễn MEP. [Hồ sơ GO](GO-NO-GO-v0.6.0.md) ghi quyết định ở thời điểm ký và được giữ nguyên.
+
+| Mức | Mở mới | Đã sửa lũy kế | Chấp nhận còn hạn |
+|---|---:|---:|---:|
+| 🔴 | 5 | 10 | 0 |
+| 🟠 | 3 | 63 | 0 |
+| 🟢 | 0 | 13 | 7 |
+
+### Phạm vi và bằng chứng đợt tiếp quản
+
+Có 1.071 đường dẫn do Git quản lý. `xt.py audit plan` nhận diện 644 tệp theo bộ lọc của khung, gồm 163 Python, 132 .NET, 17 shell, 85 tệp kiểm thử, 9 workflow. Đã khảo sát 13 nhóm ở mức rút gọn. Đọc theo luồng hub, Office và CAD, desktop Avalonia, launcher và công cụ đóng gói, cấu hình, CI và tài liệu. Có kiểm dữ liệu SQLite và giao diện AXAML dù bộ dò tự động đánh dấu hai nhóm này không áp dụng. Phần khung và phụ thuộc được kiểm tại các điểm tích hợp. Không kiểm từng dòng mã nguồn bên thứ ba, dữ liệu ngoài Git hay hồ sơ khách hàng.
+
+| Kiểm tra | Kết quả và giới hạn |
+|---|---|
+| `xt.py doctor --json`, `ci-check`, `progress-check`, `blueprint-status BLUEPRINT.md --json` | Exit 0. Doctor cảnh báo vòng phát hành bị chặn và mức tự gộp L3. Có 68 MUST đạt, hai mục miễn hoặc không áp dụng, 10 mục đạt không có lệnh kiểm và 924 SHOULD còn mở. Không đổi Blueprint. |
+| Bốn bằng chứng có thay đổi | BASE-DOC-004 và PRF-CLI-001 có nâng cấp, chẩn đoán, mã 0/1/2 và quay lui trong [runbook](RUNBOOK.md). BASE-ERR-010 có bài từ chối token và yêu cầu ngoài phạm vi trong [test_auth.py](../../tests/test_auth.py). BASE-REPO-004 khớp MIT giữa [manifest](../../pyproject.toml) và [LICENSE](../../LICENSE). |
+| [CI trên main](https://github.com/www-donghanhcungban-org/X-Enterprise/actions/runs/52269059977) | Đọc nhật ký đúng SHA. Python 3.13 và 3.15 mỗi bản 676 bài. Coverage 99% chỉ cho hub đã cấu hình. Launcher 168 bài gồm 4 bỏ qua, Office 21 bài, add-in thuần 257 bài đạt. Desktop Linux 1.057 đạt, 47 bỏ qua. |
+| [Desktop Windows](https://github.com/www-donghanhcungban-org/X-Enterprise/actions/runs/52269059977/job/161641205807) | 1.080 đạt, 24 bỏ qua. Đối chiếu 20 ContrastTests với kiểm sáng/tối và chữ được chọn, 6 LookTests với nhãn và bố cục, 33 SplitTests gồm chuyển tiêu điểm bằng bàn phím. Chưa thử trực tiếp DPI hoặc trình đọc màn hình. |
+| [Quét bí mật](https://github.com/www-donghanhcungban-org/X-Enterprise/actions/runs/52269059998) và [phụ thuộc](https://github.com/www-donghanhcungban-org/X-Enterprise/actions/runs/52269059991) | Hai workflow đạt. CodeQL và readme-smoke cũng đạt. AUD-CI-001 đã xử lý tại #139 bằng môi trường quét riêng. Lệnh Gitleaks cục bộ bị hook chặn. Chưa có kết quả quét phụ thuộc mới tại máy. |
+| `bash .xtemplates/scripts/dev-task.sh gate` tại máy | Exit 1 ở build vì trình bao .venv gọi Python Windows và WSL báo `UtilBindVsockAnyPort`. .NET Windows cùng lỗi. Lượt Python rộng trên Linux thiếu thư viện và socket. Guard chặn một số lệnh gộp. Chưa đo lại toàn bộ cổng tại máy. |
+| Kiểm cục bộ từng cụm | `ruff check --no-cache src tests office`, `python3 -B scripts/sync_xtyping.py --check` và `python3 -B -m unittest discover -s tools -p test_mep_evidence.py` đều exit 0, bộ MEP có 17 bài. Đọc thử một mục giả 40 lần, p95 1,674 ms. Số này chưa đo thời gian một quy trình người dùng. |
+| [Bốn ca tái hiện Python](../bang-chung/2026-12-28-toan-ven.md) | `PYTHONPATH=src python3 -B -m doctest docs/bang-chung/2026-12-28-toan-ven.md` exit 1, đúng bốn so sánh thất bại trên dữ liệu giả. |
+| Kiểm sổ và kế hoạch | `xt.py audit check docs/ops/AUDIT-STATUS.md` exit 0 về cấu trúc. Thêm `--strict` exit 1 vì tám phát hiện còn mở. Hai lệnh `plan waves` với `--max 2` exit 0, lần lượt 6 việc trong 4 đợt và 10 việc trong 6 đợt. |
+
+### Tám đường tái hiện và xác minh độc lập
+
+Các lượt rà độc lập theo cụm đã kiểm chéo lẫn nhau. Ba lỗi xuất tệp được nhóm desktop kiểm lại. Nhóm launcher kiểm lại việc hủy desktop và hai lỗi CAD. Nhóm hub kiểm lại hai lỗi X-Launch. Phiên chính chạy lại bốn ca đo được. Bốn ca còn lại là suy luận có thứ tự thao tác cụ thể, chưa đo trong ứng dụng thật.
+
+| ID | Tái hiện trên dữ liệu thử | Kết quả cần bảo vệ và việc sửa |
+|---|---|---|
+| 🔴 AUD-CODE-018 | [MainThread.cs](../../addin/autocad/MainThread.cs) dòng 27–41. Dừng Idle sau khi đọc IsCompleted là false. Timer đọc started bằng 0, kết thúc Task. [BridgeServer.cs](../../addin/autocad/BridgeServer.cs) dòng 174–184 trả 503. Cho Idle chạy tiếp, biểu thức work() vẫn được gọi. | T-114. Giành quyền bắt đầu một lần. 503 phải bảo đảm số lần ghi bằng 0. Nếu đã nhận việc thì trạng thái quá hạn là chưa rõ. |
+| 🔴 AUD-DATA-017 | [voice.py](../../launcher/voice.py) dòng 647–668. Đặt sẵn `.xmcp-a.mp4`, xuất `a.mp4`. Đích được tạo nhưng tệp riêng đã mất. | T-115. Chỉ ghi vào vùng tạm do chính lượt đó tạo. |
+| 🔴 AUD-DATA-018 | [StudioViewModel.cs](../../desktop/XEnterprise/ViewModels/StudioViewModel.cs) dòng 316 và 754–782. Chỉ tạo `.xmcp-a.mp3`, đọc bài tên a, hủy khi worker còn chờ. DiscardAsync gọi xóa theo tên suy ra. | T-115. Kiểm ngay cả khi chưa hề chép. Nếu đích chính đã tồn tại, phải thử riêng nhánh chọn tên khác. |
+| 🔴 AUD-DATA-019 | [voice.py](../../launcher/voice.py) dòng 633–660. Trong lúc chép, tạo mới `a.mp3` bằng chế độ độc quyền. Lượt xuất thành công, nội dung người dùng bị thay. | T-116. Từ chối thay tệp mới xuất hiện trong lúc ghi. |
+| 🟠 AUD-DATA-020 | Cùng hàm, dòng 659–664. Xuất lần đầu, thay nội dung, gây PermissionError chỉ khi đổi tên phim ở lần hai. Phim cũ còn, phụ đề và hồ sơ đã đổi. | T-116. Thử phục hồi cả bộ và thử lại sau khi hết lỗi. |
+| 🔴 AUD-DATA-021 | [ProjectBook.cs](../../desktop/XEnterprise/Launch/ProjectBook.cs) dòng 138–142. A nhập dự án, B đổi lệnh rồi lưu, A hoàn tác. Nhánh thêm xóa theo id, nhánh đổi chép lại toàn bộ giá trị cũ. | T-117. Phải giữ thay đổi của B và từ chối hoàn tác cả lô có xung đột. |
+| 🟠 AUD-DATA-022 | Cùng tệp, dòng 228–233 và 290–306. Đặt version bằng 1 và projects là object. Đổi KeepOpen rồi lưu. Projects thay object bằng mảng trống trước khi ghi. | T-117. Báo tệp sai kiểu, giữ nguyên từng byte, kiểm trường vắng riêng. |
+| 🟠 AUD-XFEAT-013 | [cad_write.py](../../src/xmcp/cad_write.py) dòng 327–328. Một agent có hai dòng đang chờ cùng job-9 ở AutoCAD và Revit. Đối soát Revit khiến dòng AutoCAD cũng nhận thành công. | T-118. Giới hạn theo ứng dụng và giữ tính lặp an toàn. |
+
+### Xử lý và đối chiếu phát hành
+
+[Đợt bảo toàn dữ liệu](../autopilot/PLAN-harden-integrity.md) giao từng lỗi cho một PR và bộ kiểm tương ứng. T-119 kiểm lại sau gộp. [Kế hoạch tổng hợp](../plans/2026-12-28-ke-hoach-thuc-hien.md) ghi việc có thể tiếp tục khi thiếu host và lịch rà bảy khoản nợ đã có chủ trong sổ, bốn khoản hạn 15/01 và ba khoản hạn 24/01/2027.
+
+Trên máy dựng, `sha256sum --check` cho cả hai tệp và `unzip -t` cho ZIP đều đạt. Mã dưới đây khớp ghi chú dựng từ `a4e6a01`. Từ đó đến `1a59cb0` chỉ đổi tài liệu. Bản ghi kiểm phát hành trước đó có `promotion.state=approved`, `distributed=not_configured` và danh sách artifacts rỗng. Phép so cục bộ chưa chứng minh tệp đã phát hành hoặc được ký số.
+
+| Tệp đang giữ tại máy | SHA-256 ngày 28/12/2026 |
+|---|---|
+| XMCP-Setup-0.6.0.exe | `12b8b2eccd7478677163fe89c09507939e7eb0185ddc41527305dd07b9b60ece` |
+| XmcpBridge-0.6.0.zip | `84bf4b02d768fbea770021edfaabe6e46d658f1db815d3a7b8a2f3ee1565c1ed` |
+
+Các mục dưới đây là biên bản trước đợt tiếp quản. Tệp thử và số liệu của từng mốc chỉ áp dụng cho đúng phiên bản ghi tại đó.
+
 Đợt đầu trên nhánh `feat/chat-providers` tại `dc13ad1`, trên nền `d6905f6`. Xem [sổ audit](AUDIT-STATUS.md) để biết trạng thái từng phát hiện.
 
 ## Kiểm tra trước phát hành sau PR #165
