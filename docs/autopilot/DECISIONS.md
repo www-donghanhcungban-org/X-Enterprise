@@ -386,3 +386,24 @@
 - Chọn: Bảo toàn đường nâng cấp, kiểm chứng đối soát bản vẽ và Excel trên một máy rồi mới mở rộng tự động hóa và cộng tác
 - Lý do (tiêu chí chất lượng cuối): Bộ cập nhật 0.6.0 chỉ nhận tên cũ. Đã có công cụ ghép đơn MEP, desktop và hub để đo giá trị trên dữ liệu mẫu. Thử theo từng lát giới hạn rủi ro mất nguồn, sai số và chi phí viết lại.
 - Đường lùi: Giữ nguyên ứng viên 0.6.0, tách các thay đổi theo PR. Nếu thí điểm chưa đạt, giữ luồng kiểm thủ công và điều chỉnh mốc sau theo bằng chứng.
+
+### D-057 · 2026-12-28T12:08:12+00:00 · Sau lần quét 1a59cb0, ưu tiên phát hành, sửa tính toàn vẹn hay thử đối soát MEP?
+
+- Phương án: (1) Sửa các lỗi có thể làm mất dữ liệu và ghi CAD sai trước, kiểm lại trên ứng viên mới, rồi thực hiện T-104 đến T-113 theo D-056 · (2) Đi tiếp theo lịch trình diễn cũ và xử lý các lỗi đã phát hiện ở đợt kế
+- Chọn: Sửa các lỗi có thể làm mất dữ liệu và ghi CAD sai trước, kiểm lại trên ứng viên mới, rồi thực hiện T-104 đến T-113 theo D-056
+- Lý do (tiêu chí chất lượng cuối): Bốn tình huống tái hiện trên dữ liệu giả và bốn đường lỗi C# được đối chiếu độc lập. Chữ ký cũ chỉ gắn với ứng viên cũ. Giữ các thử nghiệm độc lập khi thiếu máy Windows, hoãn công bố đến khi đủ bằng chứng.
+- Đường lùi: Giữ nguyên hai gói và hồ sơ 0.6.0, giữ 0.5.0 để quay lui. Có thể thu hẹp bản thử về đọc và đối chiếu thủ công.
+
+### D-058 · 2026-12-29T02:53:02+00:00 · Xử lý G7 sau khi gộp 177 đến 182 thế nào?
+
+- Phương án: (1) Rà thay đổi, đồng bộ kế hoạch theo Gate thật và kiểm lại trên main · (2) Chờ đến cuối đợt 0.7 mới rà lại
+- Chọn: Rà thay đổi, đồng bộ kế hoạch theo Gate thật và kiểm lại trên main
+- Lý do (tiêu chí chất lượng cuối): Tránh giao lại việc đã gộp. Giữ nguyên chặn phát hành và chờ xác nhận cho cờ D-057.
+- Đường lùi: Mở lại mục tương ứng khi kiểm thử phát hiện hồi quy.
+
+### D-059 · 2026-12-29T04:49:41+00:00 · Công bố v0.6.0 qua workflow bằng quyền nào?
+
+- Phương án: (1) Token ngắn hạn chỉ ở job phát hành sau G7 · (2) Khóa ghi dài hạn riêng
+- Chọn: Token ngắn hạn chỉ ở job phát hành sau G7
+- Lý do (tiêu chí chất lượng cuối): Chỉ workflow_dispatch trên main, job ghi không checkout hay thực thi mã ứng viên, kiểm CI và digest, không lưu khóa
+- Đường lùi: Gỡ workflow release và khôi phục chính sách chỉ đọc toàn bộ

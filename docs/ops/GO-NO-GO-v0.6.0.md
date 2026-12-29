@@ -1,6 +1,6 @@
 # GO/NO-GO — X-Enterprise v0.6.0
 
-subject: content 7804788e5da52143fb12d4b8cb14c30ba8834b68d0a46791c0cb5d73976df326
+subject: content f5fc03c01fd6a3c0cd346e91adead7d9397bfa0523f17f711a9b2960221b6aab
 
 ## 1. Kết quả nghiệm thu
 
@@ -25,4 +25,4 @@ Giữ bản v0.5.0 để phục hồi khi cần.
 
 | Vai trò | Tên | Quyết định | Ngày |
 |---|---|---|---|
-| Chủ sản phẩm | Chủ dự án | GO | 2026-12-28 |
+| Chủ dự án | Đồng Hành Cùng Bạn | GO | 2026-12-29 |

@@ -7104,7 +7104,7 @@ def _commit_parents(repo: str, sha: str) -> List[str]:
     return [str(x.get("sha")) for x in got if isinstance(x, dict)]
 
 
-def _base_merge_chain(repo: str, base_sha: str, head: str) -> List[str]:
+def _base_merge_chain(repo: str, base_sha: str, head: str, submit: Optional[Callable[..., Any]] = None) -> List[str]:
     """Các head trước đó mà head hiện tại chỉ là "cập nhật nhánh" sạch của chúng (ADR-0027, D-061): head là merge commit,
     cha đầu là head cũ, và thay đổi của PR so với nhánh đích (file + blob SHA) giữ nguyên — merge không sửa gì trong phần
     của PR, không giải xung đột — và nhánh đích không chạm file nào của PR (`_base_touches`). Review sạch ở head cũ khi đó
@@ -7119,12 +7119,17 @@ def _base_merge_chain(repo: str, base_sha: str, head: str) -> List[str]:
         parents = _commit_parents(repo, cur)
         if len(parents) != 2:
             break
-        cur_set = cur_set if cur_set is not None else _pr_change_set(repo, base_sha, cur)
-        if cur_set is None or _pr_change_set(repo, base_sha, parents[0]) != cur_set:
+        if cur_set is None:
+            cur_set = _pr_change_set(repo, base_sha, cur)
+        if cur_set is None:
             break
         names = {x for f in cur_set for x in f[:2] if x}
         # cả nhánh đích hiện tại lẫn cha thứ hai thật của merge (không phụ thuộc `base.sha` của API còn cũ — review #153)
-        if _base_touches(repo, parents[0], base_sha, names) or _base_touches(repo, parents[0], parents[1], names):
+        bases = dict.fromkeys((base_sha, parents[1]))
+        jobs = [submit(_base_touches, repo, parents[0], b, names) for b in bases] if submit else []
+        previous = _pr_change_set(repo, base_sha, parents[0])
+        touched = [job.result() for job in jobs] if jobs else [_base_touches(repo, parents[0], b, names) for b in bases]
+        if previous != cur_set or any(touched):
             break
         chain.append(parents[0])
         cur = parents[0]
@@ -7261,29 +7266,41 @@ def _pr_rest_details(
     if local_check:  # phiên agent fetch nhánh đích trước mọi bộ đọc chính sách; `_merge_eval` dùng lại (AUD-HAR-861)
         importlib.import_module("xt_merge_actor").refresh_base(sys.modules[__name__], project, base_ref, True)
     merge_state = str(pr.get("mergeable_state") or "unknown").upper()
-    reviews = _gh_items(f"{repo}/pulls/{n}/reviews?per_page=100")
-    runs = [
-        c
-        for page in _gh_api(f"{repo}/commits/{sha}/check-runs?per_page=100", True)
-        if isinstance(page, dict)
-        for c in page.get("check_runs") or []
-        if isinstance(c, dict)
-    ]
-    statuses = [
-        s for s in _gh_one(f"{repo}/commits/{sha}/status?per_page=100").get("statuses") or [] if isinstance(s, dict)
-    ]
-    rollup = rest_rollup(runs, statuses, *_suite_flows(repo, sha, runs))
-    files = _gh_items(f"{repo}/pulls/{n}/files?per_page=100")
-    # Làn derived (ADR-0087): chỉ PR chạm docs/derived/ mới hỏi thêm API; nội dung đọc như dữ liệu, không chạy mã PR.
-    derived = _derived().lane(sys.modules[__name__], repo, pr, files) if DERIVED_MODULE.is_file() else None
+    from concurrent.futures import ThreadPoolExecutor
+
+    # Mỗi tác vụ cần context riêng để giữ PR_READ_HOST sau refresh_base.
     cfg = review_config(project, _pr_policy_ref(project, base_ref))
-    marks = _published_marks(repo, n, cfg.get("review_identity", ""))
-    mergeable = pr.get("mergeable")  # REST: true · false · null (GitHub đang tính)
     raw_base = pr.get("base")
     base: Dict[str, Any] = raw_base if isinstance(raw_base, dict) else {}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+
+        def submit(fn: Callable[..., Any], *args: Any) -> Any:
+            return pool.submit(contextvars.copy_context().run, fn, *args)
+
+        review_job = submit(_gh_items, f"{repo}/pulls/{n}/reviews?per_page=100")
+        check_job = submit(_gh_api, f"{repo}/commits/{sha}/check-runs?per_page=100", True)
+        rule_job = submit(_required_specs, repo, str(base.get("ref") or "main"))
+        status_job = submit(_gh_one, f"{repo}/commits/{sha}/status?per_page=100")
+        file_job = submit(_gh_items, f"{repo}/pulls/{n}/files?per_page=100")
+        mark_job = submit(_published_marks, repo, n, cfg.get("review_identity", ""))
+        chain = _base_merge_chain(repo, str(base.get("sha", "")), sha, submit)
+        reviews = review_job.result()
+        pages = check_job.result()
+        status = status_job.result()
+        files = file_job.result()
+        marks = mark_job.result()
+        required, strict_base = rule_job.result()
+
+    runs = [
+        c for page in pages if isinstance(page, dict) for c in page.get("check_runs") or [] if isinstance(c, dict)
+    ]
+    statuses = [s for s in status.get("statuses") or [] if isinstance(s, dict)]
+    rollup = rest_rollup(runs, statuses, *_suite_flows(repo, sha, runs))
+    # Làn derived (ADR-0087): chỉ PR chạm docs/derived/ mới hỏi thêm API; nội dung đọc như dữ liệu, không chạy mã PR.
+    derived = _derived().lane(sys.modules[__name__], repo, pr, files) if DERIVED_MODULE.is_file() else None
+    mergeable = pr.get("mergeable")  # REST: true · false · null (GitHub đang tính)
     # BLOCKED có thể vì ruleset đòi check mà head không có (không workflow nào sinh) — không phải thiếu review.
     seen = {str(c.get("name") or c.get("context")) for c in rollup}
-    required, strict_base = _required_specs(repo, str(base.get("ref") or "main"))
     missing = [r["context"] for r in required or [] if r["context"] not in seen] if merge_state == "BLOCKED" else []
     base_repo: Dict[str, Any] = base["repo"] if isinstance(base.get("repo"), dict) else {}
     # Đáy của phép so khoá/ủy quyền = merge-base (diff ba chấm như danh sách file), chỉ hỏi khi có file cần so.
@@ -7337,7 +7354,7 @@ def _pr_rest_details(
         **({"requiredChecks": required} if required else {}),
         **({"strictBaseRepo": repo} if strict_base else {}),
         # Head là "cập nhật nhánh" sạch của các head này (mới → cũ): review sạch ở chúng mang sang head hiện tại.
-        **({"baseMergeOf": chain} if (chain := _base_merge_chain(repo, str(base.get("sha", "")), sha)) else {}),
+        **({"baseMergeOf": chain} if chain else {}),
         # Scope của head hiện tại, chỉ khi có chuỗi cập nhật (T-4014): dấu review v2 ở head cũ phải khớp mới được mang sang.
         **(
             {"headScope": scope}

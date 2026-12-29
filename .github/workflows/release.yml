@@ -1,0 +1,176 @@
+name: Release v0.6.0
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Prepare a draft, upload both files manually, then run publish
+        type: choice
+        required: true
+        options: [verify, prepare, publish]
+
+permissions:
+  contents: read
+
+concurrency: release-v0.6.0
+
+env:
+  SOURCE: 8834b48c7c3edbaf1f2f631d90acaf5b534ce3fa
+
+jobs:
+  verify:
+    if: github.repository == 'www-donghanhcungban-org/X-Enterprise' && (inputs.operation == 'verify' || github.ref == 'refs/heads/main')
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.15"
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install locked dependencies for Windows Blueprint checks
+        shell: bash
+        run: |
+          git merge-base --is-ancestor "$SOURCE" origin/main
+          git worktree add --detach ../X-Enterprise-release-060 "$SOURCE"
+          cd ../X-Enterprise-release-060
+          test "$(cat VERSION)" = 0.6.0
+          python -m venv .venv
+          .venv/Scripts/python.exe -m pip install --only-binary=:all: --require-hashes -r requirements/build.txt -r requirements/dev.txt
+          .venv/Scripts/python.exe -m pip install --no-index --no-build-isolation -e '.[dev]'
+          .venv/Scripts/python.exe -m pip check
+      - name: Check signed source against the dispatched revision
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd ../X-Enterprise-release-060
+          export GIT_BASH_DIR="$(cygpath -w /bin)"
+          python - <<'PY'
+          import os, subprocess, sys
+          from pathlib import Path
+          candidate = Path.cwd()
+          # Windows can expose a short RUNNER~1 alias. Restore checks the full path.
+          temp_root = str(Path(os.environ["RUNNER_TEMP"]).resolve(strict=True))
+          os.environ.update(TEMP=temp_root, TMP=temp_root, TMPDIR=temp_root)
+          sys.path.insert(0, str(candidate / ".xtemplates/scripts"))
+          import xt, xt_release_ops
+          # Windows searches the parent process directory before System32 (WSL).
+          # xt sets each child cwd to the signed worktree.
+          os.chdir(os.environ["GIT_BASH_DIR"])
+          subprocess.run(["bash", "-c", 'echo "$MACHTYPE"; cygpath -w . && git rev-parse HEAD'],
+                         cwd=candidate, check=True)
+          subprocess.run([str(candidate / ".venv/Scripts/python.exe"), "-m", "unittest",
+                          "tests.test_cli_store.CliStoreTest.test_memory_grant_and_snapshot"],
+                         cwd=candidate, check=True)
+          try:
+              if not xt_release_ops.approved_for_tag(
+                  xt, candidate, Path(os.environ["GITHUB_WORKSPACE"]), os.environ["SOURCE"]
+              ):
+                  sys.exit("G7 approval missing")
+          except ValueError:
+              report = xt._blueprint_run(candidate / "BLUEPRINT.md")
+              for row in report["checks"]:
+                  if row["exit_code"]:
+                      print(row["id"], "exit", row["exit_code"])
+                      for line in row["output_tail"].splitlines():
+                          if line.startswith(("ERROR:", "FAIL:", "fatal:", "gh:", "ModuleNotFoundError:")):
+                              print(xt.redact(line)[:240])
+              raise
+          PY
+
+  release:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.repository == 'www-donghanhcungban-org/X-Enterprise' && (inputs.operation == 'prepare' || inputs.operation == 'publish')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Prepare draft or publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MODE: ${{ inputs.operation }}
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+
+          def api(path, method="GET", **data):
+              return json.loads(subprocess.check_output(
+                  ["gh", "api", "--method", method, "repos/" + os.environ["GH_REPO"] + "/" + path,
+                   *(["--input", "-"] if data else [])],
+                  input=json.dumps(data).encode() if data else None,
+              ))
+
+          def require(ok, reason):
+              if not ok:
+                  raise SystemExit(reason)
+
+          source = os.environ["SOURCE"]
+          tag = "v0.6.0"
+          expected = {
+              "XMCP-Setup-0.6.0.exe": "07599c0ee56d6252069a954661517d8afa7919e74beabed46f6314667c098913",
+              "XmcpBridge-0.6.0.zip": "b9eec801bb7549734a56408d0a2e4ed9708724eac293773d1d9fcdcbb33d130b",
+          }
+          body = ("Windows x64. Bộ cài chưa ký số. Sao lưu dữ liệu và đóng AutoCAD trước khi cài.\n\n"
+                  "SHA-256\n\n" + "\n".join(f"    {v}  {k}" for k, v in expected.items()))
+          runs = api(f"actions/workflows/ci.yml/runs?branch=main&event=push&head_sha={source}")["workflow_runs"]
+          require(runs and runs[0]["head_sha"] == source and runs[0]["conclusion"] == "success", "CI")
+          drafts = [r for r in api("releases?per_page=100") if r["tag_name"] == tag]
+          mode = os.environ["MODE"]
+          if drafts:
+              require(len(drafts) == 1, "Ambiguous release")
+              draft = drafts[0]
+              require(draft["draft"] and draft["target_commitish"] == source, "Unexpected release")
+          else:
+              require(mode == "prepare", "Missing draft")
+              draft = None
+          def check_release(record, is_draft):
+              require(record["draft"] is is_draft and record["tag_name"] == tag
+                      and record["target_commitish"] == source, "Release changed")
+              assets = record["assets"]
+              require(len(assets) == 2 and {
+                  a["name"]: a["digest"] for a in assets if a["state"] == "uploaded"
+              } == {k: "sha256:" + v for k, v in expected.items()}, "Invalid assets")
+
+          def check_tag():
+              obj = api("git/ref/tags/" + tag)["object"]
+              require(obj["type"] == "tag", "Expected annotated tag")
+              note = api("git/tags/" + obj["sha"])
+              require(note["tag"] == tag and note["object"]["type"] == "commit"
+                      and note["object"]["sha"] == source, "Unexpected tag target")
+
+          require(api("git/ref/heads/main")["object"]["sha"] == os.environ["GITHUB_SHA"], "Stale main")
+          refs = api("git/matching-refs/tags/" + tag)
+          ref = "refs/tags/" + tag
+          exists = any(r["ref"] == ref for r in refs)
+          if exists:
+              require(mode == "publish", "Tag already exists")
+              check_tag()
+          fields = dict(tag_name=tag, target_commitish=source, name="X-Enterprise " + tag,
+                        body=body, prerelease=False)
+          if mode == "prepare" and draft is None:
+              draft = api("releases", "POST", draft=True, **fields)
+          elif mode == "publish":
+              path = f"releases/{draft['id']}"
+              check_release(api(path), True)
+              if not exists:
+                  note = api("git/tags", "POST", tag=tag, message=fields["name"], object=source, type="commit")
+                  api("git/refs", "POST", ref=ref, sha=note["sha"])
+              check_tag()
+              check_release(api(path), True)
+              draft = api(path, "PATCH", draft=False, **fields)
+              check_release(draft, False)
+              check_release(api(path), False)
+              check_tag()
+          print(draft["html_url"])
+          PY
