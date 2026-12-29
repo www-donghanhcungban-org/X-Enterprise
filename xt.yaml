@@ -25,8 +25,9 @@ test_fast: ""
 # test_list: ""
 # test_unit: ""
 # test_combine: ""
-# merge_autonomy: L3 = máy merge ghim head theo làn · L2 = chỉ làn nhanh · L1 = người merge (ADR-0015, D-122)
-merge_autonomy: L3
+# L4 giữ điều kiện gộp ghim HEAD của L3 và cho phép thăng cấp canary đủ bằng chứng (ADR-0136).
+# Chủ dự án chọn mức tự động cao nhất. PR nâng quyền cần người gộp vào nhánh đích.
+merge_autonomy: L4
 # Không bắt buộc review để merge; đặt required nếu dự án cần review.
 merge_review: optional
 merge_risk_paths: "" # glob thêm vào đường dẫn nhạy cảm (ngoại lệ cứng), cách nhau dấu phẩy
@@ -83,11 +84,11 @@ release_artifacts: "" # artifact ứng viên, cách nhau bởi khoảng trắng 
 # Biến GIT_* bị lọc, chỉ GIT_SSL_CAINFO và GIT_SSL_CAPATH có thể khai tường minh.
 # Adapter đọc artifact tại $XT_DEPLOY_ARTIFACT_ROOT/<tên trong XT_DEPLOY_ARTIFACTS> khi deploy/rollback. Lệnh digest hỏi bản đang chạy.
 release_approval_days: "" # hạn chữ ký GO-NO-GO §5 để `promotion: approved` (mặc định 30 ngày)
-# release_signoff_scale: M # Trần mặc định S. M/L cần bằng chứng máy và quyền ở nhánh chính.
-release_signoff: "" # agent = agent ký §5 GO-NO-GO bằng `xt.py release-sign` khi release-check không FAIL và chỉ còn chữ ký (ADR-0074); trống/human = người ký. Có hiệu lực khi cả cây lẫn bản đã commit ở nhánh chính khai; PR đổi khoá luôn người merge
+release_signoff_scale: L # M/L cần bằng chứng máy và quyền ở nhánh chính.
+release_signoff: agent # Chỉ ký §5 GO-NO-GO khi đủ điều kiện release-check (ADR-0074). Không cấp quyền xuất bản.
 preview: "" # cách chạy thử bản trình người duyệt (`xt.py stage submit` ghi lại — ADR-0058); vd npm run preview
 preview_smoke: "" # Gate bản trình: `stage submit` chạy (qua guard), exit ≠ 0 → không trình (D-247); vd npm run build && npx playwright test smoke
-# stage_approval_max: 2 # Trần mặc định 1. Mức 2/3 cần nghiệm thu đã khoá và receipt dev.
+stage_approval_max: 3 # Mức 2/3 cần nghiệm thu đã khoá và receipt dev.
 stage_approval: agent # agent tự nghiệm thu giai đoạn (`stage approve` bản trình còn nguyên — ADR-0069, chủ dự án 2026-11-04); human = chỉ người ngoài phiên agent (ADR-0058). Có hiệu lực khi cả cây lẫn bản đã commit ở nhánh chính khai
 claude_min_version: 2.1.332 # doctor cảnh báo khi Claude Code thấp hơn (LOOP-HARNESS-026)
 ai_attribution: forbid

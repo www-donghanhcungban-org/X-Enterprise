@@ -48,7 +48,9 @@ public class RealWindowTests(ITestOutputHelper output)
 
     /// <summary>Avalonia chỉ nhận một nền tảng cho mỗi tiến trình, nên cả bài nằm trong một luồng giao diện riêng.</summary>
     [Fact]
-    public void A_menu_never_sends_the_keys_to_the_wrong_half()
+    public void A_menu_never_sends_the_keys_to_the_wrong_half() => RunWindows(Try);
+
+    internal static void RunWindows(Func<string, string, Task> exercise)
     {
         Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("XE_REAL_WINDOW") == "1", "Cần XE_REAL_WINDOW=1");
         Exception? problem = null;
@@ -60,7 +62,7 @@ public class RealWindowTests(ITestOutputHelper output)
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             Dispatcher.UIThread.Post(async () =>
             {
-                try { await Try(root, store); finished = true; }
+                try { await exercise(root, store); finished = true; }
                 catch (Exception ex) { problem = ex; }
                 finally { stop.Cancel(); }
             });
