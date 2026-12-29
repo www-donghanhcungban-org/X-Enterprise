@@ -1,0 +1,98 @@
+[
+  {
+    "previous": null,
+    "target": "0.7.0",
+    "modules": [
+      "files",
+      "chat",
+      "studio",
+      "launch"
+    ],
+    "before": {
+      "demo.txt": "1084681fbb4e6d9ec8366a1d4386030a52f4569826495c41ca36d531ab917ff9",
+      "settings.json": "1e60dbeba597fa6cd391f0f5f44a8d0d2d90c62762e44ca2cf5158ecd768f87e",
+      "bai-dang-soan.json": "e193c6a2d0e24a9a783715e5fda39c68f28a9f7069e7dc8999b60ce4318fe719"
+    },
+    "after": {
+      "demo.txt": "1084681fbb4e6d9ec8366a1d4386030a52f4569826495c41ca36d531ab917ff9",
+      "settings.json": "1e60dbeba597fa6cd391f0f5f44a8d0d2d90c62762e44ca2cf5158ecd768f87e",
+      "bai-dang-soan.json": "e193c6a2d0e24a9a783715e5fda39c68f28a9f7069e7dc8999b60ce4318fe719"
+    },
+    "rollback": null,
+    "restored": {
+      "demo.txt": "1084681fbb4e6d9ec8366a1d4386030a52f4569826495c41ca36d531ab917ff9",
+      "settings.json": "1e60dbeba597fa6cd391f0f5f44a8d0d2d90c62762e44ca2cf5158ecd768f87e",
+      "bai-dang-soan.json": "e193c6a2d0e24a9a783715e5fda39c68f28a9f7069e7dc8999b60ce4318fe719"
+    },
+    "pins": {
+      "0.5.0": "8036edc2d028e2b44c8754385e99d4ce19bc737deac8f6c60e6e575c83d70303",
+      "0.6.0": "07599c0ee56d6252069a954661517d8afa7919e74beabed46f6314667c098913",
+      "0.7.0": "3ff16c2f4e4bce47527143665195dab72860dcb3fe734f6d1db8babbfec563ce"
+    },
+    "run": "52482717988"
+  },
+  {
+    "previous": "0.5.0",
+    "target": "0.7.0",
+    "modules": [
+      "files",
+      "chat",
+      "studio",
+      "launch"
+    ],
+    "before": {
+      "demo.txt": "1084681fbb4e6d9ec8366a1d4386030a52f4569826495c41ca36d531ab917ff9",
+      "settings.json": "1e60dbeba597fa6cd391f0f5f44a8d0d2d90c62762e44ca2cf5158ecd768f87e",
+      "bai-dang-soan.json": "e193c6a2d0e24a9a783715e5fda39c68f28a9f7069e7dc8999b60ce4318fe719"
+    },
+    "after": {
+      "demo.txt": "1084681fbb4e6d9ec8366a1d4386030a52f4569826495c41ca36d531ab917ff9",
+      "settings.json": "1e60dbeba597fa6cd391f0f5f44a8d0d2d90c62762e44ca2cf5158ecd768f87e",
+      "bai-dang-soan.json": "e193c6a2d0e24a9a783715e5fda39c68f28a9f7069e7dc8999b60ce4318fe719"
+    },
+    "rollback": "0.5.0",
+    "restored": {
+      "demo.txt": "1084681fbb4e6d9ec8366a1d4386030a52f4569826495c41ca36d531ab917ff9",
+      "settings.json": "1e60dbeba597fa6cd391f0f5f44a8d0d2d90c62762e44ca2cf5158ecd768f87e",
+      "bai-dang-soan.json": "e193c6a2d0e24a9a783715e5fda39c68f28a9f7069e7dc8999b60ce4318fe719"
+    },
+    "pins": {
+      "0.5.0": "8036edc2d028e2b44c8754385e99d4ce19bc737deac8f6c60e6e575c83d70303",
+      "0.6.0": "07599c0ee56d6252069a954661517d8afa7919e74beabed46f6314667c098913",
+      "0.7.0": "3ff16c2f4e4bce47527143665195dab72860dcb3fe734f6d1db8babbfec563ce"
+    },
+    "run": "52482717988"
+  },
+  {
+    "previous": "0.6.0",
+    "target": "0.7.0",
+    "modules": [
+      "files",
+      "chat",
+      "studio",
+      "launch"
+    ],
+    "before": {
+      "demo.txt": "1084681fbb4e6d9ec8366a1d4386030a52f4569826495c41ca36d531ab917ff9",
+      "settings.json": "1e60dbeba597fa6cd391f0f5f44a8d0d2d90c62762e44ca2cf5158ecd768f87e",
+      "bai-dang-soan.json": "e193c6a2d0e24a9a783715e5fda39c68f28a9f7069e7dc8999b60ce4318fe719"
+    },
+    "after": {
+      "demo.txt": "1084681fbb4e6d9ec8366a1d4386030a52f4569826495c41ca36d531ab917ff9",
+      "settings.json": "1e60dbeba597fa6cd391f0f5f44a8d0d2d90c62762e44ca2cf5158ecd768f87e",
+      "bai-dang-soan.json": "e193c6a2d0e24a9a783715e5fda39c68f28a9f7069e7dc8999b60ce4318fe719"
+    },
+    "rollback": "0.6.0",
+    "restored": {
+      "demo.txt": "1084681fbb4e6d9ec8366a1d4386030a52f4569826495c41ca36d531ab917ff9",
+      "settings.json": "1e60dbeba597fa6cd391f0f5f44a8d0d2d90c62762e44ca2cf5158ecd768f87e",
+      "bai-dang-soan.json": "e193c6a2d0e24a9a783715e5fda39c68f28a9f7069e7dc8999b60ce4318fe719"
+    },
+    "pins": {
+      "0.5.0": "8036edc2d028e2b44c8754385e99d4ce19bc737deac8f6c60e6e575c83d70303",
+      "0.6.0": "07599c0ee56d6252069a954661517d8afa7919e74beabed46f6314667c098913",
+      "0.7.0": "3ff16c2f4e4bce47527143665195dab72860dcb3fe734f6d1db8babbfec563ce"
+    },
+    "run": "52482717988"
+  }
+]

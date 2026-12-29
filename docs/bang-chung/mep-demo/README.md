@@ -11,4 +11,6 @@ Chạy trên Windows với dữ liệu giả. [Báo cáo M1](m1.json) ghi ba dò
 
 Chạy lại bằng `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_compare.py --durations 7`. Cả bảy bài đạt trong 0,469 giây, gồm kiểm tra vị trí nguồn, sửa bản xem trước và đếm trùng. Thời gian bao gồm tạo dữ liệu thử. Chưa đo thao tác thủ công nên chưa tính mức tiết kiệm.
 
-T-113 vẫn mở. Cần biên bản T-112 trên máy Windows cô lập và kiểm tra liên kết bằng chứng trước khi nghiệm thu 0.7.
+M1 có hai phần tử mỗi bên. Chỉ H1 khớp dòng 5. Dòng 6 thiếu bên CAD và H2 thiếu bên đơn, nên tổng bằng nhau vẫn có hai sai khác.
+
+[Biên bản T-112](../upgrade-next/trials.json) lấy từ [ba lượt thử Windows](https://github.com/www-donghanhcungban-org/X-Enterprise/actions/runs/52482717988) ngày 29/12/2026. Cài mới và nâng cấp từ 0.5.0, 0.6.0 đều mở được Files, Chat, Studio và Launch. Ba tệp mẫu giữ nguyên SHA-256 sau cài và quay lui. Gói thử từ 9b7b546 dùng /SKIPSYSTEM=1, không kiểm tích hợp AutoCAD hay cài cấp hệ thống. Mã băm 0.7.0 trong biên bản chỉ dùng cho gói thử. Bản phát hành cần kiểm G7 và ký GO riêng.
