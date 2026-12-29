@@ -26,13 +26,7 @@ internal sealed record ReleaseUpdate(Version Version, string Path, string Digest
             version.Build < 0 || version.Revision >= 0 || tag != "v" + version)
             throw new InvalidDataException();
         if (version <= Current) return null;
-        string name = $"XMCP-Setup-{version}.exe";
-        var asset = release.GetProperty("assets").EnumerateArray().Single(a => a.GetProperty("name").GetString() == name);
-        string? digest = asset.GetProperty("digest").GetString();
-        long size = asset.GetProperty("size").GetInt64();
-        if (size is <= 0 or > 256 * 1024 * 1024 || digest is not { Length: 71 } ||
-            !digest.StartsWith("sha256:", StringComparison.Ordinal) || !digest[7..].All(char.IsAsciiHexDigit))
-            throw new InvalidDataException();
+        var (name, size, digest) = ReleaseAsset.Select(release.GetProperty("assets"), version);
 
         // Chỉ dựng URL từ phiên bản đã kiểm. Không chạy đường dẫn trong nội dung phát hành.
         string url = $"https://github.com/{Repo}/releases/download/{tag}/{name}";
@@ -41,7 +35,7 @@ internal sealed record ReleaseUpdate(Version Version, string Path, string Digest
         if (response.Content.Headers.ContentLength != size) throw new InvalidDataException();
         Directory.CreateDirectory(folder);
         string temp = System.IO.Path.Combine(folder, Guid.NewGuid().ToString("N") + ".part");
-        var update = new ReleaseUpdate(version, System.IO.Path.Combine(folder, name), digest[7..]);
+        var update = new ReleaseUpdate(version, System.IO.Path.Combine(folder, name), digest);
         try
         {
             await using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, true))

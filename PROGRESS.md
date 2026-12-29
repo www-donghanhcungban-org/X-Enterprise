@@ -2,8 +2,9 @@
 
 ## Đang làm
 
-- D-058 · Ngày 29/12, main tại `3213365` đã gộp #177–#182. #177 và #180 sửa tìm kiếm khi đổi tên. #178 rút ngắn kiểm tra gộp, #179 đối chiếu T-114 đến T-119. [Rà thay đổi](docs/ops/AUDIT-DELTA-182.md). G7 chưa được xác nhận. T-103 vẫn dừng, chưa ký lại hoặc phát hành.
-- D-056 · T-104 đã gộp tại `b282c76`, hai bài mẫu M1 đạt. T-105 đã gộp tại `3213365`, tám bài chọn gói đạt. T-106 và T-108 đã có trên nhánh riêng, cần kiểm lại khi tích hợp. Không chạy lại vòng ký để xử lý cờ D-057 về PR #177 đã gộp.
+- Ngày 29/12/2026 đã phát hành [v0.6.0](https://github.com/www-donghanhcungban-org/X-Enterprise/releases/tag/v0.6.0) tại 8834b48. [G7 và phát hành](https://github.com/www-donghanhcungban-org/X-Enterprise/actions/runs/52463238069) đạt. Đã đối chiếu SHA-256 của EXE và ZIP.
+- T-104 đến T-111 đã qua kiểm thử cục bộ. Đối chiếu [mẫu M1–M4](docs/bang-chung/mep-demo/README.md) đạt, 33 bài MEP đạt. T-112 cần máy Windows cô lập để thử cài mới, nâng cấp và quay lui. T-113 còn thiếu biên bản T-112 và nghiệm thu cuối. Chưa chốt phát hành 0.7.
+
 - Lần chạy desktop đầu của T-106 phát hiện lỗi đổi tên thư mục khi đang tìm sâu. Trên `fix/files-rename-search`, bài `Late_search_results_cannot_restore_the_old_folder_name` giữ kết quả cũ đến khi tên đã đổi trên đĩa. Bài này thất bại trước sửa, đạt sau sửa. Chạy riêng `Found_files_follow_the_new_name_of_their_folder` từ 5/10 lên 10/10 lượt đạt.
 
 - D-057 · [Đối chiếu sau PR #174 trên main](docs/ops/AUDIT-REPORT-2026-12-28.md) tại `f9e75f6` xác nhận T-114 đến T-118. Đã kiểm hai cửa sổ, hai tiến trình xuất, thư mục bị từ chối ghi và Idle trong AutoCAD 2026 trên bản sao DWG. Còn kiểm G7 trước khi phát hành.

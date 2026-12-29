@@ -1,0 +1,79 @@
+{
+  "run_id": "b4127d3e-ee98-46da-bc2f-75a0b8e7d0b5",
+  "created_utc": "2026-12-29T07:04:13.870838+00:00",
+  "confirmed_by": null,
+  "sample": "M1",
+  "counts": {
+    "matched": 1,
+    "cad_only": 1,
+    "order_only": 1,
+    "review": 0
+  },
+  "rows": [
+    {
+      "status": "matched",
+      "line": 5,
+      "unit": 1,
+      "handle": "H1",
+      "idx": 1,
+      "candidates": [
+        [
+          "H1",
+          1
+        ]
+      ],
+      "rule": "DEMO-FAD-1",
+      "scope": [
+        "DEMO",
+        "F1",
+        "FAD",
+        "mm"
+      ],
+      "tolerance_mm": 5,
+      "sheet": "DonHang",
+      "cad_sha256": "d9e2cefc9136ea1167a1c96eb24af6e51fdec40dfaee34958ee466093f885f86",
+      "order_sha256": "6487451eb2bf98e16c7937ddf56901279ade79d6e557e3c86e272d816d860844",
+      "reason": "Một cặp duy nhất cùng tiết diện, chênh chiều dài không quá 5 mm."
+    },
+    {
+      "status": "order_only",
+      "line": 6,
+      "unit": 1,
+      "handle": null,
+      "idx": null,
+      "candidates": [],
+      "rule": "DEMO-FAD-1",
+      "scope": [
+        "DEMO",
+        "F1",
+        "FAD",
+        "mm"
+      ],
+      "tolerance_mm": 5,
+      "sheet": "DonHang",
+      "cad_sha256": "d9e2cefc9136ea1167a1c96eb24af6e51fdec40dfaee34958ee466093f885f86",
+      "order_sha256": "6487451eb2bf98e16c7937ddf56901279ade79d6e557e3c86e272d816d860844",
+      "reason": "Không có thân ống phù hợp trên bản vẽ."
+    },
+    {
+      "status": "cad_only",
+      "line": null,
+      "unit": null,
+      "handle": "H2",
+      "idx": 1,
+      "candidates": [],
+      "rule": "DEMO-FAD-1",
+      "scope": [
+        "DEMO",
+        "F1",
+        "FAD",
+        "mm"
+      ],
+      "tolerance_mm": 5,
+      "sheet": "DonHang",
+      "cad_sha256": "d9e2cefc9136ea1167a1c96eb24af6e51fdec40dfaee34958ee466093f885f86",
+      "order_sha256": "6487451eb2bf98e16c7937ddf56901279ade79d6e557e3c86e272d816d860844",
+      "reason": "Không có đơn vị phù hợp trong đơn hàng."
+    }
+  ]
+}

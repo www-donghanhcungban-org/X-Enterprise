@@ -1,5 +1,7 @@
 # X-Enterprise
 
+Khi bật cập nhật, ứng dụng ưu tiên `X-Enterprise-Setup-<phiên bản>.exe` và nhận tên cũ `XMCP-Setup-<phiên bản>.exe` nếu thiếu tên mới. Nếu có cả hai, kích thước và SHA-256 phải giống nhau. Xem [cách nâng cấp](../docs/ops/RUNBOOK.md).
+
 Ứng dụng C# và Avalonia của X-Enterprise, không dùng Electron hay WebView. Mở **Tệp** để duyệt thư mục, **Trò chuyện** để dùng LM Studio hoặc [dịch vụ AI qua API](AI-PROVIDERS.md) với X-Typing, **Studio** để tạo giọng và video, **X-Launch** để mở dự án, terminal hoặc VS Code. [Lối tắt cũ](../launcher/README.md) trỏ về X-Enterprise.
 
 Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), [ADR-0006](../docs/adr/0006-explorer-trinh-duyet-tep.md) và [ADR-0007](../docs/adr/0007-studio-giong-doc-va-video.md), số liệu và nguồn ở [bản nghiên cứu](../docs/research/2026-12-22-ung-dung-desktop.md). Xem [ADR-0008 về X-Launch](../docs/adr/0008-x-launch-la-module-cua-ung-dung.md).
