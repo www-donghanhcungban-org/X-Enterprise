@@ -41,6 +41,19 @@ def run(*args: str, fetch: Any = None) -> tuple[int, str, str]:
 
 
 class LicenseTest(unittest.TestCase):
+    def test_nuget_license_is_bound_to_locked_content(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            lock = Path(folder) / "packages.lock.json"
+            item = {"type": "Transitive", "resolved": "1.0", "contentHash": "abc"}
+            lock.write_text(json.dumps({"dependencies": {"net10.0": {"Lib": item}}}), encoding="utf-8")
+            record = {"license": "MIT", "contentHash": "abc"}
+            inventory = {"lib@1.0": record}
+            self.assertEqual(sc.check_nuget_inventory([lock], inventory), [])
+            self.assertTrue(sc.check_nuget_inventory([], inventory))
+            self.assertTrue(sc.check_nuget_inventory([lock], {}))
+            for change in ({"license": ""}, {"contentHash": "def"}):
+                self.assertTrue(sc.check_nuget_inventory([lock], {"lib@1.0": record | change}))
+
     def test_installed_packages_are_allowed(self) -> None:
         """Môi trường đang chạy test: mọi gói (kể cả transitive) có license trong allowlist hoặc ngoại lệ còn hạn."""
         code, _, err = run("licenses")

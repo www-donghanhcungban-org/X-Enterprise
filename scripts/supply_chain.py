@@ -102,6 +102,32 @@ def check_licenses(policy: dict[str, Any], packages: dict[str, set[str]], today:
     return problems
 
 
+def check_nuget_inventory(locks: Iterable[Path], inventory: dict[str, Any]) -> list[str]:
+    """Đối chiếu giấy phép đã ghi từ nuspec với đúng nội dung gói trong mọi tệp khóa."""
+    seen: set[str] = set()
+    problems: list[str] = []
+    for path in locks:
+        for group in json.loads(path.read_text(encoding="utf-8-sig"))["dependencies"].values():
+            for name, package in group.items():
+                if package["type"].lower() == "project":
+                    continue
+                key = f"{name}@{package['resolved']}".lower()
+                seen.add(key)
+                record = inventory.get(key, {})
+                if (
+                    not isinstance(record, dict)
+                    or not isinstance(record.get("license"), str)
+                    or not record["license"].strip()
+                    or not package.get("contentHash")
+                    or record.get("contentHash") != package["contentHash"]
+                ):
+                    problems.append(f"{path.name}: cần rà giấy phép NuGet {key}")
+    problems.extend(f"NuGet không còn trong tệp khóa: {key}" for key in sorted(inventory.keys() - seen))
+    if not seen:
+        problems.append("Không tìm thấy gói NuGet")
+    return problems
+
+
 def ignore_flags(exceptions: Any, today: date) -> tuple[list[str], list[str]]:
     problems = _check_entries(exceptions, "cve", today, max_days=MAX_VULN_EXCEPTION_DAYS)
     if not problems:
@@ -219,6 +245,8 @@ def main(argv: list[str] | None = None, *, fetch: Callable[[], list[dict[str, An
         problems = check_pr_dependencies(added_packages(diff), os.environ.get("PR_BODY", ""))
     elif command == "licenses":
         problems = check_licenses(_load(LICENSE_POLICY, {}), package_licenses(), today)
+        locks = [path for tree in ("desktop", "addin") for path in (ROOT / tree).rglob("packages.lock.json")]
+        problems.extend(check_nuget_inventory(locks, _load(ROOT / "docs/ops/nuget-licenses.json", {})))
     elif command == "exceptions":
         flags, problems = ignore_flags(_load(VULN_EXCEPTIONS, []), today)
         if flags:
