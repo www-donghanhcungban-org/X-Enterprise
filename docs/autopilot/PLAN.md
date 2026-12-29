@@ -36,8 +36,8 @@ Chưa có hạn hợp đồng. Mục tiêu nội bộ là ngày làm việc th�
 
 ### Lát 2 — Tương thích và nhập liệu
 
-- [ ] `T-106` Nối hàm đã thử vào ReleaseUpdate, kiểm đúng URL, hủy, sai kích thước, hash sai và không tự tải khi tắt. Thử bằng HTTP giả (sau: T-105; files: desktop/XEnterprise/Services/ReleaseUpdate.cs, desktop/XEnterprise.Tests/UpdateTests.cs) — Gate: `.venv/Scripts/python.exe scripts/test_desktop.py`
-- [ ] `T-107` Chuẩn hóa tên EXE, ZIP và bản sao tương thích ở đầu ra bản kế tiếp. Kiểm hash hai EXE, AppId, cấu hình và ghi chú nâng cấp bằng tệp giả. Giữ đường dựng 0.6.0 (sau: T-106; files: installer/, scripts/build-installer.py, tests/test_release.py, tests/test_release_assets.py, README.md, desktop/README.md, docs/ops/RUNBOOK.md) — Gate: `.venv/Scripts/python.exe -m unittest tests.test_release_assets tests.test_release tests.test_docs`
+- [x] `T-106` Nối hàm đã thử vào ReleaseUpdate, kiểm đúng URL, hủy, sai kích thước, hash sai và không tự tải khi tắt. Thử bằng HTTP giả (sau: T-105; files: desktop/XEnterprise/Services/ReleaseUpdate.cs, desktop/XEnterprise.Tests/UpdateTests.cs) — Gate: `.venv/Scripts/python.exe scripts/test_desktop.py`
+- [x] `T-107` Chuẩn hóa tên EXE, ZIP và bản sao tương thích ở đầu ra bản kế tiếp. Kiểm hash hai EXE, AppId, cấu hình và ghi chú nâng cấp bằng tệp giả. Giữ đường dựng 0.6.0 (sau: T-106; files: installer/, scripts/build-installer.py, tests/test_release.py, tests/test_release_assets.py, README.md, desktop/README.md, docs/ops/RUNBOOK.md) — Gate: `.venv/Scripts/python.exe -m unittest tests.test_release_assets tests.test_release tests.test_docs`
 - [ ] `T-108` Kiểm khung, hệ, sheet, đơn vị và chiều cao trước ghép mẫu. Phân biệt ô trống, 0, công thức chưa kiểm và nhiều sheet. Không đổi cách đọc hồ sơ cũ ngoài luồng mới (sau: T-104; files: tools/mep_sample.py, tools/test_mep_sample.py) — Gate: `.venv/Scripts/python.exe -m unittest discover -s tools -p test_mep_sample.py`
 
 ### Lát 3 — Đối soát có thể kiểm lại
