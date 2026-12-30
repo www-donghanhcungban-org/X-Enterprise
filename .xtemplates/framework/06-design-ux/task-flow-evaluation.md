@@ -1,10 +1,12 @@
 ---
 title: Phân tích luồng tác vụ và khả năng hồi phục
 kind: method
-updated: 2026-12-08
+updated: 2026-12-26
 ---
 
 # Phân tích luồng tác vụ và khả năng hồi phục
+
+Khi đánh giá một luồng, nối câu hỏi nghiên cứu với nhóm người dùng, nội dung, token thiết kế và kết quả cần đạt. Ghi từng trạng thái rỗng, nhập, lỗi, chờ, thành công, mất mạng và dữ liệu cũ. Trên màn hình nhỏ và lớn, kiểm thao tác bàn phím, vị trí focus và thông báo bằng công nghệ hỗ trợ. Ghi rõ trường hợp đã chạy máy, đã thử tay và chưa thử. Đo p95 trên luồng và môi trường xác định, ghi cỡ mẫu và đơn vị. Không suy từ mô hình trạng thái sang khả năng sử dụng thực tế.
 
 > Phương pháp cho `/ux-flow`: xác định người dùng cần làm gì, bước nào có thể khiến họ mắc,
 > và bằng chứng nào đủ để chọn cải thiện. Tái dùng brief, hồ sơ task và cổng hiện có.

@@ -1,7 +1,7 @@
 ---
 title: Mẫu PROJECT
 kind: template
-updated: 2026-12-17
+updated: 2026-12-26
 ---
 
 # Mẫu PROJECT.md
@@ -57,6 +57,7 @@ Nếu có người vận hành, điền `admin` với `mode` (`existing`, `cms`,
 - Hiện trạng (cách đang xoay sở): <quy trình hiện tại, thời gian/lỗi đo được>
 - Bằng chứng nhu cầu: <link ghi chú phỏng vấn / ticket / số liệu + ngày>
 - Giải pháp thay thế / đối thủ: | Tên | URL (ngày xem) | Họ thiếu gì | Mình khác gì |
+- Mâu thuẫn yêu cầu: <R-NNN và R-NNN, bối cảnh, quyết định D-NNN hoặc lý do chưa quyết>
 
 ## 2. Chỉ số thành công
 | ID | Chỉ số (công thức: tử số / mẫu số / cửa sổ) | Baseline (ngày) | Mục tiêu | Hạn | Sự kiện đo |
@@ -102,6 +103,8 @@ Tổng nỗ lực Must / tổng: <x%> (≤ 60%).
 |---|---|---|---|
 | <giả định nguy hiểm nhất> | <spike/phỏng vấn/dữ liệu> | <ngày> | RK-001 |
 - Ràng buộc cứng: <ngân sách, nền tảng bắt buộc, tích hợp bắt buộc>
+- Chi phí dự kiến: <số tiền, đơn vị, kỳ, nguồn; chưa đo thì ghi chưa biết và ngày đo>
+- Phụ thuộc: <tên, thiết yếu/tùy chọn, khi hỏng xử lý ra sao, đường lùi, người chịu trách nhiệm>
 - Hạn thật (có hậu quả ngoài): <ngày — hậu quả> · Hạn mong muốn: <ngày>
 - Duyệt thiết kế: không
   - Đổi thành `khách` khi hợp đồng đòi khách duyệt bản thiết kế trước khi code UI (`UX-DS-023`; máy chặn task `(ui: yes)` và `(design: yes)` tới khi người ghi duyệt; task `(design: prototype)` dựng bản đem trình thì chạy trước). Dòng trên chỉ ghi một chữ `không` hoặc `khách`; giá trị khác máy coi là `khách`; đã có `docs/autopilot/DESIGN.json` (đã trình) thì máy coi là `khách` bất kể dòng này.

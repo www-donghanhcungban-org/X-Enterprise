@@ -8,15 +8,15 @@ scale: S
 include_may: false
 layout: split
 format: 2
-framework: 3.51.0
-compose_id: 8ba8dd341fab
-generated: 2026-12-25
+framework: 3.52.0
+compose_id: ac3788b9e8f1
+generated: 2026-12-30
 backlog: BLUEPRINT-BACKLOG.md
 ---
 
 # Blueprint dự án
 
-> Sinh bởi `xt.py compose` ngày 2026-12-25 — hồ sơ **cli-tool**, ngành **(không)**, quy mô **S**.
+> Sinh bởi `xt.py compose` ngày 2026-12-30 — hồ sơ **cli-tool**, ngành **(không)**, quy mô **S**.
 > Trạng thái: `[ ]` chưa · `[x]` đạt kèm `— Kiểm: `<lệnh chạy lại được>`` (không có lệnh thì `— Bằng chứng: <file|URL>`)
 > · `[~]` kèm `— Không áp dụng: <điều kiện>` hoặc
 > `— Miễn: <lý do> · Duyệt: "<lời chủ dự án>" <ngày> · Hạn: YYYY-MM-DD` (`Duyệt` bắt buộc ở MUST, nhận cả link —

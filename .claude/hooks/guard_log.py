@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shlex
 from collections import deque
@@ -280,4 +281,5 @@ def line(row: dict[str, Any], payload: object) -> str:
     name, given = call.get("tool_name"), call.get("tool_input")
     tool = name[:120] if isinstance(name, str) and name else "?"
     mark = "" if given is None else digest(tool, given)
-    return json.dumps({**row, "families": families(str(row["mode"]), tool, given), "digest": mark})
+    gate = {"gate": True} if os.environ.get("XT_GATE_RUN") else {}  # bộ test gọi guard, không phải agent (T-5776)
+    return json.dumps({**row, "families": families(str(row["mode"]), tool, given), "digest": mark, **gate})

@@ -3,7 +3,7 @@ title: Khám phá & yêu cầu: vấn đề, người dùng, chỉ số thành c
 kind: module
 prefix: PM-REQ
 applies_to: [all]
-updated: 2026-10-15
+updated: 2026-12-26
 ---
 
 # Khám phá & yêu cầu: vấn đề, người dùng, chỉ số thành công, phạm vi không làm
@@ -23,6 +23,12 @@ updated: 2026-10-15
 7. **Yêu cầu có ID ổn định** (`R-001`…) để truy vết tới spec, task, PR, bằng chứng ([`specification.md`](specification.md)).
 
 ## Quyết định
+
+### Nối từ nhu cầu đến bản chạy thử
+
+Chọn một hành trình chính và ghi nhóm người dùng, vấn đề, cách làm hiện tại cùng nguồn quan sát. Liên kết chỉ số và sự kiện đo với yêu cầu `R-NNN`, mức ưu tiên và tiêu chí nghiệm thu trong spec. Ghi hai lựa chọn, chi phí và giả định có cách kiểm, hạn và chủ theo dõi. Nếu hai yêu cầu bắt buộc cho cùng một tình huống đòi hành vi loại trừ nhau, ghi cả hai và quyết định trước khi thiết kế, giữ dấu vết quyết định ở ADR.
+
+Từ ADR nối sang sơ đồ gồm người dùng, thành phần và phụ thuộc. Mỗi phụ thuộc cần phân biệt thiết yếu hay tùy chọn, trạng thái khi không dùng được và đường lùi. Trên bản sao sạch, làm theo tài liệu khởi động. Thử thiếu từng cấu hình bắt buộc, dữ liệu rỗng hoặc không đọc được, sau đó thử mất phụ thuộc và kiểm kết quả luồng chính cùng thông báo cho người dùng. Lưu lệnh, mã thoát, đầu ra, SHA và các thao tác cần người kiểm. Số liệu giả không chứng minh hiệu quả người dùng thật.
 
 | Tình huống | Cách khám phá khuyến nghị | Không dùng khi |
 |---|---|---|

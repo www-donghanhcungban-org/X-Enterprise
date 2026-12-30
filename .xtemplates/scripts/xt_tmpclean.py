@@ -104,7 +104,12 @@ def _remove(path: Path, st: os.stat_result) -> None:
 
 
 def clean(
-    base: Path, prefix: str, min_age_minutes: int, dry_run: bool, now: Optional[Callable[[], float]] = None
+    base: Path,
+    prefix: str,
+    min_age_minutes: int,
+    dry_run: bool,
+    now: Optional[Callable[[], float]] = None,
+    keep: Optional[Callable[[Path], str]] = None,
 ) -> Report:
     """Dọn con trực tiếp của `base` theo `prefix`; `base` tách riêng để test không đụng thư mục tạm thật."""
     report, cutoff = Report(), (now or time.time)() - min_age_minutes * 60
@@ -115,6 +120,7 @@ def clean(
         try:
             st = os.lstat(path)
             reason, size = _verdict(path, st, real_base, cutoff)
+            reason = reason or (keep(path) if keep else "")
             if reason:
                 report.skipped.append((path.name, reason))
                 continue
@@ -208,3 +214,8 @@ def add_parsers(sub: Any, core: ModuleType) -> None:
     )
     p.add_argument("--dry-run", action="store_true", help="chỉ in, không xoá")
     p.set_defaults(fn=lambda a: command(core, a))
+    try:  # nạp muộn (xt_postmerge dùng lại mô-đun này); bản cài thiếu tệp thì bỏ qua
+        import xt_postmerge
+    except ImportError:
+        return
+    xt_postmerge.add_parsers(sub, core)

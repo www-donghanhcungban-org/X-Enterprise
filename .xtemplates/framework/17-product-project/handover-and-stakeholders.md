@@ -3,7 +3,7 @@ title: Bàn giao & các bên: tài liệu bàn giao, đào tạo, hỗ trợ, k�
 kind: module
 prefix: PM-HANDOVER
 applies_to: [all]
-updated: 2026-11-21
+updated: 2026-12-26
 ---
 
 # Bàn giao & các bên: tài liệu bàn giao, đào tạo, hỗ trợ, kết thúc dự án
@@ -80,6 +80,8 @@ updated: 2026-11-21
 | Hạn gia hạn | Script đọc `docs/handover/renewals.md`, cảnh báo ≤ 30 ngày; chứng chỉ: `openssl s_client … \| openssl x509 -enddate` | CI hằng ngày | Mở issue |
 | Link trong tài liệu bàn giao còn sống | `lychee README.md RUNBOOK.md docs/` (MIT/Apache-2.0) | CI hằng tuần | 0 link hỏng |
 | GO/NO-GO không còn BLOCKER | `rg -n "BLOCKER.*FAIL" docs/GO-NO-GO-*.md` | CI trước release | 0 kết quả |
+
+Diễn tập bàn giao hỗ trợ từ lúc tiếp nhận đến phân tuyến, phản hồi và mở lại. Kiểm kênh không khả dụng, cập nhật tài liệu và ghi công hỗ trợ cùng tài nguyên theo tác vụ. Mẫu ở `tests/fixtures/process/support/` chỉ đo số liệu giả, cần đo lại trên môi trường đại diện trước khi kết luận hiệu quả.
 
 ## Nguồn
 

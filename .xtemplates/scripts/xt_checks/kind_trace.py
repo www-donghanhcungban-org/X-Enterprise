@@ -2,7 +2,7 @@
 thuộc tính `gen_ai.*`. Đầu vào: một tài liệu OTLP hoặc JSON Lines (mỗi dòng một tài liệu). Báo: `TRC000` tệp không phải JSON/OTLP
 hợp lệ (lồng quá sâu, quá 200000 span), `TRC001` span mồ côi (cha không có cùng traceId), `TRC002` thiếu thuộc tính `gen_ai.*`
 bắt buộc, `TRC003` con khác traceId với cha, `TRC004` traceId/spanId sai dạng hex. `--opt required=a,b|c` thay danh sách mặc định
-(`a|b` = một trong)."""
+(`a|b` = một trong); giá trị không nêu tên nào (rỗng, chỉ có dấu phẩy hay `|`) coi như không khai (AUD-HAR-548)."""
 
 from __future__ import annotations
 
@@ -139,9 +139,14 @@ def _file_findings(path: str, spans: list[Span], groups: list[list[str]]) -> lis
     return found
 
 
+def _required(value: str) -> list[list[str]]:
+    """Các nhóm thuộc tính bắt buộc; bỏ tên rỗng và nhóm không còn tên nào."""
+    groups = [[name.strip() for name in item.split("|") if name.strip()] for item in value.split(",")]
+    return [group for group in groups if group]
+
+
 def check(files: list[Path], opts: dict[str, str]) -> list[Finding]:
-    items = [item for item in opts.get("required", DEFAULT_REQUIRED).split(",") if item.strip()]
-    groups = [[name.strip() for name in item.split("|")] for item in items]
+    groups = _required(opts.get("required", "")) or _required(DEFAULT_REQUIRED)
     found: list[Finding] = []
     for path in files:
         text = read_text(path)

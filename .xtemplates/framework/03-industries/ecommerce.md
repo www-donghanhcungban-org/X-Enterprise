@@ -4,7 +4,7 @@ kind: industry
 slug: ecommerce
 prefix: IND-ECOM
 modules: [16-compliance-privacy/*, 12-security/appsec-web, 12-security/logging-audit-and-incident, 12-security/secrets-management, 09-database/transactions-and-consistency, 09-database/indexing-and-query-performance, 09-database/search-and-vector, 08-backend/integrations-and-webhooks, 08-backend/background-jobs-and-queues, 08-backend/caching, 08-backend/api-design, 18-cross-cutting/units-time-and-money, 18-cross-cutting/i18n-and-l10n, 07-frontend/performance-web-vitals, 07-frontend/forms-and-validation, 06-design-ux/accessibility, 06-design-ux/ui-states-and-feedback, 14-testing-quality/performance-and-load, 14-testing-quality/e2e-and-accessibility, 17-product-project/metrics-and-analytics]
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Gói ngành: Thương mại điện tử · bán lẻ · marketplace
@@ -139,6 +139,8 @@ dịch vụ TMĐT) · WCAG 2.2.
 - **Marketplace "tự động khoá" người bán bằng model** không người giám sát → vi phạm Đ.17 k.4.
 - **Thuế thay tính trên đơn tạo** thay vì giao dịch thành công → sai kỳ, sai số.
 - **Cookie consent chỉ là banner** nhưng script tracking vẫn chạy trước khi đồng ý.
+
+Khi cập nhật danh mục công khai, đối chiếu bản dựng với nguồn được phép cho tên, địa chỉ, giờ, biến thể, giá, tồn, ảnh, văn bản thay thế, URL lọc, trang xem video và thumbnail. Thử thay từng giá trị và dựng lại mọi locale, kiểm bản cũ không còn trong cache thuộc phạm vi kiểm. `python3 -m unittest tests.test_process_catalog` diễn tập bằng dữ liệu giả, không kết luận số liệu tìm kiếm hay tính đúng của cửa hàng thật.
 
 ## Nguồn
 

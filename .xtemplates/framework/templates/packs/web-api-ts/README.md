@@ -1,7 +1,7 @@
 ---
 title: Gói web-api-ts — API nhiều tenant trên Node 24 + Postgres
 kind: index
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Gói `web-api-ts`
@@ -22,7 +22,7 @@ Phiên bản pnpm và các gói npm nằm trong `starter/package.json` ở cây 
 | Tài khoản DB | `src/roles.ts`, migration `0007` | ứng dụng nối bằng tài khoản riêng: không superuser, không `BYPASSRLS`, không sở hữu bảng, chỉ đủ quyền cho luồng đăng nhập; quên `withTenant` → bị từ chối quyền; server không khởi động khi `DATABASE_URL` là tài khoản quản trị, và không phục vụ `/v1` khi chưa kiểm được tài khoản; `src/roles.ts` khoá database để tài khoản của dự án khác trên cùng cụm không nối vào được (`roles.test.ts`) |
 | Đăng nhập | `src/auth.ts` | scrypt N=2^17 r=8 p=1 (tham số ghi trong hash — tăng cost không phá hash cũ), token 32 byte chỉ lưu sha256, sai mật khẩu và email không tồn tại trả giống nhau; tối đa `LOGIN_CONCURRENCY` (mặc định 2) lần chạy scrypt cùng lúc, đầy → 503 `busy` + `retry-after`; phiên hết hạn của user dọn khi đăng nhập, `purgeExpiredSessions` dọn theo lịch (`slice.test.ts`) |
 | Đăng xuất | `POST /v1/logout` | xoá đúng phiên của token gửi lên, token đó nhận 401 ngay; gọi lại vẫn 200; phiên khác giữ nguyên (`session.test.ts`) |
-| Giới hạn đăng nhập | `src/login-limit.ts`, migration `0008` | đếm theo tài khoản trong PostgreSQL nên đúng khi chạy nhiều tiến trình và khi gửi song song; quá số lần → 429 `too_many_attempts` + `retry-after`; email không có tài khoản nhận đúng phản hồi đó và tốn cùng công băm; khoá có hạn và không bị kéo dài; thiết bị đã từng đăng nhập đúng được đếm riêng nên người lạ không khoá được nó (`session.test.ts`) |
+| Giới hạn đăng nhập | `src/login-limit.ts`, migration `0008` | đếm theo tài khoản trong PostgreSQL nên đúng khi chạy nhiều tiến trình và khi gửi song song; quá số lần → 429 `too_many_attempts` + `retry-after`; email không có tài khoản nhận đúng phản hồi đó và tốn cùng công băm; khoá có hạn và không bị kéo dài; thiết bị đã từng đăng nhập đúng được đếm riêng nên người lạ không khoá được nó; thêm trần theo địa chỉ nguồn ([Giới hạn theo địa chỉ](#giới-hạn-theo-địa-chỉ)) (`session.test.ts`) |
 | Nhật ký đăng nhập | `src/audit.ts` | mỗi sự kiện một dòng JSON ra stdout; không có email, mật khẩu, token (`session.test.ts`) |
 | API | `src/server.ts`, `contract/openapi.json` | phản hồi khớp contract; không đổi không tương thích so với `contract/baseline.json` (`contract.test.ts`); mọi phản hồi có `x-content-type-options: nosniff` |
 | Kết nối DB | `src/db.ts` `createDb` | chờ kết nối (mở mới hoặc pool cạn) tối đa `PG_CONNECT_TIMEOUT_MS` (5 s), `statement_timeout` của phiên `PG_STATEMENT_TIMEOUT_MS` (15 s) — DB treo thì request lỗi nhanh (`db.test.ts`) |
@@ -55,6 +55,7 @@ Máy đã có PostgreSQL thì đặt `MIGRATION_DATABASE_URL` tới tài khoản
 - `pnpm dev` phục vụ cây đang sửa ở <http://127.0.0.1:3000/> (đổi bằng `PORT`). Trước khi mở, lệnh kiểm cổng, kết nối và migration; thiếu gì thì in một câu kèm lệnh sửa rồi thoát. Lưu TypeScript thì Node khởi động lại. Lưu HTML, CSS hoặc JavaScript của giao diện ghi chú rồi tải lại trang để thấy thay đổi.
 - `pnpm migrate up` khi có migration mới.
 - `GET /healthz` cho biết tiến trình còn chạy. `GET /readyz` trả 200 khi nối được database bằng tài khoản đúng quyền, đổi sang được `app_rw` và đủ migration, ngược lại 503.
+- `HOST` chọn địa chỉ `node src/server.ts` nghe (mặc định mọi địa chỉ, cổng theo `PORT`). Nhận SIGTERM thì server ngừng nhận kết nối mới, `/readyz` trên kết nối còn mở trả 503 (`shutting_down`), đóng ngay kết nối không có yêu cầu dở, chờ yêu cầu dở (kể cả phản hồi đang gửi) tối đa 8 giây, đóng pool rồi thoát 0; SIGTERM gửi thêm bị bỏ qua.
 - `pnpm test:watch` chạy bộ test lần đầu rồi chạy lại các test chịu ảnh hưởng theo đồ thị import. Dùng `pnpm test:watch test/slice.test.ts` để tập trung vào một file. Khi đổi migration hoặc tài sản đọc từ đĩa, chạy `pnpm test` trước khi trình. Hai lệnh test không đọc `.env`.
 
 Khi trình MVP, dùng bản dev đã đóng gói và nghiệm thu dưới đây.
@@ -122,13 +123,17 @@ nào pnpm áp dụng thì bộ kiểm cũng thấy; pnpm lỗi hay đầu ra kh�
 
 `tenant-leak` (policy RLS `true`) · `broken-down` (`down` không xoá bảng) · `contract-runtime` (phản hồi thiếu trường bắt buộc) ·
 `contract-static` (contract bỏ trường bắt buộc) · `contract-request-type` (contract đổi kiểu trường request) ·
+`no-sigterm` (không tắt êm, cắt ngang yêu cầu đang chạy) ·
 `retry-lookup` (tra khoá gửi lại sai cột) · `retry-cross-user` (tra khoá gửi lại không lọc người gửi) ·
 `logout-keeps-session`, `logout-everywhere` (đăng xuất không huỷ phiên, hoặc huỷ quá tay) · `audit-ref-unkeyed`,
 `audit-raw-header` (log dò ngược được, hoặc chép dữ liệu người gửi) · `login-limit-off`, `login-limit-race`,
 `login-lock-extends`, `login-limit-reveals-account`, `login-time-reveals-account` (giới hạn không chặn, bị lách, khoá vô
 hạn, lộ tài khoản qua phản hồi hoặc thời gian) · `login-device-ignored`, `login-device-forged`,
 `login-device-outlives-password` (người lạ khoá được máy quen, tự chế mã để đoán thêm, hoặc dùng mã phát từ trước khi đổi
-mật khẩu) · `login-outlives-password` (đăng nhập đang chạy dở mở được phiên bằng mật khẩu vừa bị đổi) · `app-role-bypass-rls`, `app-role-inherits-data`, `start-as-owner`,
+mật khẩu) · `login-ip-limit-off`, `login-ip-locked-takes-slot` (gửi cùng lúc thì vượt trần của địa chỉ; địa chỉ đã khoá chiếm chỗ của người khác) ·
+`login-ip-uncounted`, `login-ip-forwarded-first`, `login-ip-untrusted-header`,
+`login-ip-reset-on-success` (một nguồn thử được vô số tài khoản: không đếm, lấy địa chỉ khách tự đặt, hoặc đăng nhập
+đúng xoá bộ đếm) · `login-outlives-password` (đăng nhập đang chạy dở mở được phiên bằng mật khẩu vừa bị đổi) · `app-role-bypass-rls`, `app-role-inherits-data`, `start-as-owner`,
 `serve-as-owner`, `app-role-takes-owner`, `app-role-of-other-database`, `app-role-lost-grants` (tài khoản ứng dụng thừa quyền;
 lệnh tạo tài khoản đổi mật khẩu của tài khoản migration hay của database khác, hoặc báo sẵn sàng khi bản khôi phục đã mất
 quyền) · `database-open-to-cluster`, `database-close-cuts-users` (tài khoản của dự án khác trên cùng cụm vẫn nối vào được,
@@ -173,7 +178,8 @@ hoặc khoá database cắt luôn tài khoản đang dùng) — mỗi ca phải 
 - Nhật ký chỉ có đăng nhập, khoá và đăng xuất. `SEC-LOG-001` còn đòi sự kiện cho yêu cầu bị từ chối quyền, dữ liệu vào không hợp
   lệ, đổi mật khẩu hay quyền, cấp và thu hồi token, cùng bảng `docs/security/security-events.md`. Dự án bổ sung các phần đó, nên gói
   không khai ID này trong `pack.json`.
-- Chưa có giới hạn đăng nhập theo IP (đặt ở proxy, chống một nguồn thử nhiều tài khoản). Chưa có thao tác đăng xuất mọi thiết bị; `purgeExpiredSessions` chưa được lên lịch sẵn;
+- Giới hạn theo địa chỉ không chặn được người có nhiều địa chỉ (mạng máy, nhiều dải IPv6), và không đóng khe khoá
+  oan ở trên. Chưa có thao tác đăng xuất mọi thiết bị; `purgeExpiredSessions` chưa được lên lịch sẵn;
   không có MFA. Bản Compose chỉ dành cho dev trên loopback. Staging và production cần đích triển khai riêng.
 
 ## Đăng xuất, giới hạn đăng nhập và tài khoản DB (ADR-0186)
@@ -186,8 +192,23 @@ hoặc khoá database cắt luôn tài khoản đang dùng) — mỗi ca phải 
 | `MIGRATION_DATABASE_URL` | tài khoản sở hữu bảng, chỉ cho `src/migrate.ts` và `src/roles.ts`; không đưa vào môi trường của server | `src/migrate.ts` dùng `DATABASE_URL` khi thiếu |
 | `LOGIN_MAX_ATTEMPTS` | số lần thử của một tài khoản trước khi khoá (3…40) | 10 |
 | `LOGIN_LOCK_SECONDS` | thời gian đếm và thời gian khoá, tính bằng giây (260…3600) | 900 |
+| `LOGIN_IP_MAX_ATTEMPTS` | số lần gọi đăng nhập của một địa chỉ trong `LOGIN_LOCK_SECONDS` (10…10000) | 100 |
+| `AUTH_TRUST_PROXY` | `1`: lấy địa chỉ khách ở cuối `X-Forwarded-For` do proxy tin cậy ghi; `0` hoặc trống: tắt; giá trị khác: server không khởi động | tắt |
 
-Hai biến giới hạn được kiểm cùng nhau: cặp nào cho quá 1000 lần đoán mỗi ngày thì server không khởi động.
+`LOGIN_MAX_ATTEMPTS` và `LOGIN_LOCK_SECONDS` được kiểm cùng nhau: cặp nào cho quá 1000 lần đoán mỗi ngày thì server
+không khởi động.
+
+### Giới hạn theo địa chỉ
+
+Mọi lần gọi `POST /v1/login` có email và mật khẩu hợp lệ về kiểu đều được đếm theo địa chỉ nguồn (IPv6 gom theo
+/64), kể cả lần đăng nhập đúng. Quá trần → 429 `too_many_attempts` + `retry-after`, không đụng bộ đếm tài khoản và
+không chạy scrypt; máy đã từng đăng nhập cũng bị chặn. Lần bị trả 503 `busy` không được đếm.
+Địa chỉ đang bị khoá bị từ chối trước khi giữ chỗ đăng nhập, nên không làm người khác nhận 503. Bộ đếm dùng bảng `login_attempts` với khoá HMAC, không lưu địa chỉ.
+
+**Chạy sau reverse proxy thì phải đặt `AUTH_TRUST_PROXY=1`.** Không đặt thì mọi khách chung địa chỉ của proxy, tức
+chung một bộ đếm: 100 lần gọi của bất kỳ ai chặn đăng nhập của tất cả trong 15 phút. Proxy phải ghi địa chỉ khách vào
+**cuối** `X-Forwarded-For`, và server không được nhận kết nối trực tiếp từ ngoài. Không đặt khi không có proxy: khách
+tự đặt được header. Địa chỉ kèm cổng (`1.2.3.4:5678`, `[2001:db8::1]:443`) được đọc đúng. Nhiều proxy nối tiếp thì địa chỉ cuối là của proxy phía trước, chưa được hỗ trợ.
 
 Triển khai chạy ba lệnh theo thứ tự: `node src/migrate.ts up`, `node src/roles.ts`, rồi mở server chỉ với `DATABASE_URL`. Lệnh giữa
 tạo tài khoản ghi trong `DATABASE_URL`, hoặc đặt lại mật khẩu theo URL khi tài khoản đã có, rồi khoá quyền nối vào database. Mật
@@ -289,14 +310,14 @@ Migration mới tạo bảng có `tenant_id` vẫn cấp quyền cho `app_rw`. B
 
 | `event` | Khi nào | `outcome`, `reason` |
 |---|---|---|
-| `auth.login` | mọi lần đăng nhập đi tới bước đếm | `success`; `denied` kèm `invalid_credentials` hoặc `locked` |
-| `auth.lockout` | một lần, khi khoá bắt đầu | `denied`, có `lock_seconds` |
+| `auth.login` | mọi lần đăng nhập đi tới bước đếm, hoặc bị chặn vì địa chỉ đang khoá | `success`; `denied` kèm `invalid_credentials`, `locked` hoặc `ip_locked` |
+| `auth.lockout` | một lần, khi khoá bắt đầu | `denied`, có `lock_seconds`; khoá theo địa chỉ thêm `ip_locked` |
 | `auth.logout` | phiên thật sự bị huỷ | `success` |
 
 Trường chung: `timestamp`, `actor` (id nội bộ, chỉ khi đã xác thực), `account_ref`, `known_device` (lần thử được đếm riêng theo thiết bị), `source_ip`, `user_agent` (chỉ giữ dạng
 `Tên/phiên.bản`), `request_id`. `account_ref` là HMAC của email với khoá trong bảng `login_ref_key`. Tìm mã của một email khi điều
-tra: gọi `accountRef` trong `src/login-limit.ts` bằng tài khoản ứng dụng. `source_ip` là địa chỉ kết nối TCP, tức địa chỉ proxy
-nếu có proxy phía trước.
+tra: gọi `accountRef` trong `src/login-limit.ts` bằng tài khoản ứng dụng. `source_ip` là địa chỉ kết nối TCP, hoặc địa chỉ khách
+do proxy ghi khi `AUTH_TRUST_PROXY=1`. Nguồn bị chặn theo địa chỉ ghi `reason: ip_locked`.
 
 ### Nâng dự án đã chép starter
 
@@ -307,7 +328,7 @@ Từ bản 3.49.0. Danh sách ở bước 1 và 2 là mọi tệp starter đã �
 2. Gộp `src/auth.ts`, `src/server.ts`, `src/db.ts`, `src/migrate.ts`, `src/notes-ui/app.js`, `contract/openapi.json`,
    `prototype/`, `package.json` (kèm `pnpm-lock.yaml` khi phụ thuộc đổi), `vitest.config.ts`, `scripts/dev.ts`, `scripts/dev-check.ts`, `scripts/dev-db.ts`,
    `scripts/db-target.ts`, `scripts/test-with-postgres.sh`, `tests_e2e/pack_preview.py`, `tests_e2e/pack_prototype.py`,
-   `tests_e2e/pack_ui_matrix.py` và `test/`. Trong `package.json`, ba script đổi là `db:dev` (mới), `dev` và `migrate`:
+   `tests_e2e/pack_ui_matrix.py`, `tests_e2e/README.md` và `test/`. Trong `package.json`, ba script đổi là `db:dev` (mới), `dev` và `migrate`:
    thiếu chúng thì không có lệnh `pnpm db:dev`, còn `pnpm dev` và `pnpm migrate up` không đọc `.env`. `login` nay nhận thêm
    `LoginPolicy` cùng mã thiết bị và trả `outcome` thay cho `null`; `freshDatabase` trong test trả thêm `owner`.
 3. Tìm truy vấn chạy ngoài `withTenant` trong mã của dự án, ví dụ đăng ký tài khoản hay trang quản trị. Thêm migration cấp đúng
@@ -319,6 +340,10 @@ Từ bản 3.49.0. Danh sách ở bước 1 và 2 là mọi tệp starter đã �
    Lệnh này cũng khoá quyền nối vào database: đọc các dòng nó in ra, nhất là khi có tài khoản sao lưu hay giám sát riêng.
 6. Triển khai mã mới. Server từ chối khởi động nếu `DATABASE_URL` còn là tài khoản sở hữu bảng. Hai migration chỉ thêm bảng và
    quyền, nên bản cũ chạy tiếp được trong lúc chuyển; phiên đang đăng nhập không bị ngắt.
+
+Dự án nâng lên bản có giới hạn theo địa chỉ: gộp `src/audit.ts`, `src/login-limit.ts`, `src/server.ts`,
+`src/notes-ui/app.js`, `contract/openapi.json` (câu 429 nay nêu cả hai nguyên nhân) và `test/session.test.ts`. Đang chạy
+sau proxy thì đặt `AUTH_TRUST_PROXY=1` cùng lần triển khai (xem [Giới hạn theo địa chỉ](#giới-hạn-theo-địa-chỉ)).
 
 Phần managed (`ops/dev/compose.yaml`, `ops/dev/seed.mjs`, `scripts/dev-preview.mjs`) nâng theo khung và vẫn chạy với starter cũ: chưa
 có `src/roles.ts` của gói thì bản dev dùng tài khoản `postgres` như trước, kể cả khi dự án có tệp cùng tên cho việc khác. Trường hợp

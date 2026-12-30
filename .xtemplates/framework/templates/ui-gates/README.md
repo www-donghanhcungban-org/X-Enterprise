@@ -14,7 +14,7 @@ updated: 2026-12-22
 ## Cách dùng
 
 1. Chép `verify-render.mjs` vào `scripts/` của dự án, nơi tìm thấy `node_modules` của dự án.
-2. Chạy `npm i -D --save-exact playwright@1.66.0 @axe-core/playwright@4.14.1 playwright-core@1.66.0` và commit lockfile
+2. Chạy `npm i -D --save-exact playwright@1.66.1 @axe-core/playwright@4.14.1 playwright-core@1.66.1` và commit lockfile
    (bản khung chạy thật ở `tests_e2e/verify-render-deps/package.json`, đọc 2026-12-19; bản npm `latest` lúc đó là
    Playwright 1.66.1, chưa được chạy với cổng này).
    Trong CI, chạy `npm ci` rồi `npx playwright install --with-deps --only-shell chromium`. Có thể đặt

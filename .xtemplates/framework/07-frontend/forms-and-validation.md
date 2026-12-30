@@ -3,10 +3,12 @@ title: Form, validation, lỗi, a11y form, upload
 kind: module
 prefix: FE-FORM
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo]
-updated: 2026-10-14
+updated: 2026-12-26
 ---
 
 # Form, validation, lỗi, a11y form, upload
+
+Khi thử form, giữ dữ liệu đang nhập nếu mạng mất hoặc dữ liệu phiên bản cũ. Thông báo lỗi cần gắn với trường và đưa người dùng tới cách tiếp tục. Kiểm riêng phản hồi đảo thứ tự, lưu trùng, tải lại và kết quả xác nhận từ server. Thử bàn phím và trình đọc màn hình trên bản dựng thật, ghi kết quả riêng với test trạng thái.
 
 > Form là nơi dữ liệu ngoài vào hệ thống: **một schema dùng chung cho client và server**, server là thẩm quyền, client chỉ để
 > trải nghiệm; lỗi inline gắn với ô nhập và tiếp cận được; không hỏi lại điều đã biết; upload kiểm ở server; nháp được tự lưu.

@@ -1,7 +1,7 @@
 ---
 title: Mẫu PLAN
 kind: template
-updated: 2026-12-17
+updated: 2026-12-26
 ---
 
 # Mẫu PLAN.md
@@ -65,8 +65,11 @@ updated: 2026-12-17
 
 ## Task
 
+Ghi ID thật trong blueprint, tiêu chí nghiệm thu và phạm vi ghi ngay trên dòng task để giao bằng `xt.py context`.
+Kiểm lại các đường dẫn mẫu theo dự án. Ghi cả tệp dự kiến tạo để phân biệt với tệp bị thiếu.
+
 ### Lát 1 — Walking skeleton (F-<NNN>)
-- [ ] `T-001` Dựng khung repo + CI + điền lệnh thật ở `xt.yaml` (lint/test rỗng làm cổng đỏ — ADR-0011 của khung) (F-000) — Gate: `.xtemplates/scripts/dev-task.sh gate`
+- [ ] `T-001` Dựng repo và CI, điền các lệnh chuẩn trong xt.yaml, kiểm từ bản sao sạch. Thiếu lint hoặc test phải làm cổng đỏ (BASE-GATE-001; files: xt.yaml, .github/workflows/ci.yml) — Gate: `.xtemplates/scripts/dev-task.sh gate`
 - [ ] `T-002` Luồng mỏng nhất UI → API → DB cho <luồng A> (F-<NNN>, S-001; topo: parallel; exec: deep) — Gate: `npm test -- --run tests/slice-a.test.ts`
 - [ ] `T-003` Deploy staging + smoke (F-000) — Gate: `scripts/smoke.sh https://staging.<domain>`
 

@@ -99,6 +99,9 @@ if [ -z "$TASK" ]; then
   exit 2
 fi
 
+# Lời gọi guard từ đây xuống là của bộ test, không phải của agent: nhật ký guard đánh dấu để thống kê bỏ qua (T-5776).
+export XT_GATE_RUN=1
+
 # Sổ lịch sử chạy (T-5251, D-710): gate/gate-fast/test/test-weights nối một dòng vào sổ cục bộ (gitignore) khi thoát.
 # Fail-open: vắng mô-đun/python hỏng/lỗi ghi đều bỏ qua và không đổi mã thoát; XT_HISTORY=off hoặc ở CI thì không ghi.
 HISTORY="$(dirname "$0")/xt_history.py"

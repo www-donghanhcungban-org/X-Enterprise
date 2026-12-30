@@ -4,7 +4,7 @@ kind: module
 prefix: BE-AUTH
 applies_to: [web-app, api-service, ai-agent, agentic-system, data-ml, monorepo, blockchain]
 essential: [BE-AUTH-003@auth, BE-AUTH-006@jwt, BE-AUTH-008@oauth, BE-AUTH-015@reset]
-updated: 2026-11-24
+updated: 2026-12-26
 ---
 
 # Xác thực, phiên, token, phân quyền (RBAC/ABAC), đa yếu tố
@@ -98,6 +98,20 @@ updated: 2026-11-24
 | Thư viện | argon2-cffi 25.1.0 (Python), `argon2` npm, Spring Security Argon2PasswordEncoder, `golang.org/x/crypto/argon2` (xác minh 2026-10-13, xác minh lại trước khi dùng) | code | Tham số ≥ OWASP |
 | Cookie/header check | test E2E assert `Set-Cookie` có `__Host-`, `Secure`, `HttpOnly`, `SameSite` | CI | 100% cookie phiên |
 | Secret scan | gitleaks v8.30.1 (MIT) — chi tiết [`../12-security/secrets-management.md`](../12-security/secrets-management.md) | pre-commit + CI | 0 leak |
+
+## Đối chứng sau khi đổi quyền
+
+G4 ghi tài sản và ranh giới tổ chức vào mô hình đe doạ. G6 thử các trường hợp bên dưới bằng dữ liệu tổng hợp. G7 đính kèm kết quả chạy, trạng thái cache và trình tự thay đổi quyền. Tuỳ kiến trúc, lặp lại ca đã đạt trên nhiều tiến trình với lớp lưu phiên và cache của dự án.
+
+| Rủi ro | Yêu cầu | Ca đối chứng |
+|---|---|---|
+| Đọc hoặc ghi vượt vai trò | BE-AUTH-011 | Editor ghi thành công, viewer chỉ đọc, thao tác không khai báo bị từ chối |
+| Hai tổ chức trùng ID | BE-AUTH-010, BE-AUTH-018 | Nạp cache của cả hai tổ chức, thử đọc bằng thành viên hợp lệ và người ngoài tổ chức |
+| Phiên giữ quyền cũ | BE-AUTH-004, BE-AUTH-011 | Sau khi đổi vai, phát yêu cầu đang giữ phiên cũ. Kiểm từ chối và giữ nguyên tài nguyên. Thử lại với phiên mới |
+| Nhật ký chứa nội dung nhạy cảm | SEC-LOG-002 | Gửi nội dung giả, đối chiếu trường log theo danh sách cho phép, xác nhận mã kết quả |
+| Gói không khớp nguồn gốc | SEC-SUPPLY-013 | Kiểm gói hợp lệ, gói sửa byte và phiếu lệch danh tính trình dựng hoặc kho |
+
+Trong repo khung, `python3 -m unittest tests.test_process_access` chạy ma trận trên mô hình ngoại tuyến, gồm yêu cầu tới đồng thời sau khi đổi quyền. Test phiếu gói kiểm liên kết danh tính và digest từ đầu vào đã xác minh. Bằng chứng G7 của dự án cần kiểm chứng ở thư viện xác thực, bộ lưu phiên, cache, log sink và pipeline thật.
 
 ## Nguồn
 

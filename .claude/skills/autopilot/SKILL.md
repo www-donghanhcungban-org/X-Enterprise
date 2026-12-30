@@ -20,6 +20,8 @@ Giao thức đầy đủ: `<FW>/11-autonomous-loop/README.md`; file này là che
 
 ## Pha 2 — vòng lặp có bằng chứng (G5–G6)
 
+Khi giao task, dùng `<XT> context --task T-NNN --plan <PLAN> --json` (LOOP-CTX-005). Gửi mục tiêu, ca nghiệm thu, ID yêu cầu, phạm vi và Gate một lần. Nếu `requirements` rỗng hoặc chỉ có mã tài liệu, tra `<XT> find <từ khóa>` rồi đối chiếu blueprint. Với `missing_files`, phân biệt tệp sẽ tạo và đường dẫn sai. Thiếu Gate hoặc chưa rõ phạm vi thì làm rõ trước khi chạy. Mở thêm hợp đồng và bên gọi khi liên quan quyền, dữ liệu hoặc nhiều mô-đun. Giữ log đầy đủ trên đĩa, trả mã thoát, lỗi đầu và nơi lưu bằng chứng (LOOP-CTX-004).
+
 Task có giao diện: dùng `/ui-design` theo brief và phạm vi đã chốt; nạp đúng module cần, thực thi rồi `/ui-verify`. Đây là cách làm trong task, không thêm một vòng review mặc định hoặc thay Gate.
 
 4. `<XT> loop init --plan docs/autopilot/PLAN.md --blueprint BLUEPRINT.md --single-session [--hours <H>]` (exit 2 "đang có vòng" → `<XT> loop attach`, không tự `--force`).

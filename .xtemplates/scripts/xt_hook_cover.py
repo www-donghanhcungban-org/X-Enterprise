@@ -1,8 +1,9 @@
 """`doctor`: hook guard có phủ tool PowerShell và tool MCP không, `claude_min_version` đã khai chưa (T-5823, ADR-0184),
-và hook có đang báo hàng rào hỏng không (T-5824, ADR-0185).
+hook có đang báo hàng rào hỏng không (T-5824, ADR-0185), và tool PowerShell có đang được bật không (AUD-SEC-1049,
+ADR-0194).
 
 Bản cài cũ hoặc settings dự án tự sửa có thể thiếu matcher: tool đó chạy không qua guard mà không ai thấy. Hook của khung
-dựa vào tính năng theo phiên bản Claude Code, nên dự án phải khai bản tối thiểu. Chỉ cảnh báo, chỉ đọc, chỉ stdlib.
+dựa vào tính năng theo phiên bản Claude Code, nên dự án phải khai bản tối thiểu. Chỉ đọc, chỉ stdlib; chỉ tool PowerShell bật trên Windows gốc là lỗi.
 """
 
 from __future__ import annotations
@@ -26,8 +27,11 @@ TOOLS = {  # tool mẫu → (tên gọi trong cảnh báo, hook của khung xét
     "mcp__shell__execute_command": ("tool MCP chạy lệnh (`mcp__.*`)", "pre-mcp-local-guard.sh"),
     "mcp__filesystem__write_file": ("tool MCP ghi tệp (`mcp__.*`)", "pre-mcp-local-guard.sh"),
 }
+RULE_KINDS = ("allow", "ask", "deny")
 FRAMEWORK_GUARD_RE = re.compile(r"pre-(?:bash|edit|mcp|mcp-local)-guard\.sh")
 MANIFEST = ".xtemplates/manifest.json"  # `install.py` ghi bản tối thiểu của khung vào đây
+# Settings khung đặt "0" (tài liệu Claude Code "Tools reference", mục PowerShell tool, đọc 2026-12-25).
+SWITCH = "CLAUDE_CODE_USE_POWERSHELL_TOOL"
 
 
 def covers(matcher: object, tool: str) -> bool:
@@ -134,10 +138,59 @@ def fault(base: Path) -> str:
     return " ".join(said.split()) if "Hàng rào của khung" in said else ""
 
 
+def native_windows() -> bool:
+    return os.name == "nt"
+
+
+def powershell_signs(base: Path) -> list[str]:
+    """Chỗ trong settings dự án bật tool PowerShell: biến `SWITCH` khác 0 (`settings.local.json` đè `settings.json`), hoặc
+    một luật `PowerShell` (luật có phạm vi bật lại tool dù luật `Bash(...)` đã tắt; tài liệu không nói nó có thua
+    `SWITCH=0` hay không). `deny` mọi lệnh PowerShell là siết, không phải bật."""
+    found: list[str] = []
+    switch = ""
+    for name in ("settings.json", "settings.local.json"):
+        data: Any = None
+        with contextlib.suppress(OSError, ValueError, RecursionError):
+            data = json.loads((base / ".claude" / name).read_text(encoding="utf-8"))
+        data = data if isinstance(data, dict) else {}
+        env, perms = data.get("env"), data.get("permissions")
+        if isinstance(env, dict) and SWITCH in env:
+            value = str(env[SWITCH]).strip()
+            switch = "" if value.lower() in ("", "0", "false", "no", "off") else f"{name}: env {SWITCH}={value}"
+        for kind in RULE_KINDS if isinstance(perms, dict) else ():
+            rules = perms.get(kind)
+            for rule in rules if isinstance(rules, list) else []:
+                whole = rule in ("PowerShell", "PowerShell(*)")
+                if (
+                    isinstance(rule, str)
+                    and (whole or rule.startswith("PowerShell("))
+                    and not (whole and kind == "deny")
+                ):
+                    found.append(f"{name}: {kind} {rule}")
+    return [switch, *found] if switch else found
+
+
+def powershell_advice(signs: list[str]) -> str:
+    fix = (
+        "Windows gốc không có sandbox nên guard là lớp duy nhất: chạy Claude Code trong WSL2, hoặc gỡ các mục đó"
+        if native_windows()
+        else "chỉ chạy tool này trong sandbox"
+    )
+    state = "đang được bật" if f": env {SWITCH}=" in signs[0] else "có thể đang được bật"
+    return f"tool PowerShell {state} ({'; '.join(signs)}) — {fix} (AUD-SEC-1049)"
+
+
+def doctor_powershell(runtime: ModuleType, base: Path) -> list[Any]:
+    signs = powershell_signs(base)
+    level = "error" if native_windows() else "warn"
+    return [runtime.Finding("hook-cover", level, powershell_advice(signs))] if signs else []
+
+
 def doctor(runtime: ModuleType, base: Path) -> list[Any]:
+    shell = doctor_powershell(runtime, base)
     hooks = (runtime._read_json_obj(base / ".claude" / "settings.json") or {}).get("hooks")
     if not isinstance(hooks, dict):  # nhóm `hooks` của doctor đã báo lỗi
-        return []
+        return shell
     minimum = str(runtime._xt_keys(base).get("claude_min_version", "")).strip()
     need = str((runtime._read_json_obj(base / MANIFEST) or {}).get("claude_min_version", ""))
-    return [runtime.Finding("hook-cover", "warn", msg) for msg in problems(hooks, minimum, need)]
+    return [*shell, *(runtime.Finding("hook-cover", "warn", msg) for msg in problems(hooks, minimum, need))]

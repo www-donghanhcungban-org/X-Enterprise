@@ -2,7 +2,7 @@
 
 Hai khoá tuỳ chọn mở rộng schema 1 (tệp cũ không có chúng vẫn hợp lệ): `usage` ở mỗi sản phẩm — dữ kiện đọc từ repo
 đích ở ngày `checked` — và `max_behind` ở gốc — số bản được tụt trước khi `--strict` đỏ. Số bản/ngày tụt tính từ tag
-`vX.Y.Z` của kho khung lúc chạy, không lưu vào tệp. Chỉ đọc; `core` là mô-đun `xt` do nơi gọi truyền vào.
+`vX.Y.Z` của kho khung lúc chạy, không lưu vào tệp. T-5874 đọc clone tại SHA đã ghim. `core` là mô-đun `xt` do nơi gọi truyền vào.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import datetime as _dt
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -39,6 +40,16 @@ def _fields(core: Any, kind: str) -> Dict[str, Tuple[Callable[[Any], bool], str]
     return spec
 
 
+def _branch(value: Any) -> bool:
+    return bool(
+        isinstance(value, str)
+        and value != "HEAD"
+        and ".." not in value
+        and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_./-]*", value)
+        and all(part and not part.startswith(".") and not part.endswith((".", ".lock")) for part in value.split("/"))
+    )
+
+
 def usage_errors(core: Any, usage: Any, where: str) -> List[str]:
     if usage is None:
         return []
@@ -47,7 +58,11 @@ def usage_errors(core: Any, usage: Any, where: str) -> List[str]:
     kind = usage.get("kind")
     if kind not in ("blueprint", "harness"):
         return [f"{where}.kind: phải là blueprint|harness"]
-    errs: List[str] = core._reg_fields(usage, where, _fields(core, kind))
+    fields = _fields(core, kind)
+    if "branch" in usage or "revision" in usage:
+        fields["branch"] = (_branch, "tên nhánh nhận không hợp lệ")
+        fields["revision"] = (core._reg_match(core.COMMIT_SHA_RE), "cần SHA đầy đủ")
+    errs: List[str] = core._reg_fields(usage, where, fields)
     if not errs and kind == "blueprint" and usage["must_checked"] > usage["must_done"]:
         return [f"{where}.must_checked: không được lớn hơn must_done"]
     return errs
@@ -65,6 +80,70 @@ def split_extensions(core: Any, data: Dict[str, Any], products: List[Any]) -> Tu
             product = {k: v for k, v in product.items() if k != "usage"}
         rest.append(product)
     return errs, rest
+
+
+def _read(core: Any, clone: Path, *args: str) -> str:
+    env = {**core._go_git_env(), "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""}
+    result = core._git(clone, *args, env=env)
+    if result.returncode or "\ufffd" in result.stdout:
+        raise ValueError(f"không đọc được {args[-1]} từ clone cục bộ")
+    return str(result.stdout)
+
+
+def _blob(core: Any, clone: Path, sha: str, name: str) -> Optional[str]:
+    entry = _read(core, clone, "--literal-pathspecs", "ls-tree", sha, "--", name)
+    if not entry:
+        return None
+    if not entry.startswith(("100644 blob ", "100755 blob ")):
+        raise ValueError(f"{name} phải là tệp thường")
+    return _read(core, clone, "cat-file", "blob", f"{sha}:{name}")
+
+
+def _snapshot_usage(core: Any, clone: Path, sha: str) -> Dict[str, Any]:
+    raw = _blob(core, clone, sha, "BLUEPRINT.md")
+    if raw is None:
+        return {"kind": "harness", "reason": "không có BLUEPRINT.md ở gốc nhánh nhận"}
+    with tempfile.TemporaryDirectory() as temp:
+        bp = Path(temp) / "BLUEPRINT.md"
+        bp.write_text(raw, encoding="utf-8")
+        if backlog := core.blueprint_backlog(Path("BLUEPRINT.md"), raw):
+            if backlog.is_absolute() or ".." in backlog.parts or backlog == Path(bp.name):
+                raise ValueError("đường dẫn backlog không hợp lệ")
+            text = _blob(core, clone, sha, backlog.as_posix())
+            if text is not None:
+                dest = bp.parent / backlog
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(text, encoding="utf-8")
+        status = core.blueprint_status(bp)
+        checks = core.blueprint_checks(bp)["checks"]
+    if status["bad_lines"] or status["empty_checks"] or any(not check["cmd"] for check in checks):
+        raise ValueError("blueprint hoặc backlog không hợp lệ")
+    counts = status["unchecked_must_ratio"]
+    return {"kind": "blueprint", "must_done": counts["total"], "must_checked": counts["total"] - counts["count"]}
+
+
+def update(core: Any, args: argparse.Namespace, product: Dict[str, Any], clone: Path) -> str:
+    """Cả hai lệnh dùng cùng khoá và ghi một lần khi toàn bộ lô hợp lệ (ADR-0198)."""
+    if args.registry_cmd == "pull":
+        return str(core._reg_pull_product(product, clone))
+    if not _branch(args.branch):
+        raise ValueError("tên nhánh nhận không hợp lệ")
+    try:
+        ref = f"refs/remotes/origin/{args.branch}"
+        sha = _read(core, clone, "show-ref", "--verify", "--hash", ref).strip()
+        raw = _blob(core, clone, sha, ".xtemplates/VERSION") or ""
+        version = re.sub(r" \([0-9a-f]{4,64}(?: \d{4}-\d\d-\d\d)?\)$", "", raw.strip())
+        if not core.REGISTRY_SEMVER_RE.fullmatch(version):
+            raise ValueError("thiếu hoặc sai .xtemplates/VERSION")
+        usage = _snapshot_usage(core, clone, sha)
+    except ValueError as exc:
+        raise ValueError(f"{product['repo']} ({args.branch}): {exc}") from exc
+    previous = product.get("usage") or {}
+    if usage["kind"] == previous.get("kind") == "harness":
+        usage["reason"] = previous["reason"]
+    product["core"] = version
+    product["usage"] = dict(usage, branch=args.branch, revision=sha, checked=_dt.date.today().isoformat())
+    return ""
 
 
 def releases(core: Any, root: Path) -> Releases:

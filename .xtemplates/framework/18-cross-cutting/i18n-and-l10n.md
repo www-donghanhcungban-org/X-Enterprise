@@ -3,7 +3,7 @@ title: Quốc tế hoá & bản địa hoá: chuỗi, số/ngày/tiền, RTL, ti
 kind: module
 prefix: XC-I18N
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo, api-service, ai-agent, agentic-system, data-ml, blockchain]
-updated: 2026-11-24
+updated: 2026-12-26
 ---
 
 # Quốc tế hoá & bản địa hoá: chuỗi, số/ngày/tiền, RTL, tiếng Việt
@@ -86,6 +86,8 @@ updated: 2026-11-24
 | Giãn chữ / RTL / font | Playwright (Apache-2.0) screenshot `qps-ploc`, `ar`, `vi` ở 390 px + `toHaveScreenshot` | `test:e2e` | CI | không tràn/tofu |
 | BCP 47 | validate schema (`Intl.getCanonicalLocales`, `langcodes` Python) | `test` | CI | tag sai bị từ chối |
 | NFC | test tích hợp | `test` | CI | pass |
+
+Khi xuất bản nhiều locale, đối chiếu HTML của từng phiên bản với danh sách URL gốc, gồm chính URL đó và liên kết hai chiều. Thử bỏ một liên kết và một locale để kiểm phép thử có phát hiện, sau đó sửa nguồn, dựng lại và kiểm bản lưu đệm. Ví dụ dữ liệu giả trong `tests/fixtures/process/catalog/` chỉ diễn tập logic, không chứng minh trạng thái index ngoài thực tế.
 
 ## Nguồn
 

@@ -3,7 +3,7 @@ title: Đồng ý, quyền chủ thể dữ liệu (truy cập/xoá/di chuyển)
 kind: module
 prefix: CMP-RIGHTS
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, api-service, ai-agent, agentic-system, data-ml, monorepo, blockchain]
-updated: 2026-11-04
+updated: 2026-12-26
 ---
 
 # Đồng ý, quyền chủ thể dữ liệu (truy cập/xoá/di chuyển), cookie, trẻ em
@@ -85,6 +85,12 @@ chỉ nạp sau khi service trả `granted` cho mục đích tương ứng; DSAR
 | GPC/"không theo dõi" | Test gửi header `Sec-GPC: 1` | E2E | CI | consent = denied |
 | SLA DSAR | Metric `dsar_overdue_count` | alert > 0 | Observability | 0 quá hạn |
 | Xoá lan mọi kho | E2E xoá tài khoản (xem CMP-PRIV) | CI merge | — | pass |
+
+## Diễn tập quyền dữ liệu bằng dữ liệu giả
+
+Trước khi áp dụng, nối từng thao tác với nguồn, phiên bản, ngày hiệu lực, pháp vực, quyền sử dụng nguồn, chủ dữ liệu và căn cứ được dự án xác định. Khi thiếu hoặc chưa đến ngày hiệu lực, dừng thao tác cho tới khi xác minh. Kiểm từ chối mặc định, đồng ý và rút theo từng chủ thể và mục đích. Diễn tập xoá ở từng kho, kiểm ngoại lệ lưu theo bản ghi, căn cứ, người chịu trách nhiệm và hạn xem lại. Chạy lại sau hạn lưu, so kết quả từng kho và chứng cứ hoàn thành. Các bước này không tự kết luận luật áp dụng hay quyền được giữ dữ liệu.
+
+Mẫu `tests/fixtures/process/privacy/scenario.py` và `python3 -m unittest tests.test_process_privacy` chỉ mô phỏng trên dữ liệu giả. Dự án đích cần kiểm đường đi thực qua các kho và nhà xử lý, đồng thời kiểm căn cứ và thời hạn theo pháp vực thật. Mẫu không chứng minh tuân thủ, không liên lạc nhà xử lý và không tạo ngoại lệ pháp lý.
 
 ## Nguồn
 

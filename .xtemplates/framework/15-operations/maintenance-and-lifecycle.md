@@ -3,7 +3,7 @@ title: Bảo trì: cập nhật phụ thuộc, EOL, nâng cấp major, nợ kỹ
 kind: module
 prefix: OPS-MAINT
 applies_to: [all]
-updated: 2026-11-24
+updated: 2026-12-26
 ---
 
 # Bảo trì: cập nhật phụ thuộc, EOL, nâng cấp major, nợ kỹ thuật
@@ -83,6 +83,8 @@ updated: 2026-11-24
 | Dead code / dep thừa | knip (ISC), vulture (MIT), depcheck (MIT) | lịch tháng | CI | báo cáo |
 | License diff | dependency-review `deny-licenses`; SBOM diff | PR cập nhật | CI | license cấm = đỏ |
 | Major upgrade PR | template + label | checklist bắt buộc | PR | thiếu = chặn |
+
+Diễn tập trên bản sao cần kiểm người dùng API cũ, thông báo, đường chuyển, xuất dữ liệu, bản sao hết hạn và việc dừng dịch vụ. Đối chiếu chính sách lưu giữ và ngoại lệ trước khi xoá thật. `python3 -m unittest tests.test_process_support` chỉ diễn tập ngoại tuyến trên dữ liệu giả và không chứng minh khôi phục hay xoá trên hệ thống thật.
 
 ## Nguồn
 

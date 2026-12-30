@@ -92,6 +92,8 @@ stage_approval: agent # agent tự nghiệm thu giai đoạn (`stage approve` b�
 claude_min_version: "" # install.py điền mức hook của khung cần khi trống; doctor cảnh báo khi thiếu hoặc Claude Code thấp hơn (LOOP-HARNESS-026)
 ai_attribution: "" # forbid = guard chặn commit/PR ghi tên model hay URL phiên AI (LOOP-HARNESS-027)
 tmp_prefix: "" # `xt.py tmp-clean` chỉ dọn <thư mục tạm>/<tiền tố>* của dự án này (vd xw-); trống ở dự án đích (có .xtemplates/) = `tmp-clean` từ chối (exit 2) — `xt-` là tiền tố của chính khung, khai riêng của dự án (D-729, AUD-HAR-725)
+cleanup_after_merge: "" # off = không tự dọn nhánh/worktree/tệp tạm của những gì đã merge (`xt.py cleanup-merged`, ADR-0196)
+session_leftovers: "" # off = lúc mở phiên không quét việc còn dở (PR mở, nhánh chưa merge, worktree, stash, phiên khác; `xt.py leftovers`, ADR-0200)
 pr_title_check: "" # off = không đòi tiêu đề PR `<type>(scope): mô tả` ≤ 100 ký tự
 harness_permissions: "" # own = install.py giữ quyền của dự án (không thêm allow/deny khung); lệnh hook khung theo dạng dự án đang dùng (có ${CLAUDE_PROJECT_DIR} → tuyệt đối, không → `bash .claude/hooks/x.sh`) — ADR-0073
 

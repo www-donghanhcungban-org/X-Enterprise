@@ -3,7 +3,7 @@ title: Thiết kế API: REST/GraphQL/gRPC, lỗi RFC 9457, phân trang, version
 kind: module
 prefix: BE-API
 applies_to: [web-app, api-service, ai-agent, agentic-system, data-ml, monorepo, blockchain]
-updated: 2026-12-18
+updated: 2026-12-26
 ---
 
 # Thiết kế API: REST/GraphQL/gRPC, lỗi RFC 9457, phân trang, versioning, OpenAPI
@@ -90,6 +90,12 @@ Chỉ đổi khi có điều kiện ở cột "Chọn" rõ ràng và ghi ADR ([`
 | Schema runtime | zod 4.6.7 · pydantic 2.14.1 · go-playground/validator v10.30.5 (xác minh 2026-10-13) | code + unit test | Test đầu vào xấu cho mỗi endpoint |
 | Contract test | Pact / Schemathesis (`schemathesis run openapi.yaml`) | CI | Schemathesis fuzz theo spec, 0 lỗi 5xx |
 | Route guard scan | script tự viết liệt kê route thiếu middleware auth (ý tưởng `check:route-perms`, catalog 23 §4.3) | CI | Danh sách = allowlist công khai đã duyệt |
+
+## Kiểm tương thích khi đặt chỗ và nhận sự kiện
+
+G4 lưu hợp đồng phản hồi của client cũ và khóa idempotency theo phạm vi tổ chức, người gọi, thao tác. G6 phát yêu cầu khi còn đúng một chỗ, chặn phản hồi sau commit rồi thử lại. Cùng khóa và cùng nội dung phải trả lại kết quả cũ sau khi kiểm lại quyền. Dùng cùng khóa với nội dung khác phải báo xung đột. Cho client cũ đọc phản hồi sau khi thêm trường và đối chiếu kho với [quy tắc giao dịch](../09-database/transactions-and-consistency.md).
+
+G7 phát lại webhook trùng và đảo phiên bản trong môi trường thử. Kiểm đếm sự kiện theo ID và đối chiếu trạng thái đầu ra. G8 chạy ca đọc lại sau di trú và xác nhận đường lùi theo [quy trình di trú](../09-database/migrations.md).
 
 ## Nguồn
 

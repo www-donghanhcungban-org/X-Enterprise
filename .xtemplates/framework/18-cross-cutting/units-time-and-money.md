@@ -3,7 +3,7 @@ title: Đơn vị, thời gian (UTC, timezone), tiền (số nguyên), ID, so s�
 kind: module
 prefix: XC-UNITS
 applies_to: [all]
-updated: 2026-11-24
+updated: 2026-12-26
 ---
 
 # Đơn vị, thời gian (UTC, timezone), tiền (số nguyên), ID, so sánh chuỗi
@@ -85,6 +85,10 @@ updated: 2026-11-24
 | ID | test `uuid_version == 7` cho khoá; `== 4` cho token | `test` | CI | pass |
 | Collation | test sắp xếp `vi` bằng `Intl.Collator`/ICU 79.1 | `test` | CI | đúng thứ tự |
 | Đơn vị trong tên | lint schema (script) | `check:units` | CI | cảnh báo → chặn sau baseline |
+
+## Giá theo mốc và đối soát
+
+Ghim mã tiền, số nguyên ở đơn vị nhỏ nhất, phiên bản giá và thời điểm có múi giờ vào báo giá. Thử ngay trước và đúng mốc đổi giá. Khi thử gửi lại, giữ nguyên số tiền của hoá đơn đã tạo. Đối chiếu hoàn một phần và hoàn hết với tổng thực thu ban đầu theo từng tiền tệ. Dùng mốc hiệu lực riêng với thời điểm nhận thông báo để giữ quyền nhất quán khi sự kiện đến muộn.
 
 ## Nguồn
 

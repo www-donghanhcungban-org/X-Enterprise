@@ -171,20 +171,12 @@
       "expect_fail": "mật khẩu ngắn bị từ chối; sai mật khẩu và email lạ trả lời giống nhau"
     },
     {
-      "id": "sign-up-unlimited",
-      "why": "một địa chỉ tạo tài khoản không giới hạn",
-      "file": "src/server/auth.ts",
-      "find": ", \"/sign-up/email\": { window: 3600, max: 10 }",
-      "replace": "",
-      "expect_fail": "tạo quá nhiều tài khoản từ một địa chỉ thì bị chặn"
-    },
-    {
       "id": "auth-log-detail",
       "why": "nhật ký ghi nguyên lỗi cơ sở dữ liệu, trong đó có email",
       "file": "src/server/auth.ts",
       "find": "JSON.stringify({ event: \"auth\", level, message, code: errorCode(details) })",
       "replace": "level, message, ...details",
-      "expect_fail": "cơ sở dữ liệu từ chối đăng ký thì nhật ký có mã lỗi, không có email"
+      "expect_fail": "thư viện báo lỗi thì nhật ký có mã lỗi, không có câu lỗi chứa email"
     },
     {
       "id": "action-log-detail",
@@ -193,6 +185,525 @@
       "find": "console.error(JSON.stringify({ event: \"record_action_failed\", resource: resourceName, code }));",
       "replace": "console.error(code, error);",
       "expect_fail": "cơ sở dữ liệu báo lỗi thì nhật ký có mã lỗi, không có giá trị vừa nhập"
+    },
+    {
+      "id": "sign-in-lock-off",
+      "why": "kẻ có nhiều địa chỉ mạng đoán mật khẩu của một người không giới hạn",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "if (wait === 0) return;",
+      "replace": "if (wait >= 0) return;",
+      "expect_fail": "mỗi lần một địa chỉ mạng thì vẫn khoá sau 10 lần, kể cả khi mật khẩu đúng"
+    },
+    {
+      "id": "sign-in-lock-case",
+      "why": "đổi chữ hoa trong email là được đếm lại từ đầu",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "address.toLowerCase()",
+      "replace": "address",
+      "expect_fail": "mỗi lần một địa chỉ mạng thì vẫn khoá sau 10 lần, kể cả khi mật khẩu đúng"
+    },
+    {
+      "id": "sign-in-lock-race",
+      "why": "đọc số đếm trước rồi mới ghi: gửi cùng lúc thì vượt giới hạn",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "ELSE least(a.attempts, ${max}) + 1 END",
+      "replace": "ELSE ${(Number((await db.selectFrom(\"sign_in_attempts\").select(\"attempts\").where(\"account_ref\", \"=\", ref).executeTakeFirst())?.attempts ?? 0))}::int + 1 END",
+      "expect_fail": "gửi 30 lần cùng lúc thì chỉ 10 lần được so mật khẩu"
+    },
+    {
+      "id": "sign-in-lock-reveals-account",
+      "why": "chỉ khoá email có thật nên lộ ai có tài khoản",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "const wait = await countAttempt(",
+      "replace": "const wait = account.passwordHash === \"\" ? 0 : await countAttempt(",
+      "expect_fail": "email không có tài khoản bị khoá với câu trả lời giống hệt"
+    },
+    {
+      "id": "sign-in-lock-extends",
+      "why": "mỗi lần thử lúc đang khoá lại kéo dài khoá",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "a.attempts + 1 = ${max}",
+      "replace": "a.attempts + 1 >= ${max}",
+      "expect_fail": "thử tiếp không kéo dài khoá; hết hạn thì vào được"
+    },
+    {
+      "id": "sign-in-count-kept",
+      "why": "đăng nhập đúng mà số lần sai cũ vẫn còn",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "if (ctx.path === \"/sign-in/email\") await db",
+      "replace": "if (ctx.path === \"\") await db",
+      "expect_fail": "đăng nhập đúng thì đếm lại từ đầu"
+    },
+    {
+      "id": "device-ignored",
+      "why": "người lạ khoá được chủ tài khoản ở cả máy quen",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "return mac(key, \"counter\", account.ref, id);",
+      "replace": "return account.ref;",
+      "expect_fail": "người lạ làm khoá tài khoản thì chủ vẫn vào được từ máy quen, và người lạ không được thêm lượt"
+    },
+    {
+      "id": "device-unlocks-account",
+      "why": "chủ vào từ máy quen thì người lạ được đoán tiếp",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ".where(\"account_ref\", \"=\", counter)",
+      "replace": ".where(\"account_ref\", \"in\", [counter, account.ref])",
+      "expect_fail": "người lạ làm khoá tài khoản thì chủ vẫn vào được từ máy quen, và người lạ không được thêm lượt"
+    },
+    {
+      "id": "device-forged",
+      "why": "tự chế mã thiết bị để có thêm lượt đoán",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "!id || !timingSafeEqual(Buffer.from(device), Buffer.from(signDevice(key, account, id)))",
+      "replace": "!id",
+      "expect_fail": "mã thiết bị tự chế hoặc của tài khoản khác không cho thêm lượt đoán"
+    },
+    {
+      "id": "device-outlives-password",
+      "why": "người biết mật khẩu cũ giữ mã thiết bị để đoán tiếp mật khẩu mới",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ", id, account.passwordHash)",
+      "replace": ", id)",
+      "expect_fail": "đổi mật khẩu thì mã thiết bị cũ hết tác dụng"
+    },
+    {
+      "id": "sign-in-lock-short",
+      "why": "khoá tính từ lần thử đầu nên có khi chỉ còn vài giây",
+      "file": "src/server/sign-in-lock.ts",
+      "find": " OR a.attempts + 1 = ${max}",
+      "replace": "",
+      "expect_fail": "khoá tính đủ 15 phút từ lần thử thứ 10, không phải từ lần đầu"
+    },
+    {
+      "id": "sign-in-lock-stuck",
+      "why": "khoá đã hết hạn mà chưa được dọn vẫn chặn chủ tài khoản",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "WHEN a.expires_at <= now() THEN 1 ELSE",
+      "replace": "WHEN false THEN 1 ELSE",
+      "expect_fail": "khoá hết hạn thì vào được dù bảng còn nhiều dòng hết hạn chưa dọn"
+    },
+    {
+      "id": "device-forgotten",
+      "why": "đóng trình duyệt là mất tư cách máy quen",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ", { maxAge: DEVICE_DAYS * 24 * 60 * 60 }",
+      "replace": "",
+      "expect_fail": "đóng trình duyệt vẫn là máy quen"
+    },
+    {
+      "id": "change-password-forgets-device",
+      "why": "đổi mật khẩu lúc bị người lạ khoá thì chính máy đó không vào lại được",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "!isAPIError(returned) ? session",
+      "replace": "!isAPIError(returned) ? newSession",
+      "expect_fail": "đổi mật khẩu thì máy vừa đổi vẫn là máy quen, dù có đăng xuất máy khác hay không"
+    },
+    {
+      "id": "change-password-uncounted",
+      "why": "người giữ phiên đoán mật khẩu không giới hạn",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "[\"/sign-in/email\", \"/change-password\"].includes(ctx.path)",
+      "replace": "[\"/sign-in/email\"].includes(ctx.path)",
+      "expect_fail": "người giữ phiên đoán mật khẩu ở chỗ đổi mật khẩu thì ăn chung bộ đếm với đăng nhập"
+    },
+    {
+      "id": "wrong-guess-earns-device",
+      "why": "đoán sai vẫn được phát mã máy quen để có thêm lượt đoán",
+      "file": "src/server/sign-in-lock.ts",
+      "find": " && !isAPIError(returned)",
+      "replace": "",
+      "expect_fail": "người giữ phiên đoán mật khẩu ở chỗ đổi mật khẩu thì ăn chung bộ đếm với đăng nhập"
+    },
+    {
+      "id": "verify-password-open",
+      "why": "người giữ phiên hỏi mật khẩu đúng hay sai mà không bị đếm",
+      "file": "src/server/auth.ts",
+      "find": "disabledPaths: [\"/verify-password\", ",
+      "replace": "disabledPaths: [",
+      "expect_fail": "không có đường hỏi mật khẩu đúng hay sai ngoài đăng nhập và đổi mật khẩu"
+    },
+    {
+      "id": "raw-email-stored",
+      "why": "bảng đếm giữ email của người thử đăng nhập",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "ref: mac(key, \"account\", email)",
+      "replace": "ref: email",
+      "expect_fail": "bảng đếm không có email hay mã băm dò ngược được; dòng hết hạn được dọn"
+    },
+    {
+      "id": "cookie-host-prefix",
+      "why": "tên miền con khác ghi đè được cookie phiên",
+      "file": "src/server/auth.ts",
+      "find": "cookiePrefix: \"__Host-app\"",
+      "replace": "cookiePrefix: \"app\"",
+      "expect_fail": "mọi cookie có __Host-, Secure, HttpOnly; phiên đọc được, đăng xuất thì hết hiệu lực"
+    },
+    {
+      "id": "http-in-production",
+      "why": "chạy ở địa chỉ http: đăng nhập xong vẫn như chưa, không ai biết vì sao",
+      "file": "src/server/auth.ts",
+      "find": "  if (production && baseURL) requireHttps(baseURL);\n",
+      "replace": "",
+      "expect_fail": "địa chỉ công khai không phải https thì không khởi động"
+    },
+    {
+      "id": "sign-up-open",
+      "why": "đặt mật khẩu trước cho email của người khác rồi chờ họ xác minh",
+      "file": "src/server/auth.ts",
+      "find": "disableSignUp: true",
+      "replace": "disableSignUp: false",
+      "expect_fail": "không ai chiếm trước được tài khoản bằng email của người khác"
+    },
+    {
+      "id": "unverified-signs-in",
+      "why": "tài khoản chưa chứng minh được hộp thư vẫn vào được",
+      "file": "src/server/auth.ts",
+      "find": "requireEmailVerification: true",
+      "replace": "requireEmailVerification: false",
+      "expect_fail": "tài khoản cũ chưa xác minh thì mật khẩu đúng cũng không vào được cho tới khi đặt lại qua thư"
+    },
+    {
+      "id": "mailbox-not-recorded",
+      "why": "đặt mật khẩu qua thư xong vẫn bị coi là chưa xác minh",
+      "file": "src/server/inbox.ts",
+      "find": "set({ emailVerified: true })",
+      "replace": "set({ emailVerified: false })",
+      "expect_fail": "không ai chiếm trước được tài khoản bằng email của người khác"
+    },
+    {
+      "id": "reset-route-open",
+      "why": "gửi thư không giới hạn qua đường có sẵn của thư viện",
+      "file": "src/server/auth.ts",
+      "find": ", \"/request-password-reset\"]",
+      "replace": "]",
+      "expect_fail": "không có đường gửi thư nào khác bỏ qua giới hạn"
+    },
+    {
+      "id": "link-answers-late",
+      "why": "trả lời nhanh chậm khác nhau tuỳ email có tài khoản hay không",
+      "file": "src/app/(auth)/actions.ts",
+      "find": "after(() => sendLink(auth, db, email));",
+      "replace": "await sendLink(auth, db, email);",
+      "expect_fail": "email đã có và chưa có tài khoản nhận cùng câu trả lời, trước khi máy chủ biết có tài khoản hay không"
+    },
+    {
+      "id": "recipient-unlimited",
+      "why": "dùng form để dội thư vào một hộp thư từ nhiều địa chỉ",
+      "file": "src/server/inbox.ts",
+      "find": "return wait || countAttempt(db, mac(secret, \"mail-to\", email), PER_RECIPIENT, LINK_SECONDS);",
+      "replace": "return wait;",
+      "expect_fail": "một hộp thư nhận tối đa ba thư mỗi giờ, dù xin từ nhiều địa chỉ cùng lúc hay viết hoa khác đi"
+    },
+    {
+      "id": "sender-unlimited",
+      "why": "một địa chỉ mạng gửi thư rác tới nhiều hộp thư",
+      "file": "src/server/inbox.ts",
+      "find": "const wait = await countAttempt(db, mac(secret, \"mail-from\", address), PER_ADDRESS, LINK_SECONDS);",
+      "replace": "const wait = 0;",
+      "expect_fail": "một địa chỉ mạng xin tối đa hai mươi thư mỗi giờ, dù gửi tới nhiều hộp thư"
+    },
+    {
+      "id": "reset-keeps-sessions",
+      "why": "đặt lại dở dang mà kẻ đang giữ phiên vẫn ở trong",
+      "file": "src/server/auth.ts",
+      "find": "revokeSessionsOnPasswordReset: true",
+      "replace": "revokeSessionsOnPasswordReset: false",
+      "expect_fail": "đặt lại bị lỗi giữa chừng sau khi mật khẩu đã đổi thì phiên cũ vẫn bị huỷ"
+    },
+    {
+      "id": "older-links-live",
+      "why": "thư cũ còn trong hộp thư đổi được mật khẩu vừa đặt",
+      "file": "src/server/inbox.ts",
+      "find": "where(\"identifier\", \"like\", \"reset-password:%\")",
+      "replace": "where(\"identifier\", \"=\", \"\")",
+      "expect_fail": "liên kết dùng một lần; đặt xong thì các liên kết cũ hơn cũng hết tác dụng"
+    },
+    {
+      "id": "reset-unlocks-everyone",
+      "why": "ai đặt lại mật khẩu của mình cũng mở khoá đăng nhập cho mọi tài khoản",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ".where(\"account_ref\", \"=\", ref).execute();\n  if (request)",
+      "replace": ".execute();\n  if (request)",
+      "expect_fail": "đặt mật khẩu không đụng tới người khác"
+    },
+    {
+      "id": "reset-verifies-everyone",
+      "why": "ai đặt lại mật khẩu của mình cũng xác minh email của mọi người",
+      "file": "src/server/inbox.ts",
+      "find": ".set({ emailVerified: true }).where(\"id\", \"=\", user.id)",
+      "replace": ".set({ emailVerified: true })",
+      "expect_fail": "đặt mật khẩu không đụng tới người khác"
+    },
+    {
+      "id": "change-keeps-late-session",
+      "why": "đổi mật khẩu kèm đăng xuất máy khác mà phiên mở bằng mật khẩu cũ vẫn sống",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "if (changed && newSession && ctx.body?.revokeOtherSessions) {",
+      "replace": "if (changed && !email && newSession && ctx.body?.revokeOtherSessions) {",
+      "expect_fail": "đổi mật khẩu kèm đăng xuất máy khác: phiên mở bằng mật khẩu cũ ngay trước lúc ghi cũng mất"
+    },
+    {
+      "id": "change-signs-out-devices",
+      "why": "đổi mật khẩu ở phiên quá một ngày thì máy khác bị đăng xuất dù không ai yêu cầu",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "if (changed && newSession && ctx.body?.revokeOtherSessions) {",
+      "replace": "if (changed && newSession) {",
+      "expect_fail": "đổi mật khẩu không đăng xuất máy khác, trừ khi gửi revokeOtherSessions"
+    },
+    {
+      "id": "change-signs-out-everyone",
+      "why": "một người đổi mật khẩu thì mọi người bị đăng xuất",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ".where(\"userId\", \"=\", userId).where(\"token\", \"!=\", token)",
+      "replace": ".where(\"token\", \"!=\", token)",
+      "expect_fail": "đổi mật khẩu kèm đăng xuất máy khác: phiên mở bằng mật khẩu cũ ngay trước lúc ghi cũng mất"
+    },
+    {
+      "id": "reset-keeps-lock",
+      "why": "đặt lại mật khẩu xong vẫn bị khoá đăng nhập",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "  await db.deleteFrom(\"sign_in_attempts\").where(\"account_ref\", \"=\", ref).execute();\n",
+      "replace": "",
+      "expect_fail": "tài khoản đang bị khoá mà đặt lại mật khẩu thì vào được ngay, ở máy nào cũng được"
+    },
+    {
+      "id": "reset-forgets-device",
+      "why": "người lạ khoá lại ngay thì chủ vừa đặt mật khẩu cũng không vào được",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "  if (request) resets.set(request, email);\n",
+      "replace": "",
+      "expect_fail": "người lạ khoá lại ngay sau khi đặt mật khẩu thì máy vừa đặt vẫn vào được, còn máy quen cũ thì không"
+    },
+    {
+      "id": "reset-renames",
+      "why": "người giữ liên kết đổi được họ tên đã có",
+      "file": "src/server/sign-in-lock.ts",
+      "find": ".where(\"name\", \"=\", \"\")",
+      "replace": "",
+      "expect_fail": "đặt lại không đổi được họ tên đã có"
+    },
+    {
+      "id": "link-wrong-host",
+      "why": "liên kết trong thư không trỏ về địa chỉ đã cấu hình",
+      "file": "src/server/inbox.ts",
+      "find": "process.env.BETTER_AUTH_URL ?? ",
+      "replace": "",
+      "expect_fail": "liên kết trong thư dùng địa chỉ đã cấu hình"
+    },
+    {
+      "id": "mail-in-the-clear",
+      "why": "liên kết đặt mật khẩu đi qua mạng không mã hoá",
+      "file": "src/server/mail.ts",
+      "find": "requireTLS: !local",
+      "replace": "requireTLS: false",
+      "expect_fail": "máy chủ thư ở máy khác mà không mã hoá thì không gửi"
+    },
+    {
+      "id": "mail-optional",
+      "why": "production chạy mà không ai nhận được thư, chỉ biết khi khách phàn nàn",
+      "file": "src/server/auth.ts",
+      "find": "  mailSettings();\n",
+      "replace": "",
+      "expect_fail": "production thiếu cấu hình gửi thư thì không khởi động, và câu lỗi không lộ mật khẩu"
+    },
+    {
+      "id": "mail-log-detail",
+      "why": "nhật ký ghi nguyên câu lỗi, trong đó có email",
+      "file": "src/server/inbox.ts",
+      "find": "console.error(JSON.stringify({ event, code:",
+      "replace": "console.error(error, JSON.stringify({ event, code:",
+      "expect_fail": "không tạo được tài khoản thì nhật ký có mã lỗi, không có email"
+    },
+    {
+      "id": "auth-raw-error",
+      "why": "nhật ký ghi nguyên dòng dữ liệu, trong đó có chuỗi băm mật khẩu",
+      "file": "src/server/auth.ts",
+      "find": "    onAPIError: { throw: true },\n",
+      "replace": "",
+      "expect_fail": "cơ sở dữ liệu báo lỗi lúc đặt mật khẩu thì nhật ký có mã lỗi, không có chuỗi băm mật khẩu"
+    },
+    {
+      "id": "late-session-kept",
+      "why": "phiên mở bằng mật khẩu cũ ngay trước khi ghi mật khẩu mới sống thêm bảy ngày",
+      "file": "src/server/inbox.ts",
+      "find": "  await db.deleteFrom(\"session\").where(\"userId\", \"=\", user.id).execute();\n",
+      "replace": "",
+      "expect_fail": "phiên mở xong ngay trước khi mật khẩu mới được ghi cũng bị huỷ"
+    },
+    {
+      "id": "sign-in-trusts-old-hash",
+      "why": "đang đăng nhập bằng mật khẩu cũ lúc chủ đặt lại thì vẫn được mở phiên",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "if (!reset && relied.get(ctx.context) !== account.passwordHash) {",
+      "replace": "if (false) {",
+      "expect_fail": "đăng nhập bằng mật khẩu cũ đúng lúc chủ đặt lại thì không còn phiên nào"
+    },
+    {
+      "id": "change-overwrites-reset",
+      "why": "kẻ giữ phiên đổi mật khẩu đúng lúc chủ đặt lại thì mật khẩu của kẻ đó thắng",
+      "file": "src/server/sign-in-lock.ts",
+      "find": "      .where(\"password\", \"=\", relied.get(ctx.context) ?? \"\")\n",
+      "replace": "",
+      "expect_fail": "đổi mật khẩu bằng mật khẩu cũ đúng lúc chủ đặt lại thì mật khẩu của chủ vẫn giữ"
+    },
+    {
+      "id": "link-lives-a-day",
+      "why": "liên kết nằm trong hộp thư dùng được cả ngày",
+      "file": "src/server/auth.ts",
+      "find": "resetPasswordTokenExpiresIn: LINK_SECONDS",
+      "replace": "resetPasswordTokenExpiresIn: 24 * LINK_SECONDS",
+      "expect_fail": "liên kết chỉ dùng được trong một giờ"
+    },
+    {
+      "id": "sender-window-short",
+      "why": "một địa chỉ mạng gửi được hai mươi thư mỗi phút",
+      "file": "src/server/inbox.ts",
+      "find": "PER_ADDRESS, LINK_SECONDS)",
+      "replace": "PER_ADDRESS, 60)",
+      "expect_fail": "một địa chỉ mạng xin tối đa hai mươi thư mỗi giờ, dù gửi tới nhiều hộp thư"
+    },
+    {
+      "id": "sender-burns-recipient",
+      "why": "địa chỉ đã hết lượt vẫn dùng hết được lượt của hộp thư người khác",
+      "file": "src/server/inbox.ts",
+      "find": "  const wait = await countAttempt(db, mac(secret, \"mail-from\", address), PER_ADDRESS, LINK_SECONDS);\n  return wait || countAttempt(db, mac(secret, \"mail-to\", email), PER_RECIPIENT, LINK_SECONDS);",
+      "replace": "  const wait = await countAttempt(db, mac(secret, \"mail-to\", email), PER_RECIPIENT, LINK_SECONDS);\n  return wait || await countAttempt(db, mac(secret, \"mail-from\", address), PER_ADDRESS, LINK_SECONDS);",
+      "expect_fail": "một địa chỉ mạng xin tối đa hai mươi thư mỗi giờ, dù gửi tới nhiều hộp thư"
+    },
+    {
+      "id": "mail-count-kept",
+      "why": "vừa đặt mật khẩu xong mà gõ nhầm thì phải đợi một giờ mới xin lại được",
+      "file": "src/server/inbox.ts",
+      "find": "  await db\n    .deleteFrom(\"sign_in_attempts\")\n    .where(\"account_ref\", \"=\", mac(key, \"mail-to\", user.email))\n    .execute();\n",
+      "replace": "",
+      "expect_fail": "đặt xong thì xin lại được ngay, dù trước đó đã xin hết lượt"
+    },
+    {
+      "id": "mail-url-unread",
+      "why": "địa chỉ máy chủ thư đọc sai vẫn khởi động, rồi mọi thư đều hỏng",
+      "file": "src/server/mail.ts",
+      "find": "if (!readable(url)) {",
+      "replace": "if (false) {",
+      "expect_fail": "SMTP_URL có ký tự đặc biệt chưa mã hoá thì không khởi động, và câu lỗi không lộ mật khẩu"
+    },
+    {
+      "id": "mail-from-nobody",
+      "why": "thư đi không có người gửi nên bị chặn, mà ứng dụng báo gửi được",
+      "file": "src/server/mail.ts",
+      "find": "|<[^\\s<>@]+@[^\\s<>@]+>$/.test(from)",
+      "replace": "|./.test(from)",
+      "expect_fail": "production thiếu cấu hình gửi thư thì không khởi động, và câu lỗi không lộ mật khẩu"
+    },
+    {
+      "id": "backup-world-readable",
+      "why": "người khác trên máy đọc được bản sao lưu",
+      "file": "src/server/backup.ts",
+      "find": "0o600",
+      "replace": "0o644",
+      "expect_fail": "tệp sao lưu chỉ chủ đọc được; mật khẩu không nằm trên dòng lệnh"
+    },
+    {
+      "id": "connection-string-logged",
+      "why": "chuỗi kết nối sai bị in lại kèm mật khẩu",
+      "file": "src/server/backup.ts",
+      "find": "throw bad(\"không phải chuỗi kết nối PostgreSQL hợp lệ\");",
+      "replace": "throw bad(`không hợp lệ: ${connection}`);",
+      "expect_fail": "chuỗi kết nối sai thì báo lỗi, không in lại chuỗi đó"
+    },
+    {
+      "id": "password-fragment-kept",
+      "why": "mảnh mật khẩu chưa mã hoá thành tên CSDL rồi lọt ra dòng lệnh",
+      "file": "src/server/backup.ts",
+      "find": ".includes(\"@\")",
+      "replace": ".includes(\"\\n\")",
+      "expect_fail": "chuỗi kết nối sai thì báo lỗi, không in lại chuỗi đó"
+    },
+    {
+      "id": "restore-over-data",
+      "why": "khôi phục đè lên CSDL đang dùng",
+      "file": "src/server/backup.ts",
+      "find": "if ((await db.rows(USED)).length > 0)",
+      "replace": "if ((await db.rows(USED)).length < 0)",
+      "expect_fail": "CSDL đã có dữ liệu thì từ chối, không chạm vào"
+    },
+    {
+      "id": "restore-without-roles",
+      "why": "cụm mới không có hai vai trò nên khôi phục lỗi",
+      "file": "src/server/backup.ts",
+      "find": "  await db.exec(ROLES);\n",
+      "replace": "",
+      "expect_fail": "dựng vai trò trước khi nạp, nạp xong thì đếm dòng từng bảng"
+    },
+    {
+      "id": "restore-unchecked",
+      "why": "bản khôi phục mất RLS hoặc quyền vẫn được báo là xong",
+      "file": "src/server/backup.ts",
+      "find": "  await checkRestored(db);\n",
+      "replace": "",
+      "expect_fail": "bản khôi phục mất cô lập hoặc sai quyền thì báo lỗi"
+    }
+  ],
+  "proxy": [
+    {
+      "id": "proxy-tin-moi-nguon",
+      "why": "Caddy tin X-Forwarded-For của mọi nguồn: khách tự khai địa chỉ nên mỗi địa chỉ giả là một bộ đếm mới",
+      "servers": "trusted_proxies static 0.0.0.0/0 ::/0",
+      "expect_fail": "X-Forwarded-For giả vẫn bị giới hạn theo địa chỉ thật",
+      "evidence": "né được giới hạn"
+    },
+    {
+      "id": "proxy-chuyen-nguyen-xff",
+      "why": "proxy chuyển nguyên X-Forwarded-For của khách: mỗi địa chỉ giả là một bộ đếm mới",
+      "find": "header_up X-Forwarded-For {client_ip}",
+      "replace": "header_up X-Forwarded-For {http.request.header.X-Forwarded-For}",
+      "expect_fail": "X-Forwarded-For giả vẫn bị giới hạn theo địa chỉ thật",
+      "evidence": "né được giới hạn"
+    },
+    {
+      "id": "proxy-cdn-chung-bo-dem",
+      "why": "thiếu header_up: sau CDN ứng dụng nhận chuỗi nhiều địa chỉ, không rút được địa chỉ khách",
+      "find": "\t\theader_up X-Forwarded-For {client_ip}\n",
+      "replace": "",
+      "expect_fail": "sau CDN, mỗi khách một bộ đếm",
+      "evidence": "giới hạn chung"
+    },
+    {
+      "id": "proxy-cdn-khong-strict",
+      "why": "khai CDN mà thiếu trusted_proxies_strict: Caddy đọc từ trái sang, lấy đúng phần khách tự khai",
+      "servers": "trusted_proxies static 127.0.0.9/32",
+      "expect_fail": "sau CDN, mỗi khách một bộ đếm",
+      "evidence": "né được giới hạn"
+    },
+    {
+      "id": "proxy-bo-host",
+      "why": "ứng dụng không còn biết tên miền khách gọi. Phải bỏ cả X-Forwarded-Host, vì Next.js chấp nhận một trong hai",
+      "find": "header_up X-Forwarded-For {client_ip}",
+      "replace": "header_up X-Forwarded-For {client_ip}\n\t\theader_up Host {upstream_hostport}\n\t\theader_up -X-Forwarded-Host",
+      "expect_fail": "đăng nhập rồi lưu, xoá qua proxy",
+      "evidence": "does not match `origin` header"
+    },
+    {
+      "id": "proxy-con-http",
+      "why": "phục vụ ứng dụng qua cả HTTP thay vì chuyển sang HTTPS",
+      "find": "{$APP_DOMAIN} {",
+      "replace": "http://{$APP_DOMAIN}, https://{$APP_DOMAIN} {",
+      "expect_fail": "HTTP chuyển sang HTTPS",
+      "evidence": "không chuyển sang HTTPS"
+    },
+    {
+      "id": "proxy-mat-hsts",
+      "why": "proxy bỏ HSTS của ứng dụng",
+      "find": "reverse_proxy {$APP_UPSTREAM:127.0.0.1:3000} {",
+      "replace": "header -Strict-Transport-Security\n\treverse_proxy {$APP_UPSTREAM:127.0.0.1:3000} {",
+      "expect_fail": "HTTPS trả HSTS",
+      "evidence": "thiếu HSTS"
+    },
+    {
+      "id": "proxy-lo-cong-ung-dung",
+      "why": "ứng dụng nghe mọi địa chỉ, ai gọi thẳng được cổng thì né proxy",
+      "env": { "HOSTNAME": "0.0.0.0" },
+      "expect_fail": "cổng ứng dụng không mở ra ngoài",
+      "evidence": "mở ra ngoài"
     }
   ]
 }
