@@ -3,7 +3,7 @@ title: Eval: offline/online, pass^k, negative control, record/replay, judge
 kind: module
 prefix: AI-EVAL
 applies_to: [ai-agent, agentic-system, data-ml, api-service, web-app]
-updated: 2026-11-24
+updated: 2026-12-26
 ---
 
 # Eval: offline/online, pass^k, negative control, record/replay, judge
@@ -112,7 +112,20 @@ updated: 2026-11-24
 | Thống kê báo cáo | Script đọc báo cáo eval (`n`, `runs`, `ci_low`, `ci_high`) và so ngưỡng cổng với nhiễu baseline | CI | Thiếu trường hoặc ngưỡng ≤ nhiễu = đỏ |
 | Phân loại/định tuyến | Script eval theo tác vụ: accuracy, tỉ lệ đổi đáp án khi đảo thứ tự, ECE, coverage@risk | CI (replay) | Không giảm quá ngưỡng baseline theo từng tác vụ; leo thang ≤ trần |
 
+## Diễn tập ngoại tuyến dữ liệu và điều phối
+
+Đi từ dữ liệu có nguồn và phiên bản đến quyết định có thể đối chiếu. Ca backfill nhập lại bản cũ sau bản mới. Ca lệch
+phân phối so cùng tập nhãn, giữ trạng thái chưa đo nếu thiếu mẫu. Ca truy xuất sai tổ chức, sai tài liệu, sai phiên bản
+hoặc nội dung trống phải trả trạng thái thiếu căn cứ. Ca công cụ kiểm cả hành động được phép và từ chối, truy lại
+biên nhận sau khởi động lại, rồi thử hai yêu cầu cùng dùng ngân sách. So trạng thái cuối cả phần tính chi phí lẫn tác dụng.
+
+Mẫu T-5902 chạy từ repo khung bằng `python3 -m unittest tests.test_process_agent`, với dữ liệu tự tạo và SQLite tạm.
+Chi phí của mẫu tính bằng số byte UTF-8 và ca khởi động lại mở lại kết nối sau rollback hoặc commit. Các phép đo API thật,
+ngân sách model, tiến trình worker và cách ly hệ điều hành có bộ kiểm riêng của dự án.
+
 ## Nguồn
+
+- Trong kho nguồn X-Templates, xem `docs/ops/DETERMINISTIC-ACCEPTANCE.md` §7 để đối chiếu T-5902 và DE-I01…14, rà 2026-12-26.
 
 - Anthropic, *Demystifying evals for AI agents* (capability vs regression, grader tất định → judge → người, pass@k vs pass^k, đọc transcript): <https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents> — xác minh 2026-10-13 (`research/2026-10-13-ai-agent-research.md` §6 [F]).
 - `promptfoo` 0.124.1 <https://www.npmjs.com/package/promptfoo> · docs <https://www.promptfoo.dev/docs/intro/> · `deepeval` 4.2.8 <https://pypi.org/project/deepeval/> · `ragas` 0.4.3 <https://pypi.org/project/ragas/> · `langfuse` 4.17.0 <https://pypi.org/project/langfuse/> — xác minh 2026-10-13.

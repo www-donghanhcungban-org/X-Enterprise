@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "note": "Mỗi ca bỏ đúng một lớp bảo vệ; bộ test của starter phải đỏ ở test ghi tại expect_fail. Chạy: python3 tests/pack_mutants.py sweep.",
+  "mutants": [
+    {
+      "id": "csrf-state",
+      "why": "/callback không so state: đăng nhập bị CSRF",
+      "file": "src/auth/proxy.ts",
+      "find": "  if (!sameState(readCookie(req.headers.cookie, STATE_COOKIE), query.get(\"state\")) || !code) {",
+      "replace": "  if (!code) {",
+      "expect_fail": "thiếu cookie, lệch state, thiếu state hoặc thiếu code"
+    },
+    {
+      "id": "admin-allowlist",
+      "why": "tài khoản GitHub bất kỳ cũng nhận được token",
+      "file": "src/auth/proxy.ts",
+      "find": "if (!config.admins.has(login)) {",
+      "replace": "if (login === \"\\u0000\") {",
+      "expect_fail": "không trong ADMIN_USERS"
+    },
+    {
+      "id": "admin-mfa",
+      "why": "không đòi 2FA của tài khoản quản trị",
+      "file": "src/auth/proxy.ts",
+      "find": "if (user?.two_factor_authentication !== true) {",
+      "replace": "if (user === null) {",
+      "expect_fail": "chưa bật 2FA"
+    },
+    {
+      "id": "token-any-origin",
+      "why": "token gửi tới mọi origin đang mở cửa sổ",
+      "file": "src/auth/proxy.ts",
+      "find": "window.opener.postMessage(el.dataset.message, origin);",
+      "replace": "window.opener.postMessage(el.dataset.message, \"*\");",
+      "expect_fail": "trang trả token chỉ cho đúng SITE_ORIGIN"
+    },
+    {
+      "id": "state-cookie-readable",
+      "why": "cookie state thiếu HttpOnly: script đọc được",
+      "file": "src/auth/proxy.ts",
+      "find": "HttpOnly; Secure; SameSite=Lax",
+      "replace": "Secure; SameSite=Lax",
+      "expect_fail": "cookie __Host- HttpOnly Secure SameSite=Lax"
+    },
+    {
+      "id": "rate-limit-off",
+      "why": "giới hạn tần suất luôn cho qua",
+      "file": "src/auth/proxy.ts",
+      "find": "return hit.count <= this.#limit;",
+      "replace": "return hit.count > 0;",
+      "expect_fail": "vượt giới hạn trong cửa sổ"
+    },
+    {
+      "id": "forwarded-first",
+      "why": "lấy phần đầu X-Forwarded-For (khách tự đặt được)",
+      "file": "src/auth/proxy.ts",
+      "find": "forwarded.split(\",\").at(-1)",
+      "replace": "forwarded.split(\",\").at(0)",
+      "expect_fail": "chỉ khi tin proxy, lấy địa chỉ cuối"
+    },
+    {
+      "id": "raw-html",
+      "why": "HTML thô trong bài thành thẻ thật",
+      "file": "src/lib/sanitize.ts",
+      "find": "    return { type: \"text\", value: node.value };\n",
+      "replace": "    return undefined;\n",
+      "expect_fail": "HTML thô thành chữ, không thành thẻ"
+    },
+    {
+      "id": "javascript-url",
+      "why": "liên kết javascript: được giữ",
+      "file": "src/lib/sanitize.ts",
+      "find": "\"mailto\", \"tel\"]",
+      "replace": "\"mailto\", \"tel\", \"javascript\"]",
+      "expect_fail": "scheme nguy hiểm bị bỏ địa chỉ"
+    },
+    {
+      "id": "jsonld-breakout",
+      "why": "JSON-LD không thoát `<`: tiêu đề đóng được thẻ script",
+      "file": "src/lib/jsonld.ts",
+      "find": "    .replaceAll(\"<\", \"\\\\u003c\")\n",
+      "replace": "",
+      "expect_fail": "serialize thoát ký tự có thể đóng thẻ script"
+    },
+    {
+      "id": "sitemap-admin",
+      "why": "sitemap giữ trang /admin",
+      "file": "src/lib/lastmod.ts",
+      "find": "return !new URL(url).pathname.startsWith(\"/admin/\");",
+      "replace": "return new URL(url).pathname !== \"\";",
+      "expect_fail": "trang /admin không vào sitemap"
+    },
+    {
+      "id": "lastmod-build-date",
+      "why": "lastmod là ngày build thay vì ngày nội dung đổi",
+      "file": "astro.config.ts",
+      "find": "lastmod: lastmod.toISOString() }",
+      "replace": "lastmod: new Date().toISOString() }",
+      "expect_fail": "không phải ngày build"
+    },
+    {
+      "id": "motion-not-reduced",
+      "why": "reduced-motion giữ nguyên thời lượng",
+      "file": "src/styles/tokens.css",
+      "find": "    --motion-duration-slow: 0ms;\n",
+      "replace": "    --motion-duration-slow: 600ms;\n",
+      "expect_fail": "đưa mọi token thời lượng và quãng dịch về 0"
+    },
+    {
+      "id": "cms-preview",
+      "why": "bật preview của Decap (render HTML chưa lọc)",
+      "file": "public/admin/config.yml",
+      "find": "  preview: false\n",
+      "replace": "  preview: true\n",
+      "expect_fail": "tắt preview"
+    },
+    {
+      "id": "cms-no-sri",
+      "why": "script Decap không còn SRI",
+      "file": "public/admin/index.html",
+      "find": "integrity=\"sha384-",
+      "replace": "data-sri=\"sha384-",
+      "expect_fail": "script Decap ghim đúng bản, có SRI"
+    }
+  ]
+}

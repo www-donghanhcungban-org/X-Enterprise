@@ -70,7 +70,7 @@ def _load(path: Path) -> tuple[Flat | None, str]:
     if text is None:
         return None, "không đọc được dưới dạng UTF-8 (hoặc quá lớn, không phải tệp thường)"
     try:
-        data = json.loads(text)
+        data = json.loads(text.removeprefix(BOM))  # `sniff` cũng nhận BOM (AUD-HAR-550)
     except RecursionError:
         return None, "JSON lồng quá sâu"
     except ValueError:

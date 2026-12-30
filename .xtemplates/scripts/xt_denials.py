@@ -320,11 +320,27 @@ def _retried(rows: list[Doc]) -> int:
     return count
 
 
+def auto_stats(base: Path) -> Doc:
+    """Tối đa SCAN_CAP dòng cuối sổ từ chối Auto (T-5269), theo nhãn, phiên và vai trò."""
+    rows = [r for r in read(base) if not r.get("dup")]
+    times = sorted(_word(r.get("at")) for r in rows)
+    return {
+        "total": len(rows),
+        "first_at": times[0] if times else None,
+        "last_at": times[-1] if times else None,
+        "main": sum(1 for r in rows if r.get("agent") == "main"),
+        "labels": dict(Counter(_word(r.get("label")) or _word(r.get("kind")) or "?" for r in rows).most_common()),
+        "sessions": dict(Counter(_word(r.get("session")) for r in rows).most_common()),
+    }
+
+
 def guard_stats(base: Path, since: datetime | None) -> Doc:
     """Số quyết định, số chặn và BUDGET của hook guard (AUD-HAR-199), tỷ lệ chặn theo mã lý do và theo họ lệnh, số lần thử
     lại y nguyên. Mã quyết định luôn kết luận nên mẫu số của mã là mọi quyết định; mẫu số của họ là các dòng có họ đó, lệnh
-    ghép tính cho mọi họ có trong nó. Nhật ký không biết lần chặn nào là oan nên không có số chặn oan ở đây."""
-    rows = _guard_rows(base, since)
+    ghép tính cho mọi họ có trong nó. Nhật ký không biết lần chặn nào là oan nên không có số chặn oan ở đây. Dòng do bộ
+    test của cổng ghi (`gate`) chỉ được đếm số, không vào tỷ lệ nào."""
+    every = _guard_rows(base, since)
+    rows = [r for r in every if not r.get("gate")]
     blocked = [r for r in rows if r.get("decision") == "deny"]
     deny = len(blocked)
     codes = Counter(_word(r.get("code")) or "?" for r in blocked)
@@ -336,11 +352,16 @@ def guard_stats(base: Path, since: datetime | None) -> Doc:
         "deny_rate": _ratio(deny, len(rows)),
         "budget_rate": _ratio(budget, len(rows)),
         "sessions": len({_word(r.get("session")) for r in rows}),
+        "gate_rows": len(every) - len(rows),
+        "by_session": _table(
+            Counter(_word(r.get("session")) for r in blocked), Counter(_word(r.get("session")) for r in rows)
+        ),
         "by_code": _table(codes, dict.fromkeys(codes, len(rows))),
         "by_family": _table(
             Counter(f for r in blocked for f in _families(r)), Counter(f for r in rows for f in _families(r))
         ),
         "retried": _retried(rows),
+        "auto": auto_stats(base),
     }
 
 
@@ -361,6 +382,8 @@ def guard_lines(stats: Doc) -> list[str]:
         f"Guard: {stats['decisions']} quyết định · chặn {stats['deny']} ({_percent(stats['deny_rate'])}) · "
         f"BUDGET {stats['budget']} ({_percent(stats['budget_rate'])}) · {stats['sessions']} phiên (AUD-HAR-199)"
     ]
+    if stats["gate_rows"]:
+        lines.append(f"  không tính {stats['gate_rows']} dòng do bộ test của cổng ghi")
     if stats["deny"]:
         lines += [
             f"  chặn theo mã, trên mọi quyết định: {_top(stats['by_code'])}",

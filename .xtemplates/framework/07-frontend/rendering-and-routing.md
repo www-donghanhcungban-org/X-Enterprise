@@ -3,10 +3,12 @@ title: Render (SSR/SSG/CSR/ISR), routing, hydration
 kind: module
 prefix: FE-RENDER
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo]
-updated: 2026-11-27
+updated: 2026-12-26
 ---
 
 # Render (SSR/SSG/CSR/ISR), routing, hydration
+
+Khi kiểm trang công khai, đối chiếu URL, mã trạng thái, canonical, sitemap, robots, HTML đầu và quyền truy cập trực tiếp. Bài nháp không xuất hiện trong sitemap hoặc trang công khai. Sau đổi slug kiểm redirect, canonical và sitemap trên cùng bản dựng. Fixture HTTP ở `tests/test_process_search.py` chỉ kiểm ví dụ, dự án vẫn cần kiểm bản dựng và quyền thật.
 
 > Chọn cách render theo **loại nội dung × có cá nhân hoá hay không × yêu cầu SEO**, không theo "framework mặc định làm gì".
 > Nội dung theo người dùng **không bao giờ** nằm trong cache dùng chung; URL là trạng thái; lỗi và 404 là route có thiết kế;

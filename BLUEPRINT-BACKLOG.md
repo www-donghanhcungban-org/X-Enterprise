@@ -3,14 +3,14 @@ title: Blueprint dự án — backlog SHOULD/MAY
 kind: blueprint-backlog
 scale: S
 format: 2
-framework: 3.51.0
-compose_id: 8ba8dd341fab
-generated: 2026-12-25
+framework: 3.52.0
+compose_id: ac3788b9e8f1
+generated: 2026-12-30
 ---
 
 # Blueprint dự án — backlog SHOULD/MAY
 
-> Sinh cùng blueprint chính bởi `xt.py compose` ngày 2026-12-25, quy mô **S** (ADR-0012). Mục ở đây không
+> Sinh cùng blueprint chính bởi `xt.py compose` ngày 2026-12-30, quy mô **S** (ADR-0012). Mục ở đây không
 > chặn verdict; làm khi còn ngân sách. Trạng thái như blueprint chính: `[x]` đạt kèm bằng chứng · `[~]` miễn
 > trừ ghi `— Miễn: <lý do>` / `— Không áp dụng: <điều kiện>`. Đổi quy mô thì ghép lại: mục chuyển file theo ID.
 > Mục xếp theo lúc nó thành MUST: khi lên M, khi lên L, hoặc không bao giờ (ADR-0183).
@@ -1395,7 +1395,7 @@ Nguồn khung: [`11-autonomous-loop/self-healing-ci.md`](.xtemplates/framework/1
 - [ ] `LOOP-CI-013` **SHOULD** Sửa lint/format đi commit riêng `style:`; sửa logic đi commit `fix:` để review tách bạch.
 - [ ] `LOOP-CI-014` **SHOULD** Kiểm `system/init` của phiên headless: `plugin_errors`/`mcp_server_errors` không rỗng → fail job sớm thay vì chạy thiếu cổng. · Nguồn: Claude Code headless docs
 - [ ] `LOOP-CI-015` **SHOULD** Pin mọi action/CLI trong workflow theo SHA hoặc phiên bản khoá; agent không tự nâng. · Nguồn: [`../12-security/supply-chain.md`](.xtemplates/framework/12-security/supply-chain.md)
-- [ ] `LOOP-CI-016` **SHOULD** Sau khi PR merge, agent quay về `main`, xoá nhánh đã merge, cập nhật `PROGRESS.md` với SHA merge.
+- [ ] `LOOP-CI-016` **SHOULD** Sau khi PR merge, agent quay về `main`, cập nhật `PROGRESS.md` với SHA merge; nhánh, worktree và tệp tạm đã merge do `xt.py cleanup-merged` dọn tự động (ADR-0196), nhánh từ xa do `delete_branch_on_merge` (`WF-GIT-005`). → Kiểm: sau merge, `cleanup-merged --dry-run` không còn mục của PR đó.
 - [ ] `LOOP-CI-019` **SHOULD** Kiểm link ngoài theo lịch phân loại lỗi tạm/đổi/chết/chưa xác minh, thử lại hữu hạn; chỉ link chết làm đỏ. → Kiểm: `python3 scripts/check-links.py --external` trong `.github/workflows/links.yml`; test `link_classification`.
 
 ### Điểm dừng bắt buộc, mức tin cậy T0–T4, leo thang

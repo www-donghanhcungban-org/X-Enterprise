@@ -1,10 +1,12 @@
 ---
 title: Đo hành vi, adoption và hiệu quả sau ra mắt
 kind: method
-updated: 2026-12-08
+updated: 2026-12-26
 ---
 
 # Đo hành vi, adoption và hiệu quả sau ra mắt
+
+Khi thử funnel và D7, cố định múi giờ, cửa sổ và định nghĩa nhóm đủ điều kiện. Khử trùng theo ID sự kiện, tách huỷ, hoàn tiền và khiếu nại. Thiếu dữ liệu hoặc mẫu số bằng không ghi chưa xác định. Fixture tại `tests/fixtures/process/growth/` dùng dữ liệu giả để kiểm cách tính, không chứng minh hiệu quả chiến dịch thật.
 
 Phương pháp của `/ux-measure`: một câu hỏi sản phẩm phải nối được tới định nghĩa số và dữ liệu kiểm lại được.
 Không mặc định dự án cần vendor, dashboard hoặc thu thêm dữ liệu. Dùng hệ đo và quyền hiện có.

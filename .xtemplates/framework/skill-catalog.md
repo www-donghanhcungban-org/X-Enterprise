@@ -1,7 +1,7 @@
 ---
 title: Chọn skill chuyên môn theo nhiệm vụ toàn khung
 kind: index
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # Catalog skill toàn khung
@@ -39,6 +39,7 @@ Claude Code cắt bớt mô tả khi bảng skill vượt ngân sách (1 % cửa
 - Dự án cài trước bản này không đổi gì khi nâng: trình cài in một dòng kèm lệnh. Muốn bật: `python3 <bản khung>/scripts/xt_skill_listing.py <dự-án>`; `--measure` đo cỡ bảng, `--help` có cách đo skill có tự kích hoạt.
 - Ghép blueprint hay đổi hồ sơ sau khi cài không tự mở lại mô tả (lệnh trên chỉ thêm, không gỡ mục đã có): bỏ mục của skill cần dùng khỏi `skillOverrides`.
 - Công cụ khác: khung không đặt gì; khoá này chỉ Claude Code đọc.
+- Repo khung tự thu gọn (hàng "mọi dự án" thêm `ui-design`, `ui-verify`); trình cài bỏ khoá đó khi chép settings sang dự án đích.
 
 ## Sản phẩm và kiến trúc
 

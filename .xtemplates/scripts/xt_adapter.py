@@ -54,6 +54,7 @@ PATH_KEYS = ("file_path", "filePath", "path", "target_file", "file", "filename",
 PATH_LIST_KEYS = ("paths", "files", "file_paths")
 PATCH_KEYS = ("command", "patchText", "input", "patch")
 UNPARSED = "UNPARSED"
+_compiled = functools.lru_cache(maxsize=4)(compile)  # như `xt._compiled`: khoá là đúng byte nguồn + đường dẫn
 # Mục duy nhất `mcp_local.py` trả về khi phải chặn mà không xét được từng tệp, từng lệnh → lời báo.
 LOCAL_STOPS = {
     "many": "lời gọi MCP quá lớn hoặc đụng quá nhiều tệp hay lệnh để xét từng cái — chia nhỏ rồi gọi lại",
@@ -152,14 +153,14 @@ def _head(path: str) -> str:
 
 
 def load_guard(root: str) -> Optional[types.ModuleType]:
-    """`<root>/.claude/hooks/guard.py` biên dịch từ nguồn mỗi lần (không pyc — AUD-SEC-074); không có → None."""
+    """`<root>/.claude/hooks/guard.py` biên dịch từ byte nguồn vừa đọc (không pyc — AUD-SEC-074); không có → None."""
     p = Path(root) / ".claude" / "hooks" / "guard.py"
     if not p.is_file():
         return None
     m = types.ModuleType("guard")
     m.__file__ = str(p)
     sys.modules["guard"] = m
-    exec(compile(p.read_bytes(), str(p), "exec", dont_inherit=True), m.__dict__)
+    exec(_compiled(p.read_bytes(), str(p), "exec", dont_inherit=True), m.__dict__)
     return m
 
 

@@ -501,6 +501,15 @@ def observe_merge(runtime: ModuleType, decision: dict[str, Any]) -> None:
         return
 
 
+def _cleanup_merged(runtime: ModuleType) -> None:
+    """Dọn nhánh, worktree, tệp tạm đã merge (ADR-0196); bản cài thiếu mô-đun thì bỏ qua."""
+    try:
+        import xt_postmerge
+    except ImportError:
+        return
+    xt_postmerge.auto(runtime)
+
+
 def finish_watch(runtime: ModuleType, decision: dict[str, Any], selector: str, observe_context: bool) -> int:
     """In bước kế và trả exit khi verdict khác `wait`."""
     if decision["next"]:
@@ -508,6 +517,11 @@ def finish_watch(runtime: ModuleType, decision: dict[str, Any], selector: str, o
     merged = decision["verdict"] == "closed" and "PR đã MERGED" in decision["reasons"][0]
     if merged and observe_context:
         observe_merge(runtime, decision)
+    if merged:
+        # Nhắc riêng để người gọi ghi sự kiện merged. Watch không tự gọi thêm API (AUD-HAR-627).
+        target = selector if PR_URL.fullmatch(selector) else str(decision["pr"])
+        print(f"Ghi sổ lát sau merge bằng `xt.py pr next --pr {target}`.", flush=True)
+        _cleanup_merged(runtime)
     if decision["verdict"] != "closed":
         runtime._watch_pr_next(selector)
     return 0 if merged or decision["verdict"] == "merge" else 1

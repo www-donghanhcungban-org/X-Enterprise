@@ -3,7 +3,7 @@ title: Sao lưu & DR: RPO/RTO, diễn tập khôi phục, multi-region
 kind: module
 prefix: OPS-DR
 applies_to: [web-app, api-service, ai-agent, agentic-system, data-ml, monorepo, blockchain, mobile-app, desktop-app, embedded-iot]
-updated: 2026-11-02
+updated: 2026-12-26
 ---
 
 # Sao lưu & DR: RPO/RTO, diễn tập khôi phục, multi-region
@@ -88,6 +88,12 @@ updated: 2026-11-02
 | Mã hoá | checkov `CKV_*_ENCRYPTION` | — | CI IaC | thiếu = đỏ |
 | Drill có bằng chứng | script đọc `dr-drills.md` | ngày drill gần nhất ≤ 90 ngày (M) | CI lịch | quá hạn = cảnh báo; GO/NO-GO yêu cầu |
 | Snapshot trước migration | bước pipeline | id snapshot vào log/PR | deploy | thiếu = dừng |
+
+## Diễn tập từ bản dựng đến lùi và khôi phục
+
+G5–G6 nối kết quả thử đơn vị, tích hợp, E2E và tải vào cùng nguồn và digest bản dựng. G7 dùng tín hiệu canary để quyết GO hoặc NO-GO. Khi xảy ra lỗi, lưu chỉ số, cảnh báo và bản đang phục vụ. G8 đo lại luồng đọc, xác định mốc gián đoạn, mốc dữ liệu khôi phục và mốc phục vụ lại để đối chiếu RPO/RTO. Ghi rõ ai trực, ngưỡng, cách lùi và cách kiểm lại.
+
+Trong repo khung, `python3 -m unittest tests.test_process_delivery` chạy luồng trên artifact và snapshot ngoại tuyến. Kịch bản thử bản khỏe, bằng chứng lệch, mẫu thiếu, bản chậm, dữ liệu hỏng và khôi phục bản trước. Độ trễ, mốc thời gian và tỷ lệ định tuyến là dữ liệu diễn tập. Dùng số đo và bằng chứng CI của hệ đang vận hành để xác nhận SLO thật.
 
 ## Nguồn
 

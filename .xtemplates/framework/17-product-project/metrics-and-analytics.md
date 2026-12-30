@@ -3,10 +3,12 @@ title: Đo lường sản phẩm: sự kiện, funnel, quyền riêng tư trong 
 kind: module
 prefix: PM-METRIC
 applies_to: [web-app, mobile-app, desktop-app, static-site, game, monorepo, api-service, ai-agent, agentic-system, data-ml, blockchain]
-updated: 2026-11-04
+updated: 2026-12-26
 ---
 
 # Đo lường sản phẩm: sự kiện, funnel, quyền riêng tư trong analytics
+
+Khi đo khả năng được tìm thấy, ghi kỳ, thị trường, trang, phạm vi báo cáo và truy vấn nếu có. Giữ riêng hiển thị, nhấp, dẫn nguồn, lượt vào và hoàn tất. Đối chiếu trích dẫn với URL, ngày hiệu lực và điều kiện của nguồn. Không suy thị phần từ mẫu truy vấn. Ví dụ giá trong `tests/fixtures/process/answers/` là dữ liệu giả cho thử tích hợp, không đo kết quả tìm kiếm thật.
 
 > Chỉ số thành công ở `PROJECT.md` chỉ có nghĩa khi có **sự kiện sản phẩm có schema** đo được nó, **funnel** cho luồng
 > chính, một **North Star** và các chỉ số đầu vào — và tất cả được thu thập **tôn trọng quyền riêng tư** (không

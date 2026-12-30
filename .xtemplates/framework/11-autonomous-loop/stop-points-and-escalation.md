@@ -150,10 +150,14 @@ mà luật nguy hiểm đã chặn — `LOOP-STOP-025`).
 
 ### Rà độc lập sớm theo tác động tức thì (ADR-0095)
 
-Mặc định review gom về cổng ký (ADR-0079, ADR-0080). Ngoại lệ duy nhất: thay đổi mà **chính nó là lớp đỡ** hoặc có hiệu
-lực ngay khi merge cần một lượt rà có trọng tâm ở head **trước merge**, kể cả khi `merge_review: optional`. Chính sách đọc
-từ nhánh đích; nhãn hay cấu hình trong chính PR không tự miễn. Máy cưỡng chế từ `T-4003` của PLAN-improve-2026-11-23 (tới lúc
-đó là kỷ luật).
+Mặc định review gom về cổng ký (ADR-0079, ADR-0080). `pr next` chỉ đòi review trước merge khi có một trong ba điều kiện
+(chính sách đọc từ nhánh đích đã commit, nhãn hay cấu hình trong chính PR không tự miễn):
+
+1. `merge_review: required`: theo làn và mức rủi ro (`LOOP-STOP-022`).
+2. PR chạm lớp tác động tức thì, tức thay đổi **chính nó là lớp đỡ** hoặc có hiệu lực ngay khi merge, kể cả khi
+   `merge_review: optional`. Chỉ `immediate_review: off` tắt điều kiện này.
+3. PR chạm phạm vi nghiệm thu được bảo vệ (`acceptance_paths`, SPEC và tệp đã khoá, sổ khoá; xét ở cả cây làm việc
+   lẫn nhánh đích), kể cả khi `merge_review: optional` và `immediate_review: off`.
 
 | Thay đổi | Xử lý thường lệ | Rà độc lập |
 |---|---|---|

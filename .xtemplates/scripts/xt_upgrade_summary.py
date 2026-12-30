@@ -132,7 +132,7 @@ def upgrade_steps(text: str, since: tuple[int, int, int]) -> list[tuple[str, lis
     return out
 
 
-CHANGELOG_ARCHIVE = "CHANGELOG-ARCHIVE.md"  # T-3651: bản < 3.20.0 dời khỏi CHANGELOG.md, cùng định dạng
+CHANGELOG_ARCHIVE = "CHANGELOG-ARCHIVE.md"  # T-3651: bản cũ dời khỏi CHANGELOG.md, cùng định dạng
 
 
 def read_changelog(src: Path) -> str:

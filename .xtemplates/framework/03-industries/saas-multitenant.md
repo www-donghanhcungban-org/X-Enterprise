@@ -4,7 +4,7 @@ kind: industry
 slug: saas-multitenant
 prefix: IND-SAAS
 modules: [16-compliance-privacy/*, 12-security/*, 08-backend/authn-authz, 08-backend/api-design, 08-backend/background-jobs-and-queues, 08-backend/caching, 08-backend/reliability-and-errors, 08-backend/integrations-and-webhooks, 09-database/data-modeling, 09-database/sensitive-data-and-access, 09-database/migrations, 09-database/backup-and-recovery, 09-database/indexing-and-query-performance, 05-architecture/resilience-and-scalability, 05-architecture/boundaries-and-modularity, 15-operations/slo-and-alerting, 15-operations/cost-management, 15-operations/deployment-strategies, 15-operations/observability, 14-testing-quality/performance-and-load, 14-testing-quality/integration-and-contract, 10-workflow/release-and-versioning]
-updated: 2026-11-02
+updated: 2026-12-26
 ---
 
 # Gói ngành: SaaS B2B đa tenant
@@ -142,6 +142,12 @@ tổ chức tài chính EU (ICT third-party) · NIS2 2022/2555.
 - **Hợp đồng nói "dữ liệu ở VN"** nhưng log/analytics/LLM ở nước ngoài.
 - **SOC 2 Type I rồi dừng**: khách hàng doanh nghiệp yêu cầu Type II định kỳ.
 - **Thành phần AI "tự học" dùng chung giữa tenant** (prior hiệu chỉnh, ngưỡng động, semantic cache, memory bank) → request của tenant A làm đổi đầu ra của tenant B; vừa rò dữ liệu vừa không tái lập được. Khoá theo tenant hoặc cố định (`IND-SAAS-024`).
+
+## Diễn tập thuê bao và quyền sử dụng
+
+G3 chốt mốc bắt đầu và kết thúc của dùng thử, gia hạn, đổi gói, hủy và hoàn tiền. Tách quyền sử dụng khỏi khoản thu để kiểm từng chuyển trạng thái. G6 phát lại lần thanh toán và hoàn tiền, sau đó thử nhận sự kiện thành công cũ hoặc muộn sau khi đã hủy. G7 đối chiếu số chỗ cấp, biên nhận và số thu ròng theo tiền tệ. G8 ghi ca hồi quy và quy tắc xử lý khi thứ tự sự kiện chưa rõ.
+
+Trong repo khung, `python3 -m unittest tests.test_process_billing` chạy hợp đồng giá, quyền và sổ mô phỏng. Các quyết định về mốc hủy, kỳ đã thanh toán và quyền sau hoàn tiền của sản phẩm cần khớp điều khoản và tích hợp đang áp dụng.
 
 ## Nguồn
 

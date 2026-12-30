@@ -19,6 +19,14 @@
       "expect_fail": "lùi hết rồi tiến lại"
     },
     {
+      "id": "no-sigterm",
+      "why": "server không xử lý SIGTERM — thay bản cắt ngang yêu cầu đang chạy",
+      "file": "src/server.ts",
+      "find": "process.on(\"SIGTERM\"",
+      "replace": "process.on(\"SIGUSR2\"",
+      "expect_fail": "SIGTERM khi POST đang chạy"
+    },
+    {
       "id": "contract-runtime",
       "why": "server bỏ trường bắt buộc của phản hồi (created_at của POST /v1/notes) — chỉ bộ so schema khi chạy bắt được",
       "file": "src/server.ts",
@@ -41,6 +49,14 @@
       "find": "\"NoteInput\": { \"type\": \"object\", \"required\": [\"body\"], \"properties\": { \"body\": { \"type\": \"string\" } } }",
       "replace": "\"NoteInput\": { \"type\": \"object\", \"required\": [\"body\"], \"properties\": { \"body\": { \"type\": \"integer\" } } }",
       "expect_fail": "không thay đổi không tương thích so với baseline"
+    },
+    {
+      "id": "login-ip-locked-takes-slot",
+      "why": "địa chỉ đã bị khoá vẫn giành chỗ đăng nhập — gọi liên tục là mọi người khác nhận 503",
+      "file": "src/server.ts",
+      "find": "  if (wait > 0) refuseSource(ctx, req, wait);\n",
+      "replace": "",
+      "expect_fail": "lần bị trả 503 busy không tính vào trần của địa chỉ"
     },
     {
       "id": "retry-lookup",
@@ -233,6 +249,46 @@
       "find": "    inUse,\n  ].filter(Boolean);",
       "replace": "  ].filter(Boolean);",
       "expect_fail": "tài khoản lạ đang dùng database thì không cắt"
+    },
+    {
+      "id": "login-ip-limit-off",
+      "why": "lần đếm không chặn — gửi nhiều yêu cầu cùng lúc thì vượt trần của địa chỉ",
+      "file": "src/server.ts",
+      "find": "if (!attempt.allowed) refuseSource(",
+      "replace": "if (!attempt.allowed && ctx.loginIp.maxAttempts === 0) refuseSource(",
+      "expect_fail": "nhiều lần thử cùng lúc từ một địa chỉ"
+    },
+    {
+      "id": "login-ip-uncounted",
+      "why": "mỗi yêu cầu một khoá đếm — một nguồn thử được vô số tài khoản",
+      "file": "src/server.ts",
+      "find": "  const source = await sourceRef(db, clientAddress(req, loginIp.trustProxy));\n",
+      "replace": "  const source = await sourceRef(db, `${clientAddress(req, loginIp.trustProxy)}-${Math.random()}`);\n",
+      "expect_fail": "lần thứ 101 nhận 429"
+    },
+    {
+      "id": "login-ip-forwarded-first",
+      "why": "lấy phần đầu X-Forwarded-For — khách tự đặt, mỗi lần một địa chỉ mới",
+      "file": "src/audit.ts",
+      "find": "forwarded.slice(forwarded.lastIndexOf(\",\") + 1)",
+      "replace": "(forwarded.split(\",\")[0] ?? \"\")",
+      "expect_fail": "đếm theo địa chỉ cuối"
+    },
+    {
+      "id": "login-ip-untrusted-header",
+      "why": "tin X-Forwarded-For khi không có proxy — khách tự đặt địa chỉ",
+      "file": "src/audit.ts",
+      "find": "if (trustProxy && typeof forwarded === \"string\") {",
+      "replace": "if (typeof forwarded === \"string\") {",
+      "expect_fail": "không tin proxy"
+    },
+    {
+      "id": "login-ip-reset-on-success",
+      "why": "đăng nhập đúng xoá bộ đếm địa chỉ — người có một tài khoản dò tài khoản khác không giới hạn",
+      "file": "src/server.ts",
+      "find": "  audit(req, { ...who, outcome: \"success\", actor: result.userId });\n",
+      "replace": "  const own = await sourceRef(db, clientAddress(req, ctx.loginIp.trustProxy));\n  await db.deleteFrom(\"login_attempts\").where(\"account_ref\", \"=\", own).execute();\n  audit(req, { ...who, outcome: \"success\", actor: result.userId });\n",
+      "expect_fail": "đăng nhập đúng không xoá bộ đếm địa chỉ"
     }
   ]
 }

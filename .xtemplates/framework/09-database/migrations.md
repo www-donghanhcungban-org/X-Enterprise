@@ -3,7 +3,7 @@ title: Migration có phiên bản, lũy đẳng, đường lùi, expand/contract
 kind: module
 prefix: DB-MIG
 applies_to: [web-app, api-service, ai-agent, agentic-system, data-ml, monorepo, blockchain, mobile-app, desktop-app, embedded-iot]
-updated: 2026-11-24
+updated: 2026-12-26
 ---
 
 # Migration có phiên bản, lũy đẳng, đường lùi, expand/contract
@@ -98,6 +98,12 @@ updated: 2026-11-24
 | Trùng số migration, sửa file đã áp | script (như xboss `pre-push-gate.sh`) + hook PreToolUse `deny` | `scripts/check-migrations.sh` (dự án tự viết) | pre-push + hook + CI | 0 |
 | Index INVALID sau migrate | SQL `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid` | trong job CI/post-deploy | CI + post-deploy | 0 dòng |
 | Tương thích N/N+1 | test tích hợp chạy code cũ trên schema mới | ma trận CI | CI | xanh |
+
+## Đối chiếu sau gián đoạn
+
+Trên bản sao tổng hợp, lưu schema, phiên bản, bản ghi nghiệp vụ, sự kiện và quyền trước di trú. Làm gián đoạn sau khi chép dữ liệu, trước commit. Mở lại kho và so từng tập kết quả với mốc. Chạy lại di trú và xác nhận dữ liệu gốc, quyền từ chối và bản ghi idempotency vẫn đúng. Kiểm đường lùi trên engine thật để xác định ranh giới giao dịch DDL.
+
+Trong repo khung, `python3 -m unittest tests.test_process_data` diễn tập bằng SQLite. Lỗi sau bước chép được đưa vào giao dịch bằng exception. Test dự án cần chọn điểm gián đoạn và cơ chế khởi động lại tương ứng hạ tầng triển khai.
 
 ## Nguồn
 

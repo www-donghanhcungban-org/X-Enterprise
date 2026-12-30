@@ -1,10 +1,12 @@
 ---
 title: Thiết kế và xuất bộ screenshot cho store
 kind: method
-updated: 2026-12-08
+updated: 2026-12-26
 ---
 
 # Thiết kế và xuất bộ screenshot cho store
+
+Đối chiếu mô tả, tuyên bố trong ảnh, locale và preview chia sẻ với tính năng của build đã ghim. Kiểm từng URL trang và đường dự phòng khi thiếu ứng dụng trên thiết bị thật. Lưu bằng chứng riêng cho mỗi nền tảng và kỳ đo. Lượt hiển thị tìm kiếm, lượt xem mạng xã hội và lượt cài đặt là các số đo khác nhau, không cộng thành một số tổng. Khi dùng fixture hoặc nhãn ảnh do người tạo, ghi rõ đó chưa phải xác nhận nội dung thị giác của ảnh thật.
 
 > Phương pháp của `/ui-store-assets` cho App Store, Google Play và asset listing liên quan.
 > Đầu ra gồm nguồn sửa được, bộ ảnh, thông tin locale/thiết bị và bằng chứng của chính file xuất.

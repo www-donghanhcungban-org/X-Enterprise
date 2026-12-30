@@ -99,3 +99,7 @@ harness_permissions: "" # own = install.py giữ quyền của dự án (không 
 # Nâng khung theo tag đã có attestation. Canary lấy ngay, after-canary chờ đủ số ngày.
 # upgrade_wave: after-canary
 # upgrade_soak_days: 3
+
+# Từ 3.52.0, cả hai chức năng mặc định bật. Giữ các worktree dùng chung để rà thủ công.
+cleanup_after_merge: off
+# Vẫn quét việc dở khi mở phiên. Đặt session_leftovers thành off để ngừng quét.

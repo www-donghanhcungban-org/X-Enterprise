@@ -86,7 +86,7 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   có muối: lệnh ngắn đoán được thì dò lại được, nên tệp vẫn chỉ để ở máy. Băm cùng dạng với sổ từ chối của Auto
   (`LOOP-HARNESS-033`). `xt.py loop stats` báo số chặn của từng mã trên mọi quyết định, tỷ lệ chặn theo họ lệnh, cùng số lần
   thử lại y nguyên lời gọi vừa bị chặn. Ở `XT_GUARD_POLICY=strict`, lần hỏi người không tính là chặn. Đó là tỷ lệ chặn, không
-  phải tỷ lệ chặn oan: nhật ký không biết lần nào oan. Số chặn oan của `autonomy-bench` chỉ đúng trên tập ca. `guard_log.py` vắng hay hỏng thì dòng thiếu họ lệnh và băm, kết luận của guard không đổi.
+  phải tỷ lệ chặn oan: nhật ký không biết lần nào oan. Số chặn oan của `autonomy-bench` chỉ đúng trên tập ca. Dòng do bộ test ghi khi chạy qua `dev-task.sh` mang dấu `gate` (biến `XT_GATE_RUN`) và không vào tỷ lệ nào. `guard_log.py` vắng hay hỏng thì dòng thiếu họ lệnh và băm, kết luận của guard không đổi.
 - **Tool PowerShell và tool MCP** (ADR-0184): hook guard khớp `Bash|PowerShell` và `mcp__.*`. Lời gọi MCP có hình dạng chạy
   lệnh, ghi, chuyển hay xoá tệp được đọc thành lệnh Bash hoặc lần sửa tệp tương đương rồi chịu đúng luật đó, gồm cổng commit;
   tool chỉ đọc thoát trước khi khởi động Python. Không khai shell mà lệnh có dấu hiệu PowerShell hoặc cmd thì xét cả hai cách
@@ -97,7 +97,8 @@ OS/devcontainer có egress allowlist (`LOOP-HARNESS-022`) và việc phiên chí
   tool gửi phím vào shell đang mở (`input`), chạy mã không phải shell (`code`, `function`) hay sửa theo ký hiệu (`body`). Tool từ xa
   có tham số `command` bị xét như lệnh cục bộ. Trên Windows, luật quyền `PowerShell(...)` bật lại tool PowerShell đang tắt vì
   luật `Bash(...)`: chỉ thêm khi matcher đã phủ PowerShell. Hook cần Git Bash: thiếu nó thì mọi lệnh PowerShell và mọi tool MCP bị chặn. Nguồn:
-  <https://code.claude.com/docs/en/hooks>, <https://code.claude.com/docs/en/tools-reference>, đọc 2026-12-23.
+  <https://code.claude.com/docs/en/hooks>, <https://code.claude.com/docs/en/tools-reference>, đọc 2026-12-23. Settings khung đặt
+  `env.CLAUDE_CODE_USE_POWERSHELL_TOOL` là `0`; `doctor` báo khi tool bị bật lại (ADR-0194).
 - **Hàng rào qua lịch sử git** (AUD-SEC-988): không bị chặn như ghi hàng rào — (a) lệnh dời HEAD cả cây (`checkout
   <rev>`, `switch`, `reset [--hard|--soft] <rev>`, `symbolic-ref HEAD`, `pull`, `merge`) rồi khôi phục từ HEAD mới,
   `git apply`/`am`/`cherry-pick`/`revert -n`, `stash apply` (cả `stash store <commit>`), `git archive <rev> | tar -x`
