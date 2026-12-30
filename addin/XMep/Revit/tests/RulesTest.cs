@@ -12,6 +12,21 @@ internal static class RulesTest
 
     internal static void Run()
     {
+        foreach (bool daDat in new[] { false, true })
+        {
+            var bc = new XMEP.Core.KetQua.BaoCao("Giá đứng");
+            var ong = new long[] { 23, 24 };
+            bc.DauVao(ong);
+            var daNeu = new System.Collections.Generic.HashSet<long>();
+            if (daDat)
+            {
+                bc.Xong("Đặt khung", ong);
+                daNeu.UnionWith(ong);
+            }
+            LuatGiaDoHe.BaoThieuSan(bc, "ống", ong, daNeu, id => id == 23 ? 2 : 0, id => new[] { id });
+            Require(bc.SoViecConLai() == 1 && daNeu.Contains(23) && daNeu.Contains(24) == daDat,
+                "Missing floor warning, placed=" + daDat);
+        }
         var types = BangKieuOng.MacDinh();
         foreach (var row in types.Dong) row.DuctType = "Demo-" + row.Kieu;
         QuyetDinhKieu Choose(double width, double height, bool exists = true) =>

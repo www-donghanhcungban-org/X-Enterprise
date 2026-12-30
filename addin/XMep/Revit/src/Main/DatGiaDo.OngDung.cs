@@ -702,13 +702,8 @@ namespace XMEP.Revit.Lenh
                 daNeu.UnionWith(loRong);
             }
             // level ống xuyên mà quanh ống không có sàn (đọc được kết cấu): thông tầng / level tham chiếu — không đặt khung ở level đó
-            var levelKhongSan = viec.Where(v => v.LevelKhongSan > 0 && v.KhongLam == null && !daNeu.Contains(v)).ToList();
-            if (levelKhongSan.Count > 0)
-            {
-                bc.CanKiem(levelKhongSan.Count + " " + ten + " đứng (" + levelKhongSan.Sum(v => v.LevelKhongSan) + " level)",
-                    "Level không có sàn quanh " + ten + " (thông tầng / level tham chiếu) — không đặt khung ở level đó, anh xem", levelKhongSan.SelectMany(v => v.C.Ong));
-                daNeu.UnionWith(levelKhongSan);
-            }
+            LuatGiaDoHe.BaoThieuSan(bc, ten, viec.Where(v => v.KhongLam == null), daNeu,
+                v => v.LevelKhongSan, v => v.C.Ong);
             // còn lại: không đặt gì mới, không lỗi
             var conLai = viec.Where(v => !daNeu.Contains(v)).ToList();
             var daCoGia = conLai.Where(v => v.DaCo > 0 || v.GiaTrenTruc > 0).ToList();

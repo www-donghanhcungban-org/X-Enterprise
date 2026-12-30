@@ -453,6 +453,18 @@ namespace XMEP.Core.Luat
     /// </summary>
     public static class LuatGiaDoHe
     {
+        public static void BaoThieuSan<T>(KetQua.BaoCao bc, string ten, IEnumerable<T> viec,
+            HashSet<T> daNeu, Func<T, int> soLevel, Func<T, IEnumerable<long>> ids)
+        {
+            // Một trục có thể đã đặt khung ở tầng này nhưng thiếu sàn ở tầng khác.
+            var thieu = viec.Where(v => soLevel(v) > 0).ToList();
+            if (thieu.Count == 0) return;
+            bc.CanKiem(thieu.Count + " " + ten + " đứng (" + thieu.Sum(soLevel) + " level)",
+                "Level không có sàn quanh " + ten + " (thông tầng / level tham chiếu) — không đặt khung ở level đó, anh xem",
+                thieu.SelectMany(ids));
+            daNeu.UnionWith(thieu);
+        }
+
         /// <summary>Đứng / xiên dài tới mức này (mm) vẫn là "ống bên đỡ" (ống xuống đầu phun, đoạn lượn).</summary>
         public const double NganDungXienToiDaMm = 1000;
 
