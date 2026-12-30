@@ -1,5 +1,22 @@
 # X-MEP · Đối chiếu trước nghiệm thu
 
+## T-128 · Publish trên Revit 2024.3
+
+Ngày 31/12/2026, Windows, gói thử của #209 (`6224397`, nhập vào `65dabd1`). Dùng bản sao Snowdon Towers Sample HVAC của Autodesk. Mã SHA-256 của RVT gốc và bản thử sau khi đóng đều là `585385991b1f8a168881c4bc36546bc90e7bfb427c263d801fe367fa2ebb0fa8`.
+
+1. Sao lưu hai manifest, tạm trỏ tới DLL trong stage. Mở T128-HVAC.rvt. Revit báo 0 lỗi, 67 cảnh báo và hộp thoại riêng báo 6 tham chiếu chưa đọc được. Tiếp tục với liên kết còn thiếu để thử xuất. Không dùng kết quả kiểm nội dung bộ môn.
+2. Mở **X-MEP → Phát hành bản vẽ** từ M000. Đọc được 17 sheet. Khi chưa phân nhóm, nút xuất bị khóa. Gán M000 và M001 vào khối A, tầng 01, hệ HVAC. Giữ ngày và Rev cũ, A3, nét đen. M000 chưa xác định được Rev, M001 báo Rev 1 khác giá trị chung 01. X-MEP báo 7 liên kết thiếu trên toàn dự án.
+3. Chọn PDF và DWG mặc định. Kiểm trước xuất chặn vì mẫu tách Xref và thiếu bảng Layer. Thư mục đích vẫn trống. **Đạt ca chặn, chưa đạt ca xuất DWG.**
+4. Bỏ DWG, chọn **Xuất và giữ khung cũ**. Ứng dụng báo 2 sheet, 2 tệp trong 8,30 giây. Từng PDF có một đối tượng Page, MediaBox rộng 1190,552 và cao 841,89 điểm, tương ứng 420 × 297 mm. Hai bộ riêng nên chưa xác nhận thứ tự trong một PDF nhiều trang.
+5. Đóng Revit, khôi phục XMEP.addin và XMEP.Publish.addin. Kiểm cả hai trùng từng byte với bản sao lưu. Không đưa mô hình, tệp xuất hoặc cấu hình máy vào Git.
+
+| PDF | SHA-256 |
+|---|---|
+| M000 - HVAC TẦNG 1.pdf | `36d6bc4eb3f4807ecd8065b61b6a51b32f7d0d79f918b50d5a3624fe9ffd52a3` |
+| M001 - HVAC TẦNG 1.pdf | `58489657e52a0bffefdb893521bb11d56c0ad878b49fe9fb55938d1405027dbc` |
+
+Lượt tiếp cần mô hình đủ liên kết, hai sheet có Rev xác định và mẫu DWG có bảng Layer, gộp các view trong từng sheet. Mở lại DWG để kiểm. Thử thêm dựng tuyến, giá đỡ, Undo, hủy và ghi đồng thời. Giữ T-128 mở theo bảng phiên bản bên dưới.
+
 ## T-128 · Cài cô lập và xuất hai lần trên AutoCAD 2026
 
 Windows, 30/12/2026. Nền `eb150a2` cộng thay đổi kiểm family trong `scripts/build-installer.py` ở PR này. Dùng bản thử nội bộ 0.7.0. T-128 còn mở.
