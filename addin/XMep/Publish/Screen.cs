@@ -7,6 +7,8 @@ using System.Windows.Forms;
 namespace XMEP.Issue {
 partial class Window {
  readonly ComboBox floor=new ComboBox();
+ readonly ComboBox paper=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="Khổ in PDF và DWG"};
+ readonly ComboBox inkMode=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="Nét in PDF và DWG"};
  Button prepareBtn,updateBtn, exportBtn, submitBtn, previewBtn, fieldsBtn;
  bool fillingFloor;
  int unit;
@@ -87,13 +89,21 @@ partial class Window {
   help.SetToolTip(rev,"Lần trình đầu có thể nhập 0 hoặc 00. Thay ngày hoặc Rev sẽ bật ghi khung tên.");
   help.SetToolTip(stamp,"Chỉ ghi vào dự án sau khi xác nhận. Không tự lưu hoặc đồng bộ.");
   ConfigureRevGrid();Add(b,revGrid,0,3);
-  Section(b,4,"03","Định dạng và mẫu xuất");
+  paper.Items.AddRange(PrintSpec.Names);paper.SelectedIndex=0;
+  inkMode.Items.AddRange(new object[]{"Nét đen","Giữ màu"});inkMode.SelectedIndex=0;
+  help.SetToolTip(inkMode,"Nét đen dùng BlackLine cho PDF và monochrome.ctb cho DWG. Ảnh và TrueColor có thể vẫn có màu.");
+  paper.SelectedIndexChanged+=(s,e)=>inkMode.Enabled=paper.Text!=PrintSpec.Native;
+  help.SetToolTip(paper,"A3 mặc định. A0–A4 in vừa trang, không dùng để đo tỷ lệ. Theo mẫu giữ thiết lập gốc.");
+  var print=Grid(new[]{37,63},0);print.Margin=Padding.Empty;
+  Add(print,L("Khổ in"),0,0);Add(print,paper,1,0);
+  Section(b,4,"03","Định dạng và mẫu xuất",print);
   int line=5;
   dwgMode.Items.AddRange(new object[]{"1 tệp / Sheet","Gộp Layout"});dwgMode.SelectedIndex=0;
   foreach(var box in new[]{pdf,dwg}){
-   var preset=Grid(box==pdf?new[]{22,78}:new[]{22,49,29},0);Add(b,preset,0,line++);preset.Margin=Padding.Empty;
+   var preset=Grid(new[]{22,49,29},0);Add(b,preset,0,line++);preset.Margin=Padding.Empty;
    Add(preset,box,0,0);Add(preset,box==pdf?pdfSet:dwgSet,1,0);
    if(box==dwg){Add(preset,dwgMode,2,0);dwgSet.DropDownWidth=U(350);dwgMode.DropDownWidth=U(145);}
+   else {Add(preset,inkMode,2,0);pdfSet.DropDownWidth=U(350);}
   }
   var files=Grid(new[]{58,42},0);Add(b,files,0,7);files.Margin=Padding.Empty;
   Add(files,Head("Tệp sẽ xuất"),0,0);

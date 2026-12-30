@@ -113,14 +113,19 @@ namespace XMEP.Issue {
     if(string.IsNullOrEmpty(dir))list.Error("Thư mục làm việc","Không truy cập được thư mục X-MEP Publish.");
     else list.Rights(dir,4);
    });
+   if(export&&j.Paper!=PrintSpec.Native)
+    list.Warn("Khổ in · "+j.Paper,"Căn giữa, vừa trang. Không đo tỷ lệ trên bản thu phóng. Muốn in theo tỷ lệ gốc, chọn Theo mẫu và kiểm tra khổ, tỷ lệ 100%.");
+   if(j.DWG&&j.Paper!=PrintSpec.Native&&j.BlackLines)
+    list.Warn("Nét in DWG","Cần monochrome.ctb khi in. Ảnh và TrueColor có thể giữ màu. Kiểm tra vùng ngoài khung và mật độ nét trên bản in thử.");
    if(j.PDF){
     if(pdfSet.SelectedIndex<0)list.Error("PDF","Chọn mẫu PDF trong Revit.");
     else list.Check("PDF",()=>{
      if(j.PdfSetup==null)list.Warn("PDF","Chưa có mẫu lưu sẵn. Sẽ dùng mặc định Revit.");
      using(var o=j.PdfSetup==null?new DB.PDFExportOptions():DB.ExportPDFSettings.FindByName(doc,j.PdfSetup).GetOptions()){
+      Output.ConfigurePdf(o,j.Paper,j.BlackLines);
       var tag=o.PaperFormat.ToString();
-      if(o.ZoomType.ToString()=="FitToPage")list.Warn("PDF · "+tag,"Vừa trang có thể thu nhỏ khung và sai tỷ lệ. Muốn in đúng kích thước, chọn mẫu có sẵn với Zoom 100% và khổ khớp khung.");
-      else if(o.ZoomPercentage!=100)list.Warn("PDF · "+tag,"Mẫu đang phóng/thu "+o.ZoomPercentage+"%. Kiểm tra tỷ lệ in.");
+      if(j.Paper==PrintSpec.Native&&(o.ZoomType==DB.ZoomType.FitToPage||o.ZoomPercentage!=100))
+       list.Warn("PDF · "+tag,"Mẫu đang thu phóng. Kiểm tra tỷ lệ in.");
       var sizes=new Dictionary<string,int[]>{{"ISO_A0",new[]{1189,841}},{"ISO_A1",new[]{841,594}},{"ISO_A2",new[]{594,420}},{"ISO_A3",new[]{420,297}},{"ISO_A4",new[]{297,210}}};
       if(sizes.TryGetValue(tag,out var size))foreach(var r in j.Items.Where(r=>r.Blocks.Count==1)){
        list.Check(r.Sheet.SheetNumber,()=>{

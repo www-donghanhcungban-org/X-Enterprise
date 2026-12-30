@@ -107,8 +107,10 @@ partial class Window:Form {
   SelectSet(x=>plan.Ids.Contains(x.Sheet.UniqueId));
   customCommon=true;project.Text=plan.Project;date.Value=plan.Date;rev.Text=plan.Rev;
   pdf.Checked=plan.Pdf;dwg.Checked=plan.Dwg;dwgMode.SelectedIndex=plan.MergeDwg?1:0;
-  pdfSet.SelectedIndex=pdfSet.Items.IndexOf(plan.PdfSetup??"");
-  dwgSet.SelectedIndex=dwgSet.Items.IndexOf(plan.DwgSetup??"");
+  paper.SelectedItem=plan.Paper;
+  inkMode.SelectedIndex=plan.BlackLines?0:1;
+  pdfSet.SelectedIndex=noPdf?0:pdfSet.Items.IndexOf(plan.PdfSetup??"");
+  dwgSet.SelectedIndex=noDwg?0:dwgSet.Items.IndexOf(plan.DwgSetup??"");
   if(dateField.Items.Contains(plan.DateField))dateField.SelectedItem=plan.DateField;
   if(revField.Items.Contains(plan.RevField))revField.SelectedItem=plan.RevField;
   groupRevs.Clear();foreach(var item in plan.Overrides)groupRevs.Add(item.Key,item.Value);
@@ -178,7 +180,7 @@ partial class Window:Form {
   bool update=mode==1||(mode==3||mode==4||mode==5)&&stamp.Checked;
   if(mode==0&&chosen.Count==0)throw new InvalidOperationException("Chọn Sheet để xem thử.");
   var items=mode==0?new List<Row>{chosen.Contains((Row)seed.SelectedItem)?(Row)seed.SelectedItem:chosen[0]}:chosen.ToList();
-  Plan=new Job{OfferFirst=!update&&(mode==3||mode==4||mode==5),Items=items,Date=date.Value.ToString("dd/MM/yyyy",System.Globalization.CultureInfo.InvariantCulture),Rev=CommonCode,Project=project.Text,Folder=dest.Text,DateField=(string)dateField.SelectedItem,RevField=(string)revField.SelectedItem,Update=update,PDF=mode!=1&&pdf.Checked,DWG=mode!=1&&dwg.Checked,MergeDwg=dwg.Checked&&dwgMode.SelectedIndex==1,Preview=mode==0,Prepare=mode==5,DwgSetup=dwgSet.Items.Count>0&&dwgSet.SelectedIndex>=0&&!noDwg?dwgSet.Text:null,PdfSetup=pdfSet.Items.Count>0&&pdfSet.SelectedIndex>=0&&!noPdf?pdfSet.Text:null,RootName=""};
+  Plan=new Job{BlackLines=inkMode.SelectedIndex==0,Paper=(string)paper.SelectedItem,OfferFirst=!update&&(mode==3||mode==4||mode==5),Items=items,Date=date.Value.ToString("dd/MM/yyyy",System.Globalization.CultureInfo.InvariantCulture),Rev=CommonCode,Project=project.Text,Folder=dest.Text,DateField=(string)dateField.SelectedItem,RevField=(string)revField.SelectedItem,Update=update,PDF=mode!=1&&pdf.Checked,DWG=mode!=1&&dwg.Checked,MergeDwg=dwg.Checked&&dwgMode.SelectedIndex==1,Preview=mode==0,Prepare=mode==5,DwgSetup=dwgSet.Items.Count>0&&dwgSet.SelectedIndex>=0&&!noDwg?dwgSet.Text:null,PdfSetup=pdfSet.Items.Count>0&&pdfSet.SelectedIndex>=0&&!noPdf?pdfSet.Text:null,RootName=""};
   foreach(var row in items)if(groupRevs.TryGetValue(row.Group,out var own))Plan.Overrides[row.Group]=WecFields?Wec.Code(own):own;
   if(mode==1&&Plan.Rev==""&&items.Count>0&&items.All(r=>Plan.Overrides.ContainsKey(r.Group)))Plan.Rev=Plan.Revision(items[0]);
   var report=Inspect(Plan);PaintRevs();RefreshNames();

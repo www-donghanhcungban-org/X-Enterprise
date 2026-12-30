@@ -31,6 +31,8 @@ public class Row {
  public string FloorKey=>Block+" / "+Floor;
 }
 public class Job {
+ public string Paper="A3";
+ public bool BlackLines=true;
  internal bool OfferFirst;
  internal VerifiedSet.Delta Changes;
  internal Dictionary<string,VerifiedSet.Source> Sources;

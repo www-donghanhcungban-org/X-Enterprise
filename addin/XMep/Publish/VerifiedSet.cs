@@ -17,8 +17,12 @@ namespace XMEP.Issue {
    internal DateTime Date;
    internal string Project,Rev,DateField,RevField,PdfSetup,DwgSetup,Folder;
    internal bool Update,Pdf,Dwg,MergeDwg;
+   internal string Paper;
+   internal bool BlackLines;
    internal Dictionary<string,string> Overrides;
    internal Settings(Job j){
+    Paper=j.Paper;
+    BlackLines=j.BlackLines;
     Ids=new HashSet<string>(j.Items.Select(r=>r.Sheet.UniqueId));
     Date=DateTime.ParseExact(j.Date,"dd/MM/yyyy",System.Globalization.CultureInfo.InvariantCulture);
     Project=j.Project;Rev=j.Rev;DateField=j.DateField;RevField=j.RevField;Folder=j.Folder;
@@ -169,7 +173,7 @@ namespace XMEP.Issue {
    if(j.Preview||d.IsModifiable||j.Items.Any(r=>r.Blocks.Count!=1))return null;
    var k=new List<string>{
     DateTime.Today.Ticks.ToString(),d.Title,d.PathName,j.Project,j.Date,j.Rev,j.DateField,j.RevField,
-    j.PDF.ToString(),j.DWG.ToString(),j.MergeDwg.ToString(),j.PdfSetup,j.DwgSetup
+    j.PDF.ToString(),j.DWG.ToString(),j.MergeDwg.ToString(),j.PdfSetup,j.DwgSetup,j.Paper,j.BlackLines.ToString()
    };
    k.AddRange(names);
    foreach(var r in j.Items){
@@ -254,7 +258,7 @@ namespace XMEP.Issue {
      Distribution.SafePath(v.Stage,f);
      Require(Hash(Path.Combine(v.Stage,f))==v.Hashes[f],"Tệp đã thay đổi "+f);
     }
-    foreach(var pair in jobs.Where(p=>p.Key.EndsWith(".pdf",StringComparison.OrdinalIgnoreCase)))Pdf.Verify(Path.Combine(v.Stage,pair.Key),pair.Value.Count);
+    foreach(var pair in jobs.Where(p=>p.Key.EndsWith(".pdf",StringComparison.OrdinalIgnoreCase)))Pdf.Verify(Path.Combine(v.Stage,pair.Key),pair.Value.Count,j.Paper);
     if(v!=last)return false;
     if(v.Dirty.Count!=0){
      var dirty=new HashSet<string>(v.Dirty);
@@ -270,7 +274,8 @@ namespace XMEP.Issue {
    // The output directory is still untouched. Any interrupted copy fails closed.
    Distribution.Deliver(v.Stage,stage,jobs.Keys);
    VerifyCopies(stage);
-   if(v.LayerWarning)notes+="\nLayer trùng tên khác thuộc tính. Chi tiết ở "+Path.GetDirectoryName(v.Stage);
+   if(v.LayerWarning)notes+="\nKiểm tra cảnh báo Layer tại "+Path.GetDirectoryName(v.Stage);
+   if(j.Paper!=PrintSpec.Native)notes+="\n"+j.Paper+" · In vừa trang, không đo tỷ lệ trên bản in.";
    if(v.ScaleWarning)notes+="\nMẫu PDF chưa bảo đảm in đúng tỷ lệ. Xem cảnh báo trước khi phát hành.";
    log("R7 REUSE · "+v.Stage+" · "+v.Hashes.Count+" SHA256");
    return true;

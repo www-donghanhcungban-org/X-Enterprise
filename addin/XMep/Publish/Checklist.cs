@@ -116,7 +116,7 @@ namespace XMEP.Issue {
    }
    Add(t,grid,0,2);Display();f.Shown+=(s,e)=>grid.ClearSelection();
    bool firstIssue=plan.Update&&plan.Items.Count>0&&plan.Items.All(r=>r.InitialWec&&plan.Revision(r)=="00");
-   var info=L(blocked>0?"Chưa xuất hoặc ghi khung tên. Sửa các mục màu đỏ trước.":choice?"Ghi 00 cập nhật trường REV, ngày và dòng lịch sử đầu. Giữ khung cũ chỉ xuất theo dữ liệu đang có.":firstIssue?"Ngày và Rev sẽ hiện ở bảng lịch sử và chân bản vẽ. Giữ nguyên các Revision có sẵn trong Revit.":(plan.Update?plan.DateField+"  /  "+plan.RevField+(plan.RevField==Wec.Mode?"  ·  Tạo hoặc dùng lại khung theo Rev.":""):"Giữ mẫu in và Layer của Revit. Số tệp bản vẽ dự kiến · "+plan.FileCount+""));Add(t,info,0,3);
+   var info=L(blocked>0?"Chưa xuất hoặc ghi khung tên. Sửa các mục màu đỏ trước.":choice?"Ghi 00 cập nhật trường REV, ngày và dòng lịch sử đầu. Giữ khung cũ chỉ xuất theo dữ liệu đang có.":firstIssue?"Ngày và Rev sẽ hiện ở bảng lịch sử và chân bản vẽ. Giữ nguyên các Revision có sẵn trong Revit.":(plan.Update?plan.DateField+"  /  "+plan.RevField+(plan.RevField==Wec.Mode?"  ·  Tạo hoặc dùng lại khung theo Rev.":""):plan.Paper+(plan.Paper==PrintSpec.Native?"":plan.BlackLines?" · Nét đen":" · Giữ màu")+" · Số tệp dự kiến · "+plan.FileCount+""));Add(t,info,0,3);
    var bar=Grid(choice?new[]{25,17,28,30}:new[]{42,27,31},0);Add(t,bar,0,4);
    if(summary.Count<list.Lines.Count){
     Button detail=null;

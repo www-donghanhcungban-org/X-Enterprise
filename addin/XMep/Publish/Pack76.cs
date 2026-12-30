@@ -15,7 +15,9 @@ namespace XMEP.Issue {
   int count;
   bool final;
   string At(string name)=>Path.Combine(root,name);
-  internal Pack76(string folder,Action<string> trace){root=folder;log=trace;}
+  readonly string paper;
+  readonly bool black;
+  internal Pack76(string folder,Action<string> trace,string selected,bool blackLines){root=folder;log=trace;paper=selected;black=blackLines;}
   internal static void Check(){
    Require(File.Exists(DwgPack.Cad)&&File.Exists(DwgPack.Plugin)&&DwgPack.Plugin.All(c=>c<128),
      "Cần AutoCAD Core Console và XEnterprise.Mep.Layout.dll để tạo DWG có logo bên trong.");
@@ -51,7 +53,7 @@ namespace XMEP.Issue {
    if(cad==null)Start(raw);
    if(process.IsCompleted)throw new InvalidOperationException(Failure());
    string next=At((++count)+".job");
-   File.WriteAllLines(next+".part",new[]{raw,folder,destination,min.ToString()},Encoding.UTF8);
+   File.WriteAllLines(next+".part",new[]{raw,folder,destination,min.ToString(),paper,black.ToString()},Encoding.UTF8);
    File.Move(next+".part",next);
    log("CAD QUEUE "+count+" "+Path.GetFileName(destination));
   }

@@ -1,5 +1,21 @@
 # X-MEP · Đối chiếu trước nghiệm thu
 
+## Khổ và nét in · D-068
+
+Trong **Phát hành bản vẽ**, chọn **Khổ in** cho cả PDF và DWG. A3 (420 × 297 mm) và **Nét đen** là mặc định. Các khổ A0, A1, A2, A3, A4 đều căn giữa và vừa trang. Tỷ lệ trên nhãn viewport có thể khác tỷ lệ đo trên giấy. Khi cần đo, chọn **Theo mẫu**, kiểm khổ khung, in 100% và đo một đoạn chuẩn theo hai phương. Chế độ này giữ thông số mẫu, kể cả khổ Letter nếu DWG gốc đặt Letter.
+
+| Lựa chọn | PDF Revit | DWG AutoCAD |
+|---|---|---|
+| Nét đen | BlackLine, ưu tiên vector, ảnh ở mức Presentation | Dùng monochrome.ctb cho màu ACI. TrueColor và ảnh có thể vẫn có màu. Kiểm tra CTB trên máy in. |
+| Giữ màu | Color | In màu đối tượng, không áp bảng kiểu in. |
+| Theo mẫu | Giữ mẫu PDF | Giữ thiết lập Layout. Không áp chế độ nét của X-MEP. |
+
+Trên bản DWG theo khổ chọn, chương trình giữ thuộc tính Layer, bật độ dày nét, không thu phóng độ dày theo hình và đặt cửa sổ in quanh nội dung Layout. Giữ Layout trống. Chỉ gộp khi khung nguồn đáp ứng kiểm tra khổ và hình học của bộ gộp. Nếu không đạt, xuất riêng từng Sheet. Xem thử cả vùng ngoài khung vì chữ và hình thừa có thể làm nhỏ phần hữu ích.
+
+**Kiểm nét tại khổ giao.** Tham khảo [ISO 5457](https://www.iso.org/standard/29017.html) về khổ bản vẽ và [ISO 128-2:2022](https://www.iso.org/standard/83355.html) về quy ước nét, tra ngày 30/12/2026. Với bản MEP A3, có thể thử nhóm 0,18 / 0,35 / 0,70 mm cho nét mảnh, đậm và rất đậm. Chọn nhóm theo mật độ và quy định dự án. So chữ, kích thước, nét khuất, trục, đường ống, ký hiệu, nền kiến trúc và viền khung ở 100%. Nếu chi tiết dính nét, tăng khổ hoặc chia view và kiểm lại. Không gán đồng loạt độ dày cho toàn bộ Layer.
+
+**Kiểm thử trên máy.** Chạy `dotnet test addin/tests/XmcpPure.Tests --filter PrintSpecTests` và dựng gói vào thư mục mới bằng `python addin/XMep/build_revit.py --output build/QA068/release/2024`. Mở lại bản DWG, kiểm bản ghi PRINT trong Pack76.log rồi in thử Layout có nội dung. Lượt thử AutoCAD Core Console 2026 trên M000 và M001 xuất mỗi tệp một trang A3, MediaBox 1191 × 842 pt. Cần duyệt riêng độ rõ của vùng dày nét và chữ HVAC ngoài khung M000.
+
 ## Quy trình phát hành PDF và DWG · D-067
 
 1. **Chốt đầu vào.** Dùng bản sao RVT, ghi phiên bản Revit, tên mẫu xuất, mã dự án, danh sách Sheet theo thứ tự, Rev từng Sheet và liên kết chưa nạp. Đối chiếu danh sách với hồ sơ được duyệt. Nếu chưa có bảng Layer của dự án, dùng mẫu AIA để thử và giữ trạng thái chờ duyệt.

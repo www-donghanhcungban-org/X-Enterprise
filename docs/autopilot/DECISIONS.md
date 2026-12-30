@@ -442,3 +442,10 @@
 - Chọn: Giữ mẫu dự án, chặn xung đột khi gộp và kiểm lại DWG
 - Lý do (tiêu chí chất lượng cuối): Giữ nét thiết kế và tránh mất thuộc tính khi clone
 - Đường lùi: Quay lại xuất từng Sheet độc lập
+
+### D-068 · 2026-12-30T13:06:55+00:00 · Khổ và nét in X-MEP?
+
+- Phương án: (1) A3 mặc định, A0–A4 tùy chọn, giữ được mẫu gốc, cảnh báo vừa trang · (2) Ép mọi bản vẽ về A3 và đổi đồng loạt nét
+- Chọn: A3 mặc định, A0–A4 tùy chọn, giữ được mẫu gốc, cảnh báo vừa trang
+- Lý do (tiêu chí chất lượng cuối): Giữ phân cấp nét dự án, không đổi hình học, phân biệt in vừa trang và đúng tỷ lệ
+- Đường lùi: Chọn Theo mẫu
