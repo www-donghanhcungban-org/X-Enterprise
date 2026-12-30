@@ -10,7 +10,7 @@ namespace XEnterprise.Mep.AutoCAD.Core
 {
     public class XlsxSheet
     {
-        public string Name;
+        public string Name = "";
         public List<object[]> Rows = new List<object[]>();
         /// <summary>Số dòng đầu in đậm (tiêu đề).</summary>
         public int HeaderRows = 1;
@@ -25,9 +25,27 @@ namespace XEnterprise.Mep.AutoCAD.Core
 
         public static void Write(string path, IList<XlsxSheet> sheets)
         {
+            var destination = Path.GetFullPath(path);
+            var temporary = Path.Combine(Path.GetDirectoryName(destination)!, Path.GetRandomFileName());
+            // Chỉ dọn tệp do lần xuất này tạo. Đóng ZIP trước khi công bố cùng thư mục.
+            var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                using (stream)
+                    WriteWorkbook(stream, sheets);
+                File.Move(temporary, destination);
+            }
+            catch
+            {
+                File.Delete(temporary);
+                throw;
+            }
+        }
+
+        static void WriteWorkbook(Stream fs, IList<XlsxSheet> sheets)
+        {
             var names = UniqueNames(sheets.Select(s => s.Name).ToList());
-            using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write))
-            using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+            using (var zip = new ZipArchive(fs, ZipArchiveMode.Create, leaveOpen: true))
             {
                 var ct = new StringBuilder();
                 ct.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
@@ -85,7 +103,7 @@ namespace XEnterprise.Mep.AutoCAD.Core
                 {
                     int len = 8;
                     foreach (var r in s.Rows.Skip(1).Take(500))
-                        if (r != null && c < r.Length && r[c] != null) len = Math.Max(len, Convert.ToString(r[c], CultureInfo.InvariantCulture).Length + 2);
+                        if (r != null && c < r.Length && r[c] != null) len = Math.Max(len, (Convert.ToString(r[c], CultureInfo.InvariantCulture) ?? "").Length + 2);
                     sb.Append("<col min=\"" + (c + 1) + "\" max=\"" + (c + 1) + "\" width=\"" + Math.Min(len, 60) + "\" customWidth=\"1\"/>");
                 }
                 sb.Append("</cols>");
@@ -109,7 +127,7 @@ namespace XEnterprise.Mep.AutoCAD.Core
                             sb.Append("<c r=\"" + refc + "\" s=\"" + style + "\"><v>" + d.ToString("R", CultureInfo.InvariantCulture) + "</v></c>");
                         }
                         else
-                            sb.Append("<c r=\"" + refc + "\" s=\"" + style + "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" + Esc(Convert.ToString(v, CultureInfo.InvariantCulture)) + "</t></is></c>");
+                            sb.Append("<c r=\"" + refc + "\" s=\"" + style + "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" + Esc(Convert.ToString(v, CultureInfo.InvariantCulture) ?? "") + "</t></is></c>");
                     }
                 }
                 sb.Append("</row>");

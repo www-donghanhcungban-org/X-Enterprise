@@ -91,6 +91,56 @@ class ToolsOverMcpTest(unittest.IsolatedAsyncioTestCase):
             denied = await client.call_tool("search", {"query": "x"})
             self.assertTrue(denied.is_error)
 
+    async def _check_inflight_read(self, tool: str, *, rotate: bool) -> None:
+        from xmcp.auth import LOCAL_READER
+
+        db = Store.open(self.root / "hub.db")
+        self.addCleanup(db.close)
+        agent, token = issue_agent(db, LOCAL_READER, "test")
+        owner = db.memory()
+        folder = self.root / "Demo"
+        folder.mkdir()
+        (folder / "DU-AN.md").write_text("D21 ghi chú riêng", encoding="utf-8")
+        (folder / "D21.pdf").touch()
+        scope = "projects/Demo"
+        owner.register(scope, folder)
+        owner.grant(scope, LOCAL_READER, "read")
+        owner.review(scope, owner.propose(scope, "ống", "D21 ghi chú riêng", "nguồn riêng"), "approve")
+        args = {"project": "Demo", "query": "D21"} if tool == "project_search" else {"scope": scope}
+        run = asyncio.to_thread
+        captured = []
+
+        async def change_after_read(fn: Any, *params: Any, **kwargs: Any) -> Any:
+            value = await run(fn, *params, **kwargs)
+            if fn.__name__ in {"search", "recall"}:
+                captured.append(str(value))
+                if rotate:
+                    rotate_token(db, LOCAL_READER)
+                else:
+                    owner.grant(scope, LOCAL_READER, "none")
+            return value
+
+        async with Client(build_server(db, fixed_agent=agent, fixed_token=token)) as client:
+            self.assertIn("ghi chú riêng", _text(await client.call_tool(tool, args)))
+            with mock.patch.object(asyncio, "to_thread", change_after_read):
+                denied = await client.call_tool(tool, args)
+            self.assertIn("ghi chú riêng", "".join(captured))
+            for detail in ("ghi chú riêng", "DU-AN.md", "D21.pdf", "nguồn riêng"):
+                self.assertNotIn(detail, _text(denied))
+            self.assertTrue(denied.is_error)
+
+    async def test_inflight_project_revoke(self) -> None:
+        await self._check_inflight_read("project_search", rotate=False)
+
+    async def test_inflight_project_rotate(self) -> None:
+        await self._check_inflight_read("project_search", rotate=True)
+
+    async def test_inflight_memory_revoke(self) -> None:
+        await self._check_inflight_read("memory_recall", rotate=False)
+
+    async def test_inflight_memory_rotate(self) -> None:
+        await self._check_inflight_read("memory_recall", rotate=True)
+
     async def test_memory_scope_and_prime(self) -> None:
         from xmcp.memory import Memory
 

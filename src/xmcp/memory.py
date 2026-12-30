@@ -153,6 +153,11 @@ class Memory:
                 db.execute("UPDATE scopes SET marker=? WHERE uid=?", (marker, row["uid"]))
             db.commit()
 
+    def check_read(self, scope: str) -> None:
+        """Đọc lại quyền hiện tại sau khi truy vấn đã nhả khóa kho."""
+        with self._disk(scope):
+            pass
+
     @contextmanager
     def open(self, scope: str, *, write: bool = False) -> Iterator[tuple[sqlite3.Connection, sqlite3.Row]]:
         with (

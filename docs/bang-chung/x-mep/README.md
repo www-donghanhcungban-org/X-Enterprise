@@ -1,5 +1,17 @@
 # X-MEP · Đối chiếu trước nghiệm thu
 
+## Kiểm tra D-065
+
+Ngày 30/12/2026 trên Windows, nhánh `fix/mep-safety` từ `eb588a7`. Lệnh kiểm lại trong [kế hoạch](../../autopilot/PLAN-harden-mep.md).
+
+- T-129 · Ba bài mới trong `XlsxTests` thất bại trước sửa. Sau sửa đạt 265/265 bài. Thử riêng hai tiến trình Windows cùng ghi `Ống.xlsx`. Tiến trình chậm dừng ở bước dựng ô, tiến trình nhanh ghi xong trước. Khi tiếp tục, tiến trình chậm nhận `IOException`. ZIP còn đủ sáu mục, kiểm CRC đạt, sheet chứa dữ liệu của tiến trình nhanh.
+- Dựng bản Release của `addin/XMep/AutoCAD` vào `.build/installer/with-launcher/stage/addin/XmcpBridge.bundle/Contents/2026` rồi chạy `addin/tests/AcadConsole/xmep.py --preview`. AutoCAD 2026 xuất đủ năm sheet. Trình đọc với đơn vị mm trả một đoạn dài 1 m ở dòng 2 của ChieuDai, layer 0. SHA-256 của báo cáo mẫu là `2bec294055732f3e06648bbddf545b1eb1b156ec55d208eaa08a191bf87ffe6d`.
+- T-130 · Bốn bài `test_inflight_*` thất bại trước sửa. Sau sửa đạt 55/55 bài. Dùng MCP trong tiến trình với dữ liệu giả, thay quyền hoặc đổi token sau khi đọc. Cả `project_search` và `memory_recall` trả lỗi, không kèm ghi chú, nguồn hay tên tệp. Truy vấn trước khi thu hồi trả đúng ghi chú.
+
+- Ngoại tuyến · Chặn sự kiện Python `socket.connect` ngoài 127.0.0.1 và ::1. Bài `test_memory_scope_and_prime` và hai bài trong `tests.test_xmep_catalog` đạt, không có yêu cầu kết nối ra ngoài. Giữ kết nối nội bộ để asyncio khởi động trên Windows.
+
+Các phép thử này chưa kiểm mất kết nối giữa chừng, Revit 2024 hoặc nâng cấp và quay lui từng mốc.
+
 Theo [D-063](../../adr/0009-x-mep.md) và [kế hoạch chung](../../autopilot/PLAN.md#x-mep). Chỉ thử trên dữ liệu mẫu và bản sao. Dùng môi trường phát triển của repo từ thư mục gốc.
 
 ## Đọc báo cáo AutoCAD

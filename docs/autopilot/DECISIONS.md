@@ -428,3 +428,10 @@
 - Chọn: Kiểm allowlist SPDX, chỉ chấp nhận BSD-2-Clause cho Markdig 1.8.0 theo nuspec, kiểm dữ liệu con và sửa hướng dẫn
 - Lý do (tiêu chí chất lượng cuối): UNKNOWN lọt qua khi khớp contentHash. ANGLE kèm LICENSE BSD ba điều khoản, xunit.abstractions trỏ tới giấy phép Apache 2.0. Giới hạn Markdig theo đúng phiên bản.
 - Đường lùi: Gỡ mục theo phiên bản khi đổi phụ thuộc, giữ kiểm tra bắt buộc.
+
+### D-065 · 2026-12-30T04:07:23+00:00 · Duyệt PLAN-harden-mep cho M5 và M6 trong T-128?
+
+- Phương án: (1) Thử riêng từng phần trên dữ liệu mẫu, sửa lỗi xuất và quyền theo ca tái hiện, giữ T-128 mở · (2) Đợi có Revit 2024 rồi thử chung toàn bộ
+- Chọn: Thử riêng từng phần trên dữ liệu mẫu, sửa lỗi xuất và quyền theo ca tái hiện, giữ T-128 mở
+- Lý do (tiêu chí chất lượng cuối): Xlsx.Write mở thẳng tệp đích bằng FileMode.Create sau khi chọn tên. Có thể kiểm ngay việc bảo toàn báo cáo AutoCAD và quyền đọc dự án khi đang truy vấn trên Windows.
+- Đường lùi: Hoàn tác từng PR, tạm dừng xuất đồng thời và giữ nguyên các tệp đã có.
