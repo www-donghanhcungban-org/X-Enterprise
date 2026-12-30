@@ -141,7 +141,7 @@ def build(out: Path, api: Path, core: bool) -> None:
     if core:
         compile_cs(
             "OrderTest.exe",
-            [REV / "tests/OrderTest.cs", REV / "tests/RulesTest.cs"],
+            [REV / "tests/OrderTest.cs", REV / "tests/RulesTest.cs", REV / "src/Single/ActiveSession.cs"],
             common + [out / "XMEP.Pro.Core.dll"],
         )
         version_file.unlink()

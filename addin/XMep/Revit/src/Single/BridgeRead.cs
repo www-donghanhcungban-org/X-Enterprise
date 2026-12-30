@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
@@ -40,13 +39,13 @@ namespace XMEP {
  }
 
  internal static class BridgeRead {
-  static readonly ConditionalWeakTable<Document, string> Sessions = new ConditionalWeakTable<Document, string>();
+  static readonly ActiveSession<Document> Session = new ActiveSession<Document>();
   internal static BridgeResult Run(UIApplication app, BridgeRequest request) {
    var result = new BridgeResult { version = typeof(BridgeRead).Assembly.GetName().Version.ToString() };
    var ui = app.ActiveUIDocument;
+   result.documentId = Session.Resolve(ui?.Document, d => d.IsValidObject);
    if (ui == null) return request.query == "status" ? result : null;
    var doc = ui.Document;
-   result.documentId = Sessions.GetValue(doc, _ => Guid.NewGuid().ToString("N"));
    if (request.query != "status" && request.documentId != result.documentId) return null;
    result.title = doc.Title;
    result.view = ui.ActiveView?.Name;

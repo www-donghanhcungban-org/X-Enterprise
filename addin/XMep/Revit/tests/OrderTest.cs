@@ -6,6 +6,14 @@ using System.Collections.Generic;
 class OrderTest {
  static int Main(){
  RulesTest.Run();
+ var session = new XMEP.ActiveSession<string>();
+ var original = session.Resolve(new string('a', 2), _ => true);
+ if (original == null || session.Resolve(new string('a', 2), _ => true) != original)
+  throw new Exception("Equivalent document wrappers lost their session");
+ var switched = session.Resolve("bb", _ => true);
+ var reopened = session.Resolve("bb", _ => false);
+ if (switched == original || reopened == switched || session.Resolve(null, _ => true) != null ||
+     session.Resolve("bb", _ => true) == reopened) throw new Exception("Stale document session");
  foreach(var big in new bool?[]{null,true,false}){
  var ns=new List<NutKL>();
  NutKL Node(int id,int width,LoaiNutKL kind=LoaiNutKL.Ong){
