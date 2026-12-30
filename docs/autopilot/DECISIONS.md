@@ -449,3 +449,10 @@
 - Chọn: A3 mặc định, A0–A4 tùy chọn, giữ được mẫu gốc, cảnh báo vừa trang
 - Lý do (tiêu chí chất lượng cuối): Giữ phân cấp nét dự án, không đổi hình học, phân biệt in vừa trang và đúng tỷ lệ
 - Đường lùi: Chọn Theo mẫu
+
+### D-069 · 2026-12-30T15:59:30+00:00 · PR #207 quản lý worktree dùng chung sau khi nâng 3.52.0 thế nào?
+
+- Phương án: (1) Để trình cài bật dọn tự động · (2) Chỉ quét việc dở, giữ worktree và kiểm chính sách bằng test
+- Chọn: Chỉ quét việc dở, giữ worktree và kiểm chính sách bằng test
+- Lý do (tiêu chí chất lượng cuối): Giữ môi trường thử và nhánh của phiên khác, tránh thay đổi ngoài dự kiến khi mở phiên. Kiểm lại cấu hình sau mỗi lần nâng.
+- Đường lùi: Rà các worktree rồi đổi cấu hình và test trong PR riêng.

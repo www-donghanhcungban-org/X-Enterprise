@@ -1,5 +1,6 @@
 """Các bài kiểm Git phải tự tìm kho tạm khi chạy từ hook của worktree."""
 
+import importlib
 import os
 import shutil
 import subprocess
@@ -10,6 +11,19 @@ from pathlib import Path
 
 
 class HookEnvironmentTest(unittest.TestCase):
+    def test_session_scans_but_preserves_shared_worktrees(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        sys.path.insert(0, str(root / ".xtemplates" / "scripts"))
+        try:
+            xt = importlib.import_module("xt")
+            postmerge = importlib.import_module("xt_postmerge")
+            leftovers = importlib.import_module("xt_leftovers")
+        finally:
+            sys.path.pop(0)
+        keys = xt._xt_keys(root)
+        self.assertEqual(keys.get(postmerge.CONFIG_KEY), "off")
+        self.assertNotEqual(str(keys.get(leftovers.CONFIG_KEY)).strip().lower(), "off")
+
     def test_git_in_test_process_uses_its_own_index(self) -> None:
         git = shutil.which("git")
         assert git
