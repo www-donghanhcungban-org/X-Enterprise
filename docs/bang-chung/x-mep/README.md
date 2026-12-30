@@ -1,5 +1,20 @@
 # X-MEP · Đối chiếu trước nghiệm thu
 
+## Quy trình phát hành PDF và DWG · D-067
+
+1. **Chốt đầu vào.** Dùng bản sao RVT, ghi phiên bản Revit, tên mẫu xuất, mã dự án, danh sách Sheet theo thứ tự, Rev từng Sheet và liên kết chưa nạp. Đối chiếu danh sách với hồ sơ được duyệt. Nếu chưa có bảng Layer của dự án, dùng mẫu AIA để thử và giữ trạng thái chờ duyệt.
+2. **Chốt quy cách.** Lưu mẫu DWG có bảng Layer và gộp View trong từng Sheet. Đối chiếu tên Layer của ống, gió, điện, PCCC, giá đỡ, chữ và khung với bảng dự án. Kiểm màu, nét, độ dày, lớp không in và các ngoại lệ ByLayer trên bản in thử. Giữ nguyên override có chủ đích, tránh đổi hàng loạt hoặc purge trên bản gốc.
+3. **Kiểm tra trước.** Chọn khổ, tỷ lệ, nhóm, mẫu PDF và thư mục đích mới. So tên tệp dự kiến, số trang, Rev và ngày. Xem thử một Sheet đại diện mỗi khổ. Nếu chỉ xuất kiểm tra, giữ khung cũ. Hoãn phát hành chính thức khi chưa giải quyết cảnh báo liên kết hoặc Rev.
+4. **Xuất và kiểm lại.** Gộp Layout khi các Layer chung thống nhất màu, độ dày, tên kiểu nét, trạng thái tắt, đóng băng và in. Nếu khác, sửa mẫu nguồn và xuất lại hoặc tách DWG. Không mặc định lấy nét Sheet đầu. Khi đóng gói, đối chiếu bảng Layer trước và sau, Xref, ảnh, vị trí logo và Layout. Bản không có ảnh được sao chép nguyên byte. Bản dùng lại phải khớp mã băm.
+5. **Nghiệm thu độc lập.** Mở lại DWG trong AutoCAD, kiểm tọa độ mốc, đơn vị, viewport, Layout trống, chữ và hình bị cắt. Đối chiếu PDF theo thứ tự, khổ, tỷ lệ, Rev và độ đậm nét với bản duyệt. Ghi dung lượng, thời gian và kết quả trước khi chấp nhận tối ưu. Không dùng riêng số Layer để kết luận bản vẽ đúng.
+6. **Bàn giao và khôi phục.** Lưu bảng kê đường dẫn tương đối, SHA-256, mẫu xuất, cảnh báo đã xử lý và người duyệt cùng bộ phát hành. Giữ bộ trước để đối chiếu. Khi lỗi, dừng giao cả bộ, xem Log.txt và Pack76.log trong thư mục QA của lượt xuất, kiểm mã băm bộ cũ rồi thử lại trong thư mục mới.
+
+### Đối chiếu ngày 30/12/2026
+
+Ca chặn gộp trên bản sao M000 và M001 dùng AutoCAD 2026. Đổi màu ACI của Layer `G-ANNO-REFR` từ 1 sang 4 chỉ trên M001. Khi chạy `XMEPMERGE929`, Status.txt nêu đúng X-MEP-002, tên Layer và hai thuộc tính khác nhau. Không tạo Result.dwg.
+
+Chạy `dotnet test addin/tests/XmcpPure.Tests` và `python addin/XMep/build_revit.py --output build/QA067/final/2024` (dùng thư mục trống mới khi chạy lại). Trên Windows, 295 bài đạt. AutoCAD Core Console 2026 chạy DLL vừa dựng trên bản sao đầu vào Snowdon Towers từ Revit 2024.3. M000 giữ 64 Layer và 11 tham chiếu ảnh chuyển thành block, M001 giữ 12 Layer và 5 tham chiếu. Một bản M001 không còn ảnh ngoài giữ nguyên từng byte. Cả ba không có Xref. Kết quả này chưa xác nhận in thực tế, gộp nhiều Layout hay cập nhật Rev trên dự án thật.
+
 ## Kiểm tra D-065
 
 Ngày 30/12/2026 trên Windows, nhánh `fix/mep-safety` từ `eb588a7`. Lệnh kiểm lại trong [kế hoạch](../../autopilot/PLAN-harden-mep.md).

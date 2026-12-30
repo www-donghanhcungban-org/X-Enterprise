@@ -93,8 +93,10 @@ public class Frame76 {
   Need(!File.Exists(dst)&&File.Exists(input)&&Directory.Exists(dir),"Tệp đầu vào hoặc đích không hợp lệ.");
   var names=new Dictionary<string,int>();var refs=new List<string>();
   string[] layouts;
+  Dictionary<string,string> layers;
   using(var db=Read(input)){
    using(var t=db.TransactionManager.StartTransaction()){
+    layers=LayoutBatch.Snapshot(db,t);
     layouts=Layouts(db,t);var table=(BlockTable)t.GetObject(db.BlockTableId,OpenMode.ForRead);
     var blocks=new Dictionary<(ObjectId,bool),ObjectId>();
     var dictionary=RasterImageDef.GetImageDictionary(db);
@@ -138,8 +140,9 @@ public class Frame76 {
       image.Erase();
      }
     }
-    Need(refs.Count>=expected&&refs.Count>0,"Thiếu ảnh trên khung tên.");
-    if(!dictionary.IsNull){
+    Need(expected>=0&&refs.Count>=expected,"Thiếu ảnh trên khung tên.");
+    Need(expected!=0||refs.Count==0,"DWG có ảnh ngoài danh sách xuất.");
+    if(expected>0&&!dictionary.IsNull){
      var dict=(DBDictionary)t.GetObject(dictionary,OpenMode.ForWrite);
      foreach(var entry in dict.Cast<System.Collections.DictionaryEntry>().ToArray()){
       var rid=(ObjectId)entry.Value;
@@ -149,10 +152,15 @@ public class Frame76 {
     }
     t.Commit();
    }
-   db.SaveAs(dst,db.OriginalFileVersion);
+   if(expected>0)db.SaveAs(dst,db.OriginalFileVersion);
   }
+  // Preserve every byte of a native, image-free export. Reopen the copy below.
+  if(expected==0)File.Copy(input,dst);
   using var check=Read(dst);
   using var tx=check.TransactionManager.StartTransaction();
+  var saved=LayoutBatch.Snapshot(check,tx);
+  LayerPolicy.Check(layers,saved,Path.GetFileName(dst),true);
+  log.WriteLine("CHECK layers="+saved.Count+" xref=0");
   Need(Layouts(check,tx).SequenceEqual(layouts),"Layout hoặc khổ giấy thay đổi.");
   var rd=RasterImageDef.GetImageDictionary(check);
   if(!rd.IsNull)Need(((DBDictionary)tx.GetObject(rd,OpenMode.ForRead)).Count==0,"Vẫn còn tệp ảnh ngoài.");

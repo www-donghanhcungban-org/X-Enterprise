@@ -42,13 +42,18 @@ public class LayoutBatch {
   return available.Single(id=>{var v=(Viewport)tr.GetObject(id,OpenMode.ForRead);return v.Width==12&&v.Height==9&&v.ViewCenter==new Point2d(6,4.5);});
  }
  static string Name(int i)=>"X-MEP-"+(i+1).ToString("D3");
+ internal static Dictionary<string,string> Snapshot(Database db,Transaction tx){
+  Validate(db,tx);
+  var records=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  Layers(db,tx,records);
+  return records;
+ }
  static void Layers(Database db,Transaction tx,System.Collections.Generic.Dictionary<string,string> records){
   foreach(ObjectId id in (LayerTable)tx.GetObject(db.LayerTableId,OpenMode.ForRead)){
    var l=(LayerTableRecord)tx.GetObject(id,OpenMode.ForRead);
    var line=(LinetypeTableRecord)tx.GetObject(l.LinetypeObjectId,OpenMode.ForRead);
-   string signature=l.Color.ColorMethod+"|"+l.Color.ColorIndex+"|"+l.Color.Red+","+l.Color.Green+","+l.Color.Blue+"|"+l.LineWeight+"|"+line.Name+"|"+l.IsPlottable;
-   if(records.ContainsKey(l.Name))continue;
-   records[l.Name]=signature;
+   string signature=l.Color.ColorMethod+"|"+l.Color.ColorIndex+"|"+l.Color.Red+","+l.Color.Green+","+l.Color.Blue+"|"+l.LineWeight+"|"+line.Name+"|"+l.IsOff+"|"+l.IsFrozen+"|"+l.IsPlottable;
+   records.Add(l.Name,signature);
   }
  }
  static void AwaitSheet(string dir,int n){
@@ -208,14 +213,8 @@ public class LayoutBatch {
       AwaitSheet(dir,i+1);
       using var src=Open(Path.Combine(dir,(i+1).ToString("D3")+".dwg"));
       using var st=src.TransactionManager.StartTransaction();
-      Validate(src,st);
-      var local=new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-      Layers(src,st,local);
-      var different=local.Where(x=>sourceLayers.TryGetValue(x.Key,out var first)&&first!=x.Value).ToArray();
-      if(different.Length>0){
-       File.AppendAllLines(Path.Combine(dir,"LayerWarnings.txt"),different.Select(pair=>Name(i)+" | "+pair.Key+" | "+sourceLayers[pair.Key]+" / "+pair.Value));
-       // Report only. Do not change lineweight, color, linetype or any layer or entity.
-      }
+      var local=Snapshot(src,st);
+      LayerPolicy.Check(sourceLayers,local,Name(i));
       foreach(var pair in local)sourceLayers.TryAdd(pair.Key,pair.Value);
       // Isolate sheet-specific block definitions only. Preserve Revit layer names.
       foreach(ObjectId def in (BlockTable)st.GetObject(src.BlockTableId,OpenMode.ForRead)){
@@ -291,8 +290,7 @@ public class LayoutBatch {
  static void VerifyOutput(string dir, Database check,int size,(string iso,int w,int h)[] sizes){
   var sourceLayers=File.ReadAllLines(Path.Combine(dir,"InputLayers.txt")).Select(s=>s.Split(new[]{'|'},2)).ToDictionary(p=>System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(p[0])),p=>p[1],StringComparer.OrdinalIgnoreCase);
   using var read=check.TransactionManager.StartTransaction();
-  var resultLayers=new System.Collections.Generic.Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-  Layers(check,read,resultLayers);
+  var resultLayers=Snapshot(check,read);
   foreach(var pair in resultLayers){
    if(sourceLayers.TryGetValue(pair.Key,out var original)&&pair.Value==original)continue;
    File.AppendAllText(Path.Combine(dir,"LayerWarnings.txt"),"Gộp | "+pair.Key+" | "+(original??"(không có)")+" / "+pair.Value+Environment.NewLine);
@@ -386,7 +384,7 @@ public class LayoutBatch {
       AwaitSheet(dir,n);
       using var src=Open(Path.Combine(dir,n.ToString("D3")+".dwg"));
       using var st=src.TransactionManager.StartTransaction();
-      Validate(src,st);
+      LayerPolicy.Check(layers,Snapshot(src,st),Name(i));
       var raw=Paper(src,st).Single(x=>Space(st,x.BlockTableRecordId).Cast<ObjectId>().Any());
       if(src.Insunits!=db.Insunits||!geom.SequenceEqual(ViewScales(raw,st)))throw new Ex("Khung nhìn thay đổi.");
       var origin=Corner(raw,st,sizes[i].w,sizes[i].h);
