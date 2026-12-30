@@ -2,6 +2,8 @@
 
 ## Đang làm
 
+- 31/12/2026 · T-128 · [#211](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/211) đã xuất và mở lại M000 DWG, thử Kéo tuyến, 5 đai và Undo trên L2 qua giao diện. [D-070](docs/adr/0010-x-mep-revit-bridge.md) thêm đường đọc riêng X-MEP Revit. Còn kiểm bridge trên RVT, lệnh ghi có duyệt, đặt lặp và chuyển phiên bản.
+
 - 31/12/2026 · T-128 · #209 (`65dabd1`) kiểm đủ 25 family. [Revit 2024.3 xuất M000 và M001](docs/bang-chung/x-mep/README.md) đạt hai PDF A3 trên bản sao. Mẫu DWG mặc định bị chặn do Xref và Layer. Đã phục hồi hai manifest, RVT không đổi. Còn các ca ứng dụng và chuyển phiên bản.
 
 - T-128 · Sau #208, đã [kiểm gói thử, xuất Excel hai lần và cài cô lập](docs/bang-chung/x-mep/README.md). Còn thử đăng ký thật trên máy thử, RVT và Publish, M5–M6 toàn luồng, nâng cấp và quay lui theo cặp phiên bản.

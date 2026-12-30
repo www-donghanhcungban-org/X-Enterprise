@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal
 from mcp.server.mcpserver import Context, MCPServer
 from pydantic import Field
 
-from . import __version__, cad_tools, cad_write, kho_block
+from . import __version__, cad_tools, cad_write, kho_block, xmep_revit
 from .auth import Agent
 from .cad_bridge import APP_PORTS, Bridge, BridgeError, pick_bridge
 from .dxf_bridge import DxfBridge
@@ -22,6 +22,7 @@ from .server import HubServer, Term, ToolFailure, friendly, make_who, text_tool
 from .store import Store
 
 INSTRUCTIONS = (
+    "X-MEP Revit riêng: cad_catalog(app=revit, search=xmep:), cad_query(app=revit, query=xmep:status, limit=1). "
     "Đọc/sửa bản vẽ-mô hình đang mở trong AutoCAD hoặc Revit qua bridge Dhcb-Tools. "
     "Đọc: cad_status, cad_catalog, cad_query (limit bắt buộc), cad_block_catalog (kho block MEP). "
     "Tra danh mục X-MEP cục bộ qua cad_catalog(app=autocad, search=xmep:), thêm từ khóa sau dấu hai chấm. "
@@ -92,6 +93,8 @@ def build_cad_server(
         who(ctx)
 
         def build() -> str:
+            if app == "revit" and search and search.casefold().startswith("xmep:"):
+                return xmep_revit.catalog(search[5:], limit, max_chars)
             if app == "autocad" and search and search.casefold().startswith("xmep:"):
                 return cad_tools.mep_catalog(search[5:], limit, max_chars)
             read, write = factory(app), write_factory(app)
@@ -136,6 +139,10 @@ def build_cad_server(
         document_id: Term | None = None, max_chars: int = cad_tools.DEFAULT_MAX_CHARS,
     ) -> str:  # fmt: skip
         who(ctx)
+        if app == "revit" and query.startswith("xmep:"):
+            if params:
+                raise cad_tools.CadToolError("X-MEP không nhận params")
+            return await asyncio.to_thread(xmep_revit.read, query[5:], limit, document_id, max_chars)
         return await asyncio.to_thread(
             lambda: cad_tools.run_query(
                 factory(app), query, limit=limit, params=params, document_id=document_id, max_chars=max_chars

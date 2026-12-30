@@ -1,5 +1,7 @@
 # X-MEP từ bản vẽ đến hồ sơ bàn giao
 
+T-128 · [Bridge Revit riêng, D-070](../adr/0010-x-mep-revit-bridge.md). Kiểm phiên, vùng chọn, đoạn tuyến và giá đỡ qua X-MCP trước và sau Undo. Bước ghi tiếp theo cần xem trước, duyệt và kiểm lại tài liệu cho từng lệnh Kéo tuyến, Đặt giá đỡ và Phát hành. Không lấy kết quả lệnh Dhcb-Tools thay cho X-MEP.
+
 [Lộ trình X-Enterprise](2026-12-28-x-enterprise.md) · [Tiến độ T-122–T-128](../autopilot/PLAN.md#x-mep) · [Thiết kế D-063](../adr/0009-x-mep.md)
 
 Tại `f370303`, T-122–T-127 đã được đánh dấu hoàn thành phần triển khai. **T-128 còn mở.** Bước tiếp theo là chạy cùng một bộ hồ sơ mẫu trên AutoCAD 2026 và Revit 2024, rồi đối chiếu báo cáo với đáp án độc lập. Giữ riêng hồ sơ ký 0.7.0 và kết quả thử nội bộ X-MEP.
