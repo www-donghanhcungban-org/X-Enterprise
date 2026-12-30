@@ -61,8 +61,13 @@ def text(value):
 
 
 def check_sum(total, parts):
-    # Mỗi giá trị và tổng đều được làm tròn độc lập tới ba chữ số thập phân.
-    if abs(number(total) - math.fsum(parts)) > (len(parts) + 1) * 0.0005 + 1e-9:
+    # Chỉ phép cộng nhiều dòng mới có sai số do làm tròn từng dòng và tổng.
+    total = number(total)
+    if len(parts) < 2:
+        matches = total == sum(parts)
+    else:
+        matches = abs(total - math.fsum(parts)) <= (len(parts) + 1) * 0.0005 + 1e-9
+    if not matches:
         raise ValueError("Tổng số đo không khớp")
 
 

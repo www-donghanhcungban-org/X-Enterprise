@@ -99,6 +99,40 @@ class Reports(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.read()
 
+    def test_label_total_rounding_depends_on_row_count(self):
+        sheet = self.book.create_sheet(LABEL)
+        sheet.append(["Chiều dài"])
+        sheet.append(HEADERS[LABEL])
+        sheet.append([1, "Ống", "D20", 2, 1])
+        sheet.append(["", "TỔNG", "", 2, 1.001])
+        with self.assertRaisesRegex(ValueError, "Tổng số đo không khớp"):
+            self.read()
+        sheet["E4"] = 1
+        self.assertEqual(self.read()["rows"][0]["metres"], 1)
+        sheet["E3"] = 0.333
+        sheet.insert_rows(4)
+        for column, value in enumerate([2, "Ống", "D25", 1, 0.333], start=1):
+            sheet.cell(4, column, value)
+        sheet["D5"] = 3
+        sheet["E5"] = 0.667
+        self.assertEqual(len(self.read()["rows"]), 2)
+        sheet["E5"] = 0.668
+        with self.assertRaisesRegex(ValueError, "Tổng số đo không khớp"):
+            self.read()
+
+    def test_angle_only_requires_zero_linear_total(self):
+        self.export()
+        self.book["Block"].append(["", "(không có block)"])
+        self.book["ChieuDai"].append(["", "(không có đường)"])
+        sheet = self.book["Dim"]
+        sheet.delete_rows(2)
+        sheet.append([1, "D", "Góc", "30°", 1, 30, "độ"])
+        sheet.append(["", "TỔNG", "", "", 1, 0, "m (dim thẳng)"])
+        self.assertEqual(self.read()["rows"][0]["kind"], "Góc")
+        sheet["F3"] = 0.0004
+        with self.assertRaisesRegex(ValueError, "Tổng số đo không khớp"):
+            self.read()
+
     def test_zones(self):
         sheet = self.book.create_sheet(ZONE)
         sheet.append(["Vùng"])
