@@ -53,6 +53,8 @@ Chưa có hạn hợp đồng. Mục tiêu nội bộ là ngày làm việc th�
 
 ## X-MEP
 
+[Kế hoạch chi tiết và trình tự nghiệm thu](../plans/x-mep.md) nối các mốc dưới đây với [T-129 và T-130](PLAN-harden-mep.md). Giữ T-128 mở tới khi đủ bằng chứng trên ứng dụng thật.
+
 D-063 tiếp nối D-056 và T-104–T-121. Giữ các mốc X-Core, X-Explorer, tra cứu và bàn giao. Nhánh tính năng không kế thừa chữ ký hay số liệu cài đặt của 0.7.0. [Thiết kế](../adr/0009-x-mep.md).
 
 - [x] `T-122` 0.8.0 · 72 lệnh CAD, kiểm tên duy nhất, nhóm, loại lệnh debug và giữ MIT (files: addin/XMep/, tests/test_xmep.py) — Gate: `.venv/Scripts/python.exe -m unittest tests.test_xmep.Cad`
