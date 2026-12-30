@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 class HookEnvironmentTest(unittest.TestCase):
@@ -23,6 +24,14 @@ class HookEnvironmentTest(unittest.TestCase):
         keys = xt._xt_keys(root)
         self.assertEqual(keys.get(postmerge.CONFIG_KEY), "off")
         self.assertNotEqual(str(keys.get(leftovers.CONFIG_KEY)).strip().lower(), "off")
+        # Mô phỏng kho có origin. Không bao giờ cho bài thử gỡ worktree thật.
+        with (
+            patch.object(xt, "project_dir", return_value=root),
+            patch.object(postmerge, "_git", return_value=(0, "origin")),
+            patch.object(postmerge, "run") as cleanup,
+        ):
+            postmerge.auto(xt)
+            cleanup.assert_not_called()
 
     def test_git_in_test_process_uses_its_own_index(self) -> None:
         git = shutil.which("git")
