@@ -8,25 +8,25 @@ internal static class FireArt {
     static readonly BitmapSource[] cache = new BitmapSource[23];
     // Each path starts at the main and ends at the sprinkler.
     static readonly string[] branches = {
-        "M28,40 L51,23 V10", "M28,40 L39,31 L49,34 L62,22 V8",
+        "M28,40 L51,23 V10", "M28,40 L51,23 L64,27 V9",
         "M28,40 L44,28 V39 L61,26 V12", "M39,43 V16",
         "M28,19 L9,34 V57", "M28,19 V8 L9,23 V57",
         "M28,19 V8 L46,13 L19,34 V57", "M28,19 V32 L9,47 V63",
         "M28,19 V8 L12,20 V36 L23,39 V59",
-        "M28,19 V12 Q4,15 13,49", "M28,19 C28,45 8,27 10,55",
-        "M28,19 V31 L16,40 Q8,46 11,61"
+        "M28,19 L22,24 C10,7 6,20 6,41 V52", "M28,19 L24,22 C11,32 6,27 6,41 V52",
+        "M28,19 L13,31 Q6,35 6,41 V52"
     };
     // Cabinet ports are at x=52 and x=108, on the lid or side.
     static readonly string[] feeds = {
         "M52,12 V50 M108,19 V57",
         "M33,10 V66 L40,67 M89,17 V73 L96,74",
-        "M47,11 V50 M57,12 V51 M103,18 V57 M113,19 V58",
-        "M31,9 V60 L40,61 M36,10 V73 L40,74 M87,16 V67 L96,68 M92,17 V80 L96,81",
-        "M31,9 V73 L40,74 M31,60 L40,61 M87,16 V80 L96,81 M87,67 L96,68",
-        "M52,12 V35 M47,50 V34 L57,36 V51 M108,19 V42 M103,57 V41 L113,43 V58",
-        "M47,11 V50 M47,34 L57,36 V51 M103,18 V57 M103,41 L113,43 V58",
-        "M52,12 V34 M40,66 L32,65 V31 L72,37 V70 L64,69 M108,19 V41 M96,73 L88,72 V38 L128,44 V77 L120,76",
-        "M32,9 V65 L40,66 M32,31 L72,37 V70 L64,69 M88,16 V72 L96,73 M88,38 L128,44 V77 L120,76"
+        "M44,11 V49 M60,13 V51",
+        "M26,9 V64 L40,66 M78,15 V71 L64,69",
+        "M26,9 V72 L40,74 M26,57 L40,59",
+        "M52,12 V33 M44,49 V32 L60,34 V51",
+        "M44,11 V49 M44,32 L60,34 V51",
+        "M52,12 V33 M40,66 L26,64 V30 L78,36 V71 L64,69",
+        "M26,9 V64 L40,66 M26,30 L78,36 V71 L64,69"
     };
 
     static void Pipe(DrawingContext d, string path, double width) {
@@ -59,10 +59,7 @@ internal static class FireArt {
     static void Cabinets(DrawingContext d, int n) {
         bool single = n>=15;
         Pipe(d,"M6,6 L154,25",5);
-        if (single) {
-            d.PushTransform(new TranslateTransform(28,3.6));
-            d.PushClip(new RectangleGeometry(new Rect(0,0,80,96)));
-        }
+        if (single) d.PushTransform(new TranslateTransform(28,3.6));
         Pipe(d, feeds[n-13], 2.6);
         for (int i=0; i<(single ? 1 : 2); i++) {
             d.PushTransform(new TranslateTransform(56*i,7*i));
@@ -75,7 +72,7 @@ internal static class FireArt {
             if (n>=15) Pipe(d,"M52,71 V76",2);
             d.Pop();
         }
-        if (single) { d.Pop(); d.Pop(); }
+        if (single) d.Pop();
     }
 
     internal static BitmapSource For(int group,int variant) {
@@ -89,9 +86,12 @@ internal static class FireArt {
                 d.DrawGeometry(Brushes.Orange,null,Geometry.Parse("M33,31 Q13,57 33,59 Q50,54 33,31 Z"));
             } else if(n<12) Sprinklers(d,n);
             else if(n==12) {
-                Pipe(d,"M4,29 L156,61",5);
-                Pipe(d,"M5,46 L155,78",3);
-                Pipe(d,"M32,35 L22,49 M79,45 L69,60 M126,55 L116,70",2);
+                // One vertical bridge between perpendicular pipes at different elevations.
+                Pipe(d,"M10,40 L150,26",2.4);
+                Pipe(d,"M5,49 L155,79",5);
+                Pipe(d,"M80,33 V64",3);
+                foreach(int y in new[]{33,64})
+                    d.DrawEllipse(Brushes.Red,new Pen(Brushes.Maroon,1),new Point(80,y),3,2);
             } else Cabinets(d,n);
         }
         int w=n==22?64:160,h=n==22?64:96;

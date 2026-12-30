@@ -60,6 +60,19 @@ class Check {
    var b=(BitmapSource)render.Invoke(null,new object[]{i,j});
    int step=b.PixelWidth*4;
    var data=new byte[step*b.PixelHeight];b.CopyPixels(data,step,0);
+   if(i==3){
+    // Between the two pipes a horizontal scan must cross exactly one central riser.
+    for(int y=b.PixelHeight*46/96;y<=b.PixelHeight*51/96;y++){
+     int runs=0;
+     bool inside=false;
+     for(int x=0;x<b.PixelWidth;x++){
+      bool ink=data[y*step+x*4+3]>128;
+      if(ink&&!inside)runs++;
+      inside=ink;
+     }
+     if(runs!=1||data[y*step+b.PixelWidth/2*4+3]<128)throw new Exception("PCCC branch requires one riser");
+    }
+   }
    if(data.Count(c=>c!=0)<300||!set.Add(Convert.ToBase64String(SHA256.Create().ComputeHash(data))))throw new Exception("empty or duplicate diagram");
   }
   if(set.Count!=23)throw new Exception("PCCC count");
