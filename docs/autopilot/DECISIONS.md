@@ -456,3 +456,10 @@
 - Chọn: Chỉ quét việc dở, giữ worktree và kiểm chính sách bằng test
 - Lý do (tiêu chí chất lượng cuối): Giữ môi trường thử và nhánh của phiên khác, tránh thay đổi ngoài dự kiến khi mở phiên. Kiểm lại cấu hình sau mỗi lần nâng.
 - Đường lùi: Rà các worktree rồi đổi cấu hình và test trong PR riêng.
+
+### D-070 · 2026-12-30T23:17:03+00:00 · Bridge riêng X-MEP Revit?
+
+- Phương án: (1) Endpoint riêng trong XMEP.Pro.Single, định tuyến xmep: tường minh · (2) Gắn vào Dhcb-Tools
+- Chọn: Endpoint riêng trong XMEP.Pro.Single, định tuyến xmep: tường minh
+- Lý do (tiêu chí chất lượng cuối): Không cần Dhcb, giữ lệnh cũ độc lập, chỉ mở khi bật
+- Đường lùi: Tắt endpoint và bỏ định tuyến xmep: của Revit

@@ -206,6 +206,29 @@ class OverMcpTest(unittest.IsolatedAsyncioTestCase):
             ],
         )
 
+    async def test_xmep_revit_isolated_reader(self) -> None:
+        catalog = await self._call("cad_catalog", {"app": "revit", "search": "xmep:"})
+        self.assertIn("xmep:status", _text(catalog))
+        self.assertIn("xmep:supports", _text(catalog))
+        base = {"app": "revit", "query": "xmep:status", "limit": 1}
+        doc = "a" * 32
+        with mock.patch("xmcp.xmep_revit.client") as factory:
+            for invalid in (
+                {"query": "xmep:routes"},
+                {"query": "xmep:execute"},
+                {"params": {"handles": ["1"]}},
+                {"document_id": doc},
+                {"query": "xmep:selection", "document_id": "wrong"},
+            ):
+                self.assertTrue((await self._call("cad_query", {**base, **invalid})).is_error)
+            factory.assert_not_called()
+            factory.return_value.query.return_value = {"documentId": doc}
+            self.assertIn(doc, _text(await self._call("cad_query", base)))
+            for name in ("selection", "routes", "supports"):
+                args = {**base, "query": "xmep:" + name, "document_id": doc}
+                self.assertFalse((await self._call("cad_query", args)).is_error)
+                factory.return_value.query.assert_called_with(name, params={"limit": 1}, document_id=doc)
+
     async def test_status_catalog_query(self) -> None:
         self.assertIn("autocad: đang chạy", _text(await self._call("cad_status", {"app": "autocad"})))
         self.assertIn(
