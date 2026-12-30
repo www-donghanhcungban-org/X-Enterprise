@@ -85,6 +85,7 @@ public static class Output {
    }
    int i=0;
    foreach(var r in rows){
+    progress.Delivery.Check();
     string key=(++i).ToString("D3");
     progress.Stage("Xuất DWG   ·   "+i+"/"+ordered.Length,r.Sheet.SheetNumber);
 
@@ -239,7 +240,8 @@ public static class Output {
      progress.Reused=true;
      progress.ReuseChecked();
      progress.Stage("Chuyển bộ đã kiểm tra",target);
-     if(!j.Prepare){Distribution.Deliver(stage,target,jobs.Keys);VerifiedSet.VerifyCopies(target);}
+     if(!j.Prepare)Distribution.Deliver(stage,target,jobs.Keys,progress.Delivery,()=>VerifiedSet.VerifyCopies(target));
+     else progress.Delivery.Commit();
      log("TIME "+elapsed.Elapsed.TotalMilliseconds.ToString("F0")+" ms "+(elapsed.Elapsed.TotalSeconds<=20?"<=20s":">20s"));
      log((j.Prepare?"PREPARED ":"PUBLISHED ")+target+" "+elapsed.Elapsed);progress.Success();
      if(j.Prepare)return "Đã chuẩn bị sẵn · không thay đổi. Chưa xuất tệp."+notes;
@@ -248,6 +250,7 @@ public static class Output {
     }
    }
    if(j.Update&&j.Changes==null){
+    progress.Delivery.Check();
     log("STAMP START");
     progress.Stage("Ghi ngày và Rev vào khung tên",j.Date+"   ·   "+j.Caption);
     Stamp.Apply(d,j,log);written=true;log("COMMIT OK");Stamp.Verify(j);TraceFrames(j,"VERIFIED",log);
@@ -255,7 +258,7 @@ public static class Output {
    }
    if(j.Update&&j.Changes!=null){Stamp.Verify(j);TraceFrames(j,"VERIFIED_UNCHANGED",log);log("STAMP UNCHANGED "+j.Items.Count+"/"+j.Items.Count);progress.Step();}
    string note=written?"Đã ghi và đọc lại "+j.Items.Count+" Sheet. Chưa lưu hoặc đồng bộ.":"Không sửa dự án.";
-   if(!export){progress.Success();return note+"\n"+logfile;}
+   if(!export){progress.Delivery.Commit();progress.Success();return note+"\n"+logfile;}
    var failures=new List<string>();int count=0;
    Task active=null;string activeName=null;
    int dwgIndex=0;
@@ -274,6 +277,7 @@ public static class Output {
     // Group the two formats together so the separate CAD process can overlap PDF generation.
     foreach(var pair in jobs.OrderBy(p=>p.Key.EndsWith(".dwg")?0:1).GroupBy(p=>p.Value[0].Group).SelectMany(g=>g)){
      if(failures.Count>0)break;
+     progress.Delivery.Check();
      bool isPdf=pair.Key.EndsWith(".pdf",StringComparison.OrdinalIgnoreCase);
      if(!isPdf)Finish();
      string name=pair.Key;
@@ -301,11 +305,13 @@ public static class Output {
         active=merge.ContinueWith(task=>{task.GetAwaiter().GetResult();Done();},TaskScheduler.Default);
        }else {merge.GetAwaiter().GetResult();Done();}
       }
-     }catch(Exception ex){Fail(name,ex);}
+     }catch(OperationCanceledException){throw;}
+     catch(Exception ex){Fail(name,ex);}
     }
    }finally{Finish();}
    }
    if(failures.Count>0)return "Chưa phát hành · "+failures.Count+"/"+jobs.Count+" tệp lỗi.\n"+string.Join("\n",failures.Take(6))+"\n"+note+"\nTệp đã tạo và nhật ký nằm tại "+tmp;
+   progress.Delivery.Check();
    pack.Complete(progress);
    foreach(var item in jobs.Keys.Where(x=>x.EndsWith(".dwg",StringComparison.OrdinalIgnoreCase))){
     var output=Path.Combine(stage,item);
@@ -320,9 +326,12 @@ public static class Output {
     note+="\nMẫu PDF chưa bảo đảm in đúng tỷ lệ. Xem cảnh báo trước khi phát hành.";
    }
    progress.Step();progress.Stage(j.Prepare?"Kiểm tra bộ đã chuẩn bị":j.Preview?"Hoàn tất bản xem thử":"Chuyển tệp vào thư mục xuất",target);
-   if(!j.Preview&&!j.Prepare)Distribution.Deliver(stage,target,jobs.Keys);
-   progress.Stage("Đối chiếu tệp phát hành",jobs.Count+" tệp bản vẽ");
-   Distribution.VerifyDelivery(stage,target,jobs.Keys);
+   if(!j.Preview&&!j.Prepare)Distribution.Deliver(stage,target,jobs.Keys,progress.Delivery);
+   else{
+    progress.Stage("Đối chiếu tệp phát hành",jobs.Count+" tệp bản vẽ");
+    Distribution.VerifyDelivery(stage,target,jobs.Keys);
+    progress.Delivery.Commit();
+   }
    if(!j.Preview)VerifiedSet.Remember(d,j,stage,jobs.Keys,reports.Length>0,j.PDF&&File.Exists(Path.Combine(tmp,"TyLe.txt")),log);
    if(j.Prepare)Require(VerifiedSet.Matches(d,j,jobs.Keys),"Bộ này chưa đủ điều kiện chuẩn bị. Kiểm tra nhật ký.");
    log("TIME "+elapsed.Elapsed.TotalMilliseconds.ToString("F0")+" ms "+(elapsed.Elapsed.TotalSeconds<=20?"<=20s":">20s"));

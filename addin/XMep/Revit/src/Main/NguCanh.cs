@@ -111,7 +111,7 @@ namespace XMEP.Revit.Khung
         double _tiLeCuoi = -1;
 
         /// <summary>Bộ thử: nhận MỌI lần báo tiến độ (viec, xong, tong, tỉ lệ cả lệnh, sắp chặn) kể cả khi chạy không giao diện.</summary>
-        internal static Action<string, int, int, double, bool> TheoDoiThu;
+        internal static Action<string, int, int, double, bool> TheoDoiThu { get; set; }
 
         /// <summary>
         /// Lệnh khai TỔNG số phần tử sẽ qua các bước lưu (vd ống + phụ kiện) — vòng tiến trình tính chung cả lệnh, không về 0 giữa chặng.

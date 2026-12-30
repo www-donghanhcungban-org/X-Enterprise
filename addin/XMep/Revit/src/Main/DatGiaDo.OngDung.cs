@@ -288,8 +288,14 @@ namespace XMEP.Revit.Lenh
             if (cots.Count > 0)
             {
                 double rMax = cots.Max(c => Math.Max(c.RongKhungMm, c.SauKhungMm) / 2 + VongDoMm) * MM + 1;
-                var mn = new XYZ(cots.Min(c => c.Doan.Min(d => Math.Min(d.A.X, d.B.X))) - rMax, cots.Min(c => c.Doan.Min(d => Math.Min(d.A.Y, d.B.Y))) - rMax, cots.Min(c => c.Z0) - 1);
-                var mx = new XYZ(cots.Max(c => c.Doan.Max(d => Math.Max(d.A.X, d.B.X))) + rMax, cots.Max(c => c.Doan.Max(d => Math.Max(d.A.Y, d.B.Y))) + rMax, cots.Max(c => c.Z1) + 1);
+                var mn = new XYZ(
+                    cots.Min((CotDung c) => c.Doan.Min((TrucDoan d) => Math.Min(d.A.X, d.B.X))) - rMax,
+                    cots.Min((CotDung c) => c.Doan.Min((TrucDoan d) => Math.Min(d.A.Y, d.B.Y))) - rMax,
+                    cots.Min(c => c.Z0) - 1);
+                var mx = new XYZ(
+                    cots.Max((CotDung c) => c.Doan.Max((TrucDoan d) => Math.Max(d.A.X, d.B.X))) + rMax,
+                    cots.Max((CotDung c) => c.Doan.Max((TrucDoan d) => Math.Max(d.A.Y, d.B.Y))) + rMax,
+                    cots.Max(c => c.Z1) + 1);
                 kho = KhoKetCau.Dung(doc, mn, mx, chiSan: true);
                 nc.DoGio.Ghi("sàn (ống đứng)", kho.SoPhanTu);
                 if (kho.CanhBao.Count > 0) bc.CanKiem("Dò sàn ống đứng", string.Join("; ", kho.CanhBao.Take(5)) + (kho.CanhBao.Count > 5 ? "; …" : ""));

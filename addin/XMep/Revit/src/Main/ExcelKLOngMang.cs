@@ -71,6 +71,7 @@ namespace XMEP.Revit.Lenh
 
         internal static void Ghi(string path, List<DongOngMang> chiTiet, List<DongOngMang> tongHop, Action<int,string> bao)
         {
+            ExcelAnToan.YeuCauXlsx(path);
             var phieu = tongHop.GroupBy(r=>r.HeDat??"Đặt hàng").ToDictionary(g=>g.Key,g=>g.ToList());
             if(phieu.Count==0)phieu.Add("Đặt hàng",new List<DongOngMang>());
             var ten = phieu.Keys.OrderBy(ThuTuHe).ThenBy(n=>n).Concat(new[]{"Theo vị trí","Cần kiểm"}).ToArray();
@@ -79,10 +80,11 @@ namespace XMEP.Revit.Lenh
                 throw new InvalidOperationException("Bảng vượt giới hạn dòng của Excel.");
             string thuMuc = Path.GetDirectoryName(Path.GetFullPath(path));
             string temp = Path.Combine(thuMuc,".X-MEP-"+Guid.NewGuid().ToString("N")+".xlsx");
+            var stream = new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None);
             try
             {
-                using (var f = new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-                using (var zip = new ZipArchive(f,ZipArchiveMode.Create))
+                using (stream)
+                using (var zip = new ZipArchive(stream,ZipArchiveMode.Create))
                 {
                     GhiCauTruc(zip, ten);
                     int xong = 0, total = tongHop.Count+chiTiet.Count+canKiem.Count+ten.Length;
@@ -104,8 +106,7 @@ namespace XMEP.Revit.Lenh
                     }
                 }
                 bao(95,"Đang lưu tệp Excel…");
-                if (File.Exists(path)) File.Replace(temp,path,null);
-                else File.Move(temp,path);
+                ExcelAnToan.LuuMoi(temp, path);
             }
             finally
             {
@@ -198,7 +199,7 @@ namespace XMEP.Revit.Lenh
             }
         }
 
-        internal static void GhiBangDangXem(string tep, string sheet, string[] tieuDe, double[] rong,
+        internal static void GhiBangDangXem(Stream output, string sheet, string[] tieuDe, double[] rong,
             IReadOnlyList<(object[] GiaTri, int MauDong)> dong)
         {
             if (tieuDe.Length == 0 || tieuDe.Length > 26 || dong.Count > 1048574)
@@ -220,8 +221,7 @@ namespace XMEP.Revit.Lenh
                 }
             }).ToArray();
             var cotCuoi = (char)('A' + tieuDe.Length - 1);
-            using (var f = new FileStream(tep, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            using (var zip = new ZipArchive(f, ZipArchiveMode.Create))
+            using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
             {
                 GhiCauTruc(zip, new[] { sheet }, "$A$1:$" + cotCuoi + "$" + So(dong.Count + 2));
                 using (var x = Mo(zip, "xl/worksheets/sheet1.xml"))

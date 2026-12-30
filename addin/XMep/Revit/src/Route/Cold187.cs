@@ -9,9 +9,7 @@ using W=System.Windows.Controls;
 using System.Windows.Media.Imaging;
 namespace XMEP.BoLenh{
 internal class Cold{
- internal static double[] defaults={27,150,200,150,200,1};
-
- internal static string savedType="uPVC / Tee Reducing Sanitary",savedSystem="MVAC 17_Drain Pipe";
+ static TrapSettings settings = TrapSettings.Default;
 internal static Connector Free(Pipe p,XYZ point){
  var ends=Drain.Ends(p).Where(k=>!k.IsConnected).ToArray();
  if(ends.Length==0)throw new Exception("Ống đã nối cả hai đầu. Chọn ống còn đầu trống.");
@@ -33,7 +31,7 @@ internal static void Place(Document doc,Drain service,int id,Element first,XYZ a
  if(waiting==null||waiting.Id==el.Id)throw new Exception("Chọn máy và ống chờ hoặc hai ống khác nhau.");
  if(!Drain.Eligible(waiting))throw new Exception("Chọn ống chờ thoát nước ngang thuộc hệ Sanitary.");
  var target=Free(waiting,wpt).Origin;
- var sizes=(double[])defaults.Clone();sizes[0]=Drain.D(waiting)*304.8;
+ var sizes=settings.Sizes();sizes[0]=Drain.D(waiting)*304.8;
   if(id==40)sizes[4]=150;
  if(id==41||id==42){sizes[2]=drop;RevitCompat.EnsureCap(doc,el as Pipe??waiting,sizes[0]);}
  var axis=Free(waiting,wpt).CoordinateSystem.BasisZ;
@@ -62,13 +60,22 @@ internal static void Place(Document doc,Drain service,int id,Element first,XYZ a
  public bool AllowElement(Element e)=>e is Pipe||machines&&e is FamilyInstance&&e.Category?.Id.Number64()==(long)BuiltInCategory.OST_MechanicalEquipment;
  public bool AllowReference(Reference r,XYZ p)=>false;}
  internal static void Run(Autodesk.Revit.UI.UIApplication app,int id,Action<string> notice){
+ if(id==44){
+  var dialog=new TrapSettingsWindow(settings);
+  new System.Windows.Interop.WindowInteropHelper(dialog).Owner=app.MainWindowHandle;
+  if(dialog.ShowDialog()==true){
+   settings=dialog.Result;
+   notice($"Đã áp dụng cho các bẫy tiếp theo trong phiên này. A = {settings.Inlet} mm, C = {settings.Bridge} mm.");
+  }
+  return;
+ }
  var ui=app.ActiveUIDocument;var doc=ui.Document;var service=new Drain(doc);
  var filter=new Filter{machines=id>=40&&id<=42};
  Func<string,Reference> pick=s=>ui.Selection.PickObject(Autodesk.Revit.UI.Selection.ObjectType.Element,filter,s+" · Esc để dừng");
- if(id==44)return; if(id==43){while(true){var branch=pick("① Chọn đầu nhánh theo chiều thoát");var main=pick("② Chọn ống chờ nhận nước");service.JoinEnds((Pipe)doc.GetElement(main),main.GlobalPoint,(Pipe)doc.GetElement(branch),branch.GlobalPoint);notice("Đã căn tim và nối. Chọn tiếp hoặc Esc.");}}
+ if(id==43){while(true){var branch=pick("① Chọn đầu nhánh theo chiều thoát");var main=pick("② Chọn ống chờ nhận nước");service.JoinEnds((Pipe)doc.GetElement(main),main.GlobalPoint,(Pipe)doc.GetElement(branch),branch.GlobalPoint);notice("Đã căn tim và nối. Chọn tiếp hoặc Esc.");}}
  while(true){
  try{
- if(id==39){var vent=pick("Chọn vị trí đặt thông hơi trên ống");service.Condense(id,(Pipe)doc.GetElement(vent),vent.GlobalPoint,defaults);notice(service.custom>0?"Thông hơi có phụ kiện tùy chỉnh. Kiểm tra kích thước.":"Đã tạo thông hơi. Chọn tiếp hoặc Esc.");continue;}
+ if(id==39){var vent=pick("Chọn vị trí đặt thông hơi trên ống");service.Condense(id,(Pipe)doc.GetElement(vent),vent.GlobalPoint,TrapSettings.Default.Sizes());notice(service.custom>0?"Thông hơi có phụ kiện tùy chỉnh. Kiểm tra kích thước.":"Đã tạo thông hơi. Chọn tiếp hoặc Esc.");continue;}
 
  var hit=pick("① Chọn máy hoặc đầu ống từ máy");var el=doc.GetElement(hit);
  var other=pick(el is Pipe?"Chọn máy hoặc ống thứ hai để nối":"② Chọn ống chờ nhận nước");

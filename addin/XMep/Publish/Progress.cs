@@ -22,6 +22,7 @@ namespace XMEP.Issue {
   double lastLevel,lastPhase;
   volatile bool ended;
   internal bool Published,Reused;
+  internal readonly DeliveryControl Delivery=new DeliveryControl();
   volatile bool ready,retire;
   IntPtr host;
   int obscured,restored,shown;
@@ -186,8 +187,13 @@ namespace XMEP.Issue {
     summary=state.sheets+" Sheet"+(state.files>0?"   ·   "+state.files+" tệp":"");
     more.Text="Chi tiết";ok.Text="OK";more.Font=ok.Font=caption;
     more.Bounds=Box(325,205,100,34);ok.Bounds=Box(435,205,109,34);
-    more.Visible=ok.Visible=false;
-    ok.Click+=(o,e)=>{if(final&&complete){ack=true;Close();}};
+    more.Visible=false;
+    ok.Visible=!final&&state.files>0;
+    if(!final){ok.Text="Hủy xuất";CancelButton=ok;}
+    ok.Click+=(o,e)=>{
+     if(final&&complete){ack=true;Close();}
+     else if(!final)RequestCancel();
+    };
     note.Multiline=true;note.ReadOnly=true;note.BackColor=Color.FromArgb(21,42,62);note.ForeColor=Txt;
     note.ScrollBars=ScrollBars.Vertical;note.BorderStyle=BorderStyle.None;note.Visible=false;note.Bounds=Box(24,257,520,133);
     Controls.AddRange(new Control[]{more,ok,note});
@@ -205,7 +211,12 @@ namespace XMEP.Issue {
      if(final){state.retire=true;AcceptButton=ok;if(animate)refresh.Start();}
      else{state.ready=true;refresh.Start();}
     };
-    FormClosing+=(o,e)=>{if(e.CloseReason==CloseReason.UserClosing&&(final?!ack:!state.retire))e.Cancel=true;};
+    FormClosing+=(o,e)=>{
+     if(e.CloseReason==CloseReason.UserClosing&&(final?!ack:!state.retire)){
+      e.Cancel=true;
+      if(!final&&state.files>0)RequestCancel();
+     }
+    };
     LocationChanged+=(o,e)=>{if(!final)lock(state.gate)state.lastPlace=Location;};
     Render();
    }
@@ -221,6 +232,10 @@ namespace XMEP.Issue {
     if(disposing){refresh.Stop();refresh.Dispose();help.Dispose();art?.Dispose();}
     base.Dispose(disposing);
     if(disposing){heading.Dispose();big.Dispose();num.Dispose();caption.Dispose();mini.Dispose();}
+   }
+   void RequestCancel(){
+    ok.Enabled=false;
+    ok.Text=state.Delivery.Cancel()?"Đang hủy":"Đã chốt";
    }
    void Render(){
     if(!final){
@@ -305,7 +320,7 @@ namespace XMEP.Issue {
     using(var pen=new Pen(Dim,1.35f){LineJoin=LineJoin.Round,EndCap=LineCap.Round}){
      g.DrawEllipse(pen,25,215,14,14);g.DrawLines(pen,new Point[]{new Point(32,218),new Point(32,222),new Point(35,224)});
     }
-    if(!final)for(int i=0;i<3;i++){
+    if(!final&&!ok.Visible)for(int i=0;i<3;i++){
      float v=animate?Wave(sec/1.45-i*.147):1;
      using(var brush=new SolidBrush(Ink.Mix(Color.FromArgb(38,83,97),Ice,v)))g.FillEllipse(brush,512+i*13,220-v*3,6,6);
     }
