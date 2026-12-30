@@ -15,7 +15,15 @@ namespace XMEP.Revit.Lenh
             if (!ChoPhepTuMo(path)) throw new ArgumentException("Hãy lưu bảng Excel với đuôi .xlsx.");
         }
 
-        // Thử đổi tên trực tiếp để hai lượt xuất cùng lúc không thể ghi đè lẫn nhau.
+        // Tuần tự hóa bước công bố trong cùng tiến trình. Không giữ khóa khi tạo workbook.
+        private static readonly object KhoaCongBo = new object();
+
+        private static void CongBo(string temp, string dest)
+        {
+            // Vẫn dùng Move không ghi đè để bảo vệ đích do tiến trình khác tạo.
+            lock (KhoaCongBo) File.Move(temp, dest);
+        }
+
         internal static string LuuKhongTrung(string temp, string path)
         {
             var name = Path.GetFileNameWithoutExtension(path);
@@ -26,7 +34,7 @@ namespace XMEP.Revit.Lenh
                 var dest = i == 1 ? path : Path.Combine(dir, name + " (" + i + ")" + ext);
                 try
                 {
-                    File.Move(temp, dest);
+                    CongBo(temp, dest);
                     return dest;
                 }
                 catch (IOException) when (File.Exists(temp) && File.Exists(dest)) { }
@@ -35,7 +43,7 @@ namespace XMEP.Revit.Lenh
 
         internal static void LuuMoi(string temp, string path)
         {
-            try { File.Move(temp, path); }
+            try { CongBo(temp, path); }
             catch (IOException ex) when (File.Exists(path))
             {
                 throw new IOException("Đã có báo cáo cùng tên. Hãy chọn tên tệp khác.", ex);
