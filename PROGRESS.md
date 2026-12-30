@@ -2,6 +2,8 @@
 
 ## Đang làm
 
+- T-128 · Sau #208, đã [kiểm gói thử, xuất Excel hai lần và cài cô lập](docs/bang-chung/x-mep/README.md). Còn thử đăng ký thật trên máy thử, RVT và Publish, M5–M6 toàn luồng, nâng cấp và quay lui theo cặp phiên bản.
+
 - 30/12/2026 · #206 (`36e43dc`) nối [kế hoạch X-MEP](docs/plans/x-mep.md), #207 (`e75c041`) nâng khung 3.52.0 và giữ worktree theo D-069. [Kiểm tổng Excel và dựng thử Revit 2024](docs/bang-chung/x-mep/README.md). T-128 còn thử trên RVT, bàn giao, nâng cấp và quay lui.
 
 - 30/12/2026 · D-065 · [T-129 và T-130](docs/autopilot/PLAN-harden-mep.md) bảo toàn tệp Excel và kiểm lại quyền trước khi trả dữ liệu MCP. [Kết quả Windows](docs/bang-chung/x-mep/README.md#kiểm-tra-d-065). Giữ mở T-128 và vòng ký 0.7.0.

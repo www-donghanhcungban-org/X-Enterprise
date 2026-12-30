@@ -273,6 +273,24 @@ def main() -> None:
     finish_assets(OUT, version)
 
 
+def check_revit_families(revit: Path) -> None:
+    resources = ROOT / "addin/XMep/Revit/resources"
+    expected = {
+        Path("XMEP") / p.relative_to(resources): p for p in resources.rglob("*.rfa", case_sensitive=False)
+    }
+    if len(expected) != 25:
+        raise ValueError("Nguồn Revit phải có đủ 25 family")
+    for name, source in expected.items():
+        target = revit / name
+        if not target.is_file():
+            raise FileNotFoundError(f"Thiếu family Revit: {name}")
+        if not source.stat().st_size or target.read_bytes() != source.read_bytes():
+            raise ValueError(f"Family Revit không khớp nguồn: {name}")
+    for path in revit.rglob("*.rfa", case_sensitive=False):
+        if path.relative_to(revit) not in expected:
+            raise ValueError(f"Family ngoài danh mục: {path.relative_to(revit)}")
+
+
 def compiler_args(version: str, stage: Path, iss: Path, *, require_revit: bool = False) -> list[str]:
     setup, _, _ = asset_names(version)
     options = []
@@ -290,6 +308,7 @@ def compiler_args(version: str, stage: Path, iss: Path, *, require_revit: bool =
         for name in required:
             if not (revit / name).is_file() or not (revit / name).stat().st_size:
                 raise FileNotFoundError(f"Gói Revit chưa đủ thành phần: {name}")
+        check_revit_families(revit)
         options.append("/DWithRevit")
     return [*options, f"/DAppVersion={version}", f"/DStage={stage}", f"/DSetupBase={Path(setup).stem}", str(iss)]
 

@@ -1,5 +1,21 @@
 # X-MEP · Đối chiếu trước nghiệm thu
 
+## T-128 · Cài cô lập và xuất hai lần trên AutoCAD 2026
+
+Windows, 30/12/2026. Nền `eb150a2` cộng thay đổi kiểm family trong `scripts/build-installer.py` ở PR này. Dùng bản thử nội bộ 0.7.0. T-128 còn mở.
+
+1. Chạy `.venv/Scripts/python.exe scripts/build-installer.py --preview --revit` với thư mục đầu ra mới. Nếu còn EXE tương thích khác nội dung, bộ dựng dừng. Giữ riêng thư mục cũ trước khi dựng lại. Kiểm 2 manifest, 8 DLL, script CAD, thông báo bản quyền và 25 family theo đường dẫn và nội dung nguồn. Trước sửa, bỏ một family vẫn tạo được tham số biên dịch. Sau sửa, gói thiếu, sai một byte hoặc thừa RFA đều bị từ chối. Chạy `.venv/Scripts/python.exe -m unittest tests.test_xmep tests.test_release` đạt 25/25.
+2. Tạo DWG mẫu từ bản sao acadiso.dwt có một LINE trên layer 0, từ (0,0) tới (1000,0) mm. Lấy mã băm sau khi lưu. Trong AutoCAD Core Console 2026, dùng NETLOAD nạp DLL ở bảng dưới. Chạy XE_XUATKL hai lần, mỗi lần Enter chọn tất cả, thoát bỏ thay đổi. Hai tệp cùng giây 23:50:38, tệp sau thêm `_2`. Cả hai có Block, ChieuDai, DienTich, Dim và Chu. Trình đọc `tools/xmep.py` với hai đơn vị mm trả đúng một dòng 1 m tại dòng 2 của ChieuDai. DWG giữ nguyên.
+3. Đối chiếu hai EXE với nhau và với tệp SHA-256 đi kèm. Cả 6 tệp trong ZIP trùng từng byte với bundle trong stage. Trong thư mục thử riêng, đặt DWG và hai XLSX trong thư mục con data. Chạy X-Enterprise-Setup rồi XMCP-Setup cùng bản với `/SKIPSYSTEM=1 /SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=<thư mục thử>`. Cả hai trả 0. Sau mỗi lượt, ba tệp mẫu giữ nguyên, desktop, launcher, Python và chay_hub.pyw khớp stage. Chế độ này bỏ qua đăng ký add-in.
+
+| Tệp thử | SHA-256 |
+|---|---|
+| Hai EXE 0.7.0 | `a5ce0ed1aded4c0bacad41525da8b8cb685152604b9b5d8560c4bde1776aaa26` |
+| X-Enterprise-Bridge-0.7.0.zip | `a65bcdd182648b45c29d874ef22735b51c5b93b3c1833838378ed8e5a35c7f44` |
+| XEnterprise.Mep.AutoCAD.dll | `fbab8f340f3bf6232a13bfce960ab6ef0a7e99a670e1798fc465843b5a071b3f` |
+| DWG | `f9345bf5b87b2e85d08c20411637fad2375c30ae9e7cc6224c4ff4f4b5bb83a5` |
+| Mỗi XLSX | `32fa137750b69592fc98241f812bde03cd4b2726b3225ee1bf868279451572d6` |
+
 ## T-125 · Tổng số đo Excel
 
 Trên `36e43dc`, trình đọc nhận hai báo cáo sai. Một dòng 1 m ghi tổng 1,001 m và một bảng chỉ có góc 30° ghi tổng DIM thẳng 0,0004 m. Sau sửa, cả hai bị từ chối. Tổng đúng lần lượt là 1 m và 0 m. Hai dòng 0,333 m được phép có tổng 0,667 m do làm tròn độc lập, nhưng 0,668 m bị từ chối.
@@ -110,7 +126,7 @@ Các dòng này là kế hoạch. Chưa có bằng chứng phát hành cho các 
 
 ## Còn phải thử trên Windows
 
-1. Dựng ở thư mục thử riêng với AutoCAD 2026 và Revit 2024 bằng `.venv/Scripts/python.exe scripts/build-installer.py --preview --revit`. Xác minh quyền phân phối tài nguyên trước khi đưa gói ra ngoài. Kiểm sự hiện diện của hai manifest, sáu DLL nghiệp vụ, DLL Publish, DLL Layout, script CAD, 25 family và thông báo MIT. Thiếu API thì giữ nguyên gói trước.
+1. Lặp lại bước dựng và cài cô lập trên từng phiên bản đích. Xác minh quyền phân phối tài nguyên trước khi đưa gói ra ngoài. Thiếu API thì giữ nguyên gói trước.
 2. Kiểm cả chế độ cài cô lập và cài trên máy thử. `/SKIPSYSTEM=1` bỏ qua đăng ký add-in. Thử Ribbon, bàn phím và DPI trên ứng dụng thật. Dùng bản sao RVT để thử dựng tuyến, giá đỡ, thay đổi và Undo. Kiểm các tham số dùng chung của family cũ và chạy lại để phát hiện đặt trùng.
 3. Xuất từ ít nhất hai sheet có Rev khác nhau, kiểm đúng thứ tự, tên, số trang và giá trị trong khung. Thử tên DWG trùng, đường dẫn bị từ chối, hủy và hai tiến trình. So SHA-256 nguồn và kết quả cũ. Xem trước phải giữ nguyên mô hình.
 4. Thử M5–M6, nâng cấp và quay lui trên hồ sơ giả. Khi cần khôi phục, đóng Autodesk, phục hồi bundle cũ, gỡ đúng hai manifest X-MEP của lần thử và khôi phục cấu hình đã sao lưu. Không xóa thư mục Addins dùng chung. Ghi commit, mã băm, môi trường, lệnh và kết quả thực tế cho T-128.
