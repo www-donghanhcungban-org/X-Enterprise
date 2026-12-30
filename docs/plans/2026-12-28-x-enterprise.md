@@ -40,6 +40,8 @@ Ngày lập kế hoạch, GitHub đang công bố 0.5.0. [GO 0.6.0](../ops/GO-NO
 
 ## 3. Lộ trình bàn giao
 
+Theo [kế hoạch chi tiết X-MEP](x-mep.md) để ghép kết quả AutoCAD, Revit, Excel và Publish vào từng mốc 0.8.0–0.12.0. T-128 tập hợp bằng chứng trước khi bàn giao.
+
 Ước lượng ban đầu cho một kỹ sư làm toàn thời gian, có người kiểm tra nghiệp vụ theo buổi và máy Windows có AutoCAD 2026 khi thử thật. Thời lượng tính từ lúc bắt đầu từng mốc, chưa có hạn hợp đồng. Các số phiên bản là mục tiêu. Mỗi mốc kế thừa kết quả mốc trước, có thể thử phần độc lập trên mẫu khi đường phát hành còn bị chặn.
 
 | Mốc | Thời lượng dự kiến | Kết quả phải trình diễn và cách nghiệm thu |

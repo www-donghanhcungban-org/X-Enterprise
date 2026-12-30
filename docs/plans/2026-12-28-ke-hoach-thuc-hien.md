@@ -6,6 +6,8 @@ Ngày 28/12/2026 · Mốc mã `1a59cb0` · [D-056 và D-057](../autopilot/DECISI
 
 ## 1. Điểm xuất phát và quyết định
 
+Khi chuyển từ mẫu đối soát sang ứng dụng thật, dùng [kế hoạch X-MEP theo phiên bản](x-mep.md) để theo dõi các lần thử và phục hồi.
+
 | Việc | Đã biết vào ngày lập kế hoạch | Hành động |
 |---|---|---|
 | Bản 0.6.0 | [Chủ dự án đã ký GO](../ops/GO-NO-GO-v0.6.0.md) cho nội dung cũ. Hai gói trên máy khớp SHA-256. Vòng phát hành đang bị chặn tại bước công bố. | Giữ hai gói, chữ ký và mốc quay lui 0.5.0. Người phụ trách phát hành xác minh trạng thái phân phối trước khi chọn số phiên bản tiếp theo. |
