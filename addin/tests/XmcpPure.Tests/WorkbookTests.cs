@@ -21,6 +21,9 @@ public sealed class WorkbookTests
             })).ToArray();
             var results = await Task.WhenAll(jobs);
             Assert.Equal(8, results.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Assert.Equal(9, folder.GetFiles("*.xlsx").Length);
+            for (int i = 0; i < results.Length; i++)
+                Assert.Equal("row " + (i + 1), File.ReadAllText(results[i]));
             Assert.Equal("original", File.ReadAllText(report));
             Assert.Empty(folder.GetFiles("*.tmp"));
         }

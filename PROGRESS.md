@@ -2,6 +2,8 @@
 
 ## Đang làm
 
+- 31/12/2026 · T-128 · #209 (`65dabd1`) kiểm đủ 25 family. [Revit 2024.3 xuất M000 và M001](docs/bang-chung/x-mep/README.md) đạt hai PDF A3 trên bản sao. Mẫu DWG mặc định bị chặn do Xref và Layer. Đã phục hồi hai manifest, RVT không đổi. Còn các ca ứng dụng và chuyển phiên bản.
+
 - T-128 · Sau #208, đã [kiểm gói thử, xuất Excel hai lần và cài cô lập](docs/bang-chung/x-mep/README.md). Còn thử đăng ký thật trên máy thử, RVT và Publish, M5–M6 toàn luồng, nâng cấp và quay lui theo cặp phiên bản.
 
 - 30/12/2026 · #206 (`36e43dc`) nối [kế hoạch X-MEP](docs/plans/x-mep.md), #207 (`e75c041`) nâng khung 3.52.0 và giữ worktree theo D-069. [Kiểm tổng Excel và dựng thử Revit 2024](docs/bang-chung/x-mep/README.md). T-128 còn thử trên RVT, bàn giao, nâng cấp và quay lui.
