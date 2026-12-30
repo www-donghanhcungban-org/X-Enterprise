@@ -149,6 +149,8 @@ def build(out: Path, api: Path, core: bool) -> None:
     module("Single", ("Main", "Level", "Dim", "Route"))
     fx = windows / "Microsoft.NET/Framework64/v4.0.30319"
     libraries = [p for p in refs if "AvalonDock" not in p.name]
+    # Windows.Data.Pdf exposes IDisposable through the .NET Framework facade.
+    libraries.append(fx / "System.Runtime.dll")
     libraries.append(fx / "System.Runtime.WindowsRuntime.dll")
     libraries.extend(
         windows / f"System32/WinMetadata/Windows.{n}.winmd"
