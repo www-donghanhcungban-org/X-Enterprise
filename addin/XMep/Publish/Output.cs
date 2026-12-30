@@ -10,6 +10,15 @@ using System.Runtime.InteropServices;
 using static XMEP.Issue.Rules;
 namespace XMEP.Issue {
 public static class Output {
+ internal const string DefaultDwg="ISO 13567 · Gộp View";
+ internal static DWGExportOptions DwgOptions(Document doc,string setup){
+  if(setup!=null)return DWGExportOptions.GetPredefinedOptions(doc,setup);
+  return new DWGExportOptions{MergedViews=true,LayerMapping="ISO13567"};
+ }
+ // Revit resolves built-in mappings at export. A saved setup must supply its own table.
+ internal static bool HasLayers(string setup,DWGExportOptions options,int count){
+  return setup==null?options.LayerMapping=="ISO13567":count>0;
+ }
  [StructLayout(LayoutKind.Sequential)]
  struct MemInfo {public uint length,load;public ulong total,free,commit,available,totalVirtual,freeVirtual,extended;}
  [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MemInfo data);
@@ -78,11 +87,11 @@ public static class Output {
   Task worker=null;
   if(stream)File.WriteAllText(Path.Combine(tmp,"Streaming.txt"),"R7");
   try{
-  using(var opt=j.DwgSetup==null?new DWGExportOptions():DWGExportOptions.GetPredefinedOptions(d,j.DwgSetup)){
+  using(var opt=DwgOptions(d,j.DwgSetup)){
    using(var table=opt.GetExportLayerTable()){
-   File.WriteAllText(Path.Combine(tmp,"Preset.txt"),(j.DwgSetup??"Revit default")+" | "+opt.PropOverrides+" | "+opt.LayerMapping+" | "+table.Count+" | "+opt.Colors+" | MergedViews="+opt.MergedViews);
+   File.WriteAllText(Path.Combine(tmp,"Preset.txt"),(j.DwgSetup??DefaultDwg)+" | "+opt.PropOverrides+" | "+opt.LayerMapping+" | "+table.Count+" | "+opt.Colors+" | MergedViews="+opt.MergedViews);
    Require(opt.MergedViews,"Mẫu tách Xref không dùng được cho DWG nhiều Layout.");
-   Require(table.Count>0,"Bảng Layer rỗng.");
+   Require(HasLayers(j.DwgSetup,opt,table.Count),"Bảng Layer rỗng.");
    }
    int i=0;
    foreach(var r in rows){
@@ -223,8 +232,8 @@ public static class Output {
      Require(File.Exists(DwgPack.Cad)&&File.Exists(DwgPack.Plugin),"Thiếu AutoCAD Core Console hoặc XEnterprise.Mep.Layout.");
      Require(DwgPack.Plugin.All(c=>c<128),"Thư mục bộ gộp DWG cần ký tự không dấu.");
      }
-     using(var opt=j.DwgSetup==null?new DWGExportOptions():DWGExportOptions.GetPredefinedOptions(d,j.DwgSetup))
-     using(var table=opt.GetExportLayerTable())Require(opt.MergedViews&&table.Count>0,"Mẫu DWG tách Xref hoặc thiếu Layer. Giữ nguyên thiết lập Revit.");
+     using(var opt=DwgOptions(d,j.DwgSetup))
+     using(var table=opt.GetExportLayerTable())Require(opt.MergedViews&&HasLayers(j.DwgSetup,opt,table.Count),"Mẫu DWG tách Xref hoặc thiếu Layer. Giữ nguyên thiết lập Revit.");
     }
     if(j.PDF&&j.PdfSetup!=null)Require(ExportPDFSettings.ListNames(d).Contains(j.PdfSetup),"Không tìm thấy mẫu PDF.");
     target=j.Preview?Path.Combine(tmp,"XEM_THU"):j.Prepare?Path.Combine(tmp,"KetQua"):outputFolder;
@@ -280,7 +289,7 @@ public static class Output {
    int dwgIndex=0;
    using var pack=new Pack76(tmp,log,j.Paper,j.BlackLines);
    log("PAPER "+j.Paper+(j.Paper==PrintSpec.Native?"":j.BlackLines?" BLACK":" COLOR"));
-   using(var native=j.DWG&&!j.MergeDwg?(j.DwgSetup==null?new DWGExportOptions():DWGExportOptions.GetPredefinedOptions(d,j.DwgSetup)):null){
+   using(var native=j.DWG&&!j.MergeDwg?DwgOptions(d,j.DwgSetup):null){
    void Fail(string name,Exception ex){
     log("FAIL "+name+" "+ex);failures.Add(Path.GetFileName(name)+" · "+ex.Message.Split('\r','\n')[0]);
    }

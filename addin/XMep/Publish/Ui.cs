@@ -86,7 +86,7 @@ partial class Window:Form {
   foreach(var x in DB.BaseExportOptions.GetPredefinedSetupNames(d))dwgSet.Items.Add(x);
   noPdf=pdfSet.Items.Count==0; noDwg=dwgSet.Items.Count==0;
   if(noPdf)pdfSet.Items.Add("Chưa có mẫu · mặc định Revit");
-  if(noDwg)dwgSet.Items.Add("Chưa có mẫu · mặc định Revit");
+  if(noDwg)dwgSet.Items.Add(Output.DefaultDwg);
   var active=DB.ExportPDFSettings.GetActivePredefinedSettings(d);
   pdfSet.SelectedIndex=active!=null&&pdfSet.Items.Contains(active.Name)?pdfSet.Items.IndexOf(active.Name):pdfSet.Items.Count==1?0:-1;
   dwgSet.SelectedIndex=dwgSet.Items.Count==1?0:-1;
