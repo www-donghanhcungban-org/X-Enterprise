@@ -139,7 +139,11 @@ def build(out: Path, api: Path, core: bool) -> None:
 
     module("Core")
     if core:
-        compile_cs("OrderTest.exe", [REV / "tests/OrderTest.cs"], common + [out / "XMEP.Pro.Core.dll"])
+        compile_cs(
+            "OrderTest.exe",
+            [REV / "tests/OrderTest.cs", REV / "tests/RulesTest.cs"],
+            common + [out / "XMEP.Pro.Core.dll"],
+        )
         version_file.unlink()
         run_tool(out / "OrderTest.exe", timeout=60)
         return
@@ -166,19 +170,28 @@ def build(out: Path, api: Path, core: bool) -> None:
     run_tool(dotnet, "build", PUB / "Layout.csproj", "-c", "Release", "-o", out)
     shutil.copytree(REV / "resources", out, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.template"))
     shutil.copy2(ROOT / "THIRD-PARTY.txt", out)
-    with tempfile.TemporaryDirectory() as temp:
-        verify = Path(temp) / "Verify.exe"
+    # Compile beside the staged add-in. Some Windows accounts cannot reopen a
+    # Python-created private directory from a child process.
+    with tempfile.NamedTemporaryFile(dir=out.parent, suffix=".exe", delete_on_close=False) as temp:
+        temp.close()
+        verify = Path(temp.name)
         run_tool(
             fx / "csc.exe",
             "/nologo",
             "/platform:x64",
             f"/out:{verify}",
             f"/r:{fx / 'System.Xaml.dll'}",
+            f"/r:{fx / 'System.IO.Compression.dll'}",
+            f"/r:{fx / 'System.ValueTuple.dll'}",
+            f"/r:{fx / 'System.Xml.Linq.dll'}",
+            f"/r:{fx / 'WPF/UIAutomationTypes.dll'}",
             *(
                 f"/r:{fx / 'WPF' / (n + '.dll')}"
                 for n in ("WindowsBase", "PresentationCore", "PresentationFramework")
             ),
             REV / "tests/Verify.cs",
+            REV / "tests/ExportTest.cs",
+            REV / "tests/WindowTest.cs",
         )
         run_tool(verify, out, api, timeout=90)
     for dll in ("XEnterprise.Mep.Layout.dll", *(item[0] for item in ENTRIES.values())):

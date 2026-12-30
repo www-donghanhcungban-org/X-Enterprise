@@ -5,6 +5,7 @@ using System.Linq;
 using System.Collections.Generic;
 class OrderTest {
  static int Main(){
+ RulesTest.Run();
  foreach(var big in new bool?[]{null,true,false}){
  var ns=new List<NutKL>();
  NutKL Node(int id,int width,LoaiNutKL kind=LoaiNutKL.Ong){

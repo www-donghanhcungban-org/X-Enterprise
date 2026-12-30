@@ -26,16 +26,15 @@ namespace XMEP.Revit.Lenh
         public string KiemTong;
         /// <summary>Chỗ đọc lại KHÔNG khớp (diễn giải / STT / ô công thức lỗi / luật tô vỡ / cột chưa ẩn / K4 ✖) — rỗng = khớp hết.</summary>
         public readonly List<string> Lech = new List<string>();
-        /// <summary>Thông báo thêm cho anh (chia sheet, tệp cũ vào Thùng rác…).</summary>
+        /// <summary>Thông báo thêm về chia sheet, sao lưu và tên tệp.</summary>
         public readonly List<string> GhiChu = new List<string>();
         public bool Dat => Lech.Count == 0;
     }
 
     /// <summary>
     /// XUẤT KL ra Excel ĐÚNG KHUÔN file KL tổng của anh (Excel ẩn qua COM, late-bound):
-    /// - CHÉP tệp mẫu sang TỆP TẠM cùng thư mục (không bao giờ ghi vào tệp mẫu / tệp đang mở); xong và đọc lại xong mới đổi sang tên đích — tệp
-    ///   đích cũ vào THÙNG RÁC (không xoá vĩnh viễn; ổ không có Thùng rác → giữ tệp cũ, bản mới lưu tên "(2)"); lỗi giữa chừng thì tệp đích cũ còn
-    ///   nguyên.
+    /// - Ghi trên bản sao. Xuất mới giữ tệp có trước và thêm hậu tố khi trùng tên.
+    ///   Thêm sheet theo yêu cầu chỉ thay workbook sau khi đối chiếu và tạo bản sao lưu.
     /// - Sheet khuôn = sheet tuyến SẠCH: A1 "KHU VỰC DỮ LIỆU GỐC", T3 "Kiểu lệch (macro ghi)", C5 công thức LET, MỌI luật tô một vùng, không #REF;
     ///   ưu tiên sheet ẩn sẵn cột B / O / R (sheet chuẩn), rồi sheet ngắn nhất. Soát 23/11: chọn theo "ít luật tô nhất" đã lấy nhầm sheet BOX
     ///   (luật tô vụn nhiều vùng, cột B/O/R hiện) → bản xuất hỏng luật tô, modXuat ra thừa 3 cột.
@@ -43,7 +42,7 @@ namespace XMEP.Revit.Lenh
     ///   tràn) → tiêu đề mục: C = Formula2 LET thay tên, A:S vàng chữ đỏ đậm → dòng cần kiểm tô hồng 13551615, lý do ở U; riêng G / C có F,G / C1
     ///   (công thức S ghép U vào GHI CHÚ IN RA) lý do để ở Note của ô U.
     /// - Quá 396 nhóm gộp một sheet (TỔNG DỰ ÁN chỉ cộng bảng gộp tới hàng 400) → chia nhiều sheet theo mục (<see cref="ChiaSheetKL"/>).
-    /// - Tính lại, chạy GonDongTongHop + DanDongSheet → ĐỌC LẠI cột C / A, ô neo, luật tô, cột ẩn, ô K4 tổng.
+    /// - Tính lại không chạy VBA, đọc lại cột C / A, ô neo, luật tô, cột ẩn, ô K4 tổng.
     /// </summary>
     internal static class XuatExcelKL
     {
@@ -115,22 +114,23 @@ namespace XMEP.Revit.Lenh
                 throw new InvalidOperationException("Chọn file .xlsm có sẵn để thêm sheet.");
             bao?.Invoke(5, "Chép tệp mẫu…");
             byte[] bamGoc = null;
-            // đọc CHUNG (tệp KL tổng có thể đang mở trong Excel của anh — chỉ đọc bản đã lưu, không khoá, không ghi)
-            using (var vao = new FileStream(tepMau, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            using (var ra = new FileStream(tam, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                if (themSheet)
-                {
-                    using (var sha = SHA256.Create()) bamGoc = sha.ComputeHash(vao);
-                    vao.Position = 0;
-                }
-                vao.CopyTo(ra);
-            }
-            File.SetAttributes(tam, FileAttributes.Normal);
             var kq = new KetQuaXuatKL { Tep = tepRa };
+            ExcelAnToan.TaoBanSao(tam, ra =>
+            {
+                using (var vao = new FileStream(tepMau, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (themSheet)
+                    {
+                        using (var sha = SHA256.Create()) bamGoc = sha.ComputeHash(vao);
+                        vao.Position = 0;
+                    }
+                    vao.CopyTo(ra);
+                }
+            }, XoaTam);
             bool xong = false;
             try
             {
+                File.SetAttributes(tam, FileAttributes.Normal);
                 GhiVaoTep(muc, tam, tenSheet, bao, kq, cotExcelAn, themSheet, vatTu, ghiChuTay, moiGhepTay);
                 bao?.Invoke(96, themSheet ? "Đang sao lưu và cập nhật workbook…" : "Đang chốt tệp Excel…");
                 if (themSheet)
@@ -139,7 +139,7 @@ namespace XMEP.Revit.Lenh
                         throw new InvalidOperationException("Kiểm tra sheet mới chưa khớp. " + string.Join(" | ", kq.Lech.Take(3)));
                     ThemSheetVaoTep(tam, tepRa, bamGoc, kq);
                 }
-                else ThayTep(tam, tepRa, kq);
+                else kq.Tep = ExcelAnToan.LuuKhongTrung(tam, tepRa);
                 xong = true;
             }
             finally
@@ -148,51 +148,6 @@ namespace XMEP.Revit.Lenh
             }
 
             return kq;
-        }
-
-        /// <summary>
-        /// Đổi tệp tạm <paramref name="tam"/> sang tên đích <paramref name="tepRa"/>: đích cũ vào Thùng rác. Ổ KHÔNG có Thùng rác (UNC, ổ mạng,
-        /// USB…) hoặc đích cũ đang mở / bị khoá → giữ nguyên tệp cũ, bản mới lưu tên "(2)" (soát 23/11 #21: ổ mạng thì Shell xoá VĨNH VIỄN — cờ
-        /// FOF_NOCONFIRMATION tự bấm Yes — mà vẫn báo "đã chuyển vào Thùng rác"). Không thêm FOF_WANTNUKEWARNING: lệnh xuất chạy luồng nền
-        /// (hwnd 0) — hộp hỏi xoá vĩnh viễn dễ nằm sau Revit làm lệnh treo.
-        /// </summary>
-        internal static void ThayTep(string tam, string tepRa, KetQuaXuatKL kq)
-        {
-            if (File.Exists(tepRa))
-            {
-                bool coRac = CoThungRac(tepRa);
-                if (coRac && VaoThungRac(tepRa)) kq.GhiChu.Add("tệp cũ cùng tên đã chuyển vào Thùng rác");
-                else
-                {
-                    var khac = TenKhongTrung(tepRa);
-                    File.Move(tam, khac);
-                    kq.Tep = khac;
-                    kq.GhiChu.Add((coRac ? "tệp cũ đang mở / bị khoá" : "ổ mạng / USB không có Thùng rác — giữ nguyên tệp cũ") + " — bản mới lưu thành " + Path.GetFileName(khac));
-                    return;
-                }
-            }
-            File.Move(tam, tepRa);
-            kq.Tep = tepRa;
-        }
-
-        /// <summary>
-        /// Tệp nằm trên ổ CHẮC có Thùng rác (ổ cố định cục bộ). Đường UNC (\\máy\…, \\localhost\C$, \\?\…), ổ mạng ánh xạ, USB rời, CD… → false:
-        /// SHFileOperation sẽ xoá vĩnh viễn thay vì đưa vào Thùng rác.
-        /// </summary>
-        internal static bool CoThungRac(string tep)
-        {
-            try
-            {
-                var day = Path.GetFullPath(tep);
-                if (day.StartsWith(@"\\", StringComparison.Ordinal)) return false;
-                var goc = Path.GetPathRoot(day);
-                return !string.IsNullOrEmpty(goc) && new DriveInfo(goc).DriveType == DriveType.Fixed;
-            }
-            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is UnauthorizedAccessException
-                                       || ex is System.Security.SecurityException)
-            {
-                return false;
-            }
         }
 
         static void ThemSheetVaoTep(string tam, string dich, byte[] bamGoc, KetQuaXuatKL kq)
@@ -215,12 +170,14 @@ namespace XMEP.Revit.Lenh
         internal static KetQuaXuatKL XuatBangDangXem(string tep, string sheet, string[] tieuDe, double[] rong,
             IReadOnlyList<(object[] GiaTri, int MauDong)> dong)
         {
+            ExcelAnToan.YeuCauXlsx(tep);
             var kq = new KetQuaXuatKL { SoDong = dong.Count(r => !ExcelKLOngMang.LaDauMuc(r.MauDong) && r.MauDong != 3 && r.MauDong != ExcelKLOngMang.MauDongTong) };
             kq.Sheets.Add(sheet);
             var tam = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(tep)), "~XMEP_" + Guid.NewGuid().ToString("N") + ".xlsx");
+            ExcelAnToan.TaoBanSao(tam,
+                stream => ExcelKLOngMang.GhiBangDangXem(stream, sheet, tieuDe, rong, dong), XoaTam);
             try
             {
-                ExcelKLOngMang.GhiBangDangXem(tam, sheet, tieuDe, rong, dong);
                 using (var zip = new System.IO.Compression.ZipArchive(File.OpenRead(tam), System.IO.Compression.ZipArchiveMode.Read))
                 {
                     var entry = zip.GetEntry("xl/worksheets/sheet1.xml") ?? throw new IOException("Tệp xuất thiếu bảng KL.");
@@ -234,15 +191,16 @@ namespace XMEP.Revit.Lenh
                             throw new IOException("Bảng Excel đọc lại không khớp số dòng hoặc thứ tự cột.");
                     }
                 }
-                kq.Tep = File.Exists(tep) ? TenKhongTrung(tep) : tep;
-                File.Move(tam, kq.Tep);
+                kq.Tep = ExcelAnToan.LuuKhongTrung(tam, tep);
                 return kq;
             }
-            finally { XoaTam(tam); }
+            finally { if (kq.Tep == null) XoaTam(tam); }
         }
 
         internal static void MoTepDaXuat(KetQuaXuatKL kq)
         {
+            // Tiến trình Excel mới không kế thừa AutomationSecurity của phiên ghi.
+            if (!ExcelAnToan.ChoPhepTuMo(kq.Tep)) return;
             if (!File.Exists(kq.ExcelExe))
             {
                 Process.Start(new ProcessStartInfo(Path.GetFullPath(kq.Tep)) { UseShellExecute = true });
@@ -271,11 +229,9 @@ namespace XMEP.Revit.Lenh
                 Dat(app, "DisplayAlerts", false);
                 Dat(app, "ScreenUpdating", false);
                 Dat(app, "EnableEvents", false);
-                Dat(app, "AutomationSecurity", 1);
                 var wbs = Lay(app, "Workbooks", rac);
-                wb = Goi(wbs, "Open", rac, tep, 0, false);
+                wb = ExcelAnToan.Mo(app, () => Goi(wbs, "Open", rac, tep, 0, false));
                 Dat(app, "Calculation", TinhTay);
-                string tenWb = (string)Get(wb, "Name");
 
                 // ---- sheet khuôn SẠCH + sheet giữ ----
                 bao?.Invoke(24, "Chọn sheet khuôn…");
@@ -399,12 +355,10 @@ namespace XMEP.Revit.Lenh
                 }
                 kq.SoDong = phan.Sum(p => p.Count(h => !h.LaTieuDe));
 
-                // ---- tính lại + macro tổng hợp ----
+                // ---- tính lại bằng Excel ----
                 bao?.Invoke(72, "Tính lại + tổng hợp…");
                 Dat(app, "Calculation", TinhTuDong);
                 Goi(app, "CalculateFull", null);
-                if (!themSheet && kq.SoDong > 0) ChayMacro(app, tenWb, "GonDongTongHop", null, kq);
-                if (kq.SoDong > 0) foreach (var ws in dsWs) ChayMacro(app, tenWb, "DanDongSheet", ws, kq);
                 if (!themSheet)
                 {
                     Dat(tong, "EnableCalculation", true);
@@ -549,7 +503,7 @@ namespace XMEP.Revit.Lenh
 
         static void ApCotHienThi(object ws, HashSet<string> an, bool tuyChon, List<object> rac)
         {
-            // Chỉ đổi cách hiện sau khi chạy macro và soát nguyên khuôn cột.
+            // Chỉ đổi cách hiện sau khi soát nguyên khuôn cột.
             if (!tuyChon) return;
             foreach (var c in CotHienThi)
             {
@@ -850,20 +804,6 @@ namespace XMEP.Revit.Lenh
                 kq.Lech.Add(ten + " dòng " + (5 + iTieuDe) + ": tiêu đề mục không tô vàng");
         }
 
-        static void ChayMacro(object app, string tenWb, string ten, object doiSo, KetQuaXuatKL kq)
-        {
-            string goi = "'" + tenWb.Replace("'", "''") + "'!" + ten;
-            try
-            {
-                if (doiSo == null) Goi(app, "Run", null, goi);
-                else Goi(app, "Run", null, goi, doiSo);
-            }
-            catch (Exception ex) when (ex is COMException || ex is TargetInvocationException)
-            {
-                kq.Lech.Add("Macro " + ten + " không chạy được: " + (ex.InnerException?.Message ?? ex.Message));
-            }
-        }
-
         /// <summary>Sheet tuyến đúng khuôn: A1 "KHU VỰC DỮ LIỆU GỐC…", T3 = "Kiểu lệch (macro ghi)", C5 công thức tiêu đề LET, có "Tổng cộng" ở cột B.</summary>
         static bool LaSheetKL(object ws, List<object> rac, out int tc)
         {
@@ -947,54 +887,6 @@ namespace XMEP.Revit.Lenh
         {
             try { if (File.Exists(tam)) File.Delete(tam); }   // tệp tạm do chính lệnh tạo
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { NhatKy.Loi("Xuất KL: dọn tệp tạm " + tam, ex); }
-        }
-
-        static string TenKhongTrung(string tep)
-        {
-            var dir = Path.GetDirectoryName(tep) ?? "";
-            var ten = Path.GetFileNameWithoutExtension(tep);
-            var duoi = Path.GetExtension(tep);
-            for (int i = 2; ; i++)
-            {
-                var t = Path.Combine(dir, ten + " (" + i + ")" + duoi);
-                if (!File.Exists(t)) return t;
-            }
-        }
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        struct SHFILEOPSTRUCT
-        {
-            public IntPtr hwnd;
-            public uint wFunc;
-            public string pFrom;
-            public string pTo;
-            public ushort fFlags;
-            [MarshalAs(UnmanagedType.Bool)] public bool fAnyOperationsAborted;
-            public IntPtr hNameMappings;
-            public string lpszProgressTitle;
-        }
-
-        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-        static extern int SHFileOperation(ref SHFILEOPSTRUCT op);
-
-        /// <summary>
-        /// Đưa tệp vào Thùng rác (không xoá vĩnh viễn). false = không đưa được (đang mở / khoá…). Chỉ gọi khi <see cref="CoThungRac"/> — ổ không có
-        /// Thùng rác thì Shell xoá vĩnh viễn mà vẫn trả thành công.
-        /// </summary>
-        internal static bool VaoThungRac(string tep)
-        {
-            const uint FoDelete = 3;
-            const ushort FofAllowUndo = 0x40, FofNoConfirmation = 0x10, FofSilent = 0x4, FofNoErrorUi = 0x400;
-            try
-            {
-                var op = new SHFILEOPSTRUCT { wFunc = FoDelete, pFrom = Path.GetFullPath(tep) + "\0\0", fFlags = FofAllowUndo | FofNoConfirmation | FofSilent | FofNoErrorUi };
-                return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted && !File.Exists(tep);
-            }
-            catch (Exception ex) when (ex is DllNotFoundException || ex is EntryPointNotFoundException || ex is ArgumentException)
-            {
-                NhatKy.Loi("Xuất KL: đưa vào Thùng rác", ex);
-                return false;
-            }
         }
 
         // ---------------- COM late-bound ----------------

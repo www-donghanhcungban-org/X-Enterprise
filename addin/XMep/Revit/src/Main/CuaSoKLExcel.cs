@@ -3911,7 +3911,9 @@ namespace XMEP.Revit.Lenh
                         KetThucTienTrinh(false);
                         return;
                     }
-                    HienDangDoc(98, "Đang mở file Excel…", veNgay: true);
+                    HienDangDoc(98, "Đang hoàn tất xuất Excel…", veNgay: true);
+                    if (!ExcelAnToan.ChoPhepTuMo(kq.Tep))
+                        kq.GhiChu.Add("Tệp có thể chứa macro. Chỉ mở khi tin cậy nguồn. " + kq.Tep);
                     var thongBao = "Đã xuất " + kq.SoDong + " dòng → " + Path.GetFileName(kq.Tep) + " (sheet " + kq.Sheet + ")"
                         + (kq.Dat ? " · đọc lại khớp 100 %" : " · " + kq.Lech.Count + " chỗ lệch: " + string.Join(" | ", kq.Lech.Take(3)))
                         + (string.IsNullOrWhiteSpace(kq.KiemTong) ? "" : " · Tổng: " + kq.KiemTong)

@@ -60,7 +60,8 @@ namespace XMEP.Issue {
    }
   }
   internal static List<string> Inputs(string stage,IEnumerable<string> names){
-   var files=names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+   var files=names.ToList();
+   Require(files.Distinct(StringComparer.OrdinalIgnoreCase).Count()==files.Count,"Trùng tên tệp phát hành.");
    Require(files.All(leaf=>leaf.EndsWith(".dwg",StringComparison.OrdinalIgnoreCase)||leaf.EndsWith(".pdf",StringComparison.OrdinalIgnoreCase)),"Danh sách phát hành chỉ nhận DWG và PDF.");
    return files;
   }
@@ -72,7 +73,8 @@ namespace XMEP.Issue {
     if(stage!=target)Require(VerifiedSet.Hash(path)==VerifiedSet.Hash(Path.Combine(stage,leaf)),"Nội dung đích khác bản xuất "+leaf);
    }
   }
-  public static void Deliver(string stage,string target,IEnumerable<string> names){
+  public static void Deliver(string stage,string target,IEnumerable<string> names,DeliveryControl control=null,Action verify=null){
+   control=control??new DeliveryControl();
    var inputs=Inputs(stage,names);
    Require(inputs.Count>0&&Directory.Exists(target),"Thư mục đích không còn tồn tại.");
    var pending=new List<string>();
@@ -84,10 +86,10 @@ namespace XMEP.Issue {
     Require(!File.Exists(dst),"Đã có tệp cùng tên "+leaf);
     pending.Add(leaf);
    }
-   foreach(var leaf in pending){
-    var dst=Path.Combine(target,leaf);Directory.CreateDirectory(Path.GetDirectoryName(dst));
-    File.Copy(Path.Combine(stage,leaf),dst,false);
-   }
+   DeliveryBatch.Copy(stage,target,pending,control.Check,()=>{
+    VerifyDelivery(stage,target,pending);
+    verify?.Invoke();
+   },control.Commit);
   }
  }
 }

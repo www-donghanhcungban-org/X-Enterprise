@@ -24,7 +24,7 @@ internal static class Plumbing {internal static bool Handles(int id)=>Drain.Hand
  return s.ReadToEnd().Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries).Select(t=>t.Trim().Split('|')).ToArray();}
  internal static bool Is(Operation op)=>(int)op>=1001&&(int)op<=1044;
  internal static string[] Row(Operation op)=>Rows[(int)op-1001];
- internal static Option[] Options(Option[] existing)=>Rows.Where(r=>r[0]!="44").Select(r=>new Option((Operation)(1000+int.Parse(r[0])),r[1])).Concat(existing).ToArray();
+ internal static Option[] Options(Option[] existing)=>Rows.Select(r=>new Option((Operation)(1000+int.Parse(r[0])),r[1])).Concat(existing).ToArray();
  internal static ImageSource Image(Operation op){
  using(var stream=typeof(Plumbing).Assembly.GetManifestResourceStream(((int)op>1038?"Extra":"Water")+Row(op)[0]+".png")){
  var b=new BitmapImage();b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;b.DecodePixelWidth=264;b.StreamSource=stream;b.EndInit();b.Freeze();return PipeDiagram.Mark(b,Row(op)[0]);}}
@@ -40,8 +40,8 @@ internal static class Plumbing {internal static bool Handles(int id)=>Drain.Hand
  new[]{5,6,7,8,9,10},
  new[]{11,12,13,14,15,16},
  new[]{17,18},
- new[]{40,41,42,39}};
- foreach(var group in sets)for(int j=0;j<group.Length;j++)if(group[j]>44)group[j]--;var order=sets.SelectMany(x=>x).ToArray();
+ new[]{40,41,42,39,44}};
+ var order=sets.SelectMany(x=>x).ToArray();
  if(!order.OrderBy(x=>x).SequenceEqual(Enumerable.Range(1,children.Length)))throw new InvalidOperationException("Thiếu nút ống nước.");
  return Grouped(sets.Select(group=>group.Select(k=>children[k-1]).ToArray()).ToArray());
  }

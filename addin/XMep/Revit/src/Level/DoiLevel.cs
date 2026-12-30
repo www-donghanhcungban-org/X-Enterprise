@@ -366,7 +366,7 @@ namespace XMEP.DoiLevel
             this.app = app;
             this.document = document;
             levelId = level.Id;
-            window = BuildWindow(level.Name);
+            window = SelectionWindow.BuildWindow(level.Name);
             count = (TextBlock)window.FindName("SelectionCount");
             apply = (Button)window.FindName("Apply");
             var cancel = (Button)window.FindName("Cancel");
@@ -511,6 +511,11 @@ namespace XMEP.DoiLevel
             request = null;
         }
 
+    }
+
+    // The selection prompt has no document or external-event dependencies.
+    internal static class SelectionWindow
+    {
         internal static Window BuildWindow(string levelName)
         {
             const string xaml = @"<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'

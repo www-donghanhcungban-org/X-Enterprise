@@ -1,0 +1,68 @@
+using System;
+using System.Linq;
+using XMEP.Core.KhoiLuong;
+using XMEP.Core.Luat;
+
+internal static class RulesTest
+{
+    static void Require(bool ok, string message)
+    {
+        if (!ok) throw new InvalidOperationException(message);
+    }
+
+    internal static void Run()
+    {
+        var types = BangKieuOng.MacDinh();
+        foreach (var row in types.Dong) row.DuctType = "Demo-" + row.Kieu;
+        QuyetDinhKieu Choose(double width, double height, bool exists = true) =>
+            DoiKieuOngLuat.QuyetDinh(HinhOng.ChuNhat, width, height, "Demo-C", types, _ => exists);
+        Require(Choose(599, 300).KetLuan == KetLuanKieu.DaDung, "Keep existing duct type");
+        Require(Choose(250, 600).TypeDich == "Demo-TDC" && Choose(2500, 400).TypeDich == "Demo-V",
+            "Largest side at type boundary");
+        Require(Choose(600, 300, false).KetLuan == KetLuanKieu.DuAnKhongCoType, "Missing type");
+        foreach (var invalid in new[] { 0, -1, double.NaN, double.PositiveInfinity })
+            Require(Choose(invalid, 300).KetLuan == KetLuanKieu.KichThuocLoi, "Invalid duct size");
+
+        var rule = new LuatChia { LMaxMm = 1110, BeDayMoiNoiMm = 20 };
+        Require(ChiaDot.Chia(1120, rule).Cach == CachChia.KhongChia, "Split tolerance");
+        var tap = new VungCam(1000, 1250);
+        var around = ChiaDot.Chia(3600, rule, new[] { tap });
+        Require(around.MoiNoiMm.Any() && around.MoiNoiMm.All(x => !tap.Cham(x, 20)), "Tap interference");
+        int cases = 0;
+        foreach (var mirror in new[] {false, true})
+        foreach (var overall in new[] {false, true})
+        for (int length = 300; length <= 12000; length += 13)
+        {
+            var split = overall ? ChiaDot.ChiaTheoPhuBi(length, rule, null, mirror)
+                                : ChiaDot.Chia(length, rule, null, mirror);
+            Require(split.DotMm.All(x => x > 0) && split.MoiNoiMm.Count == split.DotMm.Count - 1 &&
+                Math.Abs(split.DotMm.Sum() + split.MoiNoiMm.Count * rule.BeDayMoiNoiMm - length) < 1e-6,
+                "Lost duct length " + length);
+            cases++;
+        }
+
+        var supports = new LuatRaiGiaDo();
+        Require(!RaiGiaDo.Rai(399, supports).ViTriMm.Any(), "Too short");
+        Require(RaiGiaDo.Rai(1000, supports).ViTriMm.Single() == 500, "One support");
+        var exclusion = new VungCam(2050, 2350);
+        var points = RaiGiaDo.Rai(6500, supports, new[] { exclusion }).ViTriMm;
+        Require(points.First() == 500 && points.Last() == 6000 && points.All(p => !exclusion.Cham(p, 0)),
+            "Support clearance");
+        Require(points.Zip(points.Skip(1), (a,b) => b-a).All(d => d >= 300 && d <= 1700), "Support spacing");
+        Require(NhomHe.TheoPhanLoai("Sanitary") == LoaiGiaDo.OngThoatNuoc &&
+                NhomHe.TheoPhanLoai("FireProtectWet") == LoaiGiaDo.OngPCCC &&
+                NhomHe.TheoPhanLoai("DomesticColdWater") == LoaiGiaDo.OngCapNuoc &&
+                NhomHe.TheoPhanLoai("SupplyHydronic") == LoaiGiaDo.OngChiller &&
+                NhomHe.TheoPhanLoai(null) == LoaiGiaDo.OngNuocKhac, "Pipe systems");
+
+        var section = new MucKL { Ten = "DEMO" };
+        for (int i = 0; i < 396; i++) section.Dong.Add(new DongKL { Ma = "T", D = 200 + i });
+        Require(ChiaSheetKL.Chia(new[] { section }).Count == 1, "396 groups");
+        section.Dong.Add(new DongKL { Ma = "T", D = 700 });
+        var sheets = ChiaSheetKL.Chia(new[] { section });
+        Require(sheets.Count == 2 && sheets.All(sheet => sheet[0].LaTieuDe) &&
+            sheets.SelectMany(sheet => sheet).Where(r => !r.LaTieuDe).Select(r => r.Dong)
+                .SequenceEqual(section.Dong), "397 groups lost or duplicated rows");
+        Console.WriteLine("PASS duct types, " + cases + " length cases, supports, systems and 396/397 groups");
+    }
+}

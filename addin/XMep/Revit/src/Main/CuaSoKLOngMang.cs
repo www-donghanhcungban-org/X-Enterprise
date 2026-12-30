@@ -1011,7 +1011,16 @@ namespace XMEP.Revit.Lenh
             if (_ban || _visible.Count == 0) return;
             var save = new Microsoft.Win32.SaveFileDialog { Title = "Lưu bảng KL ống, thang cáp và máng cáp",
                 Filter = "Excel (*.xlsx)|*.xlsx", DefaultExt = ".xlsx", FileName = "KL_ong_va_thang_mang", AddExtension = true };
-            if (save.ShowDialog(_host) == true) await Xuat(save.FileName);
+            save.OverwritePrompt = false;
+            while (save.ShowDialog(_host) == true)
+            {
+                if (!System.IO.File.Exists(save.FileName))
+                {
+                    await Xuat(save.FileName);
+                    return;
+                }
+                System.Windows.MessageBox.Show(_host, "Đã có báo cáo cùng tên. Hãy chọn tên tệp khác.", "X-MEP");
+            }
         }
 
         internal async Task Xuat(string tep)
