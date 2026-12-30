@@ -173,6 +173,7 @@ def build(out: Path, api: Path, core: bool) -> None:
             "/nologo",
             "/platform:x64",
             f"/out:{verify}",
+            f"/r:{fx / 'System.Xaml.dll'}",
             *(
                 f"/r:{fx / 'WPF' / (n + '.dll')}"
                 for n in ("WindowsBase", "PresentationCore", "PresentationFramework")

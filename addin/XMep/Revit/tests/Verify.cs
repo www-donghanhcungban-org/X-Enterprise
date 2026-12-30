@@ -5,7 +5,37 @@ using System.Reflection;
 using System.Collections.Generic;
 using System.Windows.Media.Imaging;
 using System.Security.Cryptography;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 class Check {
+ static void CheckPanel(Type t,MethodInfo render){
+  const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
+  var scroll=new ScrollViewer();
+  t.GetMethod("Attach",flags).Invoke(null,new object[]{scroll,new UniformGrid(),null,null});
+  var root=(StackPanel)scroll.Content;
+  var groups=((UniformGrid)root.Children[0]).Children.Cast<Button>().ToArray();
+  var form=(StackPanel)((Border)root.Children[1]).Child;
+  var variants=(WrapPanel)form.Children[0];
+  var detail=(TextBlock)form.Children[1];
+  var titles=(string[])t.GetField("Titles",flags).GetValue(null);
+  int[] counts={4,5,3,1,2,7};
+  if(groups.Length!=counts.Length)throw new Exception("PCCC groups");
+  int code=0;
+  for(int i=0;i<groups.Length;i++){
+   groups[i].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   if(variants.Children.Count!=(i==3?0:counts[i]))throw new Exception("PCCC variants "+i);
+   for(int j=0;j<counts[i];j++){
+    var button=i==3?groups[i]:(Button)variants.Children[j];
+    if(i!=3)button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    var image=(Image)((StackPanel)button.Content).Children[0];
+    if(image.Source!=render.Invoke(null,new object[]{i,j+1}) || !detail.Text.StartsWith(titles[code],StringComparison.Ordinal))
+     throw new Exception("PCCC selection "+code);
+    code++;
+   }
+  }
+  Console.WriteLine("PASS 6 PCCC groups and 22 WPF selections");
+ }
  [STAThread] static int Main(string[] args){try{Run(args);return 0;}catch(Exception e){Console.WriteLine(e);return 1;}}
  static void Run(string[] args){
   var dir=Path.GetFullPath(args[0]);
@@ -33,6 +63,7 @@ class Check {
    if(data.Count(c=>c!=0)<300||!set.Add(Convert.ToBase64String(SHA256.Create().ComputeHash(data))))throw new Exception("empty or duplicate diagram");
   }
   if(set.Count!=23)throw new Exception("PCCC count");
+  CheckPanel(t,render);
   Console.WriteLine("PASS 22 unique X-MEP diagrams + 1 tab icon");
  }
 }
