@@ -2,6 +2,8 @@
 
 ## Đang làm
 
+- 30/12/2026 · D-065 · [T-129 và T-130](docs/autopilot/PLAN-harden-mep.md) bảo toàn tệp Excel và kiểm lại quyền trước khi trả dữ liệu MCP. [Kết quả Windows](docs/bang-chung/x-mep/README.md#kiểm-tra-d-065). Giữ mở T-128 và vòng ký 0.7.0.
+
 - 30/12/2026 · D-063, D-064 · [X-MEP trong lộ trình chung](docs/autopilot/PLAN.md#x-mep). [Đã kiểm trên Windows](docs/bang-chung/x-mep/README.md) với AutoCAD 2026, Excel và danh mục MCP 72 lệnh. Tiến từng mốc 0.8.0 (CAD), 0.9.0 (Revit và Excel), 0.10.0 (Publish), 0.11.0 (tra lệnh và quyền), 0.12.0 (T-128, bàn giao). Còn thử trên Revit 2024, kiểm M5–M6, nâng cấp và quay lui giữa hai bản liền kề. Bản dựng thử X-MEP 0.7.0 chỉ dùng đối chiếu nội bộ, tách khỏi ứng viên phát hành.
 
 - 29/12/2026 · [Rà sau #196 và #197](docs/ops/AUDIT-DELTA-197.md) tại `6224110`. Đã xử lý 7/9 ngoại lệ, còn AUD-CI-002 và AUD-TEST-002 theo D-061. D-062 bổ sung kiểm giấy phép và đầu vào Studio. Bản 0.7.0 cần kiểm lại G7 và lập hồ sơ GO mới cho nội dung đã thay đổi.
