@@ -52,7 +52,8 @@ public static class Output {
   string date=j.Update?j.Date:"",rev=j.Update?j.Revision(rows.First()):"";
   var title=Path.GetFileNameWithoutExtension(file);
   bool overlap=CanOverlap(),stream=overlap&&ordered.Length>1;
-  if(j.Changes!=null&&j.Changes.PaperOnly&&rows.Any(j.Changes.Needs)&&rows.All(r=>Wec.Match(r.Blocks[0].Symbol.FamilyName))){
+  // The incremental title writer requires the original 1:1 Layout, not a fitted plot window.
+  if(j.Paper==PrintSpec.Native&&j.Changes!=null&&j.Changes.PaperOnly&&rows.Any(j.Changes.Needs)&&rows.All(r=>Wec.Match(r.Blocks[0].Symbol.FamilyName))){
    var basis=Path.Combine(j.Changes.Stage,name);
    var copy=Path.Combine(tmp,"Base.dwg");
    File.Copy(basis,copy);
@@ -68,8 +69,9 @@ public static class Output {
    DwgPack.Merge(tmp,candidate,ordered,date,rev);
    if(File.Exists(Path.Combine(tmp,"PaperCheck.txt")))log("PAPER "+File.ReadAllLines(Path.Combine(tmp,"PaperCheck.txt")).LastOrDefault()?.Split('\r','\n')[0]);
    var assets=Path.Combine(tmp,"Images");
-   if(File.Exists(Path.Combine(tmp,"PaperCheck.txt"))&&File.ReadAllLines(Path.Combine(tmp,"PaperCheck.txt")).LastOrDefault()=="SUCCESS")File.Move(candidate,file);
-   else if(Directory.Exists(assets)&&Directory.GetFiles(assets).Any(Distribution.Asset))pack.Enqueue(candidate,assets,file,1);
+   bool paperOnly=File.Exists(Path.Combine(tmp,"PaperCheck.txt"))&&File.ReadAllLines(Path.Combine(tmp,"PaperCheck.txt")).LastOrDefault()=="SUCCESS";
+   if(!paperOnly&&Directory.Exists(assets)&&Directory.GetFiles(assets).Any(Distribution.Asset))pack.Enqueue(candidate,assets,file,1);
+   else if(j.Paper!=PrintSpec.Native)pack.Enqueue(candidate,tmp,file,0);
    else File.Move(candidate,file);
    log("Đã kiểm tra DWG "+Path.GetFileName(file));
   }
@@ -139,13 +141,27 @@ public static class Output {
   if(j.Changes!=null){
    var changed=rows.Where(j.Changes.Needs).ToList();
    var baseline=Path.Combine(j.Changes.Stage,name);
-   if(changed.Count==0){File.Copy(baseline,file);Pdf.Verify(file,rows.Count);log("PDF REUSE ALL "+name);return;}
+   if(changed.Count==0){File.Copy(baseline,file);Pdf.Verify(file,rows.Count,j.Paper);log("PDF REUSE ALL "+name);return;}
   }
   log("PDF NATIVE "+rows.Count);
   PdfFile(d,rows,j,tmp,file);
  }
+ internal static void ConfigurePdf(PDFExportOptions opt,string paper,bool black){
+  if(paper==PrintSpec.Native)return;
+  PrintSpec.Size(paper);
+  opt.PaperFormat=(ExportPaperFormat)Enum.Parse(typeof(ExportPaperFormat),"ISO_"+paper);
+  opt.PaperOrientation=PageOrientationType.Auto;
+  opt.PaperPlacement=PaperPlacementType.Center;
+  opt.ZoomType=ZoomType.FitToPage;
+  opt.AlwaysUseRaster=false;
+  opt.ColorDepth=black?ColorDepthType.BlackLine:ColorDepthType.Color;
+  opt.RasterQuality=RasterQualityType.Presentation;
+  opt.HideCropBoundaries=true;opt.HideScopeBoxes=true;opt.HideReferencePlane=true;
+  opt.ViewLinksInBlue=false;opt.ReplaceHalftoneWithThinLines=false;
+ }
  static void PdfFile(Document d,List<Row> rows,Job j,string tmp,string file){
   using(var opt=j.PdfSetup==null?new PDFExportOptions():ExportPDFSettings.FindByName(d,j.PdfSetup).GetOptions()){
+   ConfigurePdf(opt,j.Paper,j.BlackLines);
    File.WriteAllText(Path.Combine(tmp,"Preset.txt"),(j.PdfSetup??"Revit default")+" | "+opt.ColorDepth+" | "+opt.ZoomType+" | "+opt.ZoomPercentage+" | "+opt.PaperFormat+" | "+opt.RasterQuality);
    if(opt.ZoomType.ToString()=="FitToPage"||opt.ZoomPercentage!=100)File.WriteAllText(Path.Combine(Path.GetDirectoryName(tmp),"TyLe.txt"),"PDF · "+opt.PaperFormat+" · "+opt.ZoomType+" · kiểm tra tỷ lệ trước khi in.",Encoding.UTF8);
    opt.Combine=true;opt.FileName="Result";opt.StopOnError=true;
@@ -154,7 +170,7 @@ public static class Output {
    Require(d.Export(tmp,rows.Select(r=>r.Sheet.Id).ToList(),opt),"Revit không xuất được PDF");
   }
   string result=Path.Combine(tmp,"Result.pdf");
-  Pdf.Verify(result,rows.Count);File.Move(result,file);
+  Pdf.Verify(result,rows.Count,j.Paper);File.Move(result,file);
  }
  // Record actual parameter values, distinct from the user's requested date and Rev in the header.
  static void TraceFrames(Job j,string step,Action<string> log){
@@ -257,11 +273,13 @@ public static class Output {
    }
    if(j.Update&&j.Changes!=null){Stamp.Verify(j);TraceFrames(j,"VERIFIED_UNCHANGED",log);log("STAMP UNCHANGED "+j.Items.Count+"/"+j.Items.Count);progress.Step();}
    string note=written?"Đã ghi và đọc lại "+j.Items.Count+" Sheet. Chưa lưu hoặc đồng bộ.":"Không sửa dự án.";
+   if(export&&j.Paper!=PrintSpec.Native)note+="\n"+j.Paper+" · In vừa trang, không đo tỷ lệ trên bản in.";
    if(!export){progress.Delivery.Commit();progress.Success();return note+"\n"+logfile;}
    var failures=new List<string>();int count=0;
    Task active=null;string activeName=null;
    int dwgIndex=0;
-   using var pack=new Pack76(tmp,log);
+   using var pack=new Pack76(tmp,log,j.Paper,j.BlackLines);
+   log("PAPER "+j.Paper+(j.Paper==PrintSpec.Native?"":j.BlackLines?" BLACK":" COLOR"));
    using(var native=j.DWG&&!j.MergeDwg?(j.DwgSetup==null?new DWGExportOptions():DWGExportOptions.GetPredefinedOptions(d,j.DwgSetup)):null){
    void Fail(string name,Exception ex){
     log("FAIL "+name+" "+ex);failures.Add(Path.GetFileName(name)+" · "+ex.Message.Split('\r','\n')[0]);

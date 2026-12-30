@@ -89,7 +89,64 @@ public class Frame76 {
     .OrderBy(p=>p.TabOrder).Select(p=>p.TabOrder+"|"+p.LayoutName+"|"+p.PlotPaperSize+"|"+p.CanonicalMediaName+"|"+p.PlotRotation+"|"+p.PlotType+"|"+p.GetViewports().Count).ToArray();
  }
  static string Describe(string parent,string block,CoordinateSystem3d o) => parent+"|"+block+"|"+string.Join(",",new double[]{o.Origin.X,o.Origin.Y,o.Origin.Z,o.Xaxis.X,o.Xaxis.Y,o.Xaxis.Z,o.Yaxis.X,o.Yaxis.Y,o.Yaxis.Z}.Select(x=>x.ToString("F5",System.Globalization.CultureInfo.InvariantCulture).Replace("-0.00000","0.00000")));
- static void ConvertDrawing(string input,string dir,string dst,int expected,StreamWriter log){
+ static void PrintLayouts(Database db,Transaction t,string paper,bool black,bool apply,StreamWriter log){
+  if(paper==PrintSpec.Native)return;
+  var size=PrintSpec.Size(paper);
+  var dict=(DBDictionary)t.GetObject(db.LayoutDictionaryId,OpenMode.ForRead);
+  int count=0;
+  foreach(System.Collections.DictionaryEntry pair in dict){
+   var page=(Layout)t.GetObject((ObjectId)pair.Value,OpenMode.ForRead);
+   if(page.ModelType)continue;
+   var space=(BlockTableRecord)t.GetObject(page.BlockTableRecordId,OpenMode.ForRead);
+   var bounds=new Extents3d();
+   bool content=false;
+   foreach(ObjectId id in space){
+    if(t.GetObject(id,OpenMode.ForRead) is not Entity entity||entity is Viewport {Number:1})continue;
+    if(entity.Bounds is not Extents3d box)continue;
+    if(!content)bounds=box;else bounds.AddExtents(box);
+    content=true;
+   }
+   if(!content)continue;
+   count++;
+   var delta=bounds.MaxPoint-bounds.MinPoint;
+   bool landscape=delta.X>=delta.Y;
+   int w=landscape?size.width:size.height,h=landscape?size.height:size.width;
+   var media="ISO_full_bleed_"+paper+"_("+w+".00_x_"+h+".00_MM)";
+   if(apply){
+    page.UpgradeOpen();
+    var ps=PlotSettingsValidator.Current;
+    ps.SetPlotConfigurationName(page,"DWG To PDF.pc3",null);
+    ps.RefreshLists(page);
+    Need(ps.GetCanonicalMediaNameList(page).Contains(media),"Thiếu khổ "+media);
+    ps.SetCanonicalMediaName(page,media);
+    ps.SetPlotRotation(page,PlotRotation.Degrees000);
+    ps.SetPlotPaperUnits(page,PlotPaperUnit.Millimeters);
+    // Add a 5 mm paper margin at fit scale, without moving entities or viewports.
+    double pad=5*Math.Max(delta.X/(w-10),delta.Y/(h-10));
+    Need(double.IsFinite(pad)&&pad>0,"Không xác định được vùng in "+page.LayoutName);
+    ps.SetPlotWindowArea(page,new Extents2d(bounds.MinPoint.X-pad,bounds.MinPoint.Y-pad,bounds.MaxPoint.X+pad,bounds.MaxPoint.Y+pad));
+    ps.SetPlotType(page,Autodesk.AutoCAD.DatabaseServices.PlotType.Window);
+    ps.SetPlotCentered(page,true);
+    ps.SetUseStandardScale(page,true);
+    ps.SetStdScaleType(page,StdScaleType.ScaleToFit);
+    if(black){
+     Need(db.PlotStyleMode,"DWG dùng STB. Chọn Giữ màu hoặc Theo mẫu.");
+     ps.SetCurrentStyleSheet(page,"monochrome.ctb");
+    }
+    page.PlotPlotStyles=black;
+    page.PrintLineweights=true;
+    page.ScaleLineweights=false;
+   }
+   Need(page.CanonicalMediaName==media&&Math.Abs(page.PlotPaperSize.X-w)<1&&Math.Abs(page.PlotPaperSize.Y-h)<1
+    &&page.PlotCentered&&page.PlotType==Autodesk.AutoCAD.DatabaseServices.PlotType.Window
+    &&page.UseStandardScale&&page.StdScaleType==StdScaleType.ScaleToFit
+    &&page.PrintLineweights&&!page.ScaleLineweights&&page.PlotPlotStyles==black
+    &&(!black||string.Equals(page.CurrentStyleSheet,"monochrome.ctb",StringComparison.OrdinalIgnoreCase)),"Sai khổ hoặc nét in "+page.LayoutName);
+   if(!apply)log.WriteLine("PRINT "+page.LayoutName+" "+media+" fit centered lineweights=1:1 "+(black?"monochrome.ctb":"color"));
+  }
+  Need(count>0,"Không có Layout chứa nội dung để in.");
+ }
+ static void ConvertDrawing(string input,string dir,string dst,int expected,string paper,bool black,StreamWriter log){
   Need(!File.Exists(dst)&&File.Exists(input)&&Directory.Exists(dir),"Tệp đầu vào hoặc đích không hợp lệ.");
   var names=new Dictionary<string,int>();var refs=new List<string>();
   string[] layouts;
@@ -97,6 +154,7 @@ public class Frame76 {
   using(var db=Read(input)){
    using(var t=db.TransactionManager.StartTransaction()){
     layers=LayoutBatch.Snapshot(db,t);
+    PrintLayouts(db,t,paper,black,true,log);
     layouts=Layouts(db,t);var table=(BlockTable)t.GetObject(db.BlockTableId,OpenMode.ForRead);
     var blocks=new Dictionary<(ObjectId,bool),ObjectId>();
     var dictionary=RasterImageDef.GetImageDictionary(db);
@@ -152,16 +210,17 @@ public class Frame76 {
     }
     t.Commit();
    }
-   if(expected>0)db.SaveAs(dst,db.OriginalFileVersion);
+   if(expected>0||paper!=PrintSpec.Native)db.SaveAs(dst,db.OriginalFileVersion);
   }
   // Preserve every byte of a native, image-free export. Reopen the copy below.
-  if(expected==0)File.Copy(input,dst);
+  if(expected==0&&paper==PrintSpec.Native)File.Copy(input,dst);
   using var check=Read(dst);
   using var tx=check.TransactionManager.StartTransaction();
   var saved=LayoutBatch.Snapshot(check,tx);
   LayerPolicy.Check(layers,saved,Path.GetFileName(dst),true);
   log.WriteLine("CHECK layers="+saved.Count+" xref=0");
   Need(Layouts(check,tx).SequenceEqual(layouts),"Layout hoặc khổ giấy thay đổi.");
+  PrintLayouts(check,tx,paper,black,false,log);
   var rd=RasterImageDef.GetImageDictionary(check);
   if(!rd.IsNull)Need(((DBDictionary)tx.GetObject(rd,OpenMode.ForRead)).Count==0,"Vẫn còn tệp ảnh ngoài.");
   var actual=new List<string>();
@@ -197,13 +256,13 @@ public class Frame76 {
      System.Threading.Thread.Sleep(110);continue;
     }
     var fields=File.ReadAllLines(path);
-    Need(fields.Length==4,"Thiếu thông tin tệp.");
+    Need(fields.Length==6,"Thiếu thông tin tệp hoặc khổ in.");
     string Local(string p){
      string f=Path.GetFullPath(p);Need(f.StartsWith(Path.GetFullPath(root)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase),"Ngoài thư mục tạm.");return f;
     }
     var sw=System.Diagnostics.Stopwatch.StartNew();
     log.WriteLine("START "+fields[0]);
-    ConvertDrawing(Local(fields[0]),Local(fields[1]),Local(fields[2]),int.Parse(fields[3]),log);
+    ConvertDrawing(Local(fields[0]),Local(fields[1]),Local(fields[2]),int.Parse(fields[3]),fields[4],bool.Parse(fields[5]),log);
     count++;
     log.WriteLine("OK "+count+" "+sw.ElapsedMilliseconds+" ms");
     timer.Restart();
