@@ -100,6 +100,6 @@ harness_permissions: "" # own = install.py giữ quyền của dự án (không 
 # upgrade_wave: after-canary
 # upgrade_soak_days: 3
 
-# Khoá mới của khung (bản v3.52.0) — bật bằng cách bỏ "# "; vắng khoá = hành vi cũ
-# cleanup_after_merge: "" # off = không tự dọn nhánh/worktree/tệp tạm của những gì đã merge (`xt.py cleanup-merged`, ADR-0196)
-# session_leftovers: "" # off = lúc mở phiên không quét việc còn dở (PR mở, nhánh chưa merge, worktree, stash, phiên khác; `xt.py leftovers`, ADR-0200)
+# Từ 3.52.0, cả hai chức năng mặc định bật. Giữ các worktree dùng chung để rà thủ công.
+cleanup_after_merge: off
+# Vẫn quét việc dở khi mở phiên. Đặt session_leftovers thành off để ngừng quét.
