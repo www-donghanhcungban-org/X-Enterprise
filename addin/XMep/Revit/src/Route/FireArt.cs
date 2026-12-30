@@ -88,7 +88,7 @@ internal static class FireArt {
             else if(n==12) {
                 // One vertical bridge between perpendicular pipes at different elevations.
                 Pipe(d,"M10,40 L150,26",2.4);
-                Pipe(d,"M5,49 L155,79",5);
+                Pipe(d,"M5,56 L155,72",5);
                 Pipe(d,"M80,33 V64",3);
                 foreach(int y in new[]{33,64})
                     d.DrawEllipse(Brushes.Red,new Pen(Brushes.Maroon,1),new Point(80,y),3,2);
