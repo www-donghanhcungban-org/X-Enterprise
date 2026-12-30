@@ -2,6 +2,8 @@
 
 ## Đang làm
 
+- 30/12/2026 · #206 (`36e43dc`) nối [kế hoạch X-MEP](docs/plans/x-mep.md), #207 (`e75c041`) nâng khung 3.52.0 và giữ worktree theo D-069. [Kiểm tổng Excel và dựng thử Revit 2024](docs/bang-chung/x-mep/README.md). T-128 còn thử trên RVT, bàn giao, nâng cấp và quay lui.
+
 - 30/12/2026 · D-065 · [T-129 và T-130](docs/autopilot/PLAN-harden-mep.md) bảo toàn tệp Excel và kiểm lại quyền trước khi trả dữ liệu MCP. [Kết quả Windows](docs/bang-chung/x-mep/README.md#kiểm-tra-d-065). Giữ mở T-128 và vòng ký 0.7.0.
 
 - 30/12/2026 · D-063, D-064 · [X-MEP trong lộ trình chung](docs/autopilot/PLAN.md#x-mep). [Đã kiểm trên Windows](docs/bang-chung/x-mep/README.md) với AutoCAD 2026, Excel và danh mục MCP 72 lệnh. Tiến từng mốc 0.8.0 (CAD), 0.9.0 (Revit và Excel), 0.10.0 (Publish), 0.11.0 (tra lệnh và quyền), 0.12.0 (T-128, bàn giao). Còn thử trên Revit 2024, kiểm M5–M6, nâng cấp và quay lui giữa hai bản liền kề. Bản dựng thử X-MEP 0.7.0 chỉ dùng đối chiếu nội bộ, tách khỏi ứng viên phát hành.

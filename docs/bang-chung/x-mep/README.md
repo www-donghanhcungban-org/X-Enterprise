@@ -1,5 +1,21 @@
 # X-MEP · Đối chiếu trước nghiệm thu
 
+## T-125 · Tổng số đo Excel
+
+Trên `36e43dc`, trình đọc nhận hai báo cáo sai. Một dòng 1 m ghi tổng 1,001 m và một bảng chỉ có góc 30° ghi tổng DIM thẳng 0,0004 m. Sau sửa, cả hai bị từ chối. Tổng đúng lần lượt là 1 m và 0 m. Hai dòng 0,333 m được phép có tổng 0,667 m do làm tròn độc lập, nhưng 0,668 m bị từ chối.
+
+Chạy `.venv/Scripts/python.exe -m unittest discover -s tools -p test_xmep.py` trên Windows đạt 9/9 bài. Chạy thêm với mẫu `test_mep*.py` đạt 35/35. Các bài dùng XLSX tạo trong thư mục tạm. T-128 vẫn cần thử trên ứng dụng thật.
+
+## T-128 · Dựng thử với API Revit 2024
+
+Ngày 30/12/2026 trên Windows, cây Git `addin/XMep` tại `36e43dc` có mã `3de7f030e97f45f003b414bf00a1002e44f02d27`. Chạy lệnh sau với thư mục đầu ra mới, ngoài thư mục Addins của người dùng.
+
+```powershell
+.venv/Scripts/python.exe addin/XMep/build_revit.py --api "C:/Program Files/Autodesk/Revit 2024" --output .build/revit-check
+```
+
+Lệnh trả mã 0. Đếm được 2 manifest, 8 DLL và 25 family. SHA-256 của `XMEP.Pro.Main.dll` trong lần thử là `1BA6FF96B905DAF26D9489DAC5B4842333AD7F41DDB4CA6B70B6057C764478B1`. Bộ kiểm đi kèm đạt 146 lựa chọn tuyến, từ chối 255 đầu vào sai và đạt ca hủy, phục hồi, thử lại Publish trên tệp giả. Chưa nạp add-in trong Revit, thao tác trên RVT hay xuất bản vẽ thật.
+
 ## Khổ và nét in · D-068
 
 Trong **Phát hành bản vẽ**, chọn **Khổ in** cho cả PDF và DWG. A3 (420 × 297 mm) và **Nét đen** là mặc định. Các khổ A0, A1, A2, A3, A4 đều căn giữa và vừa trang. Tỷ lệ trên nhãn viewport có thể khác tỷ lệ đo trên giấy. Khi cần đo, chọn **Theo mẫu**, kiểm khổ khung, in 100% và đo một đoạn chuẩn theo hai phương. Chế độ này giữ thông số mẫu, kể cả khổ Letter nếu DWG gốc đặt Letter.
