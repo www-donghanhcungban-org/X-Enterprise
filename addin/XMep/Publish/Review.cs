@@ -147,11 +147,11 @@ namespace XMEP.Issue {
     list.Check("DWG",Pack76.Check);
     if(dwgSet.SelectedIndex<0)list.Error("DWG","Chọn mẫu DWG trong Revit.");
     else list.Check("DWG",()=>{
-     if(j.DwgSetup==null)list.Warn("DWG","Chưa có mẫu lưu sẵn. Sẽ dùng mặc định Revit.");
-     using(var o=j.DwgSetup==null?new DB.DWGExportOptions():DB.DWGExportOptions.GetPredefinedOptions(doc,j.DwgSetup))
+     if(j.DwgSetup==null)list.Warn("DWG","Chưa có mẫu lưu sẵn. Dùng "+Output.DefaultDwg+" trong từng Sheet.");
+     using(var o=Output.DwgOptions(doc,j.DwgSetup))
      using(var t=o.GetExportLayerTable()){
       if(!o.MergedViews)list.Error("DWG","Mẫu tách Xref sẽ sinh thêm tệp phụ. Chọn mẫu gộp các View trong từng Sheet.");
-      if(t.Count==0)list.Error("DWG","Mẫu không có bảng Layer.");
+      if(!Output.HasLayers(j.DwgSetup,o,t.Count))list.Error("DWG","Mẫu không có bảng Layer.");
      }
      if(j.MergeDwg&&j.Items.GroupBy(r=>r.Group).Any(g=>g.Count()>1))list.Warn("DWG · Layout","Các Layout dùng chung Layer. Khi gộp, chương trình sẽ dừng nếu Layer cùng tên khác thuộc tính. Hãy dùng cùng mẫu DWG hoặc xuất riêng từng Sheet.");
     });

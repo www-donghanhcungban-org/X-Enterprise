@@ -250,6 +250,18 @@ class Revit(unittest.TestCase):
 
 
 class Publish(unittest.TestCase):
+    def test_dwg_fallback_and_saved_setup_share_preflight(self) -> None:
+        folder = MEP / "Publish"
+        output = (folder / "Output.cs").read_text("utf8")
+        review = (folder / "Review.cs").read_text("utf8")
+        self.assertIn("if(setup!=null)return DWGExportOptions.GetPredefinedOptions(doc,setup)", output)
+        self.assertIn('new DWGExportOptions{MergedViews=true,LayerMapping="ISO13567"}', output)
+        self.assertIn('setup==null?options.LayerMapping=="ISO13567":count>0', output)
+        self.assertEqual(output.count("DwgOptions(d,j.DwgSetup)"), 3)
+        self.assertIn("Output.DwgOptions(doc,j.DwgSetup)", review)
+        self.assertIn("!o.MergedViews", review)
+        self.assertIn("!Output.HasLayers(j.DwgSetup,o,t.Count)", review)
+
     def test_native_pdf_and_commands(self) -> None:
         folder = MEP / "Publish"
         output = (folder / "Output.cs").read_text("utf8")
