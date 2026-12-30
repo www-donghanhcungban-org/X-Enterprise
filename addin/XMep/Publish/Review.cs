@@ -148,7 +148,7 @@ namespace XMEP.Issue {
       if(!o.MergedViews)list.Error("DWG","Mẫu tách Xref sẽ sinh thêm tệp phụ. Chọn mẫu gộp các View trong từng Sheet.");
       if(t.Count==0)list.Error("DWG","Mẫu không có bảng Layer.");
      }
-     if(j.MergeDwg&&j.Items.GroupBy(r=>r.Group).Any(g=>g.Count()>1))list.Warn("DWG · Layout","Các Layout dùng chung Layer. Nếu trùng tên khác nét, bản gộp giữ định nghĩa đầu tiên. Kiểm tra thiết lập in của Layout trước khi in DWG.");
+     if(j.MergeDwg&&j.Items.GroupBy(r=>r.Group).Any(g=>g.Count()>1))list.Warn("DWG · Layout","Các Layout dùng chung Layer. Khi gộp, chương trình sẽ dừng nếu Layer cùng tên khác thuộc tính. Hãy dùng cùng mẫu DWG hoặc xuất riêng từng Sheet.");
     });
    }
    foreach(var r in j.Items){

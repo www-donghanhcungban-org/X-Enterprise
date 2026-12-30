@@ -435,3 +435,10 @@
 - Chọn: Thử riêng từng phần trên dữ liệu mẫu, sửa lỗi xuất và quyền theo ca tái hiện, giữ T-128 mở
 - Lý do (tiêu chí chất lượng cuối): Xlsx.Write mở thẳng tệp đích bằng FileMode.Create sau khi chọn tên. Có thể kiểm ngay việc bảo toàn báo cáo AutoCAD và quyền đọc dự án khi đang truy vấn trên Windows.
 - Đường lùi: Hoàn tác từng PR, tạm dừng xuất đồng thời và giữ nguyên các tệp đã có.
+
+### D-067 · 2026-12-30T12:26:33+00:00 · Chuẩn Layer khi phát hành X-MEP?
+
+- Phương án: (1) Giữ mẫu dự án, chặn xung đột khi gộp và kiểm lại DWG · (2) Ghi đè Layer theo mẫu chung
+- Chọn: Giữ mẫu dự án, chặn xung đột khi gộp và kiểm lại DWG
+- Lý do (tiêu chí chất lượng cuối): Giữ nét thiết kế và tránh mất thuộc tính khi clone
+- Đường lùi: Quay lại xuất từng Sheet độc lập

@@ -43,8 +43,7 @@ public static class Output {
   var images=Directory.GetFiles(work).Where(Distribution.Asset).ToArray();
   Require(!wec||images.Length>0,row.Sheet.SheetNumber+" · Thiếu ảnh khung tên.");
   if(!j.Preview)j.Sources.Add(uid,new VerifiedSet.Source(raw,work));
-  if(images.Length==0)File.Copy(raw,path);
-  else pack.Enqueue(raw,work,path,images.Length);
+  pack.Enqueue(raw,work,path,images.Length);
   log("DWG SOURCE "+row.Sheet.SheetNumber+" · "+images.Length+" ảnh");
  }
  static Task Dwg(Document d,List<Row> rows,Job j,string tmp,string file,string name,Action<string> log,IssueProgress progress,Pack76 pack){
@@ -320,7 +319,7 @@ public static class Output {
    progress.Stage("Đối chiếu kết quả",jobs.Count+" tệp");
    if(j.Update)Stamp.Verify(j);
    var reports=Directory.GetDirectories(tmp,"Run*").Select(p=>Path.Combine(p,"LayerWarnings.txt")).Where(File.Exists).ToArray();
-   if(reports.Length>0)note+="\nLayer trùng tên khác thuộc tính. Bản gộp dùng định nghĩa đầu tiên. DWG từng Sheet và chi tiết ở "+tmp;
+   if(reports.Length>0)note+="\nCó cảnh báo Layer khi kiểm tra bản gộp. Xem LayerWarnings.txt trong thư mục chạy tại "+tmp;
    if(j.PDF&&(j.Changes?.ScaleWarning==true||Directory.EnumerateFiles(tmp,"TyLe.txt",SearchOption.AllDirectories).Any())){
     if(!File.Exists(Path.Combine(tmp,"TyLe.txt")))File.WriteAllText(Path.Combine(tmp,"TyLe.txt"),"Kiểm tra tỷ lệ mẫu PDF.");
     note+="\nMẫu PDF chưa bảo đảm in đúng tỷ lệ. Xem cảnh báo trước khi phát hành.";
