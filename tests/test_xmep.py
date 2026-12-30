@@ -1,5 +1,6 @@
 import re
 import runpy
+import shutil
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -93,6 +94,27 @@ class Package(unittest.TestCase):
                 "THIRD-PARTY.txt",
             ):
                 (payload / file).write_bytes(b"payload")
+            resources = MEP / "Revit/resources"
+            families = sorted(resources.rglob("*.rfa"))
+            self.assertEqual(len(families), 25)
+            for source in families:
+                dest = payload / source.relative_to(resources)
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                shutil.copyfile(source, dest)
+            sample = payload / families[0].relative_to(resources)
+            saved = sample.read_bytes()
+            sample.unlink()
+            with self.assertRaises(FileNotFoundError):
+                args("0.9.0", stage, stage / "setup.iss")
+            sample.write_bytes(bytes([saved[0] ^ 1]) + saved[1:])
+            with self.assertRaises(ValueError):
+                args("0.9.0", stage, stage / "setup.iss")
+            sample.write_bytes(saved)
+            extra = revit / "unexpected.RFA"
+            extra.write_bytes(saved)
+            with self.assertRaises(ValueError):
+                args("0.9.0", stage, stage / "setup.iss")
+            extra.unlink()
             self.assertIn(option, args("0.9.0", stage, stage / "setup.iss"))
             (payload / "XMEP.Issue.R79.2024.dll").write_bytes(b"")
             with self.assertRaises(FileNotFoundError):
