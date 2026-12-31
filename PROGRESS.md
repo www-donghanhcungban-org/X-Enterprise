@@ -2,7 +2,7 @@
 
 ## Đang làm
 
-- 31/12/2026 · T-128 · [D-071](docs/adr/0010-x-mep-revit-bridge.md) · Revit 2024.3 qua bridge riêng đã dời 3 đoạn và 5 giá 300 mm, đặt lại giữ nguyên ID, xác nhận TransactionUndone đúng nhóm. [Bằng chứng](docs/bang-chung/x-mep/README.md). Còn kiểm thay đổi tiết diện, phát hành nhiều sheet và chuyển phiên bản.
+- 31/12/2026 · T-128 · [D-071](docs/adr/0010-x-mep-revit-bridge.md) · Qua bridge riêng Revit 2024.3, 5 đai tự đổi Ø203,2 → Ø254 mm rồi theo tuyến 300 mm, giữ ID và Undo đúng nhóm. [Bằng chứng](docs/bang-chung/x-mep/README.md). Còn kiểm ống chữ nhật, cao độ, phát hành nhiều sheet và chuyển phiên bản.
 
 - 31/12/2026 · T-128 · [#211](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/211) đã xuất và mở lại M000 DWG, thử Kéo tuyến, 5 đai và Undo trên L2 qua giao diện. [D-070](docs/adr/0010-x-mep-revit-bridge.md) thêm đường đọc riêng X-MEP Revit. Còn kiểm bridge trên RVT, lệnh ghi có duyệt, đặt lặp và chuyển phiên bản.
 
