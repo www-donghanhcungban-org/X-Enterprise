@@ -10,6 +10,9 @@ class OrderTest {
  var now = DateTime.UtcNow;
  string Issue() => slot.Issue("doc", "duct", 1, now);
  var first = Issue();
+ if (slot.Consume(first,"doc","duct",1,now,"XMEP_CheckDuct"))
+  throw new Exception("Preview accepted a different command");
+ first = Issue();
  if (!slot.Consume(first,"doc","duct",1,now) || slot.Consume(first,"doc","duct",1,now) ||
      slot.Consume(Issue(),"other","duct",1,now) || slot.Consume(Issue(),"doc","other",1,now) ||
      slot.Consume(Issue(),"doc","duct",2,now) || slot.Consume(Issue(),"doc","duct",1,now.AddMinutes(10)))

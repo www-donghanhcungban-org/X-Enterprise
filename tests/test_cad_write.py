@@ -23,6 +23,29 @@ HANDLES = ["A1", "B2"]
 
 
 class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
+    async def test_rehearsal_stays_on_private_bridge(self) -> None:
+        doc = "f" * 32
+        args = {
+            "app": "revit",
+            "command": "XMEP_CheckDuct",
+            "document_id": doc,
+            "config": {"ductId": 1447768},
+        }
+        with mock.patch("xmcp.xmep_revit.client") as factory:
+            bridge = factory.return_value
+            bridge.tools.return_value = {"tools": [{"name": args["command"], "writesModel": True}]}
+            bridge.execute.return_value = {"success": True, "previewToken": "b" * 32, "documentId": doc}
+            error, text = await self.call(self.writer, "cad_preview", args)
+            self.assertFalse(error, text)
+            bridge.execute.return_value = {"success": True, "affectedCount": 0, "summary": "rollback"}
+            error, text = await self.call(
+                self.writer, "cad_commit", {"app": "revit", "preview_token": "b" * 32}
+            )
+            self.assertFalse(error, text)
+            self.assertIn("rollback", text)
+            self.assertEqual(bridge.execute.call_args.args[0], "XMEP_CheckDuct")
+            self.assertFalse(self.bridge.requests)
+
     async def test_xmep_preview_commit_isolated(self) -> None:
         doc = "d" * 32
         token = "c" * 32

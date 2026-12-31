@@ -64,7 +64,7 @@ def build_cad_server(
 
     def write_factory(app: str, command: str | None = None) -> Bridge:
         """Bridge để GHI: theo lệnh (xem trước và ghi phải tới cùng bridge); factory tiêm vào (test) thì dùng nguyên."""
-        if app == "revit" and command == xmep_revit.EXTEND:
+        if app == "revit" and command in xmep_revit.WRITES:
             return xmep_revit.client()
         if bridge_factory is not None:
             return bridge_factory(app)

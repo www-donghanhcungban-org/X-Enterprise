@@ -22,15 +22,19 @@ def catalog(term: str, limit: int, max_chars: int) -> str:
     rows = [f"xmep:{k} — {v}" for k, v in QUERIES.items() if term.strip().casefold() in k]
     if term.strip().casefold() in EXTEND.casefold():
         rows.append(f"{EXTEND} [GHI] — cad_preview, document_id và ductId, thêm 300 mm mỗi đầu trống.")
+    if term.strip().casefold() in CHECK.casefold():
+        rows.append(f"{CHECK} [GHI] — thử tuyến và giá đỡ trên ống tạm rồi tự hoàn tác, cần ductId mẫu.")
     return fit("\n".join(rows[:limit]) or "Không có truy vấn phù hợp.", cap(max_chars))
 
 
 EXTEND = "XMEP_ExtendDuct"
+CHECK = "XMEP_CheckDuct"
+WRITES = (EXTEND, CHECK)
 
 
 def validate_write(command: str, cfg: dict[str, Any], document_id: str | None) -> None:
-    if command != EXTEND or not document_id or not re.fullmatch("[a-f0-9]{32}", document_id):
-        raise cad_tools.CadToolError("Cần XMEP_ExtendDuct và document_id từ xmep:status")
+    if command not in WRITES or not document_id or not re.fullmatch("[a-f0-9]{32}", document_id):
+        raise cad_tools.CadToolError("Cần lệnh ghi X-MEP hợp lệ và document_id từ xmep:status")
     duct = cfg.get("ductId")
     if (
         set(cfg) != {"ductId", "dryRun"}
@@ -38,7 +42,7 @@ def validate_write(command: str, cfg: dict[str, Any], document_id: str | None) -
         or type(duct) is not int
         or not 0 < duct < 2**63
     ):
-        raise cad_tools.CadToolError("Chỉ nhận ductId là số nguyên dương từ xmep:open_ducts")
+        raise cad_tools.CadToolError("Chỉ nhận ductId là số nguyên dương")
 
 
 def client() -> BridgeClient:

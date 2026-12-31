@@ -39,3 +39,9 @@ Bridge mặc định chỉ đọc khi có enabled. Thêm tệp rỗng `write-ena
 1. Đọc xmep:status và xmep:open_ducts. Gọi cad_preview với app=revit, command=XMEP_ExtendDuct, document_id hiện hành và config chỉ gồm ductId nguyên dương. Xem trước tính số đầu nối hở, chưa chạy giao dịch.
 2. Sau khi người dùng duyệt, gọi cad_commit bằng mã xem trước một lần trong 10 phút. Bridge chỉ giữ lần xem trước thành công gần nhất. Khi mô hình thay đổi, mã bị hủy. Kiểm lại phiên, UniqueId và số đầu hở. Một giao dịch Kéo tuyến thêm 300 mm theo mỗi đầu trống, kiểm kết nối trước khi commit.
 3. Đối chiếu qua xmep:open_ducts và Undo trong Revit. Nếu kết quả chưa rõ, kiểm mô hình trước khi làm tiếp. Chưa có lệnh ghi giá đỡ hay phát hành qua bridge.
+
+### Thử trên bản sao T128-
+
+`XMEP_CheckDuct` dùng cad_preview và cad_commit riêng, không dùng lại mã của XMEP_ExtendDuct. Lấy ductId từ xmep:routes hoặc xmep:selection. Chỉ dùng bản sao được phép thử có tên bắt đầu T128-, không liên kết, không worksharing. Mã phiên và xác nhận của người dùng vẫn bắt buộc. Không dùng tiền tố tên tệp làm bằng chứng cấp quyền.
+
+Từ ống tròn thẳng ngang, dựng một đoạn 7.162,8 mm cách ngang 1.500 mm, kéo hai đầu 300 mm, nạp family giá và đặt giá hai lần theo cấu hình mặc định. Kiểm liên kết HT_Ong, so tập ID giá và rollback cả nhóm giao dịch kể cả khi lỗi. Kiểm số ống và tập giá sau rollback. Lệnh không lưu RVT. Rollback nhóm không thay thế kiểm thử nút Undo. Chờ lệnh ghi tối đa 100 giây, quá hạn phải đối chiếu mô hình, không tự gửi lại.
