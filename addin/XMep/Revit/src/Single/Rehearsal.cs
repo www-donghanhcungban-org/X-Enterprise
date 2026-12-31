@@ -24,6 +24,7 @@ namespace XMEP {
   static Document target;
   static string expected, outcome;
   static HashSet<long> original, originalDucts;
+  static ElementId testFloor;
   static HashSet<long> DuctIds(Document doc) {
    using (var all = new FilteredElementCollector(doc))
     return new HashSet<long>(all.OfClass(typeof(Duct)).ToElementIds().Select(i => i.Value));
@@ -39,8 +40,10 @@ namespace XMEP {
    outcome = $"Chưa xác nhận Undo đúng nhóm thử ({args.Operation}).";
    try {
     if (args.Operation == UndoOperation.TransactionUndone && args.GetTransactionNames().Contains(name)
-        && DuctIds(target).SetEquals(originalDucts) && Supports(target).SetEquals(original))
-     outcome = "TransactionUndone đúng nhóm, tập ID ống và giá trở về ban đầu.";
+        && DuctIds(target).SetEquals(originalDucts) && Supports(target).SetEquals(original)
+        && (testFloor == null || target.GetElement(testFloor) == null))
+     outcome = "TransactionUndone đúng nhóm, tập ID ống và giá trở về ban đầu." +
+      (testFloor == null ? "" : " Đã gỡ sàn tạm.");
    } catch (Exception) { outcome = "Không đọc được kết quả Undo."; }
   }
 
@@ -69,7 +72,7 @@ namespace XMEP {
     }
    }
    Check(originalSize, XYZ.Zero);
-   using (var updater = new RoundSupportUpdater(app.ActiveAddInId, duct, points)) {
+   using (var updater = new SupportUpdater(app.ActiveAddInId, duct, points)) {
     using (var tx = new Transaction(doc, "X-MEP · Đổi đường kính ống")) {
      tx.Start();
      foreach (var id in ids) {
@@ -99,7 +102,9 @@ namespace XMEP {
     $"{added.Length} đai tự đổi đường kính và theo tuyến 300 mm. Đặt lại giữ nguyên ID và XMEP_Ong.";
   }
 
-  internal static WriteResult Run(UIApplication app, Duct template, WriteResult result, bool undo) {
+  internal static WriteResult Run(UIApplication app, Duct template, WriteResult result, bool undo, bool rect) {
+   Floor slab = null;
+   ElementId slabId = null;
    var doc = template.Document;
    var before = Supports(doc);
    int total = Ducts(doc);
@@ -112,11 +117,16 @@ namespace XMEP {
     if (group.Start() != TransactionStatus.Started)
      throw new InvalidOperationException("Không mở được nhóm thử.");
     try {
-     var duct = BoLenh.DuctBridge.TestRun(template);
+     var duct = BoLenh.DuctBridge.TestRun(template, rect);
      id = duct.Id;
      step = "kéo tuyến";
      BoLenh.DuctBridge.Extend(duct, 2);
      if (Ducts(doc) != total + 3) throw new InvalidOperationException();
+     if (rect) {
+      step = "tạo sàn neo";
+      slab = RodCheck.CreateFloor(duct);
+      slabId = slab.Id;
+     }
      step = "đặt giá";
      DatGiaDo.TryHorizontal(app, duct);
      var once = Supports(doc);
@@ -134,12 +144,16 @@ namespace XMEP {
       var routes = DuctIds(doc);
       routes.ExceptWith(prior);
       if (routes.Count != 3) throw new InvalidOperationException();
-      result.summary += Shift(app, duct, routes, added, once);
+      if (rect) {
+       step = "đo ty và đổi cao độ";
+       result.summary += RodCheck.Run(app, duct, routes, added, slab, () => Supports(doc).SetEquals(once));
+      } else result.summary += Shift(app, duct, routes, added, once);
       step = "gộp giao dịch";
       var cmd = RevitCommandId.LookupPostableCommandId(PostableCommand.Undo);
       if (group.Assimilate() != TransactionStatus.Committed) throw new InvalidOperationException();
       committed = true;
-      result.affectedCount = added.Length + 3;
+      result.affectedCount = added.Length + (rect ? 4 : 3);
+      testFloor = slabId;
       target = doc;
       original = before;
       originalDucts = prior;
@@ -160,7 +174,8 @@ namespace XMEP {
     }
    }
    if (committed) return result;
-   if ((id != null && doc.GetElement(id) != null) || Ducts(doc) != total || !Supports(doc).SetEquals(before))
+   if ((id != null && doc.GetElement(id) != null) || (slabId != null && doc.GetElement(slabId) != null)
+       || Ducts(doc) != total || !Supports(doc).SetEquals(before))
     throw new InvalidOperationException("Cần kiểm tra lại mô hình.");
    result.summary += " Đã rollback, số ống và tập giá trở về ban đầu.";
    return result;

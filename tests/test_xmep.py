@@ -258,7 +258,7 @@ class Revit(unittest.TestCase):
         self.assertNotIn("MoveElement(doc,", edit)
         self.assertNotIn('LookupParameter("Duong_kinh").Set', edit)
         self.assertLess(edit.index("Check(newSize, offset)"), edit.index("DatGiaDo.TryHorizontal"))
-        updater = (single / "RoundSupportUpdater.cs").read_text("utf8")
+        updater = (single / "SupportUpdater.cs").read_text("utf8")
         self.assertIn("AddTrigger(id, doc, new[] { source }", updater)
         self.assertIn("UnregisterUpdater(id, doc)", updater)
         self.assertNotIn("FilteredElementCollector", updater)

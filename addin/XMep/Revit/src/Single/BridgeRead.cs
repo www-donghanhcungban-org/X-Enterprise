@@ -36,6 +36,7 @@ namespace XMEP {
    [DataMember] public string category;
    [DataMember] public string name;
    [DataMember] public double? lengthMm;
+   [DataMember(EmitDefaultValue=false)] public bool rectangularHorizontal;
   }
  }
 
@@ -72,6 +73,7 @@ namespace XMEP {
      var curve = (e.Location as LocationCurve)?.Curve;
      result.items.Add(new BridgeResult.Row {
       id = e.Id.Value, category = e.Category?.Name,
+      rectangularHorizontal = e is Autodesk.Revit.DB.Mechanical.Duct d && BoLenh.DuctBridge.Rectangular(d),
       name = e is FamilyInstance f ? f.Symbol.FamilyName : e.Name,
       lengthMm = curve == null ? (double?)null : Math.Round(curve.Length * 304.8, 2)
      });

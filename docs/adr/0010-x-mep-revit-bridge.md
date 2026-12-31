@@ -48,7 +48,9 @@ Từ ống tròn thẳng ngang, dựng một đoạn 7.162,8 mm cách ngang 1.50
 
 ## Kiểm Undo trên bản sao T-128
 
-`XMEP_CheckUndo` dùng hợp đồng xem trước riêng theo ductId. Chỉ thử trên bản sao độc lập như `XMEP_CheckDuct`. Để Revit rảnh trong lúc thử. Lệnh tạo ba đoạn ống gió tròn ngang không bảo ôn và đặt giá hai lần. Hai giao dịch tiếp theo chỉ sửa ống. Giao dịch đầu tăng đường kính cả ba đoạn 50,8 mm. Giao dịch sau dời ngang 300 mm.
+Chọn nhánh bằng hình dạng ống mẫu. Với ống chữ nhật ngang (`rectangularHorizontal` trong `xmep:routes`), mã xem trước gắn riêng với dạng chữ nhật. Dựng tuyến 406,4 × 254 mm không bảo ôn ở cao độ tăng 20 m và tạo sàn thử phẳng. Đo từ hai vị trí ty trên thanh tới mặt dưới sàn có biên, lấy khoảng ngắn hơn và làm tròn xuống theo bảng mặc định. Thiếu giao điểm hoặc ngoài giới hạn thì hủy nhóm. Nâng riêng ba đoạn 200 mm rồi hạ 100 mm. Kiểm trước khi đặt lại và đối chiếu ID sàn khi Undo. Ca này không xác nhận sàn liên kết, dầm nghiêng hay tải trọng.
+
+`XMEP_CheckUndo` dùng hợp đồng xem trước riêng theo ductId. Chỉ thử trên bản sao độc lập như `XMEP_CheckDuct`. Để Revit rảnh trong lúc thử. Với mẫu tròn, lệnh tạo ba đoạn ống gió tròn ngang không bảo ôn và đặt giá hai lần. Hai giao dịch tiếp theo chỉ sửa ống. Giao dịch đầu tăng đường kính cả ba đoạn 50,8 mm. Giao dịch sau dời ngang 300 mm.
 
 Đăng ký IUpdater trong tài liệu thử cho đúng đoạn giữa và gỡ trước khi đặt lại. Chỉ cập nhật đai mới có XMEP_Ong khớp, không ghim, không thuộc nhóm. Tính vị trí từ trục và tâm đai ban đầu để nhiều lượt gọi không cộng dồn độ dời. Sau mỗi giao dịch, kiểm Revit đã gọi bộ cập nhật, đường kính, vị trí, tập ID và liên kết. Kiểm lại sau lần đặt cuối. Không đăng ký tự động trên tài liệu khác. Chưa bao gồm cách nhiệt, đổi hướng, dời theo cao độ, thay đổi tải, tính lại chiều dài ty hay chọn lại khoảng cách giá.
 
