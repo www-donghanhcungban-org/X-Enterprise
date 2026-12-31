@@ -157,6 +157,28 @@ Gói check3 đã ký (7 DLL), mã nguồn d736e51 trùng cây 16b54c1 (#214). Br
 
 Không lưu RVT. Kết quả chỉ áp dụng cho mẫu trên. Chưa kiểm Ctrl+Z sau giao dịch đã ghi, chiều dài ty tới kết cấu liên kết hoặc việc cập nhật giá khi đổi tuyến.
 
+## T-128 · Dời tuyến và Undo thật ngày 31/12/2026
+
+Revit 2024.3, mã lệnh 48d3efc, bản thử convert1, cùng RVT và SHA-256 như trên. Sau khi duyệt `XMEP_CheckUndo` cho ống mẫu 1447768, bridge dựng ba đoạn và đặt 5 giá. Dời ngang cả ba đoạn 300 mm, cập nhật 5 giá liên kết, kiểm vị trí rồi đặt lại. Không tăng số giá, giữ đúng ID và liên kết. Đây là phép dời có cập nhật trong lệnh thử. Chưa kiểm tự động bám khi người dùng sửa tuyến tự do hoặc khi đổi tiết diện.
+
+Sau khi gộp giao dịch và gửi Undo một lần, `xmep:status` trả về “TransactionUndone đúng nhóm, tập ID ống và giá trở về ban đầu.” SHA-256 RVT không đổi. Ở lần đầu (undo1), journal ghi ID_BUTTON_UNDO nhưng mất trường undoCheck vì so tham chiếu Document. Bản kiểm lại dùng Document.Equals giữa các lượt ExternalEvent.
+
+## T-128 · Bộ 11 family giá đỡ XMEP, phiên bản 2026123108
+
+Revit 2024.3 ngày 31/12/2026. Chuyển trên bản sao bằng FamilyManager. Thay tham số dùng chung bằng tham số thường tạm, gỡ định nghĩa cũ đã tách trong bản sao sau khi kiểm không kéo theo phần tử khác, rồi thay bằng định nghĩa XMEP cùng GUID. Nếu giữ định nghĩa cũ, Revit vẫn trả tên cũ (lần thử convert1). Không xóa định nghĩa trong dự án của người dùng.
+
+Đã lưu và mở lại 11/11 RFA bằng Revit (convert2). Kiểm không còn tên tham số bắt đầu bằng HT_, kiểm cả hai tham số instance dùng chung và giá trị phiên bản cho mọi type.
+
+| Tên mới | Tên cũ để đọc dữ liệu | Định danh |
+|---|---|---|
+| XMEP_He | HT_He | 16338f11-83dc-4aed-924b-e2b97cb77967 |
+| XMEP_Ong | HT_Ong | 62a796da-2181-4b7d-a89c-40a05b13b766 |
+| XMEP_Phien_ban | HT_Phien_ban | Số nguyên theo type |
+
+Gói cài xmep1 ký 7 DLL, khớp bản dựng 36/36 tệp. SHA-256 danh mục cục bộ `.build/xmep1-sha256.json` là `cc85fa181d290c0550413e0a22d4f8cd0b944bed4437488e4930369f1d0ef144`. Công cụ chuyển đổi dùng một lần không đi kèm gói. Dự án cũ có thể giữ tên định nghĩa theo GUID. Cần kiểm riêng dự án đã có giá, bộ lọc và bảng thống kê cũ trước khi triển khai diện rộng.
+
+Thử lại trên gói xmep1 với `XMEP_CheckUndo`, cùng RVT và ống mẫu 1447768. Cả 5 giá có tên định nghĩa XMEP_He, XMEP_Ong đúng GUID, phiên bản 2026123108 và XMEP_Ong khớp UniqueId của ống. Dời 3 đoạn và 5 giá 300 mm, đặt lại giữ nguyên ID và liên kết. Bridge xác nhận TransactionUndone đúng nhóm và cả hai tập ID ban đầu. Truy vấn supports trả rỗng, SHA-256 RVT vẫn như trước thử. Không lưu RVT.
+
 ## Còn phải thử trên Windows
 
 1. Lặp lại bước dựng và cài cô lập trên từng phiên bản đích. Xác minh quyền phân phối tài nguyên trước khi đưa gói ra ngoài. Thiếu API thì giữ nguyên gói trước.

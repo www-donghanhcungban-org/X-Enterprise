@@ -47,7 +47,7 @@ namespace XMEP.Core.Luat
         public double TuMm { get; set; }
         /// <summary>Cỡ đến (mm, gồm).</summary>
         public double DenMm { get; set; }
-        /// <summary>"Family : Type" giá dùng (vd "HT_GD_Trapeze : V40x4").</summary>
+        /// <summary>"Family : Type" giá dùng (vd "XMEP_GD_Trapeze : V40x4").</summary>
         public string Gia { get; set; }
         /// <summary>Khoảng cách tối đa 2 giá liền nhau (mm).</summary>
         public double KhoangMaxMm { get; set; }
