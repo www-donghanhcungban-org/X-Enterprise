@@ -17,7 +17,7 @@ namespace XMEP {
   internal bool Valid() {
    if (@params == null || @params.limit < 1 || @params.limit > 500) return false;
    if (query == "status") return documentId == null;
-   return (query == "selection" || query == "routes" || query == "supports") &&
+   return (query == "selection" || query == "routes" || query == "open_ducts" || query == "supports") &&
     Guid.TryParseExact(documentId, "N", out _);
   }
  }
@@ -40,10 +40,11 @@ namespace XMEP {
 
  internal static class BridgeRead {
   static readonly ActiveSession<Document> Session = new ActiveSession<Document>();
+  internal static string Resolve(Document doc) => Session.Resolve(doc, d => d.IsValidObject);
   internal static BridgeResult Run(UIApplication app, BridgeRequest request) {
    var result = new BridgeResult { version = typeof(BridgeRead).Assembly.GetName().Version.ToString() };
    var ui = app.ActiveUIDocument;
-   result.documentId = Session.Resolve(ui?.Document, d => d.IsValidObject);
+   result.documentId = Resolve(ui?.Document);
    if (ui == null) return request.query == "status" ? result : null;
    var doc = ui.Document;
    if (request.query != "status" && request.documentId != result.documentId) return null;
@@ -56,6 +57,9 @@ namespace XMEP {
      elements = ui.Selection.GetElementIds().Select(id => doc.GetElement(id)).Where(e => e != null);
     else if (request.query == "routes")
      elements = collector.OfClass(typeof(MEPCurve)).WhereElementIsNotElementType();
+    else if (request.query == "open_ducts")
+     elements = collector.OfClass(typeof(Autodesk.Revit.DB.Mechanical.Duct))
+      .Where(e => BoLenh.DuctBridge.OpenEnds(e).Any());
     else
      elements = collector.OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>()
       .Where(f => f.Symbol.FamilyName.StartsWith("XMEP_GD_", StringComparison.OrdinalIgnoreCase));

@@ -63,7 +63,14 @@ def run_tool(executable: Path, *args: str | Path, timeout: int = 180) -> None:
     subprocess.run([executable, *args], cwd=REV, check=True, timeout=timeout)  # noqa: S603 - công cụ dựng cục bộ
 
 
-def build(out: Path, api: Path, core: bool) -> None:
+def sign(out: Path, thumbprint: str) -> None:
+    if not re.fullmatch("[A-Fa-f0-9]{40}", thumbprint):
+        raise ValueError("Sai dấu vân tay chứng thư ký mã")
+    shell = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    run_tool(shell, "-NoProfile", "-NonInteractive", "-File", ROOT / "sign_revit.ps1", out, thumbprint)
+
+
+def build(out: Path, api: Path, core: bool, thumbprint: str | None = None) -> None:
     registrations: dict[str, str] = {}
     if not core:
         for name in ("RevitAPI.dll", "RevitAPIUI.dll", "Xceed.Wpf.AvalonDock.dll"):
@@ -141,7 +148,8 @@ def build(out: Path, api: Path, core: bool) -> None:
     if core:
         compile_cs(
             "OrderTest.exe",
-            [REV / "tests/OrderTest.cs", REV / "tests/RulesTest.cs", REV / "src/Single/ActiveSession.cs"],
+            [REV / "tests/OrderTest.cs", REV / "tests/RulesTest.cs",
+             REV / "src/Single/ActiveSession.cs", REV / "src/Single/PreviewSlot.cs"],
             common + [out / "XMEP.Pro.Core.dll"],
         )
         version_file.unlink()
@@ -197,6 +205,8 @@ def build(out: Path, api: Path, core: bool) -> None:
     for dll in ("XEnterprise.Mep.Layout.dll", *(item[0] for item in ENTRIES.values())):
         if not (out / dll).is_file() or not (out / dll).stat().st_size:
             raise FileNotFoundError(out / dll)
+    if thumbprint is not None:
+        sign(out, thumbprint)
     for name, xml in registrations.items():
         with (out.parent / name).open("x", encoding="utf8") as f:
             f.write(xml)
@@ -207,11 +217,14 @@ if __name__ == "__main__":
     parser.add_argument("--core", action="store_true")
     parser.add_argument("--api", type=Path, default=Path(r"C:\Program Files\Autodesk\Revit 2024"))
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--sign-thumbprint", help="Ký DLL Revit bằng chứng thư CurrentUser/My")
     args = parser.parse_args()
     if args.core:
+        if args.sign_thumbprint is not None:
+            parser.error("--core không tạo gói ký")
         with tempfile.TemporaryDirectory() as temp:
             build(Path(temp), args.api.resolve(), True)
     elif args.output:
-        build(args.output.resolve() / "XMEP", args.api.resolve(), False)
+        build(args.output.resolve() / "XMEP", args.api.resolve(), False, args.sign_thumbprint)
     else:
         parser.error("Chọn --core hoặc --output <thư mục Addins/2024 trống để đóng gói>")

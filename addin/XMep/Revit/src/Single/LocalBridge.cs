@@ -18,11 +18,15 @@ namespace XMEP {
   ExternalEvent signal;
   volatile bool stopped;
   Work pending;
+  readonly BridgeWrite writer = new BridgeWrite();
+  bool writable;
+  internal void Changed(object sender, Autodesk.Revit.DB.Events.DocumentChangedEventArgs args) => writer.Invalidate();
 
   sealed class Work {
    public BridgeRequest Input;
-   public readonly TaskCompletionSource<BridgeResult> Done =
-    new TaskCompletionSource<BridgeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+   public WriteRequest Write;
+   public readonly TaskCompletionSource<object> Done =
+    new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
   }
 
   internal static LocalBridge TryStart() {
@@ -30,6 +34,7 @@ namespace XMEP {
     "X-Enterprise", "MEP", "Bridge");
    if (!File.Exists(Path.Combine(root, "enabled"))) return null;
    var bridge = new LocalBridge();
+   bridge.writable = File.Exists(Path.Combine(root, "write-enabled"));
    try {
     bridge.signal = ExternalEvent.Create(bridge);
     bridge.listener.Prefixes.Add("http://" + Host + "/");
@@ -75,7 +80,7 @@ namespace XMEP {
     catch (Exception ex) when (ex is ObjectDisposedException || ex is HttpListenerException) { return; }
     try {
      var task = Serve(context);
-     if (await Task.WhenAny(task, Task.Delay(12000)) != task) context.Response.Abort();
+     if (await Task.WhenAny(task, Task.Delay(35000)) != task) context.Response.Abort();
      else await task;
     } catch (Exception) {
      try { context.Response.Abort(); } catch (ObjectDisposedException) { }
@@ -90,7 +95,18 @@ namespace XMEP {
     if (req.Headers["Host"] != Host || req.Headers["Origin"] != null ||
         req.Headers.AllKeys.Any(k => k.StartsWith("Sec-Fetch-", StringComparison.OrdinalIgnoreCase)) ||
         !Authorized(req.Headers["Authorization"])) { res.StatusCode = 403; return; }
-    if (req.HttpMethod != "POST" || req.RawUrl != "/query" || req.ContentType != "application/json" ||
+    if (req.HttpMethod == "GET" && req.RawUrl == "/tools") {
+     var catalog = Encoding.UTF8.GetBytes(writable ?
+      "{\"tools\":[{\"name\":\"XMEP_ExtendDuct\",\"writesModel\":true}]}" : "{\"tools\":[]}");
+     res.StatusCode = 200;
+     res.ContentType = "application/json";
+     res.ContentLength64 = catalog.Length;
+     await res.OutputStream.WriteAsync(catalog, 0, catalog.Length);
+     return;
+    }
+    bool execute = req.RawUrl == "/execute";
+    if (execute && !writable) { res.StatusCode = 403; return; }
+    if (req.HttpMethod != "POST" || (!execute && req.RawUrl != "/query") || req.ContentType != "application/json" ||
         req.ContentLength64 < 1 || req.ContentLength64 > 2048) return;
     var bytes = new byte[(int)req.ContentLength64];
     for (int offset = 0; offset < bytes.Length;) {
@@ -98,22 +114,27 @@ namespace XMEP {
      if (n == 0) return;
      offset += n;
     }
-    BridgeRequest input;
+    var work = new Work();
     try {
-     using (var stream = new MemoryStream(bytes))
-      input = (BridgeRequest)new DataContractJsonSerializer(typeof(BridgeRequest)).ReadObject(stream);
+     using (var stream = new MemoryStream(bytes)) {
+      if (execute) {
+       work.Write = (WriteRequest)new DataContractJsonSerializer(typeof(WriteRequest)).ReadObject(stream);
+       if (work.Write == null || !work.Write.Valid()) return;
+      } else {
+       work.Input = (BridgeRequest)new DataContractJsonSerializer(typeof(BridgeRequest)).ReadObject(stream);
+       if (work.Input == null || !work.Input.Valid()) return;
+      }
+     }
     } catch (System.Runtime.Serialization.SerializationException) { return; }
-    if (input == null || !input.Valid()) return;
-    var work = new Work { Input = input };
     res.StatusCode = 503;
     if (stopped || Interlocked.CompareExchange(ref pending, work, null) != null) return;
     try {
      if (signal.Raise() != ExternalEventRequest.Accepted ||
-         await Task.WhenAny(work.Done.Task, Task.Delay(8000)) != work.Done.Task) return;
+         await Task.WhenAny(work.Done.Task, Task.Delay(25000)) != work.Done.Task) return;
      var result = await work.Done.Task;
      if (result == null) { res.StatusCode = 409; return; }
      using (var stream = new MemoryStream()) {
-      new DataContractJsonSerializer(typeof(BridgeResult)).WriteObject(stream, result);
+      new DataContractJsonSerializer(result.GetType()).WriteObject(stream, result);
       res.ContentType = "application/json";
       res.ContentLength64 = stream.Length;
       res.StatusCode = 200;
@@ -127,7 +148,10 @@ namespace XMEP {
   public void Execute(UIApplication app) {
    var work = Interlocked.Exchange(ref pending, null);
    if (work == null || stopped) return;
-   try { work.Done.TrySetResult(BridgeRead.Run(app, work.Input)); }
+   try {
+    if (work.Write != null) work.Done.TrySetResult(writer.Run(app, work.Write));
+    else work.Done.TrySetResult(BridgeRead.Run(app, work.Input));
+   }
    catch (Exception) { work.Done.TrySetCanceled(); }
   }
  }

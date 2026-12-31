@@ -17,6 +17,7 @@ Qua /mcp/cad, dùng quyền đọc CAD hiện có. Tra danh sách tĩnh bằng c
 | xmep:status | bỏ trống trường, không truyền chuỗi rỗng | version DLL, documentId, title, view. Khi chưa mở RVT ba trường cuối bằng null |
 | xmep:selection | documentId từ status | vùng chọn hiện tại |
 | xmep:routes | như trên | MEPCurve trong tài liệu chính |
+| xmep:open_ducts | như trên | Ống gió chưa ghim, ngoài nhóm, có đầu nối trống |
 | xmep:supports | như trên | family instance tên family bắt đầu XMEP_GD_ |
 
 Không nhận tham số mở rộng. items chứa id, category, name, lengthMm (null khi không có đường trục). truncated=true khi còn phần tử. Không suy tổng từ trang đầu. Đổi tài liệu phải lấy lại mã phiên. Không truy vấn mô hình liên kết.
@@ -27,4 +28,14 @@ Hub gọi POST http://127.0.0.1:8775/query, Bearer riêng, application/json tố
 {"query":"status","params":{"limit":1}}
 ```
 
-HTTP 400 khi sai lệnh hoặc giới hạn, 403 khi không được phép, 409 khi tài liệu không khớp, 503 khi Revit bận. Chờ ExternalEvent tối đa 8 giây. Không tự gửi lại. Chỉ đọc qua luồng API Revit. Chưa có endpoint ghi. Mở rộng theo từng lệnh sau khi có xem trước, duyệt, kiểm lại tài liệu, chống ghi lặp và kiểm Undo theo T-128.
+HTTP 400 khi sai lệnh hoặc giới hạn, 403 khi không được phép, 409 khi tài liệu đọc không khớp, 503 khi Revit bận. Chờ ExternalEvent tối đa 25 giây. Không tự gửi lại. Chỉ truy cập mô hình qua luồng API Revit.
+
+## D-071 · Ký và ghi có kiểm soát
+
+Dựng từ gốc bằng `.venv/Scripts/python.exe addin/XMep/build_revit.py --output .build/revit-local --sign-thumbprint <40-hex>`. Bộ cài thử nhận cùng cặp tham số ký sau `--preview --revit`. Dùng chứng thư ký mã của tài khoản hiện tại đã được tin cậy và được phép sử dụng. Bước ký kiểm tra bảy DLL Revit trước khi tạo manifest. Không ký EXE, DLL AutoCAD hoặc đóng dấu thời gian. Không đưa khóa vào repo. Bản ký cục bộ chỉ dùng trên máy tin cậy chứng thư đó.
+
+Bridge mặc định chỉ đọc khi có enabled. Thêm tệp rỗng `write-enabled` bên cạnh rồi khởi động lại Revit để bật ghi. Bỏ tệp và mở lại để trở về chỉ đọc. GET /tools trả các lệnh ghi được bật. POST /execute dùng cùng xác thực phiên. Khóa phiên cho phép gọi trực tiếp nên phải bảo vệ thư mục hồ sơ. X-MCP kiểm quyền cad_write và lưu sổ thao tác. Việc người dùng duyệt nội dung do bên gọi MCP thực hiện trước cad_commit.
+
+1. Đọc xmep:status và xmep:open_ducts. Gọi cad_preview với app=revit, command=XMEP_ExtendDuct, document_id hiện hành và config chỉ gồm ductId nguyên dương. Xem trước tính số đầu nối hở, chưa chạy giao dịch.
+2. Sau khi người dùng duyệt, gọi cad_commit bằng mã xem trước một lần trong 10 phút. Bridge chỉ giữ lần xem trước thành công gần nhất. Khi mô hình thay đổi, mã bị hủy. Kiểm lại phiên, UniqueId và số đầu hở. Một giao dịch Kéo tuyến thêm 300 mm theo mỗi đầu trống, kiểm kết nối trước khi commit.
+3. Đối chiếu qua xmep:open_ducts và Undo trong Revit. Nếu kết quả chưa rõ, kiểm mô hình trước khi làm tiếp. Chưa có lệnh ghi giá đỡ hay phát hành qua bridge.

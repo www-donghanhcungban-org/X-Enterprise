@@ -1,5 +1,11 @@
 # X-MEP · Đối chiếu trước nghiệm thu
 
+## T-128 · Bridge riêng, Revit 2024.3, ngày 31/12/2026
+
+Gói thử 0.7.0 theo [D-071](../../adr/0010-x-mep-revit-bridge.md). Kiểm 7 chữ ký Authenticode sau khi sao chép, cả 7 Valid. Hai manifest nạp Professional và Publish cùng thư mục. SHA-256 của Single là `57BBD883B9CDBA3CAC6BF57ADCEE83B01FE6F3D4088DCAE9BDB0C84EB7AE148D`, Route là `375E00E496D2E87A0F22980440D319AE696C8D81150B71328E883E342DE815BB`.
+
+T128-Signed là bản sao Snowdon Towers HVAC. Ban đầu xmep:open_ducts rỗng. cad_preview từ chối ống 1365662, không cấp mã. Tại L2 tạo ống tròn bằng Create Similar từ 1447768. MCP đọc lại ống 1542928 dài 7.162,8 mm. Xem trước XMEP_ExtendDuct dự kiến thêm 2 đoạn 300 mm. Kiểm riêng quyền, mã đã sử dụng qua `python -m unittest tests.test_cad_write tests.test_xmep_revit` và ràng buộc phần tử, thời hạn qua `python addin/XMep/build_revit.py --core`.
+
 ## T-128 · Publish trên Revit 2024.3
 
 Ngày 31/12/2026, Windows, gói thử của #209 (`6224397`, nhập vào `65dabd1`). Dùng bản sao Snowdon Towers Sample HVAC của Autodesk. Mã SHA-256 của RVT gốc và bản thử sau khi đóng đều là `585385991b1f8a168881c4bc36546bc90e7bfb427c263d801fe367fa2ebb0fa8`.
