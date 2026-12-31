@@ -147,6 +147,16 @@ Tra danh mục khi AutoCAD đóng bằng `cad_catalog(app="autocad", search="xme
 
 Các dòng này là kế hoạch. Chưa có bằng chứng phát hành cho các mốc trên.
 
+## T-128 · Thử trên Revit 2024.3 ngày 31/12/2026
+
+Gói check3 đã ký (7 DLL), mã nguồn d736e51 trùng cây 16b54c1 (#214). Bridge riêng X-MEP 0.7.0.0 nhận bản sao HVAC `T128-Signed.rvt` ở Cover Sheet qua `xmep:status`. Gọi `cad_preview` cho `XMEP_CheckDuct` với `ductId=1447768`, sau khi người dùng duyệt gọi `cad_commit` một lần trong cùng phiên.
+
+- Dựng ống tạm dài 7.162,8 mm lệch ngang 1.500 mm, nối mỗi đầu 300 mm. Lệnh kiểm số ống tăng đúng 3 và hai đầu ống tạm đã nối.
+- Đặt giá ngang lần đầu tạo 5 giá. Cả 5 có HT_Ong khớp ống tạm. Đặt lần hai giữ nguyên tập ID, tổng tăng vẫn là 5.
+- Sau `TransactionGroup.RollBack`, ống tạm không còn, số ống và tập ID giá X-MEP trở về ban đầu. Bridge báo ảnh hưởng 0. SHA-256 của RVT trước và sau đều là `585385991B1F8A168881C4BC36546BC90E7BFB427C263D801FE367FA2EBB0FA8`.
+
+Không lưu RVT. Kết quả chỉ áp dụng cho mẫu trên. Chưa kiểm Ctrl+Z sau giao dịch đã ghi, chiều dài ty tới kết cấu liên kết hoặc việc cập nhật giá khi đổi tuyến.
+
 ## Còn phải thử trên Windows
 
 1. Lặp lại bước dựng và cài cô lập trên từng phiên bản đích. Xác minh quyền phân phối tài nguyên trước khi đưa gói ra ngoài. Thiếu API thì giữ nguyên gói trước.
