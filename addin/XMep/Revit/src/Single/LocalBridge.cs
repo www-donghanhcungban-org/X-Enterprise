@@ -20,7 +20,10 @@ namespace XMEP {
   Work pending;
   readonly BridgeWrite writer = new BridgeWrite();
   bool writable;
-  internal void Changed(object sender, Autodesk.Revit.DB.Events.DocumentChangedEventArgs args) => writer.Invalidate();
+  internal void Changed(object sender, Autodesk.Revit.DB.Events.DocumentChangedEventArgs args) {
+   writer.Invalidate();
+   Rehearsal.Observe(args);
+  }
 
   sealed class Work {
    public BridgeRequest Input;
@@ -98,7 +101,8 @@ namespace XMEP {
     if (req.HttpMethod == "GET" && req.RawUrl == "/tools") {
      var catalog = Encoding.UTF8.GetBytes(writable ?
       "{\"tools\":[{\"name\":\"XMEP_ExtendDuct\",\"writesModel\":true}," +
-      "{\"name\":\"XMEP_CheckDuct\",\"writesModel\":true}]}" : "{\"tools\":[]}");
+      "{\"name\":\"XMEP_CheckDuct\",\"writesModel\":true}," +
+      "{\"name\":\"XMEP_CheckUndo\",\"writesModel\":true}]}" : "{\"tools\":[]}");
      res.StatusCode = 200;
      res.ContentType = "application/json";
      res.ContentLength64 = catalog.Length;

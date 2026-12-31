@@ -10,6 +10,17 @@ from xmcp.cad_bridge import BridgeError
 
 
 class Session(unittest.TestCase):
+    def test_undo_requires_a_scoped_rehearsal(self) -> None:
+        from xmcp.cad_tools import CadToolError
+
+        self.assertIn("XMEP_CheckUndo", xmep_revit.catalog("checkundo", 1, 2000))
+        cfg = {"ductId": 1447768, "dryRun": True}
+        xmep_revit.validate_write("XMEP_CheckUndo", cfg, "a" * 32)
+        with self.assertRaises(CadToolError):
+            xmep_revit.validate_write("XMEP_Undo", cfg, "a" * 32)
+        with self.assertRaises(CadToolError):
+            xmep_revit.validate_write("XMEP_CheckUndo", dict(cfg, steps=2), "a" * 32)
+
     def test_rehearsal_has_a_separate_command(self) -> None:
         self.assertIn("XMEP_CheckDuct", xmep_revit.catalog("checkduct", 1, 2000))
         xmep_revit.validate_write("XMEP_CheckDuct", {"ductId": 1447768, "dryRun": True}, "a" * 32)
