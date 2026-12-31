@@ -143,7 +143,7 @@ namespace XMEP.Core.Luat
             if (Co(ten, "TDC")) return "TDC";
             if (Co(ten, "ROD")) return null;   // ống tròn (round)
             if (RxC.IsMatch(ten)) return "C";
-            if (RxV.IsMatch(ten) || Co(ten, "(V Flanged)") || ten == "HT_V") return "V";
+            if (RxV.IsMatch(ten) || Co(ten, "(V Flanged)") || ten == "XMEP_V" || ten == "HT_V") return "V";
             return null;
         }
 

@@ -251,6 +251,20 @@ class Revit(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         build_revit.manifests(inputs)
 
+    def test_support_family_contract(self) -> None:
+        revit = MEP / "Revit"
+        families = list((revit / "resources/Families").glob("*.rfa"))
+        self.assertEqual(len(families), 11)
+        for path in families:
+            self.assertTrue(path.name.startswith("XMEP_GD_"), path)
+        source = (revit / "src/Main/DatGiaDo.cs").read_text("utf8")
+        for key in ("He", "Ong", "Phien_ban"):
+            self.assertIn(f'"XMEP_{key}"', source)
+            self.assertIn(f'"HT_{key}"', source)  # đọc dữ liệu v1
+        self.assertNotIn('GhiChu(fi, "HT_', source)
+        for guid in ("16338f11-83dc-4aed-924b-e2b97cb77967", "62a796da-2181-4b7d-a89c-40a05b13b766"):
+            self.assertIn(guid, source)
+
     def test_clean_sources(self) -> None:
         for path in MEP.rglob("*"):
             if path.suffix in {".cs", ".scr", ".rsp", ".template", ".txt"} and "obj" not in path.parts:

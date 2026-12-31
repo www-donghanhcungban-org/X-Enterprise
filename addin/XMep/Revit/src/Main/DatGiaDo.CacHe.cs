@@ -37,7 +37,7 @@ namespace XMEP.Revit.Lenh
             public double LechDayMm;
             /// <summary>Khoá gom giá chung (nhóm hệ / Service Type) và khoá đi tuyến (lớp + nhóm + cỡ + bảo ôn).</summary>
             public string KhoaNhom, KhoaTuyen;
-            /// <summary>HT_He: tên loại hệ (PipingSystemType) / Service Type (trống → tên type máng).</summary>
+            /// <summary>XMEP_He: tên loại hệ (PipingSystemType) / Service Type (trống → tên type máng).</summary>
             public string He;
             /// <summary>Ống: tên kiểu ống + tên vật liệu ống — so mẫu Vật liệu của bảng (BangGiaDo.DongCho); máng: null.</summary>
             public string VatLieu;
@@ -61,7 +61,7 @@ namespace XMEP.Revit.Lenh
             public int ChungNgoaiPhamVi;
             /// <summary>Trạm giá chung bỏ vì giá cũ chỉ đỡ CÁC ỐNG KHÁC của trạm — ống / máng này chưa có giá ở đó (soát 23/11 #2).</summary>
             public int ChungThieu;
-            /// <summary>UniqueId mọi đoạn của tuyến (kể cả ngoài phạm vi chọn): khớp giá đã có theo HT_Ong — giá sau Chia đốt vẫn khớp.</summary>
+            /// <summary>UniqueId mọi đoạn của tuyến (kể cả ngoài phạm vi chọn): khớp giá đã có theo XMEP_Ong — giá sau Chia đốt vẫn khớp.</summary>
             public HashSet<string> UidTuyen;
             public bool Phang => LuatGiaDoHe.Phang(Truc.Z);
             /// <summary>Nửa bề rộng ngoài (mm).</summary>
@@ -267,7 +267,7 @@ namespace XMEP.Revit.Lenh
             nc.DoGio.Buoc("đọc kết cấu");
             DocKetCau(nc, tuyen.SelectMany(t => t.Ong.Select(o => o.Id)), bang, out var kho, out var ongKhac, out var tuong);
 
-            // 6) giá đã có (mọi nhóm giá các hệ + family giá riêng của bảng) kèm ống nó đỡ (HT_Ong) → chạy lại không đặt trùng, khớp giá theo ống
+            // 6) giá đã có (mọi nhóm giá các hệ + family giá riêng của bảng) kèm ống nó đỡ (XMEP_Ong) → chạy lại không đặt trùng, khớp giá theo ống
             nc.DoGio.Buoc("giá đã có");
             var daCo = GiaDaCoOng(doc, bang, true);
             nc.DoGio.Ghi("giá đã có", daCo.Count);
@@ -404,7 +404,7 @@ namespace XMEP.Revit.Lenh
 
         /// <summary>
         /// Ống nước: DN (RBS_PIPE_DIAMETER_PARAM), OD (0 → DN), bảo ôn = max(tham số "Insulation Thickness", bảo ôn gắn ống) → Ø ngoài = OD + 2·bảo ôn;
-        /// nhóm hệ = Core NhomHe.NhanDien(phân loại hệ, tên hệ, tên loại hệ, viết tắt) ?? Ống khác (+ cờ chưa nhận ra); HT_He = tên loại hệ; vật liệu
+        /// nhóm hệ = Core NhomHe.NhanDien(phân loại hệ, tên hệ, tên loại hệ, viết tắt) ?? Ống khác (+ cờ chưa nhận ra); XMEP_He = tên loại hệ; vật liệu
         /// (<see cref="VatLieuOng"/>). Khoá tuyến gồm vật liệu: đổi vật liệu giữa tuyến (PPR nối thép) là tách tuyến — khoảng giá khác nhau.
         /// </summary>
         static DoanHe DocOng(Document doc, Pipe p, Dictionary<long, double> baoOn, Dictionary<string, Tuple<LoaiGiaDo?, string>> heDaDoc,
@@ -532,7 +532,7 @@ namespace XMEP.Revit.Lenh
         /// thêm ống / máng KHÁC (mọi lớp, mọi hệ, ngoài cụm) nằm giữa trong dải cao độ của thanh làm vật chắn. Core <see cref="NhomOng.ChiaDoan"/> →
         /// đoạn nhóm (cùng khoá, đáy lệch ≤, khe ≤, đủ dài). Mỗi đoạn: dòng "Nhiều ống" / "Máng cáp" theo BỀ RỘNG NGOÀI cả nhóm, khoảng = min (dòng
         /// nhóm, dòng từng ống), ty = max; vùng cấm = hợp vùng cấm thành viên + ống cắt ngang phía trên mà ty chung chạm. Trạm: gốc = mặt trên thanh =
-        /// đáy THẤP NHẤT tại trạm, thanh = <see cref="NhomOng.Thanh"/>, 2 ty đo thật; HT_Ong = UniqueId các ống (theo thứ tự ngang) nối ";".
+        /// đáy THẤP NHẤT tại trạm, thanh = <see cref="NhomOng.Thanh"/>, 2 ty đo thật; XMEP_Ong = UniqueId các ống (theo thứ tự ngang) nối ";".
         /// Giá chung gắn vào việc của tuyến đầu nhóm (cùng SubTransaction). Trả số giá chung.
         /// </summary>
         static int KeHoachChung(List<KhungHe> ks, Dictionary<KhungHe, ViecHe> viec, BangGiaDo bang, Func<string, FamilySymbol> sym, KhoKetCau kho,
@@ -542,7 +542,7 @@ namespace XMEP.Revit.Lenh
             var ung = ks.Where(k => k.Phang && k.Lv != null && k.Ong.Count > 0 && k.Dai >= bang.NhomChongMinMm - 1e-6).ToList();
             int n = ung.Count;
             if (n < 2) return 0;
-            // giá đã có (soát 23/11 #2): giá KHÔNG rõ ống (v1 / HT_Ong trống) → như trước, trong hành lang tâm thanh là cả trạm đã có; giá ghi HT_Ong
+            // giá đã có (soát 23/11 #2): giá KHÔNG rõ ống (v1 / XMEP_Ong trống) → như trước, trong hành lang tâm thanh là cả trạm đã có; giá ghi XMEP_Ong
             // → xét RIÊNG từng ống của trạm (OngCoGia)
             var daCoKhongRo = daCo.Where(g => g.Ong.Count == 0).Select(g => g.P).ToList();
             var daCoRo = daCo.Where(g => g.Ong.Count > 0).ToList();
@@ -695,7 +695,7 @@ namespace XMEP.Revit.Lenh
                             mang_.DaCo++;
                             continue;
                         }
-                        // giá ghi HT_Ong: bỏ trạm khi MỌI ống của trạm đã có giá (chạy lại); chỉ một số ống có (quang treo cũ của MỘT ống lệch tâm thanh
+                        // giá ghi XMEP_Ong: bỏ trạm khi MỌI ống của trạm đã có giá (chạy lại); chỉ một số ống có (quang treo cũ của MỘT ống lệch tâm thanh
                         // 80 mm vẫn lọt hành lang ±100 / ±60 — soát 23/11 #2) → KHÔNG đặt giá chung chồng lên giá cũ, ống thiếu → Cần kiểm (KeHoachDon)
                         var thieu = tram.Where(t => !OngCoGia(daCoRo, t.Item1, t.Item2, t.Item3, goc, X, N, nuaKhoang)).Select(t => t.Item1).ToList();
                         if (thieu.Count < tram.Count)
@@ -726,7 +726,7 @@ namespace XMEP.Revit.Lenh
 
         /// <summary>
         /// Ống / máng (tuyến <paramref name="k"/>, đoạn <paramref name="dk"/>, điểm trục <paramref name="pTruc"/> tại trạm) đã có giá CỦA NÓ (soát 23/11 #2):
-        /// giá ghi HT_Ong trỏ một đoạn của tuyến, cách trạm &lt; nửa khoảng dọc trục, nằm đúng chỗ — trong hành lang tâm thanh (giá chung cũ, gốc
+        /// giá ghi XMEP_Ong trỏ một đoạn của tuyến, cách trạm &lt; nửa khoảng dọc trục, nằm đúng chỗ — trong hành lang tâm thanh (giá chung cũ, gốc
         /// <paramref name="goc"/>: ±100 ngang, ±60 cao) hoặc quanh chính ống (quang treo / giá V đơn cũ: lệch ngang theo trục ống ≤ hành lang hẹp,
         /// cao độ từ đáy − 60 tới trục + 60). Ống đã dời xa giá cũ thì giá đó không tính.
         /// </summary>
@@ -830,7 +830,7 @@ namespace XMEP.Revit.Lenh
                 // đúng tâm ống, giá V đúng đáy máng tại chỗ giá
                 var c = TrenTruc(d.E, k.Dau + k.Truc * (s0 * MM));
                 var goc = thanh ? new XYZ(c.X, c.Y, KhungHe.DayTai(c, d)) : c;
-                // giá của CHÍNH tuyến (soát 23/11 #1): giá ghi HT_Ong của tuyến → hành lang ±100; giá không rõ ống / của ống khác, giá mới của tuyến
+                // giá của CHÍNH tuyến (soát 23/11 #1): giá ghi XMEP_Ong của tuyến → hành lang ±100; giá không rõ ống / của ống khác, giá mới của tuyến
                 // khác → hành lang hẹp theo cỡ (ống / máng nhỏ đi sát nhau không nhận giá của nhau rồi báo "Đã có giá" khi chưa có giá nào)
                 double hep = HanhLangGiaDo.HepMm(d.NgoaiMm);
                 var gan = DaCoGanTuyen(daCo, k.UidTuyen, goc, k.Dau, k.NgangH, k.N, k.Dai, nuaKhoang, hep) ?? TrungSat(moiDon, batDau, goc, k.NgangH, k.N, hep);
@@ -867,7 +867,7 @@ namespace XMEP.Revit.Lenh
         }
 
         /// <summary>
-        /// Bộ thử: đọc ống nước NHƯ LỆNH (quét bảo ôn một lần): nhóm hệ (null = chưa nhận ra → lệnh xếp Ống khác), Ø ngoài (mm, gồm bảo ôn), HT_He.
+        /// Bộ thử: đọc ống nước NHƯ LỆNH (quét bảo ôn một lần): nhóm hệ (null = chưa nhận ra → lệnh xếp Ống khác), Ø ngoài (mm, gồm bảo ôn), XMEP_He.
         /// </summary>
         internal static Func<Pipe, Tuple<LoaiGiaDo?, double, string>> DocOngThu(Document doc)
         {
@@ -888,7 +888,7 @@ namespace XMEP.Revit.Lenh
             return p => VatLieuOng(doc, p, vl);
         }
 
-        /// <summary>Bộ thử: đáy máng (feet) tại điểm trục <paramref name="p"/> như lệnh tính (tâm − H/2, sửa theo hộp bao) + HT_He.</summary>
+        /// <summary>Bộ thử: đáy máng (feet) tại điểm trục <paramref name="p"/> như lệnh tính (tâm − H/2, sửa theo hộp bao) + XMEP_He.</summary>
         internal static double DayMangTai(CableTray m, XYZ p, out string he)
         {
             var d = DocMang(m);

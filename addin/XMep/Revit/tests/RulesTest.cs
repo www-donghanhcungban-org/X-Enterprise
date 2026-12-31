@@ -12,6 +12,9 @@ internal static class RulesTest
 
     internal static void Run()
     {
+        Require(DoiKieuOngLuat.GoiYKieuTheoTen("XMEP_V") == "V", "XMEP_V");
+        Require(DoiKieuOngLuat.GoiYKieuTheoTen("HT_V") == "V", "Đọc kiểu cũ HT_V");
+        Require(DoiKieuOngLuat.GoiYKieuTheoTen("XMEP_ROD") == null, "Không nhận nhầm ống tròn");
         foreach (bool daDat in new[] { false, true })
         {
             var bc = new XMEP.Core.KetQua.BaoCao("Giá đứng");

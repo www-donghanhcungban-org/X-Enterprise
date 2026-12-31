@@ -22,7 +22,7 @@ namespace XMEP.Revit.Lenh
     /// Vùng ỐNG GIÓ NGANG (đợt 1 HVAC): chữ nhật → giá V (trapeze), tròn → đai treo.
     /// Rải theo luật Core <see cref="RaiGiaDo"/> (cách phụ kiện 500, khoảng ≤ 1700, né mối bích 150 + thân tap, ống ngắn 1 giá / không giá);
     /// ty đo THẬT tới mặt dưới sàn / dầm / mái phía trên (cả file link, <see cref="KhoKetCau"/>). Giá là Duct Accessories theo LEVEL của ống, ghi hệ
-    /// (HT_He) + ống (HT_Ong) → tắt hệ (category / lọc HT_He) là giá tắt theo. Chạy lại không đặt trùng (đã có giá trong hành lang ống, cách vị trí
+    /// (XMEP_He) + ống (XMEP_Ong) → tắt hệ (category / lọc XMEP_He) là giá tắt theo. Chạy lại không đặt trùng (đã có giá trong hành lang ống, cách vị trí
     /// &lt; nửa khoảng). Ống đứng (khung V + eke), ống dốc &gt; 2 %, ống oval, ống xoay tiết diện lệch: báo "bước sau", không im lặng.
     /// Vùng ỐNG NƯỚC / MÁNG CÁP: xem DatGiaDo.CacHe.cs. Dùng chung: nạp family (thiếu / bản cũ), kết cấu, chỉ mục mọi ống / máng (ty né ống cắt
     /// ngang, dò ty xuyên ống), giá đã có, đo ty, đặt (theo level + workset của ống, xoay theo lô).
@@ -36,19 +36,25 @@ namespace XMEP.Revit.Lenh
         internal const string TenOngNuoc = "Đặt giá đỡ ống nước", TenMangCap = "Đặt giá đỡ máng cáp";
 
         /// <summary>
-        /// Phiên bản bộ family X-MEP cài kèm (tham số type HT_Phien_ban của mọi XMEP_GD_*, số nguyên yyyyMMddHH). Family X-MEP trong dự án cũ hơn → nạp đè
-        /// từ &lt;dll&gt;\Families (giữ số đã ghi trên giá cũ + ghi lại HT_He / HT_Ong) + 1 dòng báo. Tăng khi sửa hình family.
+        /// Phiên bản bộ family X-MEP cài kèm (tham số type XMEP_Phien_ban của mọi XMEP_GD_*, số nguyên yyyyMMddHH). Family X-MEP trong dự án cũ hơn → nạp đè
+        /// từ &lt;dll&gt;\Families (giữ số đã ghi trên giá cũ + ghi lại XMEP_He / XMEP_Ong) + 1 dòng báo. Tăng khi sửa hình family.
         /// 22/11 20h: ty THAM SỐ M6–M16 (trước: 20261122 — ty theo khối M10 / M12 / M16). 22/11 22h: ê ke ống đứng V2 (chống xiên, 2 tay đối xứng) +
         /// khung / ê ke chỉ giữ thép V40x4 / V50x5 / V63x6. 23/11 13h: ê ke xiên thoải — cột thòng R/2 thay R (anh: "V xiên đặt giữa, ê ke tính ngắn lại").
         /// </summary>
-        public const int PhienBanFamily = 2026112313;
+        public const int PhienBanFamily = 2026123108;
 
         /// <summary>
-        /// Shared parameter của bộ giá X-MEP (F1, GUID CỐ ĐỊNH — View Filter / Schedule / Tag theo GUID): HT_He = tên hệ được đỡ, HT_Ong = UniqueId ống
+        /// Shared parameter của bộ giá X-MEP (F1, GUID CỐ ĐỊNH — View Filter / Schedule / Tag theo GUID): XMEP_He = tên hệ được đỡ, XMEP_Ong = UniqueId ống
         /// được đỡ (nhiều ống nối ";"). Bộ dựng family (ThuFamilyGiaDo) dùng đúng các GUID này.
         /// </summary>
-        internal static readonly Guid GuidHtHe = new Guid("16338f11-83dc-4aed-924b-e2b97cb77967"), GuidHtOng = new Guid("62a796da-2181-4b7d-a89c-40a05b13b766");
-        internal const string TenHtHe = "HT_He", TenHtOng = "HT_Ong";
+        internal static readonly Guid GuidXmepHe = new Guid("16338f11-83dc-4aed-924b-e2b97cb77967"), GuidXmepOng = new Guid("62a796da-2181-4b7d-a89c-40a05b13b766");
+        internal const string TenXmepHe = "XMEP_He", TenXmepOng = "XMEP_Ong";
+
+        // Revit có thể giữ tên định nghĩa cũ trong dự án dù family mới dùng cùng GUID.
+        static Parameter LienKet(Element e, bool he)
+            => e.get_Parameter(he ? GuidXmepHe : GuidXmepOng)
+                ?? e.LookupParameter(he ? TenXmepHe : TenXmepOng)
+                ?? e.LookupParameter(he ? "HT_He" : "HT_Ong");
 
         const double MM = 1 / 304.8;
 
@@ -85,7 +91,11 @@ namespace XMEP.Revit.Lenh
         IList<ElementId> _ongDaXem;
 
         public static bool SupportsDuct(Element support, Duct duct) =>
-            support?.get_Parameter(GuidHtOng)?.AsString() == duct.UniqueId;
+            support is FamilyInstance fi &&
+            fi.get_Parameter(GuidXmepHe)?.Definition.Name == TenXmepHe &&
+            fi.get_Parameter(GuidXmepOng)?.Definition.Name == TenXmepOng &&
+            fi.get_Parameter(GuidXmepOng)?.AsString() == duct.UniqueId &&
+            fi.Symbol.LookupParameter(ThamSoPhienBan)?.AsInteger() == PhienBanFamily;
 
         public static void TryHorizontal(UIApplication app, Duct duct)
         {
@@ -214,7 +224,7 @@ namespace XMEP.Revit.Lenh
             public double Dai, W, H, Ins, GocQuay;
             public List<VungCam> Cam;
             public string Co;
-            /// <summary>Đoạn từng ống trên trục (mm) → giá ghi đúng ống nó đỡ (HT_Ong, HT_He, level).</summary>
+            /// <summary>Đoạn từng ống trên trục (mm) → giá ghi đúng ống nó đỡ (XMEP_Ong, XMEP_He, level).</summary>
             public readonly List<Tuple<double, double, Duct>> Doan = new List<Tuple<double, double, Duct>>();
             /// <summary>Cặp 2 lớp: tuyến phía trên / phía dưới đi chung giá; đoạn chung tính trong khung CỦA tuyến này.</summary>
             public KhungTuyen Tren, Duoi;
@@ -1151,7 +1161,7 @@ namespace XMEP.Revit.Lenh
         }
 
         /// <summary>
-        /// Giá đã có của TUYẾN các hệ (soát 23/11 #1): giá ghi HT_Ong trỏ một đoạn của tuyến → hành lang ±100 như ống gió; giá không rõ ống (v1, HT_Ong
+        /// Giá đã có của TUYẾN các hệ (soát 23/11 #1): giá ghi XMEP_Ong trỏ một đoạn của tuyến → hành lang ±100 như ống gió; giá không rõ ống (v1, XMEP_Ong
         /// trống / trỏ ống đã xoá) hoặc của ống khác → hành lang HẸP <paramref name="hepMm"/> (giá của ống / máng nằm cạnh — tâm cách ≥ R1 + R2 — không
         /// bao giờ lọt; ống vẽ chồng / trùng vẫn bắt). Trả vị trí giá, null = không có.
         /// </summary>
@@ -1604,8 +1614,8 @@ namespace XMEP.Revit.Lenh
                     double r = g.EkeXienToiDaMm.HasValue ? LuatEkeTuong.TamXien(tay, g.EkeXienToiDaMm.Value) : LuatEkeTuong.TamXien(tay);
                     GhiXien(fi, r, thieu);
                 }
-                GhiChu(fi, "HT_He", g.He, thieu);
-                GhiChu(fi, "HT_Ong", g.Ong, thieu);
+                GhiChu(fi, "XMEP_He", g.He, thieu);
+                GhiChu(fi, "XMEP_Ong", g.Ong, thieu);
                 VaoWorkset(fi, g, boi);
                 return;
             }
@@ -1618,8 +1628,8 @@ namespace XMEP.Revit.Lenh
                 GhiSo(fi, "Le", g.KhungLeMm > 0 ? g.KhungLeMm : LeKhungMm, thieu);
                 GhiSo(fi, "Ty_cach_dau", BuLongCachDauMm, thieu);
                 GhiSo(fi, "Lat_thanh", 1, thieu);
-                GhiChu(fi, "HT_He", g.He, thieu);
-                GhiChu(fi, "HT_Ong", g.Ong, thieu);
+                GhiChu(fi, "XMEP_He", g.He, thieu);
+                GhiChu(fi, "XMEP_Ong", g.Ong, thieu);
                 VaoWorkset(fi, g, boi);
                 return;
             }
@@ -1631,8 +1641,8 @@ namespace XMEP.Revit.Lenh
                 GhiSo(fi, "Chieu_dai_thanh", g.ThanhMm, thieu);
                 GhiSo(fi, "Ty_cach_dau", g.TyCachDauMm, thieu);
             }
-            GhiChu(fi, "HT_He", g.He, thieu);
-            GhiChu(fi, "HT_Ong", g.Ong, thieu);
+            GhiChu(fi, "XMEP_He", g.He, thieu);
+            GhiChu(fi, "XMEP_Ong", g.Ong, thieu);
             // giá dưới của cặp 2 lớp: ty bắt vào thanh trên, không khoan bê tông → tắt tắc kê
             if (g.CoTacKe.HasValue) GhiSo(fi, "Co_tac_ke", g.CoTacKe.Value ? 1 : 0, thieu);
             VaoWorkset(fi, g, boi);
@@ -1673,7 +1683,7 @@ namespace XMEP.Revit.Lenh
 
         static void GhiChu(FamilyInstance fi, string ten, string giaTri, HashSet<string> thieu)
         {
-            var p = fi.LookupParameter(ten);
+            var p = LienKet(fi, ten == TenXmepHe);
             if (p == null || p.IsReadOnly || p.StorageType != StorageType.String) { thieu.Add(ten); return; }
             p.Set(giaTri ?? "");
         }
@@ -1930,7 +1940,7 @@ namespace XMEP.Revit.Lenh
             }
         }
 
-        /// <summary>Giá đã có: vị trí + ống được đỡ (HT_Ong, chỉ UniqueId còn trong dự án; rỗng = không rõ — giá v1 / family riêng không ghi / ống đã xoá).</summary>
+        /// <summary>Giá đã có: vị trí + ống được đỡ (XMEP_Ong, chỉ UniqueId còn trong dự án; rỗng = không rõ — giá v1 / family riêng không ghi / ống đã xoá).</summary>
         sealed class GiaCo
         {
             public XYZ P;
@@ -1944,10 +1954,10 @@ namespace XMEP.Revit.Lenh
         static List<XYZ> GiaDaCo(Document doc, BangGiaDo bang = null) => GiaDaCoOng(doc, bang, false).Select(g => g.P).ToList();
 
         /// <summary>
-        /// Giá đã có: XMEP_GD_* + HT_GD_* (v1) mọi nhóm giá các hệ + mọi instance có tham số shared HT_Ong (family X-MEP bị đổi tên) + mọi instance của
+        /// Giá đã có: XMEP_GD_* + HT_GD_* (v1) mọi nhóm giá các hệ + mọi instance có tham số shared XMEP_Ong (family X-MEP bị đổi tên) + mọi instance của
         /// FAMILY GIÁ RIÊNG trong bảng (bảng đang chạy + 3 bảng đã lưu của dự án; ô giá cho gõ cả family nhóm khác — không lọc nhóm). Soát 23/11 #4:
         /// trước chỉ nhận tiền tố X-MEP / v1 → bảng dùng family công ty thì chạy lại đặt chồng toàn bộ. Không bỏ hẳn lọc tên (van gió / VCD cũng là
-        /// phụ kiện ống — sẽ bị coi là giá). <paramref name="docOng"/>: đọc HT_Ong (các hệ khớp giá theo ống).
+        /// phụ kiện ống — sẽ bị coi là giá). <paramref name="docOng"/>: đọc XMEP_Ong (các hệ khớp giá theo ống).
         /// </summary>
         static List<GiaCo> GiaDaCoOng(Document doc, BangGiaDo bang, bool docOng)
         {
@@ -1960,7 +1970,7 @@ namespace XMEP.Revit.Lenh
                 var ong = rong;
                 if (docOng)
                 {
-                    var chu = (fi.get_Parameter(GuidHtOng) ?? fi.LookupParameter(TenHtOng))?.AsString();
+                    var chu = LienKet(fi, false)?.AsString();
                     if (!string.IsNullOrEmpty(chu))
                     {
                         ong = new HashSet<string>(StringComparer.Ordinal);
@@ -1981,7 +1991,7 @@ namespace XMEP.Revit.Lenh
             {
                 var fn = fi.Symbol?.FamilyName ?? "";
                 if (fn.StartsWith("XMEP_GD_", StringComparison.Ordinal) || fn.StartsWith("HT_GD_", StringComparison.Ordinal)
-                    || !string.IsNullOrEmpty(fi.get_Parameter(GuidHtOng)?.AsString()))
+                    || !string.IsNullOrEmpty(fi.get_Parameter(GuidXmepOng)?.AsString()))
                     Them(fi);
             }
             // family giá RIÊNG trong bảng (vd "MEP_Hanger : V40") — lọc theo type (nhanh trên dự án lớn), mọi nhóm
@@ -2028,7 +2038,7 @@ namespace XMEP.Revit.Lenh
             return kq;
         }
 
-        const string ThamSoPhienBan = "HT_Phien_ban";
+        const string ThamSoPhienBan = "XMEP_Phien_ban";
 
         /// <summary>
         /// Family đã thử nạp lại trong phiên Revit này mà bản cài kèm VẪN cũ (chưa cài lại X-MEP): không nạp lại mỗi lần chạy (mỗi lần nạp lại = Revit
@@ -2036,12 +2046,13 @@ namespace XMEP.Revit.Lenh
         /// </summary>
         static readonly HashSet<string> _banCaiCu = new HashSet<string>(StringComparer.Ordinal);
 
-        /// <summary>Phiên bản (HT_Phien_ban, tham số type) của family trong dự án; 0 = family cũ chưa có tham số.</summary>
+        /// <summary>Phiên bản (XMEP_Phien_ban, tham số type) của family trong dự án; 0 = family cũ chưa có tham số.</summary>
         internal static long PhienBan(Document doc, Family f)
         {
             foreach (var id in f.GetFamilySymbolIds())
             {
-                var p = (doc.GetElement(id) as FamilySymbol)?.LookupParameter(ThamSoPhienBan);
+                var symbol = doc.GetElement(id) as FamilySymbol;
+                var p = symbol?.LookupParameter(ThamSoPhienBan) ?? symbol?.LookupParameter("HT_Phien_ban");
                 if (p == null || !p.HasValue) continue;
                 switch (p.StorageType)
                 {
@@ -2055,8 +2066,8 @@ namespace XMEP.Revit.Lenh
 
         /// <summary>
         /// Nạp family X-MEP vùng cần (<paramref name="hoCan"/> — family bảng vùng có dùng): CHƯA có → nạp (đã báo "Sẽ nạp" ở hộp thoại); có mà CŨ
-        /// (HT_Phien_ban &lt; <see cref="PhienBanFamily"/>) → nạp đè từ &lt;dll&gt;\Families với overwriteParameterValues = TRUE (HT_Phien_ban của TYPE mới
-        /// lên — để false thì lần nào cũng nạp lại; tham số INSTANCE ty / thanh / đường kính Revit vẫn giữ — đo 22/11 15:33). Riêng HT_He / HT_Ong:
+        /// (XMEP_Phien_ban &lt; <see cref="PhienBanFamily"/>) → nạp đè từ &lt;dll&gt;\Families với overwriteParameterValues = TRUE (XMEP_Phien_ban của TYPE mới
+        /// lên — để false thì lần nào cũng nạp lại; tham số INSTANCE ty / thanh / đường kính Revit vẫn giữ — đo 22/11 15:33). Riêng XMEP_He / XMEP_Ong:
         /// bản cũ là tham số THƯỜNG, bản mới là SHARED cùng tên → Revit coi là tham số khác, giá cũ MẤT giá trị → đọc của mọi giá TRƯỚC khi nạp (theo
         /// Id), ghi lại vào tham số shared SAU khi nạp (ô trống bỏ qua) + 1 dòng "Cập nhật family … (N giá giữ hệ / ống)".
         /// Nạp lại mà family vẫn cũ (bản cài kèm cũ) → Cần kiểm "cài lại X-MEP", không thử lại trong phiên.
@@ -2091,7 +2102,7 @@ namespace XMEP.Revit.Lenh
                     {
                         var duong = Path.Combine(thuMuc, h + ".rfa");
                         if (!File.Exists(duong)) { bc.CanKiem("Thiếu family " + h, "Không thấy " + duong + " — cài lại X-MEP"); continue; }
-                        // nạp lại: đọc HT_He / HT_Ong mọi giá của family TRƯỚC khi nạp đè
+                        // nạp lại: đọc XMEP_He / XMEP_Ong mọi giá của family TRƯỚC khi nạp đè
                         var cuFam = napLai.Contains(h) ? TimHo(doc, h) : null;
                         var heOng = cuFam == null ? null : DocHeOng(doc, cuFam);
                         // ê ke đặt bằng bản chưa có bộ xiên (Xien_R): nạp đè xong family gán mặc định → chọn lại theo tay như lệnh (soát 22/11 23:30)
@@ -2102,7 +2113,13 @@ namespace XMEP.Revit.Lenh
                         // nạp lại mà Revit thấy family giống hệt thì trả false — kết quả nạp lại kiểm bằng phiên bản sau khi lưu
                         if (!doc.LoadFamily(duong, new NapDeFamily(), out Family _) && nap.Contains(h))
                             bc.CanKiem("Không nạp được " + h, "Revit từ chối nạp " + duong);
-                        if (heOng != null && heOng.Count > 0) giu[h] = GhiLaiHeOng(doc, heOng);
+                        if (heOng != null && heOng.Count > 0)
+                        {
+                            var restored = GhiLaiHeOng(doc, heOng);
+                            if (restored.Item1 != heOng.Count)
+                                throw new InvalidOperationException("Không khôi phục đủ liên kết giá của " + h);
+                            giu[h] = restored;
+                        }
                         // chọn theo tay như lệnh nhưng CHƯA dò tường / sàn (cột mới dài hơn bản mã cũ) → Cần kiểm kèm Id để anh xem từng cái (soát 23:55)
                         var doiXien = new List<long>();
                         var thieuXien = new HashSet<string>();
@@ -2143,21 +2160,21 @@ namespace XMEP.Revit.Lenh
             foreach (var h in cu) bc.CanKiem("Family " + h + " bản cũ", "Bản cài kèm X-MEP cũ hơn " + PhienBanFamily + " — cài lại X-MEP");
         }
 
-        /// <summary>HT_He / HT_Ong (đọc theo TÊN — bản cũ là tham số thường) của mọi giá thuộc family <paramref name="f"/>, theo Id; giá không có cả hai thì bỏ.</summary>
+        /// <summary>XMEP_He / XMEP_Ong (đọc theo TÊN — bản cũ là tham số thường) của mọi giá thuộc family <paramref name="f"/>, theo Id; giá không có cả hai thì bỏ.</summary>
         internal static Dictionary<ElementId, string[]> DocHeOng(Document doc, Family f)
         {
             var kq = new Dictionary<ElementId, string[]>();
             foreach (var sid in f.GetFamilySymbolIds())
                 foreach (var fi in new FilteredElementCollector(doc).WherePasses(new FamilyInstanceFilter(doc, sid)).Cast<FamilyInstance>())
                 {
-                    string he = fi.LookupParameter(TenHtHe)?.AsString(), ong = fi.LookupParameter(TenHtOng)?.AsString();
+                    string he = LienKet(fi, true)?.AsString(), ong = LienKet(fi, false)?.AsString();
                     if (!string.IsNullOrEmpty(he) || !string.IsNullOrEmpty(ong)) kq[fi.Id] = new[] { he, ong };
                 }
             return kq;
         }
 
         /// <summary>
-        /// Ghi lại HT_He / HT_Ong đã đọc vào tham số SHARED cùng tên (GUID <see cref="GuidHtHe"/> / <see cref="GuidHtOng"/>; family không shared thì theo tên)
+        /// Ghi lại XMEP_He / XMEP_Ong đã đọc vào tham số SHARED cùng tên (GUID <see cref="GuidXmepHe"/> / <see cref="GuidXmepOng"/>; family không shared thì theo tên)
         /// sau khi nạp đè; ô trống bỏ qua, đã đúng thì không ghi. Trả (số giá giữ đủ, Id giá chưa ghi lại được — tham số chỉ đọc / không có).
         /// </summary>
         static Tuple<int, List<long>> GhiLaiHeOng(Document doc, Dictionary<ElementId, string[]> heOng)
@@ -2172,7 +2189,7 @@ namespace XMEP.Revit.Lenh
                 {
                     var giaTri = kv.Value[i];
                     if (string.IsNullOrEmpty(giaTri)) continue;
-                    var p = fi.get_Parameter(i == 0 ? GuidHtHe : GuidHtOng) ?? fi.LookupParameter(i == 0 ? TenHtHe : TenHtOng);
+                    var p = LienKet(fi, i == 0);
                     if (p == null || p.StorageType != StorageType.String) { ok = false; continue; }
                     if (p.AsString() == giaTri) continue;
                     if (p.IsReadOnly || !p.Set(giaTri)) ok = false;
@@ -2184,8 +2201,8 @@ namespace XMEP.Revit.Lenh
         }
 
         /// <summary>
-        /// Nạp đè family X-MEP: ghi đè hình family + giá trị tham số TYPE (HT_Phien_ban, thép hình… lấy theo bản cài — để false thì type trong dự án
-        /// giữ số cũ, HT_Phien_ban không bao giờ lên bản mới, lần nào cũng nạp lại). Giá trị tham số INSTANCE (ty, thanh, đường kính, HT_He, HT_Ong
+        /// Nạp đè family X-MEP: ghi đè hình family + giá trị tham số TYPE (XMEP_Phien_ban, thép hình… lấy theo bản cài — để false thì type trong dự án
+        /// giữ số cũ, XMEP_Phien_ban không bao giờ lên bản mới, lần nào cũng nạp lại). Giá trị tham số INSTANCE (ty, thanh, đường kính, XMEP_He, XMEP_Ong
         /// đã ghi trên giá đã đặt) Revit luôn giữ khi nạp lại. Family lồng (ty ren): lấy bản trong family chủ.
         /// </summary>
         sealed class NapDeFamily : IFamilyLoadOptions

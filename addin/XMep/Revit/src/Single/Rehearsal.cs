@@ -107,7 +107,7 @@ namespace XMEP {
      var twice = Supports(doc);
      result.success = added.Length > 0 && linked && once.IsSupersetOf(before) && twice.SetEquals(once);
      result.summary = $"Tạo ống tạm và nối 2 đầu. Giá mới lần 1: {added.Length}, " +
-      $"tổng tăng sau lần 2: {twice.Count - before.Count}, HT_Ong khớp: {linked}, " +
+      $"tổng tăng sau lần 2: {twice.Count - before.Count}, XMEP_Ong khớp: {linked}, " +
       $"giữ nguyên tập giá: {twice.SetEquals(once)}.";
      if (undo && result.success) {
       step = "dời tuyến và cập nhật giá";
@@ -115,7 +115,7 @@ namespace XMEP {
       routes.ExceptWith(prior);
       if (routes.Count != 3) throw new InvalidOperationException();
       Shift(app, duct, routes, added, once);
-      result.summary += " Dời 3 đoạn và toàn bộ giá 300 mm, đặt lại giữ nguyên ID và HT_Ong.";
+      result.summary += " Dời 3 đoạn và toàn bộ giá 300 mm, đặt lại giữ nguyên ID và XMEP_Ong.";
       step = "gộp giao dịch";
       var cmd = RevitCommandId.LookupPostableCommandId(PostableCommand.Undo);
       if (group.Assimilate() != TransactionStatus.Committed) throw new InvalidOperationException();

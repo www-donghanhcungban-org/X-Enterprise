@@ -541,7 +541,7 @@ namespace XMEP.Core.Luat
         /// <summary>Khoá gom giá chung của máng cáp: cùng Service Type (trống = chung một nhóm).</summary>
         public static string KhoaMang(string serviceType) => "MANG|" + (serviceType ?? "").Trim();
 
-        /// <summary>HT_He của giá chung: tên hệ các ống (khác nhau, theo thứ tự, bỏ trống) nối " / ".</summary>
+        /// <summary>XMEP_He của giá chung: tên hệ các ống (khác nhau, theo thứ tự, bỏ trống) nối " / ".</summary>
         public static string HeChung(IEnumerable<string> cacHe)
             => string.Join(" / ", (cacHe ?? Enumerable.Empty<string>()).Where(h => !string.IsNullOrWhiteSpace(h)).Select(h => h.Trim()).Distinct());
 

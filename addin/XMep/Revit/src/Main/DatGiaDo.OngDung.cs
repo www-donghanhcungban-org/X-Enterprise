@@ -260,7 +260,7 @@ namespace XMEP.Revit.Lenh
         /// <summary>
         /// Khung V trên sàn + ê ke tường cho các đoạn ĐỨNG (|hướng Z| &gt; 0,98) anh chọn của vùng <paramref name="vung"/>: gộp ống đứng → dò sàn thật
         /// (2 đầu thanh) → khung mỗi sàn ống xuyên → ê ke giữa các mốc đỡ → đặt (mỗi ống đứng một SubTransaction) → báo cáo gọn.
-        /// <paramref name="heCua"/>: tên hệ ghi HT_He; <paramref name="baoOnMm"/>: bề dày bảo ôn (null = hỏi từng đoạn — ống gió đứng ít; ống nước:
+        /// <paramref name="heCua"/>: tên hệ ghi XMEP_He; <paramref name="baoOnMm"/>: bề dày bảo ôn (null = hỏi từng đoạn — ống gió đứng ít; ống nước:
         /// bảng quét MỘT lần của luồng các hệ); <paramref name="coEke"/>: khoá tra dòng Ê ke (DN + vật liệu — ống nước), null = bề rộng ô.
         /// </summary>
         void DatOngDung(NguCanh nc, BangGiaDo bang, VungGiaDo vung, IList<MEPCurve> dung, Func<MEPCurve, string> heCua,
