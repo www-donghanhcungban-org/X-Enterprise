@@ -24,12 +24,15 @@ def catalog(term: str, limit: int, max_chars: int) -> str:
         rows.append(f"{EXTEND} [GHI] — cad_preview, document_id và ductId, thêm 300 mm mỗi đầu trống.")
     if term.strip().casefold() in CHECK.casefold():
         rows.append(f"{CHECK} [GHI] — thử tuyến và giá đỡ trên ống tạm rồi tự hoàn tác, cần ductId mẫu.")
+    if term.strip().casefold() in CHECK_UNDO.casefold():
+        rows.append(f"{CHECK_UNDO} [GHI] — thử dời tuyến và giá, gửi Undo, kiểm lại xmep:status.")
     return fit("\n".join(rows[:limit]) or "Không có truy vấn phù hợp.", cap(max_chars))
 
 
 EXTEND = "XMEP_ExtendDuct"
 CHECK = "XMEP_CheckDuct"
-WRITES = (EXTEND, CHECK)
+CHECK_UNDO = "XMEP_CheckUndo"
+WRITES = (EXTEND, CHECK, CHECK_UNDO)
 
 
 def validate_write(command: str, cfg: dict[str, Any], document_id: str | None) -> None:

@@ -25,6 +25,7 @@ namespace XMEP {
  [DataContract]
  internal sealed class BridgeResult {
   [DataMember] public string version;
+  [DataMember(EmitDefaultValue=false)] public string undoCheck;
   [DataMember] public string documentId;
   [DataMember] public string title;
   [DataMember] public string view;
@@ -50,7 +51,10 @@ namespace XMEP {
    if (request.query != "status" && request.documentId != result.documentId) return null;
    result.title = doc.Title;
    result.view = ui.ActiveView?.Name;
-   if (request.query == "status") return result;
+   if (request.query == "status") {
+    result.undoCheck = Rehearsal.Status(doc);
+    return result;
+   }
    using (var collector = new FilteredElementCollector(doc)) {
     IEnumerable<Element> elements;
     if (request.query == "selection")

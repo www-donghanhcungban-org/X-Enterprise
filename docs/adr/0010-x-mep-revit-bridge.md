@@ -45,3 +45,9 @@ Bridge mặc định chỉ đọc khi có enabled. Thêm tệp rỗng `write-ena
 `XMEP_CheckDuct` dùng cad_preview và cad_commit riêng, không dùng lại mã của XMEP_ExtendDuct. Lấy ductId từ xmep:routes hoặc xmep:selection. Chỉ dùng bản sao được phép thử có tên bắt đầu T128-, không liên kết, không worksharing. Mã phiên và xác nhận của người dùng vẫn bắt buộc. Không dùng tiền tố tên tệp làm bằng chứng cấp quyền.
 
 Từ ống tròn thẳng ngang, dựng một đoạn 7.162,8 mm cách ngang 1.500 mm, kéo hai đầu 300 mm, nạp family giá và đặt giá hai lần theo cấu hình mặc định. Kiểm liên kết HT_Ong, so tập ID giá và rollback cả nhóm giao dịch kể cả khi lỗi. Kiểm số ống và tập giá sau rollback. Lệnh không lưu RVT. Rollback nhóm không thay thế kiểm thử nút Undo. Chờ lệnh ghi tối đa 100 giây, quá hạn phải đối chiếu mô hình, không tự gửi lại.
+
+## Kiểm Undo trên bản sao T-128
+
+`XMEP_CheckUndo` dùng hợp đồng xem trước riêng theo ductId. Chỉ thử trên bản sao độc lập như `XMEP_CheckDuct`. Để Revit rảnh trong lúc thử. Lệnh tạo ba đoạn, đặt giá hai lần, dời ngang 300 mm và cập nhật vị trí từng giá mới theo liên kết ống. Lần đặt tiếp phải giữ nguyên ID, vị trí và liên kết. Phạm vi chỉ gồm phép tịnh tiến ngang trong bài thử.
+
+Nếu kiểm tra thất bại trước khi gộp, hủy nhóm. Khi đạt, gộp thành một mục có tên riêng rồi gửi PostableCommand.Undo một lần ngay trong cùng lượt xử lý. Không cung cấp lệnh Undo tùy ý. Dùng `xmep:status` đọc undoCheck sau khi Revit xử lý. Chỉ công nhận khi DocumentChanged báo TransactionUndone đúng nhóm và cả hai tập ID ống, giá trở về ban đầu. Khi gửi lỗi hoặc kết quả chưa rõ, không gửi lại, không lưu bản sao và kiểm tra trạng thái trước khi tiếp tục.
