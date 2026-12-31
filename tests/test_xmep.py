@@ -251,6 +251,18 @@ class Revit(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         build_revit.manifests(inputs)
 
+    def test_auto_support_rehearsal_is_scoped(self) -> None:
+        single = MEP / "Revit/src/Single"
+        run = (single / "Rehearsal.cs").read_text("utf8")
+        edit = run.split("static string Shift(", 1)[1].split("internal static WriteResult Run(", 1)[0]
+        self.assertNotIn("MoveElement(doc,", edit)
+        self.assertNotIn('LookupParameter("Duong_kinh").Set', edit)
+        self.assertLess(edit.index("Check(newSize, offset)"), edit.index("DatGiaDo.TryHorizontal"))
+        updater = (single / "RoundSupportUpdater.cs").read_text("utf8")
+        self.assertIn("AddTrigger(id, doc, new[] { source }", updater)
+        self.assertIn("UnregisterUpdater(id, doc)", updater)
+        self.assertNotIn("FilteredElementCollector", updater)
+
     def test_support_family_contract(self) -> None:
         revit = MEP / "Revit"
         families = list((revit / "resources/Families").glob("*.rfa"))
