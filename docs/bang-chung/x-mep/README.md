@@ -189,6 +189,22 @@ xmep:status trả TransactionUndone đúng nhóm, tập ID ống và giá trở 
 
 Gate-fast đạt 920 bài, coverage 99%. Chỉ đăng ký trong ca thử cho ống tròn ngang không bảo ôn. Chưa kích hoạt cho dự án thường, chưa kiểm ống chữ nhật, đổi hướng, cao độ, ty và tải.
 
+## T-128 · Ống chữ nhật và chiều dài ty theo cao độ
+
+Ngày 31/12/2026, Revit 2024.3, gói rect1 từ mã f4221a8. Bảy DLL có chữ ký hợp lệ. Cả 36 tệp khớp bản dựng. SHA-256 danh mục cục bộ `.build/rect1-sha256.json` là `fc9b9723b6c94fe923806fafe5baa15ffddee7a476c3f7c3fe6b546f1d4126a5`.
+
+Trên T128-Signed.rvt, chọn ống ngang 1382145 qua `xmep:routes`, duyệt và chạy `XMEP_CheckUndo`. Tạo 3 đoạn 406,4 × 254 mm và một sàn phẳng tạm. Đo từ hai vị trí ty đến mặt dưới sàn, lấy giá trị ngắn hơn và làm tròn xuống theo bước 10 mm. Cả 5 giá đạt các mốc dưới đây trước khi đặt lại.
+
+| Thao tác chỉ trên ống | Khoảng tới sàn (mm) | Chiều dài ty (mm) |
+|---|---:|---:|
+| Ban đầu | 1.205 | 1.200 |
+| Nâng 200 mm | 1.005 | 1.000 |
+| Hạ 100 mm từ mốc vừa nâng | 1.105 | 1.100 |
+
+Đặt lại giữ nguyên 5 ID và XMEP_Ong. Nhật ký có ID_BUTTON_UNDO, `xmep:status` xác nhận TransactionUndone đúng nhóm, khôi phục tập ID ống và giá, gỡ sàn tạm. Truy vấn supports rỗng. Không lưu, SHA-256 RVT trước và sau đều là `585385991B1F8A168881C4BC36546BC90E7BFB427C263D801FE367FA2EBB0FA8`.
+
+IUpdater chỉ đăng ký trong ca thử. Chưa kiểm sàn liên kết, dầm nghiêng, vật cản, bảo ôn hoặc tải trọng.
+
 ## Còn phải thử trên Windows
 
 1. Lặp lại bước dựng và cài cô lập trên từng phiên bản đích. Xác minh quyền phân phối tài nguyên trước khi đưa gói ra ngoài. Thiếu API thì giữ nguyên gói trước.
