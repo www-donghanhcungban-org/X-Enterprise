@@ -63,7 +63,8 @@ namespace XMEP {
    }
    if (undo) {
     result.summary = $"{doc.Title} · theo ống {duct.Id.Value}, dựng ống 7162,8 mm lệch 1500 mm, nối hai đầu 300 mm, " +
-     "nạp family, đặt giá, dời ngang tuyến và giá 300 mm, đặt lại. Gộp giao dịch rồi gửi Undo thật một lần. " +
+     "nạp family, đặt giá, tăng đường kính 3 đoạn 50,8 mm, dời riêng tuyến 300 mm, " +
+     "kiểm đai tự cập nhật, đặt lại. Gộp giao dịch rồi gửi Undo thật một lần. " +
      "Không thao tác xen giữa. Nếu Undo lỗi có thể còn thay đổi. Không lưu. Kiểm tra xmep:status.";
    }
    if (request.config.dryRun) {

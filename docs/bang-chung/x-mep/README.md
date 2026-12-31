@@ -179,6 +179,16 @@ Gói cài xmep1 ký 7 DLL, khớp bản dựng 36/36 tệp. SHA-256 danh mục c
 
 Thử lại trên gói xmep1 với `XMEP_CheckUndo`, cùng RVT và ống mẫu 1447768. Cả 5 giá có tên định nghĩa XMEP_He, XMEP_Ong đúng GUID, phiên bản 2026123108 và XMEP_Ong khớp UniqueId của ống. Dời 3 đoạn và 5 giá 300 mm, đặt lại giữ nguyên ID và liên kết. Bridge xác nhận TransactionUndone đúng nhóm và cả hai tập ID ban đầu. Truy vấn supports trả rỗng, SHA-256 RVT vẫn như trước thử. Không lưu RVT.
 
+## T-128 · Đai tự cập nhật khi sửa riêng tuyến
+
+T-128 · Revit 2024.3 ngày 31/12/2026 · gói auto1, mã nguồn 90c1077, 7 DLL có chữ ký hợp lệ, 36 tệp khớp bản dựng. SHA-256 danh mục .build/auto1-sha256.json là ad515a1ca3df34b1250c1aab689155298eb914066942436b19963005b5e0bd4c.
+
+Qua bridge X-MEP, cad_preview rồi cad_commit XMEP_CheckUndo trên T128-Signed.rvt theo ductId 1447768. Dựng 3 đoạn, đặt 5 đai, đặt lại không trùng. Hai giao dịch chỉ sửa ống. Cả 5 đai tự đổi đường kính từ 203,2 thành 254 mm, sau đó tự dời ngang 300 mm. Đã kiểm IUpdater chạy ở cả hai giao dịch, kiểm kích thước và vị trí trước lần đặt cuối. Đặt lại giữ nguyên 5 ID và XMEP_Ong.
+
+xmep:status trả TransactionUndone đúng nhóm, tập ID ống và giá trở về ban đầu. Journal ghi ID_BUTTON_UNDO. Truy vấn supports rỗng. Không lưu, SHA-256 RVT trước và sau là 585385991B1F8A168881C4BC36546BC90E7BFB427C263D801FE367FA2EBB0FA8.
+
+Gate-fast đạt 920 bài, coverage 99%. Chỉ đăng ký trong ca thử cho ống tròn ngang không bảo ôn. Chưa kích hoạt cho dự án thường, chưa kiểm ống chữ nhật, đổi hướng, cao độ, ty và tải.
+
 ## Còn phải thử trên Windows
 
 1. Lặp lại bước dựng và cài cô lập trên từng phiên bản đích. Xác minh quyền phân phối tài nguyên trước khi đưa gói ra ngoài. Thiếu API thì giữ nguyên gói trước.

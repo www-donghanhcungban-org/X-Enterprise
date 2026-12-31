@@ -48,6 +48,8 @@ Từ ống tròn thẳng ngang, dựng một đoạn 7.162,8 mm cách ngang 1.50
 
 ## Kiểm Undo trên bản sao T-128
 
-`XMEP_CheckUndo` dùng hợp đồng xem trước riêng theo ductId. Chỉ thử trên bản sao độc lập như `XMEP_CheckDuct`. Để Revit rảnh trong lúc thử. Lệnh tạo ba đoạn, đặt giá hai lần, dời ngang 300 mm và cập nhật vị trí từng giá mới theo liên kết ống. Lần đặt tiếp phải giữ nguyên ID, vị trí và liên kết. Phạm vi chỉ gồm phép tịnh tiến ngang trong bài thử.
+`XMEP_CheckUndo` dùng hợp đồng xem trước riêng theo ductId. Chỉ thử trên bản sao độc lập như `XMEP_CheckDuct`. Để Revit rảnh trong lúc thử. Lệnh tạo ba đoạn ống gió tròn ngang không bảo ôn và đặt giá hai lần. Hai giao dịch tiếp theo chỉ sửa ống. Giao dịch đầu tăng đường kính cả ba đoạn 50,8 mm. Giao dịch sau dời ngang 300 mm.
+
+Đăng ký IUpdater trong tài liệu thử cho đúng đoạn giữa và gỡ trước khi đặt lại. Chỉ cập nhật đai mới có XMEP_Ong khớp, không ghim, không thuộc nhóm. Tính vị trí từ trục và tâm đai ban đầu để nhiều lượt gọi không cộng dồn độ dời. Sau mỗi giao dịch, kiểm Revit đã gọi bộ cập nhật, đường kính, vị trí, tập ID và liên kết. Kiểm lại sau lần đặt cuối. Không đăng ký tự động trên tài liệu khác. Chưa bao gồm cách nhiệt, đổi hướng, dời theo cao độ, thay đổi tải, tính lại chiều dài ty hay chọn lại khoảng cách giá.
 
 Nếu kiểm tra thất bại trước khi gộp, hủy nhóm. Khi đạt, gộp thành một mục có tên riêng rồi gửi PostableCommand.Undo một lần ngay trong cùng lượt xử lý. Không cung cấp lệnh Undo tùy ý. Dùng `xmep:status` đọc undoCheck sau khi Revit xử lý. Chỉ công nhận khi DocumentChanged báo TransactionUndone đúng nhóm và cả hai tập ID ống, giá trở về ban đầu. Khi gửi lỗi hoặc kết quả chưa rõ, không gửi lại, không lưu bản sao và kiểm tra trạng thái trước khi tiếp tục.

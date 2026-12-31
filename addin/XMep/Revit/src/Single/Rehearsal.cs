@@ -44,7 +44,7 @@ namespace XMEP {
    } catch (Exception) { outcome = "Không đọc được kết quả Undo."; }
   }
 
-  static void Shift(UIApplication app, Duct duct, HashSet<long> routes, long[] added, HashSet<long> once) {
+  static string Shift(UIApplication app, Duct duct, HashSet<long> routes, long[] added, HashSet<long> once) {
    var doc = duct.Document;
    var axis = (Line)((LocationCurve)duct.Location).Curve;
    var offset = XYZ.BasisZ.CrossProduct(axis.Direction).Normalize() * (300 / 304.8);
@@ -52,31 +52,51 @@ namespace XMEP {
     ((LocationCurve)doc.GetElement(new ElementId(k)).Location).Curve.GetEndPoint(0));
    var points = added.ToDictionary(k => k, k =>
     ((LocationPoint)doc.GetElement(new ElementId(k)).Location).Point);
-   using (var tx = new Transaction(doc, "X-MEP · Dời tuyến cùng giá liên kết")) {
-    tx.Start();
-    ElementTransformUtils.MoveElements(doc, routes.Select(k => new ElementId(k)).ToList(), offset);
-    doc.Regenerate();
+   var ids = routes.Select(k => new ElementId(k)).ToList();
+   var originalSize = duct.Diameter;
+   var newSize = originalSize + 50.8 / 304.8;
+   void Check(double size, XYZ shift) {
+    if (!Supports(doc).SetEquals(once) || BoLenh.DuctBridge.OpenEnds(duct).Any())
+     throw new InvalidOperationException();
+    foreach (var id in ids)
+     if (Math.Abs(((Duct)doc.GetElement(id)).Diameter - size) > 1e-6) throw new InvalidOperationException();
     foreach (var pair in points) {
      var support = doc.GetElement(new ElementId(pair.Key));
-     if (!DatGiaDo.SupportsDuct(support, duct)) throw new InvalidOperationException();
-     var delta = pair.Value + offset - ((LocationPoint)support.Location).Point;
-     if (!delta.IsZeroLength()) ElementTransformUtils.MoveElement(doc, support.Id, delta);
+     if (!DatGiaDo.SupportsDuct(support, duct) ||
+         Math.Abs(support.LookupParameter("Duong_kinh").AsDouble() - size) > 1e-6 ||
+         ((LocationPoint)support.Location).Point.DistanceTo(pair.Value + shift) > 1e-6)
+      throw new InvalidOperationException();
     }
-    if (tx.Commit() != TransactionStatus.Committed) throw new InvalidOperationException();
+   }
+   Check(originalSize, XYZ.Zero);
+   using (var updater = new RoundSupportUpdater(app.ActiveAddInId, duct, points)) {
+    using (var tx = new Transaction(doc, "X-MEP · Đổi đường kính ống")) {
+     tx.Start();
+     foreach (var id in ids) {
+      var size = doc.GetElement(id).get_Parameter(BuiltInParameter.RBS_CURVE_DIAMETER_PARAM);
+      if (Math.Abs(size.AsDouble() - newSize) > 1e-6 && !size.Set(newSize)) throw new InvalidOperationException();
+     }
+     if (tx.Commit() != TransactionStatus.Committed) throw new InvalidOperationException();
+    }
+    Check(newSize, XYZ.Zero);
+    int resized = updater.Calls;
+    if (resized == 0) throw new InvalidOperationException();
+    using (var tx = new Transaction(doc, "X-MEP · Dời riêng tuyến")) {
+     tx.Start();
+     ElementTransformUtils.MoveElements(doc, ids, offset);
+     if (tx.Commit() != TransactionStatus.Committed) throw new InvalidOperationException();
+    }
+    if (updater.Calls <= resized) throw new InvalidOperationException();
+    Check(newSize, offset);
    }
    DatGiaDo.TryHorizontal(app, duct);
-   if (!Supports(doc).SetEquals(once) || BoLenh.DuctBridge.OpenEnds(duct).Any())
-    throw new InvalidOperationException();
+   Check(newSize, offset);
    foreach (var pair in starts) {
     var curve = ((LocationCurve)doc.GetElement(new ElementId(pair.Key)).Location).Curve;
     if (curve.GetEndPoint(0).DistanceTo(pair.Value + offset) > 1e-6) throw new InvalidOperationException();
    }
-   foreach (var pair in points) {
-    var support = doc.GetElement(new ElementId(pair.Key));
-    if (!DatGiaDo.SupportsDuct(support, duct) ||
-        ((LocationPoint)support.Location).Point.DistanceTo(pair.Value + offset) > 1e-6)
-     throw new InvalidOperationException();
-   }
+   return $" IUpdater: Ø{originalSize * 304.8:0.##} → Ø{newSize * 304.8:0.##} mm, " +
+    $"{added.Length} đai tự đổi đường kính và theo tuyến 300 mm. Đặt lại giữ nguyên ID và XMEP_Ong.";
   }
 
   internal static WriteResult Run(UIApplication app, Duct template, WriteResult result, bool undo) {
@@ -114,8 +134,7 @@ namespace XMEP {
       var routes = DuctIds(doc);
       routes.ExceptWith(prior);
       if (routes.Count != 3) throw new InvalidOperationException();
-      Shift(app, duct, routes, added, once);
-      result.summary += " Dời 3 đoạn và toàn bộ giá 300 mm, đặt lại giữ nguyên ID và XMEP_Ong.";
+      result.summary += Shift(app, duct, routes, added, once);
       step = "gộp giao dịch";
       var cmd = RevitCommandId.LookupPostableCommandId(PostableCommand.Undo);
       if (group.Assimilate() != TransactionStatus.Committed) throw new InvalidOperationException();
