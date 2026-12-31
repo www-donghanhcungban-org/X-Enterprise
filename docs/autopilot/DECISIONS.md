@@ -463,3 +463,10 @@
 - Chọn: Endpoint riêng trong XMEP.Pro.Single, định tuyến xmep: tường minh
 - Lý do (tiêu chí chất lượng cuối): Không cần Dhcb, giữ lệnh cũ độc lập, chỉ mở khi bật
 - Đường lùi: Tắt endpoint và bỏ định tuyến xmep: của Revit
+
+### D-071 · 2026-12-31T00:44:42+00:00 · Bật ký và ghi X-MEP Revit bằng cách nào?
+
+- Phương án: (1) Chỉ định chứng thư khi build, bật ghi riêng, duyệt từng preview · (2) Tự chọn chứng thư và bật ghi cùng cổng đọc
+- Chọn: Chỉ định chứng thư khi build, bật ghi riêng, duyệt từng preview
+- Lý do (tiêu chí chất lượng cuối): Giữ quyền dùng khóa theo từng gói. Không mở ghi cho bản cài chỉ đọc. Một preview còn hiệu lực mỗi phiên, kiểm lại tài liệu trước khi ghi.
+- Đường lùi: Đóng Revit, bỏ write-enabled và phục hồi hai manifest của bản trước.

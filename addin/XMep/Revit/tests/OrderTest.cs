@@ -6,6 +6,17 @@ using System.Collections.Generic;
 class OrderTest {
  static int Main(){
  RulesTest.Run();
+ var slot = new XMEP.PreviewSlot();
+ var now = DateTime.UtcNow;
+ string Issue() => slot.Issue("doc", "duct", 1, now);
+ var first = Issue();
+ if (!slot.Consume(first,"doc","duct",1,now) || slot.Consume(first,"doc","duct",1,now) ||
+     slot.Consume(Issue(),"other","duct",1,now) || slot.Consume(Issue(),"doc","other",1,now) ||
+     slot.Consume(Issue(),"doc","duct",2,now) || slot.Consume(Issue(),"doc","duct",1,now.AddMinutes(10)))
+  throw new Exception("Unsafe preview binding");
+ first = Issue();
+ slot.Clear();
+ if (slot.Consume(first,"doc","duct",1,now)) throw new Exception("Preview survived model change");
  var session = new XMEP.ActiveSession<string>();
  var original = session.Resolve(new string('a', 2), _ => true);
  if (original == null || session.Resolve(new string('a', 2), _ => true) != original)

@@ -11,11 +11,13 @@ namespace XMEP {
      active.Push(child);
     }
     bridge = LocalBridge.TryStart();
+    if(bridge!=null)ui.ControlledApplication.DocumentChanged+=bridge.Changed;
     return Result.Succeeded;
    }catch{OnShutdown(ui);throw;}
   }
   LocalBridge bridge;
   public Result OnShutdown(UIControlledApplication ui){
+   if(bridge!=null)ui.ControlledApplication.DocumentChanged-=bridge.Changed;
    bridge?.Dispose();
    bridge=null;
    Result result=Result.Succeeded;

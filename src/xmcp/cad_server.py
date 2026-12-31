@@ -64,6 +64,8 @@ def build_cad_server(
 
     def write_factory(app: str, command: str | None = None) -> Bridge:
         """Bridge để GHI: theo lệnh (xem trước và ghi phải tới cùng bridge); factory tiêm vào (test) thì dùng nguyên."""
+        if app == "revit" and command == xmep_revit.EXTEND:
+            return xmep_revit.client()
         if bridge_factory is not None:
             return bridge_factory(app)
         return DxfBridge() if app == "dxf" else pick_bridge(app, write=True, command=command)
@@ -161,6 +163,8 @@ def build_cad_server(
     ) -> str:  # fmt: skip
         agent = who(ctx)
         name, cfg = cad_write.prepare_preview(agent, command, config)
+        if name.casefold().startswith("xmep_") and app == "revit":
+            xmep_revit.validate_write(name, cfg, document_id)
         client = await asyncio.to_thread(write_factory, app, name)
         result = await asyncio.to_thread(cad_write.run_preview, client, name, cfg, document_id)
         return cad_write.record_preview(store, agent, app, name, cfg, result)
@@ -174,8 +178,8 @@ def build_cad_server(
     async def cad_commit(app: App, preview_token: str, ctx: Context) -> str:
         agent = who(ctx)
         pending = cad_write.prepare_commit(store, agent, app, preview_token)  # claim trước khi gửi
-        client = await asyncio.to_thread(write_factory, app, pending.command)
         try:
+            client = await asyncio.to_thread(write_factory, app, pending.command)
             result = await asyncio.to_thread(cad_write.run_commit, client, pending, preview_token)
         except BridgeError as exc:
             return cad_write.record_commit(store, agent, app, pending, None, exc)

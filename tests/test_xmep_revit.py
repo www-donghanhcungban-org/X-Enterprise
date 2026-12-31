@@ -10,6 +10,14 @@ from xmcp.cad_bridge import BridgeError
 
 
 class Session(unittest.TestCase):
+    def test_write_schema(self) -> None:
+        from xmcp.cad_tools import CadToolError
+
+        for cfg in ({}, {"ductId": True}, {"ductId": 0}, {"ductId": 1, "extra": "bad"}):
+            with self.assertRaises(CadToolError):
+                xmep_revit.validate_write("XMEP_ExtendDuct", cfg, "a" * 32)
+        xmep_revit.validate_write("XMEP_ExtendDuct", {"ductId": 1, "dryRun": True}, "b" * 32)
+
     def test_session_key_missing_invalid_and_rotated(self) -> None:
         with tempfile.TemporaryDirectory() as base, patch("xmcp.xmep_revit.env", return_value=base):
             path = Path(base) / "X-Enterprise/MEP/Bridge/session.key"

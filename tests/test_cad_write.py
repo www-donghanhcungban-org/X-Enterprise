@@ -23,6 +23,31 @@ HANDLES = ["A1", "B2"]
 
 
 class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
+    async def test_xmep_preview_commit_isolated(self) -> None:
+        doc = "d" * 32
+        token = "c" * 32
+        args = {"app": "revit", "command": "XMEP_ExtendDuct", "document_id": doc, "config": {"ductId": 23}}
+        with mock.patch("xmcp.xmep_revit.client") as factory:
+            bridge = factory.return_value
+            bridge.tools.return_value = {"tools": [{"name": args["command"], "writesModel": True}]}
+            bridge.execute.return_value = {"success": True, "previewToken": token, "documentId": doc}
+            self.assertTrue((await self.call(self.writer, "cad_preview", {**args, "document_id": None}))[0])
+            factory.assert_not_called()
+            error, text = await self.call(self.writer, "cad_preview", args)
+            self.assertFalse(error, text)
+            self.assertIn(token, text)
+            bridge.execute.assert_called_once_with(
+                "XMEP_ExtendDuct", {"ductId": 23, "dryRun": True}, document_id=doc
+            )
+            bridge.execute.return_value = {"success": True, "affectedCount": 1}
+            commit = {"app": "revit", "preview_token": token}
+            self.assertFalse((await self.call(self.writer, "cad_commit", commit))[0])
+            bridge.execute.assert_called_with(
+                "XMEP_ExtendDuct", {"ductId": 23, "dryRun": False}, document_id=doc, preview_token=token
+            )
+            self.assertTrue((await self.call(self.writer, "cad_commit", commit))[0])
+            self.assertEqual(bridge.execute.call_count, 2)
+
     def setUp(self) -> None:
         self.bridge = FakeBridge()
         self.bridge.__enter__()

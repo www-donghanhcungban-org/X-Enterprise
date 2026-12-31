@@ -15,6 +15,16 @@ MEP = ROOT / "addin/XMep"
 
 
 class Roadmap(unittest.TestCase):
+    def test_signing_is_explicit_and_fail_closed(self) -> None:
+        with patch.object(build_revit, "run_tool") as run:
+            with self.assertRaises(ValueError):
+                build_revit.sign(Path("XMEP"), "bad")
+            run.assert_not_called()
+            run.side_effect = RuntimeError("signature failed")
+            with self.assertRaisesRegex(RuntimeError, "signature failed"):
+                build_revit.sign(Path("XMEP"), "A" * 40)
+            self.assertIn("A" * 40, run.call_args.args)
+
     def test_addins_use_the_product_version(self) -> None:
         version = (ROOT / "VERSION").read_text("ascii").strip()
         for project in (MEP / "AutoCAD/XEnterprise.Mep.AutoCAD.csproj", MEP / "Publish/Layout.csproj"):

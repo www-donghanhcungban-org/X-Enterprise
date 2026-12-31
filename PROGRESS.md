@@ -2,6 +2,8 @@
 
 ## Đang làm
 
+- 31/12/2026 · T-128 · [D-071](docs/adr/0010-x-mep-revit-bridge.md) ký bảy DLL Revit, thêm XMEP_ExtendDuct qua bridge riêng. [Bằng chứng](docs/bang-chung/x-mep/README.md) tách thử trên mô hình khỏi thử giao thức. Còn kiểm đặt giá lặp, phát hành nhiều sheet và chuyển phiên bản.
+
 - 31/12/2026 · T-128 · [#211](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/211) đã xuất và mở lại M000 DWG, thử Kéo tuyến, 5 đai và Undo trên L2 qua giao diện. [D-070](docs/adr/0010-x-mep-revit-bridge.md) thêm đường đọc riêng X-MEP Revit. Còn kiểm bridge trên RVT, lệnh ghi có duyệt, đặt lặp và chuyển phiên bản.
 
 - 31/12/2026 · T-128 · #209 (`65dabd1`) kiểm đủ 25 family. [Revit 2024.3 xuất M000 và M001](docs/bang-chung/x-mep/README.md) đạt hai PDF A3 trên bản sao. Mẫu DWG mặc định bị chặn do Xref và Layer. Đã phục hồi hai manifest, RVT không đổi. Còn các ca ứng dụng và chuyển phiên bản.

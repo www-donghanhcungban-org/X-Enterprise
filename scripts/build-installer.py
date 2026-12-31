@@ -182,6 +182,10 @@ def main() -> None:
         raise SystemExit("Cần dùng môi trường ảo riêng để dựng bộ cài")
     version = addin_version()
     preview = "--preview" in sys.argv
+    if any(arg.startswith("--sign-thumbprint") for arg in sys.argv) and (
+        "--revit" not in sys.argv or "--sign-thumbprint" not in sys.argv
+    ):
+        raise SystemExit("Dùng --revit --sign-thumbprint <40 ký tự hex>")
     with_mep = include_mep(version, preview=preview)
     if "--revit" in sys.argv and not preview and tuple(map(int, version.split("."))) < (0, 9, 0):
         raise SystemExit("Trước 0.9.0 chỉ dựng Revit trong gói thử --preview")
@@ -215,7 +219,13 @@ def main() -> None:
     write_manifest(bundle, with_mep=with_mep)
 
     if "--revit" in sys.argv:
-        run([sys.executable, str(mep / "build_revit.py"), "--output", str(STAGE / "revit")])
+        signing = []
+        if "--sign-thumbprint" in sys.argv:
+            index = sys.argv.index("--sign-thumbprint")
+            if index + 1 >= len(sys.argv) or sys.argv.count("--sign-thumbprint") != 1:
+                raise SystemExit("Cần đúng một dấu vân tay chứng thư Revit")
+            signing = ["--sign-thumbprint", sys.argv[index + 1]]
+        run([sys.executable, str(mep / "build_revit.py"), "--output", str(STAGE / "revit"), *signing])
 
     # 2) Python nhúng (tải một lần, giữ trong .build\installer\dl)
     zip_path = DL / Path(EMBED_URL).name
