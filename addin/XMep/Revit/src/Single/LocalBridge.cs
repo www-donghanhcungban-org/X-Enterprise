@@ -80,7 +80,7 @@ namespace XMEP {
     catch (Exception ex) when (ex is ObjectDisposedException || ex is HttpListenerException) { return; }
     try {
      var task = Serve(context);
-     if (await Task.WhenAny(task, Task.Delay(35000)) != task) context.Response.Abort();
+     if (await Task.WhenAny(task, Task.Delay(115000)) != task) context.Response.Abort();
      else await task;
     } catch (Exception) {
      try { context.Response.Abort(); } catch (ObjectDisposedException) { }
@@ -97,7 +97,8 @@ namespace XMEP {
         !Authorized(req.Headers["Authorization"])) { res.StatusCode = 403; return; }
     if (req.HttpMethod == "GET" && req.RawUrl == "/tools") {
      var catalog = Encoding.UTF8.GetBytes(writable ?
-      "{\"tools\":[{\"name\":\"XMEP_ExtendDuct\",\"writesModel\":true}]}" : "{\"tools\":[]}");
+      "{\"tools\":[{\"name\":\"XMEP_ExtendDuct\",\"writesModel\":true}," +
+      "{\"name\":\"XMEP_CheckDuct\",\"writesModel\":true}]}" : "{\"tools\":[]}");
      res.StatusCode = 200;
      res.ContentType = "application/json";
      res.ContentLength64 = catalog.Length;
@@ -130,7 +131,7 @@ namespace XMEP {
     if (stopped || Interlocked.CompareExchange(ref pending, work, null) != null) return;
     try {
      if (signal.Raise() != ExternalEventRequest.Accepted ||
-         await Task.WhenAny(work.Done.Task, Task.Delay(25000)) != work.Done.Task) return;
+         await Task.WhenAny(work.Done.Task, Task.Delay(execute ? 100000 : 25000)) != work.Done.Task) return;
      var result = await work.Done.Task;
      if (result == null) { res.StatusCode = 409; return; }
      using (var stream = new MemoryStream()) {

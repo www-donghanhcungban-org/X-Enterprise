@@ -84,6 +84,20 @@ namespace XMEP.Revit.Lenh
         Action<NguCanh, IList<ElementId>> _moApDung;
         IList<ElementId> _ongDaXem;
 
+        public static bool SupportsDuct(Element support, Duct duct) =>
+            support?.get_Parameter(GuidHtOng)?.AsString() == duct.UniqueId;
+
+        public static void TryHorizontal(UIApplication app, Duct duct)
+        {
+            var command = new DatGiaDo { _ongDaXem = new[] { duct.Id } };
+            var report = Runner.ChayNgam(app, "X-MEP · Thử đai treo", nc =>
+                command.ChayOngGio(nc, nc.UiDoc.ActiveView, false, MacDinhCua(VungGiaDo.OngGio),
+                    PhanGiaDo.Ngang), out var reason);
+            if (report == null) throw new InvalidOperationException(reason);
+            if (report.DaHuy || report.LoiTool.Count > 0)
+                throw new InvalidOperationException("Đặt giá bị hủy hoặc thiếu kết quả.");
+        }
+
         /// <summary>Bộ thử (chẩn đoán khoảng giá): ghi kế hoạch rải từng tuyến + vị trí bị bỏ và vì sao. null = tắt.</summary>
         internal static Action<string> NhatKyRaiThu { get; set; }
 

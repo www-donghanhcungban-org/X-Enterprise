@@ -10,6 +10,10 @@ from xmcp.cad_bridge import BridgeError
 
 
 class Session(unittest.TestCase):
+    def test_rehearsal_has_a_separate_command(self) -> None:
+        self.assertIn("XMEP_CheckDuct", xmep_revit.catalog("checkduct", 1, 2000))
+        xmep_revit.validate_write("XMEP_CheckDuct", {"ductId": 1447768, "dryRun": True}, "a" * 32)
+
     def test_write_schema(self) -> None:
         from xmcp.cad_tools import CadToolError
 

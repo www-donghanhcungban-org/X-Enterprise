@@ -6,6 +6,22 @@ using Autodesk.Revit.DB.Mechanical;
 
 namespace XMEP.BoLenh {
  public static class DuctBridge {
+  public static bool CanTest(Duct source) =>
+   (source.Location as LocationCurve)?.Curve is Line line && Math.Abs(line.Direction.Z) < 1e-8 &&
+   Model.Ends(source).Any(c => c.Shape == ConnectorProfileType.Round);
+
+  public static Duct TestRun(Duct source) {
+   var axis = (Line)((LocationCurve)source.Location).Curve;
+   var start = axis.GetEndPoint(0) + XYZ.BasisZ.CrossProduct(axis.Direction) * Model.Feet(1500);
+   var end = start + axis.Direction * Model.Feet(7162.8);
+   Duct created = null;
+   Model.Change(source.Document, "X-MEP · Ống tạm", () => {
+    created = (Duct)Model.CreateRun(source.Document, Model.Ends(source).First(), SystemGroup.Duct,
+     start, end, source.GetTypeId());
+   });
+   return created;
+  }
+
   public static IEnumerable<Connector> OpenEnds(Element duct) {
    if (!(duct is Duct) || duct.Pinned || duct.GroupId != ElementId.InvalidElementId)
     return Enumerable.Empty<Connector>();
