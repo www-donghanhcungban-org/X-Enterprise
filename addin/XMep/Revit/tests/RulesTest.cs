@@ -12,6 +12,10 @@ internal static class RulesTest
 
     internal static void Run()
     {
+        var rods = BangGiaDo.MacDinh();
+        Require(rods.LamTronTy(1205) == 1200 && rods.LamTronTy(1005) == 1000 &&
+            rods.LamTronTy(1105) == 1100, "Đổi cao độ so với sàn cố định");
+        Require(rods.LamTronTy(1199.9) == 1190 && rods.LamTronTy(1200) == 1200, "Bước ty 10 mm");
         Require(DoiKieuOngLuat.GoiYKieuTheoTen("XMEP_V") == "V", "XMEP_V");
         Require(DoiKieuOngLuat.GoiYKieuTheoTen("HT_V") == "V", "Đọc kiểu cũ HT_V");
         Require(DoiKieuOngLuat.GoiYKieuTheoTen("XMEP_ROD") == null, "Không nhận nhầm ống tròn");

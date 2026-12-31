@@ -97,6 +97,15 @@ namespace XMEP.Revit.Lenh
             fi.get_Parameter(GuidXmepOng)?.AsString() == duct.UniqueId &&
             fi.Symbol.LookupParameter(ThamSoPhienBan)?.AsInteger() == PhienBanFamily;
 
+        public static double RodFeet(double gapFeet)
+        {
+            var rules = BangGiaDo.MacDinh();
+            var mm = gapFeet * 304.8;
+            if (!(mm >= rules.TyLamTronMm && mm <= rules.TyMaxMm))
+                throw new InvalidOperationException("Khoảng neo ngoài giới hạn.");
+            return rules.LamTronTy(mm) / 304.8;
+        }
+
         public static void TryHorizontal(UIApplication app, Duct duct)
         {
             var command = new DatGiaDo { _ongDaXem = new[] { duct.Id } };

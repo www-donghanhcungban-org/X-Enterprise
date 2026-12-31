@@ -46,10 +46,11 @@ namespace XMEP {
    if (duct == null) return Reject("Không tìm thấy ống gió.");
    if (Rehearsal.Pending(doc)) return Reject("Đang chờ Undo, kiểm tra xmep:status.");
    bool undo = request.command == "XMEP_CheckUndo";
+   bool rect = undo && BoLenh.DuctBridge.Rectangular(duct);
    bool check = request.command == "XMEP_CheckDuct" || undo;
    if (check && (doc.IsWorkshared || doc.IsLinked || !doc.Title.StartsWith("T128-", StringComparison.OrdinalIgnoreCase)
-       || !BoLenh.DuctBridge.CanTest(duct)))
-    return Reject("Chỉ thử trên ống tròn thẳng ngang ở bản sao T128- cục bộ không worksharing.");
+       || (!rect && !BoLenh.DuctBridge.CanTest(duct))))
+    return Reject("Cần ống ngang hợp lệ trên bản sao T128- cục bộ không worksharing.");
    var count = check ? 2 : BoLenh.DuctBridge.OpenEnds(duct).Count();
    if (count < 1 || count > 2) return Reject("Ống không có đầu trống hợp lệ.");
    var result = new WriteResult {
@@ -67,12 +68,20 @@ namespace XMEP {
      "kiểm đai tự cập nhật, đặt lại. Gộp giao dịch rồi gửi Undo thật một lần. " +
      "Không thao tác xen giữa. Nếu Undo lỗi có thể còn thay đổi. Không lưu. Kiểm tra xmep:status.";
    }
+   if (rect) {
+    result.summary = $"{doc.Title} · theo ống {duct.Id.Value}, dựng ống chữ nhật 406,4 × 254 mm, dài 7162,8 mm, " +
+     "lệch ngang 1500 mm, cao hơn 20 m, nối mỗi đầu 300 mm. Tạo sàn tạm, nạp family, đặt giá, " +
+     "nâng tuyến 200 mm rồi hạ 100 mm, đo lại ty và đặt lại. Undo một lần cả nhóm gồm sàn. " +
+     "Không thao tác xen giữa. Nếu Undo lỗi có thể còn thay đổi. Không lưu.";
+   }
+   // Ràng buộc cả hình dạng đã xem trước vào mã một lần.
+   var action = rect ? request.command + ".Rect" : request.command;
    if (request.config.dryRun) {
-    result.previewToken = slot.Issue(request.documentId, duct.UniqueId, count, DateTime.UtcNow, request.command);
+    result.previewToken = slot.Issue(request.documentId, duct.UniqueId, count, DateTime.UtcNow, action);
    } else {
-    if (!slot.Consume(request.previewToken, request.documentId, duct.UniqueId, count, DateTime.UtcNow, request.command))
+    if (!slot.Consume(request.previewToken, request.documentId, duct.UniqueId, count, DateTime.UtcNow, action))
      return Reject("Xem trước đã hết hiệu lực. Kiểm tra lại mô hình.");
-    if (check) return Rehearsal.Run(app, duct, result, undo);
+    if (check) return Rehearsal.Run(app, duct, result, undo, rect);
     try { BoLenh.DuctBridge.Extend(duct, count); }
     catch (InvalidOperationException) { return Reject("Revit từ chối kéo tuyến. Kiểm tra kết nối và loại ống."); }
    }
