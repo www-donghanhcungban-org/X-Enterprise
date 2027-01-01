@@ -200,6 +200,7 @@ public sealed class XDataRootTests
             var acl = parent.GetAccessControl();
             acl.AddAccessRule(new FileSystemAccessRule(user.User!, FileSystemRights.CreateDirectories, AccessControlType.Deny));
             parent.SetAccessControl(acl);
+            using var privileges = new BackupPrivileges();
             Assert.Throws<IOException>(() => store.Confirm(selected));
             Assert.False(store.Configured);
             Assert.Empty(parent.GetFileSystemInfos());

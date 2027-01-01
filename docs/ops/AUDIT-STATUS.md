@@ -26,7 +26,7 @@
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
-| AUD-TEST-005 | 🟠 | mở | Bài mất quyền ghi của X-Data đỏ trên máy Windows phát triển, CI Windows vẫn xanh | đo được: 01/01/2027 `Lost_write_permission_keeps_the_destination_empty` không ném IOException trên `main` 6f98fa9, chưa rõ nguyên nhân | `python scripts/test_desktop.py` | chưa xác định là lỗi bài thử, môi trường hay kiểm quyền |
+| AUD-TEST-005 | 🟠 | đã sửa | Bài mất quyền ghi của X-Data đỏ khi chạy từ Git Bash quyền cao | đo được: `whoami /priv` cho SeBackup và SeRestore ở trạng thái Enabled, `CreateDirectoryW` bỏ qua ACL | `python scripts/test_desktop.py` | bài kiểm tự tắt hai đặc quyền rồi trả lại, giữ nguyên phép kiểm |
 | AUD-HAR-009 | 🟠 | mở | Cổng commit trong worktree mới trên Windows đỏ vì `xt.yaml` gọi `.venv/bin` | đo được: gate-fast báo `.venv/bin/ruff: No such file or directory` | `bash .xtemplates/scripts/dev-task.sh gate-fast` | tạm dựng `.venv` và shim trong từng worktree; cần một bước setup chạy được trên Windows |
 | AUD-DEP-006 | 🟢 | mở | Pillow ≤ 13.0.0 có cảnh báo mức trung bình, chỉ dùng cho kiểm thử | đo được: Dependabot alert 1 và 2, chưa có bản vá được nêu | `python scripts/supply_chain.py exceptions` | rà lại trước 15/01/2027 |
 | AUD-DOC-006 | 🟠 | đã sửa | Kế hoạch giao lại T-104 và T-105 sau khi đã gộp | đo được: plan waves tại 3213365 vẫn giao T-104 và T-105 | `python .xtemplates/scripts/xt.py plan waves --plan docs/autopilot/PLAN.md --max 2` | D-058, đối chiếu #181 và #182 |
