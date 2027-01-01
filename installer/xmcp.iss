@@ -42,7 +42,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 #ifdef WithRevit
-Source: "{#Stage}\revit\*"; DestDir: "{userappdata}\Autodesk\Revit\Addins\2024"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: TouchSystem
+Source: "{#Stage}\revit\XMEP\*"; DestDir: "{userappdata}\Autodesk\Revit\Addins\2024\XMEP"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: TouchSystem
+Source: "{#Stage}\revit\XMEP.addin"; DestDir: "{userappdata}\Autodesk\Revit\Addins\2024"; Flags: ignoreversion; Check: TouchSystem
+Source: "{#Stage}\revit\XMEP.Publish.addin"; DestDir: "{userappdata}\Autodesk\Revit\Addins\2024"; Flags: ignoreversion; Check: TouchSystem
+Source: "{#Stage}\revit\XMEP.addin"; DestDir: "{app}\revit-ownership"; Flags: ignoreversion; Check: TouchSystem
+Source: "{#Stage}\revit\XMEP.Publish.addin"; DestDir: "{app}\revit-ownership"; Flags: ignoreversion; Check: TouchSystem
 #endif
 Source: "{#Stage}\desktop\*"; DestDir: "{app}\desktop"; Flags: ignoreversion
 ; Tệp nhỏ mở trang X-Launch của ứng dụng, vì lối tắt đã tạo và đã ghim còn trỏ tới đây.
@@ -96,6 +100,47 @@ begin
   Result := FileExists(ExpandConstant('{app}\chay_hub.pyw'));
 end;
 
+function Running(Name: String): Boolean;
+var
+  Code: Integer;
+begin
+  // tasklist trả 0 và in tên tiến trình nếu thấy; dùng find để ra mã thoát 0/1.
+  Result := Exec(ExpandConstant('{sys}\cmd.exe'), '/C tasklist /FI "IMAGENAME eq ' + Name + '" | find /I "' + Name + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+#ifdef WithRevit
+function OwnedManifest(Folder, Name: String): Boolean;
+var
+  Saved, Target: String;
+begin
+  Result := False;
+  Saved := ExpandConstant('{app}\revit-ownership\') + Name;
+  Target := Folder + Name;
+  if not FileExists(Saved) or not FileExists(Target) then exit;
+  Result := GetSHA256OfFile(Saved) = GetSHA256OfFile(Target);
+end;
+
+function CheckRevit: String;
+var
+  Folder: String;
+begin
+  Result := 'Hãy đóng Revit trước khi cài add-in, rồi chạy lại bộ cài.';
+  if Running('Revit.exe') then exit;
+  Folder := ExpandConstant('{userappdata}\Autodesk\Revit\Addins\2024\');
+  Result := 'Không xác nhận được bộ X-MEP hiện có. Hãy kiểm tra và sao lưu trước khi cài. ' + Folder;
+  if FileExists(Folder + 'XMEP') or DirExists(Folder + 'XMEP.addin') or
+     DirExists(Folder + 'XMEP.Publish.addin') then exit;
+  if DirExists(Folder + 'XMEP') or FileExists(Folder + 'XMEP.addin') or
+     FileExists(Folder + 'XMEP.Publish.addin') then
+  begin
+    if not (UpgradingXmcp and OwnedManifest(Folder, 'XMEP.addin') and
+            OwnedManifest(Folder, 'XMEP.Publish.addin')) then exit;
+  end;
+  Result := '';
+end;
+#endif
+
 // Tiến trình khác còn dùng Python đã cài (ví dụ `xmcp stdio`) thì xoá gói được mà chép đè thì không.
 // Hub do chính bộ cài tắt ở bước sau, nên chỉ được bỏ qua khi bộ cài thật sự tắt nó.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -104,6 +149,10 @@ var
   Code: Integer;
 begin
   Result := '';
+#ifdef WithRevit
+  if TouchSystem then Result := CheckRevit;
+  if Result <> '' then exit;
+#endif
   if not UpgradingXmcp then exit;
   Folder := ExpandConstant('{app}\python\');
   StringChangeEx(Folder, '''', '''''', True);
@@ -125,15 +174,6 @@ begin
     if Code = 2 then
       Result := 'Đã hoãn cập nhật. Hub đang có kết nối hoặc tác vụ XMCP-Hub đang tắt.';
   end;
-end;
-
-function Running(Name: String): Boolean;
-var
-  Code: Integer;
-begin
-  // tasklist trả 0 và in tên tiến trình nếu thấy; dùng find để ra mã thoát 0/1.
-  Result := Exec(ExpandConstant('{sys}\cmd.exe'), '/C tasklist /FI "IMAGENAME eq ' + Name + '" | find /I "' + Name + '"',
-    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
 function HubEnabled: Boolean;
@@ -177,6 +217,9 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
   WasEnabled: Boolean;
+#ifdef WithRevit
+  RevitError: String;
+#endif
 begin
   // Dừng hub cũ trước khi chép file (python.exe đang chạy sẽ khoá file).
   if (CurStep = ssInstall) and TouchSystem then
@@ -188,6 +231,11 @@ begin
     Exec('schtasks.exe', '/End /TN XMCP-Hub', '', SW_HIDE, ewWaitUntilTerminated, Code);
     // Tiến trình hub cần vài giây mới nhả tệp. Xoá gói ngay thì còn tệp bị khoá ở lại.
     Sleep(3000);
+#ifdef WithRevit
+    // Kiểm lại sau khi chờ hub nhả tệp, ngay trước bước chép.
+    RevitError := CheckRevit;
+    if RevitError <> '' then RaiseException(RevitError);
+#endif
   end;
 end;
 

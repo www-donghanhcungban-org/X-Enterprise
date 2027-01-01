@@ -459,14 +459,8 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             int k = 0;
             foreach (var z in zones.Where(z => z.Name == null).OrderByDescending(z => (z.MinY + z.MaxY) / 2).ThenBy(z => (z.MinX + z.MaxX) / 2).ToList())
                 z.Name = "Vùng " + (++k);
-            var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (var z in zones)
-            {
-                int c;
-                seen.TryGetValue(z.Name, out c);
-                seen[z.Name] = ++c;
-                if (c > 1) z.Name = z.Name + " (" + c + ")";
-            }
+            var names = new ZoneNames();
+            foreach (var z in zones) z.Name = names.Add(z.Name);
             zones.Sort((a, b) => Natural.Instance.Compare(a.Name, b.Name));
         }
 

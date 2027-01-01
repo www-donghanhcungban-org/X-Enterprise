@@ -89,6 +89,8 @@ Tool `branch_work` ở `/mcp/branch` (`status`, `acquire`, `renew`, `checkpoint`
 
 ## Đọc gì trước
 
+- [Bóc khối lượng ống gió từ AutoCAD sang Excel](docs/ops/duct-takeoff.md)
+
 [Kế hoạch đề xuất](docs/plans/2026-12-18-ke-hoach-phat-trien.md) · [Nghiên cứu nền](docs/research/2026-12-18-nghien-cuu-x-mcp.md) · [Báo lỗi](https://github.com/www-donghanhcungban-org/X-Enterprise/issues). Đóng góp qua PR kèm kiểm thử. Báo lỗ hổng qua [kênh riêng](SECURITY.md).
 
 ## Lịch sử repo
