@@ -180,12 +180,28 @@ def main():
     if not 1 <= args.limit <= MOST_ITEMS:
         parser.error(f"--limit phải từ 1 đến {MOST_ITEMS}")
     try:
-        with args.file.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        rows, more = extract(args.file, args.limit)
-        with args.file.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                raise ValueError("Nguồn thay đổi khi trích xuất")
+        from xmcp import xdata
+
+        with xdata.pin(xdata.location_file()):
+            root, _, expected = xdata.configured_root()
+            relative = args.file.relative_to(root)
+            if (
+                len(relative.parts) < 2
+                or relative.parts[0] not in {"Projects", "Office", "Library", "Exports"}
+                or any(
+                    p.startswith((".", "~$")) or p.endswith((" ", ".")) or ":" in p for p in relative.parts
+                )
+            ):
+                raise ValueError("Tệp phải nằm trong X-Data.")
+            with xdata.pin(args.file):
+                if xdata.identity(root) != expected or args.file.resolve(strict=True) != args.file:
+                    raise ValueError("Không xác minh được tệp X-Data.")
+                with args.file.open("rb") as stream:
+                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                rows, more = extract(args.file, args.limit)
+                with args.file.open("rb") as stream:
+                    if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                        raise ValueError("Nguồn thay đổi khi trích xuất")
         print(
             json.dumps(
                 {"file": str(args.file), "sha256": digest, "truncated": more, "items": rows},

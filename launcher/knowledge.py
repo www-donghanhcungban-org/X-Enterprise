@@ -7,16 +7,39 @@ import sqlite3
 import subprocess
 import sys
 import unicodedata
+from contextlib import ExitStack, contextmanager, nullcontext
+from contextvars import ContextVar
 from pathlib import Path
 from zipfile import BadZipFile
 
 from launcher import media, reader
 from launcher.answers import Answer, cite
 from launcher.delegate import conflicting_values, run, selected_instruction, use_nine
+from src.xmcp import xdata
 from src.xmcp.config import data_dir
 from src.xmcp.memory import Memory
 
-PROJECTS = Path(__file__).resolve().parents[1] / "workspaces/projects"
+_bound = ContextVar("xdata_bound", default=False)
+
+
+@contextmanager
+def project_session(root=None):
+    """The CLI takes no filesystem root. Explicit roots are for embedded callers."""
+    if root is not None:
+        yield root
+        return
+    with xdata.project_root() as projects_dir:
+        token = _bound.set(True)
+        try:
+            yield projects_dir
+        finally:
+            _bound.reset(token)
+
+
+def memory(agent=None):
+    return Memory(data_dir() / "memory", agent, restrict_xdata=_bound.get())
+
+
 SHEETS = {"Quy định", "Vật tư", "Cần xác nhận", "Quạt", "Rà đơn quạt", "Hồ sơ"}
 UNKNOWN = "Chưa đủ căn cứ trong hồ sơ tra cứu. Cần kiểm tra bản gốc."
 # Nguồn người dùng chọn hẳn thì không đoán lại theo câu chữ. Lệnh rỗng là ghi chú và bảng tra.
@@ -62,7 +85,8 @@ def records(root, project):
         section = ""
         archived = False
         try:
-            lines = notes.read_text(encoding="utf-8-sig").splitlines()
+            with xdata.pin(notes):
+                lines = notes.read_text(encoding="utf-8-sig").splitlines()
         except UnicodeDecodeError as exc:
             raise ValueError("DU-AN.md phải lưu bằng UTF-8.") from exc
         for i, line in enumerate(lines, 1):
@@ -80,7 +104,9 @@ def records(root, project):
             continue
         from openpyxl import load_workbook
 
+        handles = ExitStack()
         try:
+            handles.enter_context(xdata.pin(path))
             book = load_workbook(path, read_only=True, data_only=True, keep_links=False)
             try:
                 for sheet in book:
@@ -98,6 +124,8 @@ def records(root, project):
                 book.close()
         except Exception as exc:
             raise ValueError(f"Không đọc được bảng tra {path.name}. Tệp hỏng hoặc đang được ghi.") from exc
+        finally:
+            handles.close()
 
 
 def identifiers(question):
@@ -182,7 +210,7 @@ def ask(
     project,
     question,
     *,
-    root=PROJECTS,
+    root=None,
     search_only=False,
     mem=None,
     office=False,
@@ -195,7 +223,15 @@ def ask(
         raise ValueError("Câu hỏi phải dài 1–600 byte UTF-8.")
     sources = []
     prompt = f"Câu hỏi: {question}\nDữ liệu trích dẫn:\n"
-    rows = [] if memory_only else list(records(root, project))
+    if memory_only:
+        rows = []
+    elif root is None:
+        with project_session() as configured:
+            check_project(configured, project)
+            rows = list(records(configured, project))
+            check_project(configured, project)
+    else:
+        rows = list(records(root, project))
     rows.extend((ref, clean(text)) for ref, text in extra if ref.startswith("["))
     if mem:
         scopes = [f"projects/{project}", "global"]
@@ -276,7 +312,7 @@ def ask(
 def check_project(root, project):
     if not re.fullmatch(r"[\w-]{1,64}", project):
         raise ValueError("Sai mã dự án.")
-    with Memory(data_dir() / "memory", "qwen-local").open("projects/" + project) as (_, row):
+    with memory("qwen-local").open("projects/" + project) as (_, row):
         folder = (root / project).absolute()
         if not row["folder"] or Path(row["folder"]) != folder or folder.resolve() != folder:
             raise ValueError("Sai thư mục đã đăng ký.")
@@ -284,13 +320,21 @@ def check_project(root, project):
 
 def attached(root, project, name, question, vision):
     check_project(root, project)
-    result = media.read(root, project, name, question, vision)
+    with xdata.pin(media.attachment(root, project, name)) if _bound.get() else nullcontext():
+        result = media.read(root, project, name, question, vision)
     check_project(root, project)
     return result
 
 
 def assist(root, project, q, search_only=False, office=False, source=None):
     """Answer one question. `source` is a key of SOURCES, or None to route by the wording."""
+    if not re.fullmatch(r"[\w-]{1,64}", project):
+        raise ValueError("Sai mã dự án.")
+    with xdata.pin(root / project, directory=True) if _bound.get() else nullcontext():
+        return _assist(root, project, q, search_only, office, source)
+
+
+def _assist(root, project, q, search_only, office, source):
     cmd, _, value = q.strip().partition(" ") if source is None else (SOURCES[source], "", q)
     request = source is None and re.fullmatch(
         r'(?:đọc|xem|doc|xem ảnh|đọc ảnh)\s+"([^"]+\.(png|jpg|jpeg|pdf|docx|xlsx|xlsm|pptx))"\s*(.*)',
@@ -444,7 +488,7 @@ Bộ nhớ · /tim từ khóa · /lichsu · /nho · /goiy
 
 def register(mem, root, project):
     mem.register("global")
-    mem.register("office", root.parent / "office")
+    mem.register("office", root.parent / ("Office" if _bound.get() else "office"))
     mem.register(f"projects/{project}", root / project)
 
 
@@ -497,7 +541,15 @@ def manage(mem, scope, command, last):
     return HELP
 
 
-def main(root=PROJECTS):
+def main(root=None):
+    try:
+        with project_session(root) as selected:
+            return run_cli(selected)
+    except (ValueError, OSError) as exc:
+        raise SystemExit("Không thể truy cập kho X-Data.") from exc
+
+
+def run_cli(root):
     parser = argparse.ArgumentParser()
     parser.add_argument("project", nargs="?")
     parser.add_argument("--search", action="store_true")
@@ -522,7 +574,7 @@ def main(root=PROJECTS):
     if not re.fullmatch(r"[\w-]{1,64}", project):
         parser.error("Mã dự án không hợp lệ.")
     scope = project_scope = f"projects/{project}"
-    mem = Memory(data_dir() / "memory")
+    mem = memory()
     last = ""
     if interactive:
         print(HELP)
