@@ -262,6 +262,7 @@
             <Button Grid.Column="1" Classes="pill" Content="Dừng" Command="{Binding CancelCommand}" VerticalAlignment="Center" />
           </Grid>
         </Border>
+        <TextBlock Classes="soft" Text="Đang lưu vào X-Data…" IsVisible="{Binding IsSaving}" AutomationProperties.LiveSetting="Polite" />
         <Border Classes="notice" Padding="16,10,10,10" IsVisible="{Binding HasFailure}" AutomationProperties.LiveSetting="Assertive">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="{Binding Failure}" TextWrapping="Wrap" VerticalAlignment="Center" />

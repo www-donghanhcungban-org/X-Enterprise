@@ -54,14 +54,16 @@ public sealed partial class StudioView : UserControl
         var picker = new XDataWindow(Vault)
         {
             Title = "Lưu vào X-Data",
-            SaveName = sources.Length == 1 ? Path.GetFileName(sources[0]) : sources.Length + " tệp của bài",
+            SaveName = Path.GetFileName(sources[^1]) + (sources.Length == 1 ? "" : " và " + (sources.Length - 1) + " tệp kèm"),
         };
         if (await picker.ShowDialog<XDataRoot.FolderRef?>(owner) is { } folder) await model.SaveToVaultAsync(picker.Store, folder, sources);
     }
 
+    internal Task SaveOutputAsync(string path) => SaveAsync(StudioViewModel.OutputFiles(path));
+
     async void OnSaveResult(object? sender, RoutedEventArgs e)
     {
-        if (Model?.Result is { } made) await SaveAsync([made.Path]);
+        if (Model?.Result is { } made) await SaveOutputAsync(made.Path);
     }
 
     async void OnSaveLesson(object? sender, RoutedEventArgs e)

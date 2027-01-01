@@ -80,7 +80,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public bool ShowVoices => IsVoices && IsReady;
     public bool ShowWords => IsWords && IsReady;
     /// <summary>Chân trang chỉ kẻ vạch khi có gì để hiện.</summary>
-    public bool HasFooter => ShowBuild || ShowEditor || IsBusy || HasFailure || HasResult || IsPlaying;
+    public bool HasFooter => ShowBuild || ShowEditor || IsBusy || HasFailure || HasResult || IsPlaying || IsSaving;
 
     [RelayCommand]
     public void Show(StudioSection section)
@@ -469,6 +469,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     internal async Task SaveToVaultAsync(XDataRoot store, XDataRoot.FolderRef chosen, string[] sources)
     {
         Failure = null;
+        Saving(1);
         try
         {
             if (await Task.Run(() => store.Import(chosen, sources)) is { } taken)
@@ -479,7 +480,21 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         {
             Failure = "Chưa lưu được vào X-Data. Kiểm tra tệp nguồn, kho và quyền ghi rồi thử lại.";
         }
+        finally { Saving(-1); }
     }
+
+    int saving;
+    /// <summary>Đang chép vào X-Data. Đóng ứng dụng lúc này thì phải hỏi.</summary>
+    public bool IsSaving => saving > 0;
+    void Saving(int change)
+    {
+        saving += change;
+        OnPropertyChanged(nameof(IsSaving));
+        OnPropertyChanged(nameof(HasFooter));
+    }
+
+    /// <summary>Tệp kết quả cùng các tệp đi kèm đang có. Tệp chính đứng cuối.</summary>
+    internal static string[] OutputFiles(string path) => [.. Beside(path).Where(File.Exists), path];
 
     // ---- Soạn bài ----
 

@@ -152,6 +152,10 @@ Cần [cài giọng đọc](../launcher/README.md#giọng-đọc-và-video-hư�
 
 Đang có tiếng thì dưới trang có dòng **Đang phát** kèm nút **Dừng tiếng**, ở mục nào cũng thấy. Esc cũng dừng tiếng.
 
+**Lưu vào X-Data** chép kết quả vào thư mục con bạn chọn trong kho. Nút nằm cạnh kết quả, trong menu chuột phải của tệp đã tạo, và cạnh ô chọn bài (chép `bai.json` cùng ảnh bài dùng). Tệp đi kèm như phụ đề, ảnh bìa và hồ sơ giọng AI được chép cùng. Trùng tên hoặc lỗi giữa chừng thì không giữ lại gì, bấm Hủy thì không ghi gì. Đóng ứng dụng khi đang lưu sẽ được hỏi lại. Nếu vẫn thoát, tệp đang chép dở tự mất, các tệp kèm đã chép xong còn lại trong thư mục.
+
+Khi duyệt bằng X-Data, ứng dụng không mở, hiện hay xóa mục nằm ngoài kho: video Studio không mở bằng chương trình ngoài, không đưa được vào Thùng rác, và **Xem trong trang Tệp** chỉ báo mục đó ngoài kho. Tệp vẫn ở thư mục Video của Studio.
+
 Thanh bên liệt kê tệp đã tạo, mới nhất trước. Bấm **Dừng** ở việc đang chạy thì phần dở dang được xoá. Mỗi lúc chạy một việc, để không tranh GPU với nhau.
 
 | Phím | Việc |

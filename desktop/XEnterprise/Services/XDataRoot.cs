@@ -51,6 +51,8 @@ internal sealed partial class XDataRoot(string profile)
         public uint Volume, High, Low, Links, IdHigh, IdLow;
     }
 
+    static string Id(Info info) => $"{info.Volume:X8}-{info.IdHigh:X8}{info.IdLow:X8}";
+
     // Pin each ancestor, including the drive root, until enumeration finishes.
     sealed class Chain : IDisposable
     {
@@ -81,6 +83,10 @@ internal sealed partial class XDataRoot(string profile)
         // hoặc duyệt thư mục (0x20) thì tệp mới không bị ghi, đổi tên hay thay, và thư mục không bị dời đi.
         public string Pin(string path, bool folder, uint access = 0x80) => Open(path, folder, access | (folder ? 0x20u : 0x1u));
 
+        // Chỉ hỏi định danh, không giữ: tệp đang mở ghi ở chương trình khác vẫn chọn được.
+        // Đọc, chép, chuyển và xóa tự giữ tệp rồi đối chiếu lại định danh này.
+        public string Identify(string path) => Open(path, false, 0x80);
+
         string Open(string path, bool folder, uint access)
         {
             // Thư mục vẫn cho ghi để thêm được tệp khác vào trong.
@@ -92,7 +98,7 @@ internal sealed partial class XDataRoot(string profile)
                 || info.Attributes.HasFlag(FileAttributes.ReparsePoint)
                 || info.Attributes.HasFlag(FileAttributes.Directory) != folder
                 || (!folder && info.Links != 1)) throw Blocked();
-            return $"{info.Volume:X8}-{info.IdHigh:X8}{info.IdLow:X8}";
+            return Id(info);
         }
 
         public SafeFileHandle Last => held.Peek();

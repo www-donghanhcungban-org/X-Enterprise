@@ -77,6 +77,12 @@ public sealed partial class MainWindow : Window
             if (model.Toast == warned) model.Toast = null;
             warned = null;
         };
+        model.Studio.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName != nameof(StudioViewModel.IsSaving) || warned is null) return;
+            if (model.Toast == warned) model.Toast = null;
+            warned = null;
+        };
         model.PropertyChanged += (_, change) =>
         {
             if (change.PropertyName == nameof(MainViewModel.IsSettingsOpen) && model.IsSettingsOpen)
@@ -125,10 +131,11 @@ public sealed partial class MainWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         // Git chạy trong Linux vẫn tải tiếp sau khi ứng dụng đóng, nhưng kho sẽ không tự vào danh sách.
-        if (e.CloseReason != WindowCloseReason.OSShutdown && model is { Launch: { } launch, Files: { } files } && (launch.IsDownloading || launch.Cleanup.IsDeleting || files.IsWorking))
+        if (e.CloseReason != WindowCloseReason.OSShutdown && model is { Launch: { } launch, Files: { } files, Studio: { } studio } && (launch.IsDownloading || launch.Cleanup.IsDeleting || files.IsWorking || studio.IsSaving))
         {
             string warning = (launch.Cleanup.IsDeleting ? "Đang xoá nhánh, thoát lúc này thì có thể xoá dở dang."
-                : files.IsWorking ? "Đang chép, chuyển hoặc xoá tệp, thoát lúc này thì có thể dở dang." : "Đang tải kho mã.") + " Đóng lần nữa nếu vẫn muốn thoát.";
+                : files.IsWorking ? "Đang chép, chuyển hoặc xoá tệp, thoát lúc này thì có thể dở dang."
+                : studio.IsSaving ? "Đang lưu vào X-Data, thoát lúc này thì bản lưu bị bỏ." : "Đang tải kho mã.") + " Đóng lần nữa nếu vẫn muốn thoát.";
             if (warned != warning)
             {
                 e.Cancel = true;
@@ -347,7 +354,7 @@ public sealed partial class MainWindow : Window
     static StudioOutput? OutputOf(object? sender) => (sender as StyledElement)?.DataContext as StudioOutput;
     void OnOutputOpen(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) model?.Studio.Open(output); }
     void OnOutputReveal(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) model?.Studio.Reveal(output); }
-    void OnOutputSave(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) _ = StudioPage.SaveAsync([output.Path]); }
+    void OnOutputSave(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) _ = StudioPage.SaveOutputAsync(output.Path); }
     void OnOutputRemove(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) _ = model?.Studio.RemoveAsync(output); }
 
     // ---- Trò chuyện ----
