@@ -19,8 +19,8 @@
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#92F2C6" />
-        <ColorPaletteResources x:Key="Light" Accent="#0A6B4E" />
+        <ColorPaletteResources x:Key="Dark" Accent="#63E1D2" />
+        <ColorPaletteResources x:Key="Light" Accent="#00665E" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="avares://MarkView.Avalonia/Themes/MarkdownTheme.axaml" />

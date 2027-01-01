@@ -3,39 +3,39 @@
   <!-- Nguồn màu duy nhất của ứng dụng. Các cặp chữ/nền được ContrastTests kiểm ở cả hai chủ đề. -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Dark">
-      <SolidColorBrush x:Key="Page" Color="#111615" />
-      <SolidColorBrush x:Key="Side" Color="#0B0F0E" />
-      <SolidColorBrush x:Key="Raised" Color="#1A2120" />
-      <SolidColorBrush x:Key="Hover" Color="#222B29" />
-      <SolidColorBrush x:Key="Picked" Color="#23302C" />
-      <SolidColorBrush x:Key="Line" Color="#27312F" />
-      <SolidColorBrush x:Key="LineStrong" Color="#61746E" />
-      <SolidColorBrush x:Key="Ink" Color="#E9F0ED" />
-      <SolidColorBrush x:Key="InkSoft" Color="#A9B8B2" />
-      <SolidColorBrush x:Key="InkFaint" Color="#8A9A94" />
-      <SolidColorBrush x:Key="Mint" Color="#92F2C6" />
-      <SolidColorBrush x:Key="MintHover" Color="#B2F8D8" />
-      <SolidColorBrush x:Key="MintTint" Color="#17302A" />
-      <SolidColorBrush x:Key="OnMint" Color="#06231A" />
+      <SolidColorBrush x:Key="Page" Color="#111720" />
+      <SolidColorBrush x:Key="Side" Color="#090F18" />
+      <SolidColorBrush x:Key="Raised" Color="#19222F" />
+      <SolidColorBrush x:Key="Hover" Color="#202F40" />
+      <SolidColorBrush x:Key="Picked" Color="#233449" />
+      <SolidColorBrush x:Key="Line" Color="#2D3D51" />
+      <SolidColorBrush x:Key="LineStrong" Color="#71869F" />
+      <SolidColorBrush x:Key="Ink" Color="#F0F5FC" />
+      <SolidColorBrush x:Key="InkSoft" Color="#B7C6D9" />
+      <SolidColorBrush x:Key="InkFaint" Color="#9FB0C7" />
+      <SolidColorBrush x:Key="Mint" Color="#63E1D2" />
+      <SolidColorBrush x:Key="MintHover" Color="#97F0E5" />
+      <SolidColorBrush x:Key="MintTint" Color="#133835" />
+      <SolidColorBrush x:Key="OnMint" Color="#062321" />
       <SolidColorBrush x:Key="Warn" Color="#F2C97D" />
       <SolidColorBrush x:Key="WarnTint" Color="#2B2516" />
       <SolidColorBrush x:Key="Danger" Color="#FF9F94" />
       <SolidColorBrush x:Key="Scrim" Color="#B3050807" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Light">
-      <SolidColorBrush x:Key="Page" Color="#FCFDFC" />
-      <SolidColorBrush x:Key="Side" Color="#F1F5F3" />
-      <SolidColorBrush x:Key="Raised" Color="#F3F7F5" />
-      <SolidColorBrush x:Key="Hover" Color="#E4ECE8" />
-      <SolidColorBrush x:Key="Picked" Color="#D9E6E0" />
-      <SolidColorBrush x:Key="Line" Color="#DCE5E1" />
-      <SolidColorBrush x:Key="LineStrong" Color="#758880" />
-      <SolidColorBrush x:Key="Ink" Color="#13201B" />
-      <SolidColorBrush x:Key="InkSoft" Color="#465850" />
-      <SolidColorBrush x:Key="InkFaint" Color="#566961" />
-      <SolidColorBrush x:Key="Mint" Color="#0A6B4E" />
-      <SolidColorBrush x:Key="MintHover" Color="#07553E" />
-      <SolidColorBrush x:Key="MintTint" Color="#DDF3E9" />
+      <SolidColorBrush x:Key="Page" Color="#FBFCFF" />
+      <SolidColorBrush x:Key="Side" Color="#EDF2F8" />
+      <SolidColorBrush x:Key="Raised" Color="#F2F6FB" />
+      <SolidColorBrush x:Key="Hover" Color="#E5EDF6" />
+      <SolidColorBrush x:Key="Picked" Color="#DCE9F6" />
+      <SolidColorBrush x:Key="Line" Color="#D9E2EE" />
+      <SolidColorBrush x:Key="LineStrong" Color="#728399" />
+      <SolidColorBrush x:Key="Ink" Color="#112033" />
+      <SolidColorBrush x:Key="InkSoft" Color="#40536B" />
+      <SolidColorBrush x:Key="InkFaint" Color="#4E6179" />
+      <SolidColorBrush x:Key="Mint" Color="#00665E" />
+      <SolidColorBrush x:Key="MintHover" Color="#00534C" />
+      <SolidColorBrush x:Key="MintTint" Color="#D5F5EF" />
       <SolidColorBrush x:Key="OnMint" Color="#FFFFFF" />
       <SolidColorBrush x:Key="Warn" Color="#A35200" />
       <SolidColorBrush x:Key="WarnTint" Color="#FBF1DA" />

@@ -159,7 +159,7 @@
       </Grid>
 
       <SplitView Grid.Row="1" x:Name="Split" IsPaneOpen="{Binding IsSidebarOpen, Mode=TwoWay}" OpenPaneLength="248"
-                 PaneBackground="{DynamicResource Side}" DisplayMode="Inline" UseLightDismissOverlayMode="True">
+                 Background="{DynamicResource Side}" PaneBackground="{DynamicResource Side}" DisplayMode="Inline" UseLightDismissOverlayMode="True">
         <SplitView.Styles>
           <Style Selector="SplitView:lightDismiss /template/ Rectangle#LightDismissLayer">
             <Setter Property="Fill" Value="{DynamicResource Scrim}" />
@@ -251,12 +251,14 @@
           </Grid>
         </SplitView.Pane>
 
-        <Panel>
-          <v:FilesView x:Name="FilesPage" DataContext="{Binding Files}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsFiles}" />
-          <v:ChatView x:Name="Chat" IsVisible="{Binding IsChat}" />
-          <v:StudioView x:Name="StudioPage" DataContext="{Binding Studio}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsStudio}" />
-          <l:LaunchView x:Name="LaunchPage" DataContext="{Binding Launch}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLaunch}" />
-        </Panel>
+        <Border Background="{DynamicResource Page}" CornerRadius="12,0,0,0" ClipToBounds="True">
+          <Panel>
+            <v:FilesView x:Name="FilesPage" DataContext="{Binding Files}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsFiles}" />
+            <v:ChatView x:Name="Chat" IsVisible="{Binding IsChat}" />
+            <v:StudioView x:Name="StudioPage" DataContext="{Binding Studio}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsStudio}" />
+            <l:LaunchView x:Name="LaunchPage" DataContext="{Binding Launch}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLaunch}" />
+          </Panel>
+        </Border>
       </SplitView>
     </Grid>
 
