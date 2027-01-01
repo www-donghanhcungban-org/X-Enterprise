@@ -130,6 +130,27 @@ class Package(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 args("0.9.0", stage, stage / "setup.iss")
 
+    def test_revit_install_checks_ownership_before_first_write(self) -> None:
+        script = (ROOT / "installer/xmcp.iss").read_text(encoding="utf8")
+        prepare = script.split("function PrepareToInstall", 1)[1].split("\nend;", 1)[0]
+        guard = "if TouchSystem then Result := CheckRevit;"
+        self.assertIn(guard, prepare)
+        self.assertLess(prepare.index(guard), prepare.index("if not UpgradingXmcp then exit;"))
+        self.assertIn("if Result <> '' then exit;", prepare)
+        install = script.split("procedure CurStepChanged", 1)[1].split("\nend;", 1)[0]
+        self.assertLess(install.index("Sleep(3000)"), install.index("RevitError := CheckRevit;"))
+        self.assertIn("if RevitError <> '' then RaiseException(RevitError);", install)
+        check = script.split("function CheckRevit", 1)[1].split("\nend;", 1)[0]
+        self.assertIn("Running('Revit.exe')", check)
+        self.assertIn("DirExists(Folder + 'XMEP')", check)
+        self.assertIn("UpgradingXmcp and", check)
+        for name in ("XMEP.addin", "XMEP.Publish.addin"):
+            self.assertIn(f"OwnedManifest(Folder, '{name}')", check)
+        owner = script.split("function OwnedManifest", 1)[1].split("\nend;", 1)[0]
+        self.assertIn("GetSHA256OfFile", owner)
+        self.assertIn(r"{app}\revit-ownership", owner)
+        self.assertIn(r'DestDir: "{app}\revit-ownership"; Flags: ignoreversion; Check: TouchSystem', script)
+
     def test_bundle(self) -> None:
         # scripts/cai-dat.ps1 chỉ chép bridge, nên manifest gốc phải dùng được khi thiếu X-MEP.
         original = ROOT / "addin/autocad/PackageContents.xml"

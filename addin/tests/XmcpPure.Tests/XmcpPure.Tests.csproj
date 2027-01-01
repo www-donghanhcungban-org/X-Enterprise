@@ -16,6 +16,7 @@
     <Compile Include="..\..\autocad\PureHttp.cs" Link="PureHttp.cs" />
     <Compile Include="..\..\MepClean\MepPlan.cs" Link="MepPlan.cs" />
     <Compile Include="..\..\XMep\AutoCAD\Core\Xlsx.cs" Link="Xlsx.cs" />
+    <Compile Include="..\..\XMep\AutoCAD\Core\ZoneNames.cs" Link="ZoneNames.cs" />
     <Compile Include="..\..\XMep\Revit\src\Route\TrapSettings.cs" Link="TrapSettings.cs" />
     <Compile Include="..\..\XMep\Revit\src\Main\ExcelAnToan.cs" Link="ExcelAnToan.cs" />
     <Compile Include="..\..\XMep\Publish\DeliveryBatch.cs" Link="DeliveryBatch.cs" />
