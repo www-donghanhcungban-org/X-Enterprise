@@ -15,13 +15,13 @@ import sqlite3
 import subprocess
 import sys
 import traceback
+from contextlib import contextmanager
 from pathlib import Path
 from zipfile import BadZipFile
 
 from launcher import knowledge
 from launcher.delegate import NO_QWEN, use_nine
-from src.xmcp.config import data_dir
-from src.xmcp.memory import Memory, ScopeUnavailable
+from src.xmcp.memory import ScopeUnavailable
 
 PICTURES = {".png", ".jpg", ".jpeg"}
 SHOWN = ("id", "state", "topic", "body", "source", "author", "created", "expires", "base")
@@ -55,7 +55,7 @@ def state(root, project):
         knowledge.check_project(root, project)
     except ScopeUnavailable:
         try:
-            with Memory(data_dir() / "memory").open("projects/" + project):
+            with knowledge.memory().open("projects/" + project):
                 reason = (
                     "Chưa cấp quyền đọc cho trợ lý. Từ thư mục X-Enterprise, chạy "
                     f".venv/Scripts/python.exe -I launcher/connect_qwen.py {project}"
@@ -72,7 +72,7 @@ def state(root, project):
 def register(root, project):
     if project not in knowledge.projects(root):
         raise ValueError("Không có thư mục dự án hợp lệ.")
-    knowledge.register(Memory(data_dir() / "memory"), root, project)
+    knowledge.register(knowledge.memory(), root, project)
     return state(root, project)
 
 
@@ -93,7 +93,7 @@ def entries(scope, find=""):
     """Every entry of the scope, newest first. `digest` covers exactly what the person sees."""
     words = knowledge.normalized(find).split()
     try:
-        rows = Memory(data_dir() / "memory").history(scope)
+        rows = knowledge.memory().history(scope)
     except ScopeUnavailable as problem:
         raise ValueError(f"{problem} Sang thẻ Hỏi, chọn dự án rồi bấm Đăng ký.") from None
     for row in rows:
@@ -115,7 +115,7 @@ def review(scope, number, action, digest):
     if entry(scope, number)["digest"] != digest:
         raise ValueError("Mục này vừa thay đổi. Xem lại rồi duyệt.")
     # Nội dung một mục không sửa được sau khi ghi, còn trạng thái được review kiểm lại trong giao dịch của nó.
-    Memory(data_dir() / "memory").review(scope, number, action)
+    knowledge.memory().review(scope, number, action)
     return {"id": number, "state": entry(scope, number)["state"]}
 
 
@@ -140,7 +140,7 @@ def fields(text, *names):
 
 def add(scope, text):
     data = fields(text, "topic", "body", "source")
-    mem = Memory(data_dir() / "memory")
+    mem = knowledge.memory()
     return {"id": mem.propose(scope, data["topic"], data["body"], data["source"], data.get("base", 0))}
 
 
@@ -233,13 +233,30 @@ def results(args, root):
         yield line, f"#{line['id']} {line['state']}"
 
 
-def main(argv=None, root=knowledge.PROJECTS):
+@contextmanager
+def command_root(args, root):
+    if args.command == "memory" and getattr(args, "scope", "global") == "global":
+        yield None
+        return
+    entered = False
+    try:
+        with knowledge.project_session(root) as selected:
+            entered = True
+            yield selected
+    except (ValueError, OSError) as error:
+        if root is not None or (entered and not isinstance(error, ScopeUnavailable)):
+            raise
+        raise ValueError("Chưa xác minh được phạm vi X-Data.") from None
+
+
+def main(argv=None, root=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     as_json = "--json" in argv
     try:
         args = arguments(as_json).parse_args(argv)
-        for line, text in results(args, root):
-            print(json.dumps(line, ensure_ascii=False) if as_json else text, flush=True)
+        with command_root(args, root) as selected:
+            for line, text in results(args, selected):
+                print(json.dumps(line, ensure_ascii=False) if as_json else text, flush=True)
     except Exception as problem:  # Trang desktop chỉ đọc stdout, nên không lỗi nào được thành traceback trần.
         if as_json:
             print(json.dumps({"error": explain(problem)}, ensure_ascii=False), flush=True)

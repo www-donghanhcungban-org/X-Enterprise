@@ -8,6 +8,10 @@ namespace XEnterprise.Services;
 // Local, single-owner preview. A path alone never identifies an existing vault.
 internal sealed partial class XDataRoot(string profile)
 {
+    // Hồ sơ Windows của người dùng. Không chuyển theo thư mục dữ liệu thử.
+    internal static XDataRoot ForUser() => new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X-Enterprise", "XData"));
+
     internal sealed record Location(string Path, string Identity, Guid Id,
         [property: JsonRequired] int Generation = 1, int Schema = 1);
     internal sealed record Selection(string Path, string ParentId, string? ExistingId, Location? Previous, long FreeBytes);

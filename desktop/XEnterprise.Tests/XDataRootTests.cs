@@ -87,6 +87,40 @@ public sealed class XDataRootTests
     });
 
     [Fact]
+    public Task Vault_pick_hands_out_a_private_copy_and_refuses_a_swapped_file() => Host.Run(async host =>
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string temp = Directory.CreateTempSubdirectory("xe-pick-").FullName;
+        try
+        {
+            var store = new XDataRoot(Path.Combine(temp, "profile"));
+            var root = store.Create(Path.Combine(temp, "X-Data"));
+            var source = Path.Combine(root.Path, "Projects", "scene.png");
+            File.WriteAllBytes(source, [1, 2, 3]);
+            var problems = new List<string>();
+            var picking = VaultPick.CopyAsync(host.Window, store, "Chọn ảnh", [".png"], problems.Add);
+            Host.Settle();
+            var dialog = Assert.Single(host.Window.OwnedWindows.OfType<XDataWindow>());
+            dialog.Close();
+            Assert.Null(await picking);
+            var file = store.SelectFile(store.SelectFolder(root, "Projects"), "scene.png");
+            var staging = Path.Combine(temp, "staging");
+            var old = Directory.CreateDirectory(Path.Combine(staging, "old"));
+            old.CreationTimeUtc = DateTime.UtcNow.AddDays(-2);
+            var copy = VaultPick.Stage(store, file, staging);
+            Assert.False(Directory.Exists(old.FullName));
+            Assert.Equal("scene.png", Path.GetFileName(copy));
+            Assert.StartsWith(staging, copy);
+            Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(copy));
+            File.Move(source, source + ".old");
+            File.WriteAllBytes(source, [9]);
+            Assert.Throws<IOException>(() => VaultPick.Stage(store, file, staging));
+            Assert.Empty(problems);
+        }
+        finally { Directory.Delete(temp, true); }
+    });
+
+    [Fact]
     public Task Browser_filters_state_before_display_and_searches_only_virtual_children() => Host.Run(async host =>
     {
         if (!OperatingSystem.IsWindows()) return;

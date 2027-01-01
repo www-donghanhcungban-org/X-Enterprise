@@ -863,6 +863,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     internal static double Percent(double share) => Math.Ceiling(Math.Round(share * 100, 6));
 
     [RelayCommand] public void Cancel() => job?.Cancel();
+    internal void Report(string problem) => Failure = problem;
     [RelayCommand] public void DismissFailure() => Failure = null;
     [RelayCommand] public void DismissResult() { StopSound(); Result = null; }
 

@@ -9,41 +9,41 @@
         <!-- Màu của phần Markdown theo cùng bảng màu. -->
         <ResourceDictionary x:Key="Dark">
           <!-- Fluent vẽ dấu trắng lên nền bạc hà, gần như không thấy. -->
-          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#06231A" />
-          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#06231A" />
-          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#06231A" />
-          <SolidColorBrush x:Key="RadioButtonCheckGlyphFill" Color="#06231A" />
-          <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPointerOver" Color="#06231A" />
-          <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPressed" Color="#06231A" />
-          <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#06231A" />
-          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#06231A" />
-          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#06231A" />
-          <SolidColorBrush x:Key="MarkdownMutedForeground" Color="#A9B8B2" />
-          <SolidColorBrush x:Key="MarkdownLinkForeground" Color="#92F2C6" />
-          <SolidColorBrush x:Key="MarkdownBlockquoteBorder" Color="#61746E" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#062321" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#062321" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#062321" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFill" Color="#062321" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPointerOver" Color="#062321" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPressed" Color="#062321" />
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#062321" />
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#062321" />
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#062321" />
+          <SolidColorBrush x:Key="MarkdownMutedForeground" Color="#B7C6D9" />
+          <SolidColorBrush x:Key="MarkdownLinkForeground" Color="#63E1D2" />
+          <SolidColorBrush x:Key="MarkdownBlockquoteBorder" Color="#71869F" />
           <SolidColorBrush x:Key="MarkdownTableBorder" Color="#3A4744" />
-          <SolidColorBrush x:Key="MarkdownTableHeaderBackground" Color="#1A2120" />
-          <SolidColorBrush x:Key="MarkdownThematicBreakBackground" Color="#27312F" />
-          <SolidColorBrush x:Key="MarkdownCodeBlockBackground" Color="#0B0F0E" />
-          <SolidColorBrush x:Key="MarkdownCodeHeaderBackground" Color="#0B0F0E" />
-          <SolidColorBrush x:Key="MarkdownCodeBlockBorder" Color="#27312F" />
-          <SolidColorBrush x:Key="MarkdownCodeHeaderForeground" Color="#A9B8B2" />
-          <SolidColorBrush x:Key="MarkdownCodeInlineBackground" Color="#222B29" />
-          <SolidColorBrush x:Key="MarkdownCodeInlineForeground" Color="#E9F0ED" />
+          <SolidColorBrush x:Key="MarkdownTableHeaderBackground" Color="#19222F" />
+          <SolidColorBrush x:Key="MarkdownThematicBreakBackground" Color="#2D3D51" />
+          <SolidColorBrush x:Key="MarkdownCodeBlockBackground" Color="#090F18" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderBackground" Color="#090F18" />
+          <SolidColorBrush x:Key="MarkdownCodeBlockBorder" Color="#2D3D51" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderForeground" Color="#B7C6D9" />
+          <SolidColorBrush x:Key="MarkdownCodeInlineBackground" Color="#202F40" />
+          <SolidColorBrush x:Key="MarkdownCodeInlineForeground" Color="#F0F5FC" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="MarkdownMutedForeground" Color="#465850" />
-          <SolidColorBrush x:Key="MarkdownLinkForeground" Color="#0A6B4E" />
-          <SolidColorBrush x:Key="MarkdownBlockquoteBorder" Color="#758880" />
-          <SolidColorBrush x:Key="MarkdownTableBorder" Color="#C3D0CA" />
-          <SolidColorBrush x:Key="MarkdownTableHeaderBackground" Color="#F3F7F5" />
-          <SolidColorBrush x:Key="MarkdownThematicBreakBackground" Color="#DCE5E1" />
-          <SolidColorBrush x:Key="MarkdownCodeBlockBackground" Color="#F3F7F5" />
-          <SolidColorBrush x:Key="MarkdownCodeHeaderBackground" Color="#F3F7F5" />
-          <SolidColorBrush x:Key="MarkdownCodeBlockBorder" Color="#DCE5E1" />
-          <SolidColorBrush x:Key="MarkdownCodeHeaderForeground" Color="#465850" />
-          <SolidColorBrush x:Key="MarkdownCodeInlineBackground" Color="#E4ECE8" />
-          <SolidColorBrush x:Key="MarkdownCodeInlineForeground" Color="#13201B" />
+          <SolidColorBrush x:Key="MarkdownMutedForeground" Color="#40536B" />
+          <SolidColorBrush x:Key="MarkdownLinkForeground" Color="#00665E" />
+          <SolidColorBrush x:Key="MarkdownBlockquoteBorder" Color="#728399" />
+          <SolidColorBrush x:Key="MarkdownTableBorder" Color="#BCCBDD" />
+          <SolidColorBrush x:Key="MarkdownTableHeaderBackground" Color="#F2F6FB" />
+          <SolidColorBrush x:Key="MarkdownThematicBreakBackground" Color="#D9E2EE" />
+          <SolidColorBrush x:Key="MarkdownCodeBlockBackground" Color="#F2F6FB" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderBackground" Color="#F2F6FB" />
+          <SolidColorBrush x:Key="MarkdownCodeBlockBorder" Color="#D9E2EE" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderForeground" Color="#40536B" />
+          <SolidColorBrush x:Key="MarkdownCodeInlineBackground" Color="#E5EDF6" />
+          <SolidColorBrush x:Key="MarkdownCodeInlineForeground" Color="#112033" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
       <FontFamily x:Key="MarkdownCodeFontFamily">Cascadia Code, Cascadia Mono, Consolas, SF Mono, DejaVu Sans Mono, monospace</FontFamily>
@@ -409,8 +409,11 @@
     <Setter Property="Foreground" Value="{DynamicResource Ink}" />
   </Style>
   <Style Selector="Button.page.current /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource Picked}" />
-    <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+    <Setter Property="Background" Value="{DynamicResource MintTint}" />
+    <Setter Property="Foreground" Value="{DynamicResource Mint}" />
+  </Style>
+  <Style Selector="Button.page.current">
+    <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Button.page.current c|Icon">
     <Setter Property="TextElement.Foreground" Value="{DynamicResource Mint}" />
