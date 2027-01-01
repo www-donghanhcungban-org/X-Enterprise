@@ -313,7 +313,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
                 var handle = new Mutex(false, "XEnterprise.Studio." + id, out bool created);
                 try
                 {
-                    if (created && !files.FileExists(path) && !Beside(path).Any(files.FileExists))
+                    if (created && !Taken(path) && !Beside(path).Any(Taken))
                         return handle;
                 }
                 catch
@@ -329,6 +329,14 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             Failure = "Không thể giữ tên tệp đầu ra. " + ex.Message;
             return null;
         }
+    }
+
+    // Hỏi thẳng đĩa: dịch vụ tệp của trang Tệp chỉ thấy trong X-Data, còn thư mục Video nằm ngoài.
+    // Không đọc được thì báo lỗi, không coi là chỗ trống.
+    static bool Taken(string path)
+    {
+        try { _ = File.GetAttributes(path); return true; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }
     }
 
     /// <summary>Hồ sơ giọng AI, và với video thì thêm phụ đề cùng ảnh bìa.</summary>
@@ -924,7 +932,11 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     void OpenOutside(string path)
     {
         try { files.Open(path); }
-        catch (FileProblem ex) { toast(ex.Message, null, null); ReadOutputs(); }
+        catch (FileProblem ex)
+        {
+            toast(Locked("Chưa mở được tệp này từ ứng dụng. Tệp vẫn ở thư mục Video của Studio.", ex), null, null);
+            ReadOutputs();
+        }
     }
 
     [RelayCommand] public void Reveal(StudioOutput output) => ShowInFiles?.Invoke(output.Path);
@@ -939,9 +951,12 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             if (Result?.Path == output.Path) Result = null;
             toast(FileText.Deleted("“" + output.Name + "”", files.HasBin(output.Path)), null, null);
         }
-        catch (FileProblem ex) { toast(ex.Message, null, null); }
+        catch (FileProblem ex) { toast(Locked("Chưa xóa được tệp từ ứng dụng. Tệp còn nguyên trong thư mục Video của Studio.", ex), null, null); }
         ReadOutputs();
     }
+
+    // Khi duyệt bằng X-Data, thao tác lên tệp ngoài kho bị khóa. Nói rõ tệp đang ở đâu.
+    string Locked(string vault, FileProblem problem) => files is VaultBrowser ? vault : problem.Message;
 
     public void Dispose()
     {

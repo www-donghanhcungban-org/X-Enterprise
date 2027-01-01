@@ -34,7 +34,7 @@ public sealed class XDataStudioTests
     static StudioView View(Host host, XDataRoot store)
     {
         var view = host.Window.GetVisualDescendants().OfType<StudioView>().Single();
-        view.NewSavePicker = name => new XDataWindow(store) { SaveName = name };
+        view.Vault = store;
         return view;
     }
 
@@ -74,9 +74,43 @@ public sealed class XDataStudioTests
 
         model.Toast = null;
         model.Studio.Open(new StudioOutput(film, DateTime.Now));
-        Assert.Contains("chưa được hỗ trợ", model.Toast, StringComparison.Ordinal);
+        Assert.Equal("Chưa mở được tệp này từ ứng dụng. Tệp vẫn ở thư mục Video của Studio.", model.Toast);
         Assert.True(model.IsStudio);
         return Task.CompletedTask;
+    });
+
+    // App thật duyệt bằng VaultBrowser, nơi mọi đường dẫn ngoài kho đều "không có".
+    [Theory]
+    [InlineData("Xin chào.mp3")]
+    [InlineData("Xin chào.mp3.json")]
+    public Task An_earlier_result_is_never_overwritten_while_browsing_the_vault(string existing) => Vault(async (host, store, _, video) =>
+    {
+        File.WriteAllText(Path.Combine(video, existing), "bản cũ");
+        var engine = new FakeStudio { Folder = video };
+        var studio = ((App)Application.Current!).Compose(new FakeChat(), new Storage(Path.Combine(host.Folder, "khác")), new FakeSystem(),
+            new VaultBrowser(store), engine, new ProjectBook(host.LaunchFolder), new FakeLauncher()).Studio;
+        await studio.LoadAsync();
+        await Host.Until(() => studio.IsReady && studio.Voice is not null);
+        studio.Script = "Xin chào";
+        studio.ReadCommand.Execute(null);
+        var arguments = Assert.Single(engine.Jobs).Arguments;
+        Assert.Equal("Xin chào (2).mp3", Path.GetFileName(arguments[Array.IndexOf(arguments, "--out") + 1]));
+        engine.End();
+        await Host.Until(() => !studio.IsBusy);
+    });
+
+    [Fact]
+    public Task Deleting_a_result_says_it_is_locked_and_keeps_the_file() => Vault(async (host, store, _, video) =>
+    {
+        string film = Path.Combine(video, "phim.mp4");
+        File.WriteAllText(film, "fake");
+        var model = ((App)Application.Current!).Compose(new FakeChat(), new Storage(Path.Combine(host.Folder, "khác")), new FakeSystem(),
+            new VaultBrowser(store), new FakeStudio { Folder = video }, new ProjectBook(host.LaunchFolder), new FakeLauncher());
+
+        await model.Studio.RemoveAsync(new StudioOutput(film, DateTime.Now));
+
+        Assert.Equal("Chưa xóa được tệp từ ứng dụng. Tệp còn nguyên trong thư mục Video của Studio.", model.Toast);
+        Assert.True(File.Exists(film));
     });
 
     [Fact]

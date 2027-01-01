@@ -47,14 +47,15 @@ public sealed partial class StudioView : UserControl
         return found.Count == 1 ? found[0].TryGetLocalPath() : null;
     }
 
-    internal Func<string, XDataWindow> NewSavePicker { get; set; } =
-        name => new XDataWindow { Title = "Lưu vào X-Data", SaveName = name };
-
     // Đóng hộp chọn hoặc bấm Hủy thì không ghi gì.
     internal async Task SaveAsync(string[] sources)
     {
         if (sources.Length == 0 || Model is not { } model || TopLevel.GetTopLevel(this) is not Window owner) return;
-        var picker = NewSavePicker(sources.Length == 1 ? Path.GetFileName(sources[0]) : sources.Length + " tệp của bài");
+        var picker = new XDataWindow(Vault)
+        {
+            Title = "Lưu vào X-Data",
+            SaveName = sources.Length == 1 ? Path.GetFileName(sources[0]) : sources.Length + " tệp của bài",
+        };
         if (await picker.ShowDialog<XDataRoot.FolderRef?>(owner) is { } folder) await model.SaveToVaultAsync(picker.Store, folder, sources);
     }
 
