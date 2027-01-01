@@ -68,11 +68,11 @@ Tra theo từ khóa không dấu hoặc mã. Tối đa bốn đoạn được g�
 
 ### Lệnh cho ứng dụng desktop
 
-Trang Trợ lý hồ sơ gọi `python -X utf8 -m launcher.records --json <lệnh>` từ gốc repo. Mỗi dòng ra là một JSON. Lỗi là `{"error": "…"}` kèm mã thoát 1, kể cả lỗi tham số. Chi tiết kỹ thuật ở stderr. Truyền chữ người dùng nhập bằng một tham số `--find=<chữ>` và `--file=<đường dẫn>`, để giá trị bắt đầu bằng `-` không bị hiểu là cờ. Bỏ `--json` để đọc bằng chữ thường.
+Trang Trợ lý hồ sơ gọi `python -X utf8 -m launcher.records --json <lệnh>` từ gốc repo. Mỗi dòng ra là một JSON. Lỗi là `{"error": "…"}` kèm mã thoát 1, kể cả lỗi tham số. Khi có chi tiết kỹ thuật, stderr chỉ in mã tham chiếu. Tra mã đó trong `%LOCALAPPDATA%\xmcp\logs\records.log` (hoặc `logs` dưới `XMCP_HOME` nếu đã đặt). Log đã che token, giữ tối đa hai tệp, mỗi tệp 1 MB, và có thể chứa đường dẫn thật nên không gửi cho người khác. Không ghi log khi thư mục này nằm trong X-Data hoặc trong repo. Truyền chữ người dùng nhập bằng một tham số `--find=<chữ>` và `--file=<đường dẫn>`, để giá trị bắt đầu bằng `-` không bị hiểu là cờ. Bỏ `--json` để đọc bằng chữ thường.
 
 | Lệnh | Kết quả |
 |---|---|
-| `status` | Model đang dùng, rồi mỗi dự án một dòng `ready` và `reason`. Không ghi gì |
+| `status` | Model đang dùng, rồi mỗi dự án một dòng `ready` và `reason`. Không ghi gì vào kho nhớ |
 | `open DA01` | Đăng ký ba kho global, office và dự án. Không cấp quyền cho trợ lý, `reason` ghi lệnh cần chạy |
 | `ask DA01 --source notes` | Câu hỏi ở stdin. Nguồn là `notes`, `memory`, `files`, `autocad` hoặc `revit`. Thêm `--search` để chỉ lấy nguồn, `--office` để tra thêm kho office |
 | `read DA01 --file "thư mục/tệp.pdf"` | Câu hỏi ở stdin. Đọc tài liệu hoặc ảnh theo đuôi tệp |
