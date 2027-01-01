@@ -57,6 +57,7 @@ public sealed partial class MainWindow : Window
         base.OnDataContextChanged(e);
         if (model is not null || DataContext is not MainViewModel next) return;
         model = next;
+        // Chọn chương trình để chạy, không phải mở hồ sơ, nên dùng hộp chọn của Windows cả khi đã có X-Data.
         model.PickTyping = async () =>
         {
             var files = await StorageProvider.OpenFilePickerAsync(new()
@@ -346,6 +347,7 @@ public sealed partial class MainWindow : Window
     static StudioOutput? OutputOf(object? sender) => (sender as StyledElement)?.DataContext as StudioOutput;
     void OnOutputOpen(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) model?.Studio.Open(output); }
     void OnOutputReveal(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) model?.Studio.Reveal(output); }
+    void OnOutputSave(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) _ = StudioPage.SaveAsync([output.Path]); }
     void OnOutputRemove(object? sender, RoutedEventArgs e) { if (OutputOf(sender) is { } output) _ = model?.Studio.RemoveAsync(output); }
 
     // ---- Trò chuyện ----

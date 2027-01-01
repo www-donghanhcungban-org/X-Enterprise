@@ -1,0 +1,175 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using XEnterprise.Launch;
+using XEnterprise.Services;
+using XEnterprise.ViewModels;
+using XEnterprise.Views;
+
+namespace XEnterprise.Tests;
+
+[Collection("ui")]
+public sealed class XDataStudioTests
+{
+    static async Task Vault(Func<Host, XDataRoot, string, string, Task> test)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string temp = Directory.CreateTempSubdirectory("xe-studio-vault-").FullName;
+        string video = Path.Combine(temp, "Video");
+        Directory.CreateDirectory(video);
+        var store = new XDataRoot(Path.Combine(temp, "profile"));
+        var root = store.Create(Path.Combine(temp, "X-Data"));
+        try
+        {
+            await Host.Run(host => test(host, store, root.Path, video),
+                prepare: host => host.Studio.Folder = video, page: AppPage.Studio);
+        }
+        finally { Directory.Delete(temp, true); }
+    }
+
+    static string[] Saved(string root) => [.. Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+        .Select(path => Path.GetRelativePath(root, path)).Order(StringComparer.Ordinal)];
+
+    static StudioView View(Host host, XDataRoot store)
+    {
+        var view = host.Window.GetVisualDescendants().OfType<StudioView>().Single();
+        view.NewSavePicker = name => new XDataWindow(store) { SaveName = name };
+        return view;
+    }
+
+    static XDataWindow Picker(Host host) => host.Window.OwnedWindows.OfType<XDataWindow>().Single();
+
+    static void Click(Window window, string text)
+    {
+        window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == text)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Host.Settle();
+    }
+
+    static void ClickNamed(Host host, string name)
+    {
+        host.Window.GetVisualDescendants().OfType<Button>()
+            .Single(b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Host.Settle();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Outside_items_are_not_opened_or_shown_while_browsing_the_vault(bool standalone) => Vault((host, store, _, video) =>
+    {
+        string film = Path.Combine(video, "phim.mp4");
+        File.WriteAllText(film, "fake");
+        var model = ((App)Application.Current!).Compose(new FakeChat(), new Storage(Path.Combine(host.Folder, "khác")), new FakeSystem(),
+            new VaultBrowser(store), new FakeStudio { Folder = video }, new ProjectBook(host.LaunchFolder), new FakeLauncher(),
+            standalone ? AppPage.Studio : null);
+        model.ShowPage(AppPage.Studio);
+        int tabs = model.Files.Tabs.Count;
+
+        model.Studio.Reveal(new StudioOutput(film, DateTime.Now));
+        Assert.Equal("Mục này nằm ngoài X-Data nên không mở.", model.Toast);
+        Assert.Equal((tabs, true), (model.Files.Tabs.Count, model.IsStudio));
+
+        model.Toast = null;
+        model.Studio.Open(new StudioOutput(film, DateTime.Now));
+        Assert.Contains("chưa được hỗ trợ", model.Toast, StringComparison.Ordinal);
+        Assert.True(model.IsStudio);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_made_file_is_saved_only_into_the_chosen_folder() => Vault(async (host, store, root, video) =>
+    {
+        var view = View(host, store);
+        string made = Path.Combine(video, "Bản đọc số 1.mp3");
+        File.WriteAllText(made, "âm thanh");
+        var studio = host.Model.Studio;
+        await Host.Until(() => studio.IsReady);
+        studio.Script = "Xin chào";
+        studio.ReadCommand.Execute(null);
+        host.Studio.Say(System.Text.Json.JsonSerializer.Serialize(new { file = made }));
+        host.Studio.End();
+        await Host.Until(() => !studio.IsBusy && studio.HasResult);
+
+        ClickNamed(host, "Lưu vào X-Data");
+        Click(Picker(host), "Hủy");
+        Assert.Empty(Saved(root));
+        Assert.Null(studio.Failure);
+
+        ClickNamed(host, "Lưu vào X-Data");
+        Click(Picker(host), "Exports   ›");
+        Click(Picker(host), "Lưu tại đây");
+        string copy = Path.Combine(root, "Exports", "Bản đọc số 1.mp3");
+        await Host.Until(() => host.Model.Toast == "Đã lưu vào X-Data › Exports.");
+        Assert.Equal("âm thanh", File.ReadAllText(copy));
+        Assert.True(File.Exists(made));
+
+        // Trùng tên thì từ chối, bản đã lưu giữ nguyên.
+        File.WriteAllText(made, "bản mới");
+        var again = view.SaveAsync([made]);
+        Click(Picker(host), "Exports   ›");
+        Click(Picker(host), "Lưu tại đây");
+        await again;
+        Assert.Contains("Bản đọc số 1.mp3", studio.Failure, StringComparison.Ordinal);
+        Assert.Equal("âm thanh", File.ReadAllText(copy));
+
+        // Nguồn không còn thì không ghi gì thêm.
+        var gone = view.SaveAsync([Path.Combine(video, "đã mất.mp3")]);
+        Click(Picker(host), "Office   ›");
+        Click(Picker(host), "Lưu tại đây");
+        await gone;
+        Assert.StartsWith("Chưa lưu được vào X-Data.", studio.Failure, StringComparison.Ordinal);
+        Assert.Equal([Path.Combine("Exports", "Bản đọc số 1.mp3")], Saved(root));
+    });
+
+    [Fact]
+    public Task A_lesson_is_saved_with_its_pictures_or_not_at_all() => Vault(async (host, store, root, video) =>
+    {
+        View(host, store);
+        var studio = host.Model.Studio;
+        await Host.Until(() => studio.IsReady && studio.Lesson is not null);
+        studio.Section = StudioSection.Video;
+        string folder = Directory.CreateDirectory(Path.Combine(video, "bai")).FullName;
+        File.WriteAllText(Path.Combine(folder, "anh-1.png"), "một");
+        File.WriteAllText(Path.Combine(folder, "anh-2.png"), "hai");
+        File.WriteAllText(Path.Combine(folder, "nháp.png"), "không dùng");
+        string lesson = Path.Combine(folder, "bai.json");
+        File.WriteAllText(lesson, """
+            {"title":"Bài","lang":"vi","size":[10,10],"scenes":[
+              {"title":"a","tip":"","say":"a","image":"anh-1.png","after":"anh-2.png"},
+              {"title":"b","tip":"","say":"b","image":"anh-1.png"}]}
+            """);
+        var mine = new Lesson(lesson, "Bài", "vi", "huong-dan");
+        studio.Lessons.Add(mine);
+        studio.Lesson = mine;
+        Host.Settle();
+        Assert.Equal(lesson, studio.Lesson?.Path);
+        Assert.Equal(["anh-1.png", "anh-2.png", "bai.json"], studio.LessonFiles().Select(Path.GetFileName));
+
+        ClickNamed(host, "Lưu bài vào X-Data");
+        Click(Picker(host), "Hủy");
+        Assert.Empty(Saved(root));
+
+        File.WriteAllText(Path.Combine(root, "Exports", "anh-2.png"), "có sẵn");
+        ClickNamed(host, "Lưu bài vào X-Data");
+        Click(Picker(host), "Exports   ›");
+        Click(Picker(host), "Lưu tại đây");
+        await Host.Until(() => studio.Failure is not null);
+        Assert.Equal([Path.Combine("Exports", "anh-2.png")], Saved(root));
+
+        ClickNamed(host, "Lưu bài vào X-Data");
+        Click(Picker(host), "Office   ›");
+        Click(Picker(host), "Lưu tại đây");
+        await Host.Until(() => host.Model.Toast == "Đã lưu vào X-Data › Office.");
+        Assert.Equal([Path.Combine("Exports", "anh-2.png"), Path.Combine("Office", "anh-1.png"),
+            Path.Combine("Office", "anh-2.png"), Path.Combine("Office", "bai.json")], Saved(root));
+
+        // Tệp bài hỏng thì không mở hộp lưu.
+        File.WriteAllText(lesson, "{");
+        ClickNamed(host, "Lưu bài vào X-Data");
+        Assert.Empty(host.Window.OwnedWindows.OfType<XDataWindow>());
+        Assert.NotNull(studio.Failure);
+    });
+}

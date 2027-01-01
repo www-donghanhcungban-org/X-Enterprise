@@ -441,6 +441,38 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void OpenLessonFolder() { if (Lesson is not null) ShowInFiles?.Invoke(Lesson.Path); }
 
+    /// <summary>Các tệp làm nên bài đang chọn. Tệp bài đứng cuối, nên bài chép dở không mở được.</summary>
+    internal string[] LessonFiles()
+    {
+        if (Lesson is not { } lesson) return [];
+        try
+        {
+            var scenes = LessonFile.Load(lesson.Path).Scenes;
+            return [.. scenes.SelectMany(scene => new[] { scene.Image, scene.After }).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase), lesson.Path];
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Failure = ex.Message;
+            return [];
+        }
+    }
+
+    /// <summary>Chép vào thư mục người dùng đã chọn trong X-Data.</summary>
+    internal async Task SaveToVaultAsync(XDataRoot store, XDataRoot.FolderRef chosen, string[] sources)
+    {
+        Failure = null;
+        try
+        {
+            if (await Task.Run(() => store.Import(chosen, sources)) is { } taken)
+                Failure = "Đã có “" + taken + "” trong thư mục đó. Chọn thư mục khác.";
+            else toast("Đã lưu vào " + string.Join(" › ", new[] { "X-Data" }.Concat(chosen.Parts)) + ".", null, null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Failure = "Chưa lưu được vào X-Data. Kiểm tra tệp nguồn, kho và quyền ghi rồi thử lại.";
+        }
+    }
+
     // ---- Soạn bài ----
 
     internal static TimeSpan DraftDelay { get; set; } = TimeSpan.FromSeconds(2);

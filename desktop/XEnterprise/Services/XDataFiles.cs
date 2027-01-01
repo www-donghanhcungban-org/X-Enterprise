@@ -107,6 +107,39 @@ internal sealed partial class XDataRoot
     internal void CreateFile(FolderRef folder, string name, byte[] bytes) =>
         Publish(folder, name, output => output.Write(bytes));
 
+    // Chép tệp của ứng dụng vào kho, theo đúng thứ tự đưa vào. Không ghi đè: trả tên đã có.
+    // Lỗi giữa chừng thì bỏ những tệp vừa ghi.
+    internal string? Import(FolderRef folder, IReadOnlyList<string> sources)
+    {
+        var inputs = new List<FileStream>();
+        var made = new List<FileRef>();
+        try
+        {
+            foreach (string source in sources) inputs.Add(new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read));
+            using (var chain = new Chain())
+            {
+                Hold(chain, folder);
+                foreach (string source in sources)
+                    if (Exists(Child(chain, Path.GetFileName(source)))) return Path.GetFileName(source);
+            }
+            for (int i = 0; i < sources.Count; i++)
+            {
+                string name = Path.GetFileName(sources[i]);
+                Publish(folder, name, output => inputs[i].CopyTo(output));
+                made.Add(SelectFile(folder, name));
+            }
+            return null;
+        }
+        catch
+        {
+            foreach (var file in made)
+                try { Delete(file); }
+                catch (IOException) { }
+            throw;
+        }
+        finally { foreach (var input in inputs) input.Dispose(); }
+    }
+
     internal void Copy(FileRef file, FolderRef folder, string name)
     {
         using var chain = new Chain();

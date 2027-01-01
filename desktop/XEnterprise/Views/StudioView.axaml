@@ -65,12 +65,13 @@
         <v:LessonEditor x:Name="LessonEditor" DataContext="{Binding Editor}" IsVisible="{Binding $parent[UserControl].((vm:StudioViewModel)DataContext).ShowEditor, FallbackValue=False}" />
         <StackPanel IsVisible="{Binding ShowLesson}" Spacing="6">
           <!-- Đổi bài thì thể loại về mặc định của bài, nên bài đứng trước. -->
-          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="0,0,0,10">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="0,0,0,10">
             <TextBlock Text="Bài" VerticalAlignment="Center" Margin="0,0,14,0" />
             <ComboBox x:Name="LessonPicker" Grid.Column="1" ItemsSource="{Binding Lessons}" SelectedItem="{Binding Lesson}" MinWidth="0" HorizontalAlignment="Stretch" VerticalAlignment="Center" AutomationProperties.Name="Bài" />
             <Button Grid.Column="2" Classes="square" Margin="6,0,0,0" Command="{Binding EditLessonCommand}" ToolTip.Tip="Sửa bài này" AutomationProperties.Name="Sửa bài này"><c:Icon Data="{StaticResource IconEdit}" /></Button>
             <Button Grid.Column="3" Classes="square" Command="{Binding OpenLessonFolderCommand}" ToolTip.Tip="Mở thư mục bài học" AutomationProperties.Name="Mở thư mục bài học"><c:Icon Data="{StaticResource IconFolder}" /></Button>
-            <Button Grid.Column="4" Classes="pill" Margin="8,0,0,0" Content="Soạn bài mới" Command="{Binding NewLessonCommand}" VerticalAlignment="Center" />
+            <Button Grid.Column="4" Classes="square" Click="OnSaveLesson" ToolTip.Tip="Lưu bài vào X-Data" AutomationProperties.Name="Lưu bài vào X-Data"><c:Icon Data="{StaticResource IconDown}" /></Button>
+            <Button Grid.Column="5" Classes="pill" Margin="8,0,0,0" Content="Soạn bài mới" Command="{Binding NewLessonCommand}" VerticalAlignment="Center" />
           </Grid>
           <Border Background="{DynamicResource Side}" CornerRadius="12" BorderBrush="{DynamicResource Line}" BorderThickness="1" Height="260" ClipToBounds="True" Margin="0,0,0,10">
             <Panel>
@@ -268,16 +269,17 @@
           </Grid>
         </Border>
         <Border Classes="panel" Padding="16,10,10,10" IsVisible="{Binding HasResult}" AutomationProperties.LiveSetting="Polite">
-          <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+          <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
             <StackPanel Spacing="3" VerticalAlignment="Center">
               <TextBlock Text="{Binding Result.Name, FallbackValue=''}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
               <TextBlock Classes="faint" Text="{Binding ResultDetail}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <Button Grid.Column="1" Classes="flat" Content="Mở thư mục chứa tệp" Command="{Binding RevealCommand}" CommandParameter="{Binding Result}" VerticalAlignment="Center" />
             <Button Grid.Column="2" Classes="main" Content="{Binding Result.OpenLabel, FallbackValue='Mở'}" Command="{Binding OpenCommand}" CommandParameter="{Binding Result}" VerticalAlignment="Center" />
-            <Button Grid.Column="3" Classes="square" Command="{Binding DismissResultCommand}" IsEnabled="{Binding !IsBusy}" VerticalAlignment="Center" ToolTip.Tip="Đóng" AutomationProperties.Name="Đóng kết quả"><c:Icon Data="{StaticResource IconClose}" /></Button>
-            <Button Grid.Row="1" Grid.ColumnSpan="4" Classes="flat" Content="Mở thư mục dự án Bloodshot" Command="{Binding RevealFilmCommand}" IsVisible="{Binding HasFilm}" HorizontalAlignment="Left" />
-            <Grid Grid.Row="1" Grid.ColumnSpan="4" ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,8,0,0"
+            <Button Grid.Column="3" Classes="square" Click="OnSaveResult" VerticalAlignment="Center" ToolTip.Tip="Lưu vào X-Data" AutomationProperties.Name="Lưu vào X-Data"><c:Icon Data="{StaticResource IconDown}" /></Button>
+            <Button Grid.Column="4" Classes="square" Command="{Binding DismissResultCommand}" IsEnabled="{Binding !IsBusy}" VerticalAlignment="Center" ToolTip.Tip="Đóng" AutomationProperties.Name="Đóng kết quả"><c:Icon Data="{StaticResource IconClose}" /></Button>
+            <Button Grid.Row="1" Grid.ColumnSpan="5" Classes="flat" Content="Mở thư mục dự án Bloodshot" Command="{Binding RevealFilmCommand}" IsVisible="{Binding HasFilm}" HorizontalAlignment="Left" />
+            <Grid Grid.Row="1" Grid.ColumnSpan="5" ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,8,0,0"
                   IsVisible="{Binding FilmWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
               <TextBlock Classes="warn" Text="{Binding FilmWarning}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
                          ToolTip.Tip="{Binding FilmWarning}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
