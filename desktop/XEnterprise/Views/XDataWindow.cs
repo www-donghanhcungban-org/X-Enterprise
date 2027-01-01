@@ -8,7 +8,9 @@ namespace XEnterprise.Views;
 
 internal sealed class XDataWindow : Window
 {
-    readonly XDataRoot store = new(Storage.DefaultFolder);
+    // The desktop test profile can be redirected. The vault binding must stay per Windows user.
+    readonly XDataRoot store = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X-Enterprise", "XData"));
     readonly List<string> parts = [];
     readonly TextBlock heading = new() { FontSize = 22, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     readonly TextBlock status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
@@ -41,6 +43,11 @@ internal sealed class XDataWindow : Window
 
     void Start()
     {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrEmpty(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))
+        {
+            heading.Text = "X-Data cần hồ sơ Windows cục bộ";
+            return;
+        }
         if (store.Configured) { Run(() => { location = store.Load(); parts.Clear(); Browse(); }); return; }
         heading.Text = "Chọn nơi lưu X-Data";
         status.Text = "Chọn thư mục trên ổ NTFS cục bộ. Bản thử cá nhân chỉ duyệt danh sách, chưa mở hoặc sửa tệp.";
@@ -57,7 +64,10 @@ internal sealed class XDataWindow : Window
             Run(() =>
             {
                 var target = XDataRoot.Target(path);
-                var drive = new DriveInfo(Path.GetPathRoot(target)!);
+                if (target.Length < 3 || !char.IsAsciiLetter(target[0]) || target[1..3] != @":\")
+                    throw new IOException();
+                var drive = new DriveInfo(target[..3]);
+                if (drive.DriveType != DriveType.Fixed || drive.DriveFormat != "NTFS") throw new IOException();
                 status.Text = $"Sẽ tạo kho trống tại {target} · Còn {FileText.Bytes(drive.AvailableFreeSpace)}";
                 actions.Children.Clear();
                 actions.Children.Add(ActionButton("Xác nhận", () => Run(() => { location = store.Create(target); Browse(); })));
