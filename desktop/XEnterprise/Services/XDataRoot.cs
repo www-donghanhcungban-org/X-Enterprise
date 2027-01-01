@@ -73,10 +73,16 @@ internal sealed partial class XDataRoot(string profile)
             return Pin(Current, true);
         }
 
-        public string Pin(string path, bool folder, uint access = 0x80)
+        // Handle chỉ đọc thuộc tính không được Windows xét share mode. Phải xin thêm quyền đọc tệp (0x1)
+        // hoặc duyệt thư mục (0x20) thì tệp mới không bị ghi, đổi tên hay thay, và thư mục không bị dời đi.
+        public string Pin(string path, bool folder, uint access = 0x80) => Open(path, folder, access | (folder ? 0x20u : 0x1u));
+
+        string Open(string path, bool folder, uint access)
         {
+            // Thư mục vẫn cho ghi để thêm được tệp khác vào trong.
+            var share = folder ? FileShare.Read | FileShare.Write : FileShare.Read;
             // OPEN_EXISTING, BACKUP_SEMANTICS | OPEN_REPARSE_POINT
-            var handle = CreateFileW(path, access, FileShare.Read, 0, 3, 0x02200000, 0);
+            var handle = CreateFileW(path, access, share, 0, 3, 0x02200000, 0);
             held.Push(handle);
             if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var info)
                 || info.Attributes.HasFlag(FileAttributes.ReparsePoint)
@@ -89,7 +95,8 @@ internal sealed partial class XDataRoot(string profile)
 
         public bool Accessible(FileSystemInfo item)
         {
-            try { Pin(item.FullName, item is DirectoryInfo); return true; }
+            // Chỉ liệt kê, không giữ: tệp đang mở ở chương trình khác vẫn phải hiện.
+            try { Open(item.FullName, item is DirectoryInfo, 0x80); return true; }
             catch (IOException) { return false; }
             finally { held.Pop().Dispose(); }
         }
