@@ -62,11 +62,14 @@
     <!-- Lúc chưa có gì -->
     <ScrollViewer IsVisible="{Binding Current.IsEmpty}" HorizontalScrollBarVisibility="Disabled">
       <StackPanel VerticalAlignment="Center" MaxWidth="{StaticResource ColumnWidth}" Margin="28,16">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="-6,0,0,14">
-          <c:Icon Data="{StaticResource IconPrompt}" Size="44" Weight="5" TextElement.Foreground="{DynamicResource Mint}" />
-          <c:Icon Data="{StaticResource IconCursor}" Size="44" Weight="5" Margin="-12,0,0,0" TextElement.Foreground="{DynamicResource Mint}" />
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,0,0,16">
+          <Border Width="34" Height="34" CornerRadius="10" Background="{DynamicResource Mint}">
+            <Path Fill="{DynamicResource OnMint}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Data="M0,0 H5 L18,18 H13 Z M12.8,0 H18 L11.6,8.7 L9,5.2 Z M6.4,9.3 L9,12.8 L5.2,18 H0 Z" />
+          </Border>
+          <TextBlock Text="X-Enterprise" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
-        <TextBlock Text="Hôm nay bạn cần làm gì?" FontSize="28" FontWeight="SemiBold" LetterSpacing="-0.4" />
+        <TextBlock Text="Hôm nay bạn cần làm gì?" FontSize="30" FontWeight="SemiBold" LetterSpacing="-0.6" TextWrapping="Wrap" />
         <TextBlock Classes="soft" Margin="0,8,0,26" TextWrapping="Wrap" FontSize="15"
                    Text="{Binding Options.AI.Notice}" />
 
@@ -76,12 +79,15 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:Starter">
-              <Button Classes="row" Padding="16,13" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="10" AutomationProperties.Name="{Binding Title}"
+              <Button Classes="row" Background="{DynamicResource Raised}" Padding="18,16" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="10" AutomationProperties.Name="{Binding Title}"
                       Command="{Binding $parent[UserControl].((vm:MainViewModel)DataContext).UseStarterCommand}" CommandParameter="{Binding}">
-                <StackPanel Spacing="4">
-                  <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Classes="faint" Text="{Binding Hint}" TextWrapping="Wrap" />
-                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <StackPanel Spacing="5">
+                    <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Classes="soft" FontSize="13" Text="{Binding Hint}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <c:Icon Grid.Column="1" Size="17" Data="{StaticResource IconForward}" TextElement.Foreground="{DynamicResource Mint}" />
+                </Grid>
               </Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
