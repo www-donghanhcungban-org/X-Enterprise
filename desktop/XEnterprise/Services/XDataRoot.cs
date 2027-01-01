@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace XEnterprise.Services;
 
 // Local, single-owner preview. A path alone never identifies an existing vault.
-internal sealed class XDataRoot(string profile)
+internal sealed partial class XDataRoot(string profile)
 {
     internal sealed record Location(string Path, string Identity, Guid Id,
         [property: JsonRequired] int Generation = 1, int Schema = 1);
@@ -73,10 +73,10 @@ internal sealed class XDataRoot(string profile)
             return Pin(Current, true);
         }
 
-        string Pin(string path, bool folder)
+        public string Pin(string path, bool folder, uint access = 0x80)
         {
             // OPEN_EXISTING, BACKUP_SEMANTICS | OPEN_REPARSE_POINT
-            var handle = CreateFileW(path, 0x80, FileShare.Read, 0, 3, 0x02200000, 0);
+            var handle = CreateFileW(path, access, FileShare.Read, 0, 3, 0x02200000, 0);
             held.Push(handle);
             if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var info)
                 || info.Attributes.HasFlag(FileAttributes.ReparsePoint)
@@ -84,6 +84,8 @@ internal sealed class XDataRoot(string profile)
                 || (!folder && info.Links != 1)) throw Blocked();
             return $"{info.Volume:X8}-{info.IdHigh:X8}{info.IdLow:X8}";
         }
+
+        public SafeFileHandle Last => held.Peek();
 
         public bool Accessible(FileSystemInfo item)
         {

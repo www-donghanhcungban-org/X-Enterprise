@@ -12,6 +12,56 @@ namespace XEnterprise.Tests;
 public sealed class XDataRootTests
 {
     [Fact]
+    public void File_operations_recheck_the_selected_parent_and_never_replace()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string temp = Directory.CreateTempSubdirectory("xe-xdata-").FullName;
+        try
+        {
+            var store = new XDataRoot(Path.Combine(temp, "profile"));
+            var root = store.Create(Path.Combine(temp, "X-Data"));
+            var source = store.SelectFolder(root, "Projects");
+            var dest = store.SelectFolder(root, "Office");
+            store.CreateFile(source, "a.txt", [42]);
+            var file = store.SelectFile(source, "a.txt");
+            Assert.Equal(new byte[] { 42 }, store.Read(file, 1));
+            Assert.Throws<IOException>(() => store.Read(file, 0));
+            Assert.Throws<IOException>(() => store.CreateFile(dest, "../escape", [1]));
+            store.Copy(file, dest, "copy.txt");
+            Assert.Throws<IOException>(() => store.Move(file, dest, "copy.txt"));
+            Assert.Throws<IOException>(() => store.CreateFile(dest, "copy.txt", [0]));
+            Assert.Single(Directory.GetFiles(Path.Combine(root.Path, "Office")));
+            store.Move(file, source, "b.txt");
+            file = store.SelectFile(source, "b.txt");
+            store.Move(store.SelectFile(dest, "copy.txt"), source, "moved.txt");
+            store.Delete(store.SelectFile(source, "moved.txt"));
+            var parent = Path.Combine(root.Path, "Projects");
+            Directory.Move(parent, parent + "-old");
+            Directory.CreateDirectory(parent);
+            File.WriteAllText(Path.Combine(parent, "b.txt"), "bait");
+            Assert.Throws<IOException>(() => store.CreateFile(source, "new.txt", [1]));
+            Assert.Throws<IOException>(() => store.Read(file, 10));
+            Assert.Throws<IOException>(() => store.Copy(file, dest, "new.txt"));
+            Assert.Throws<IOException>(() => store.Move(file, dest, "new.txt"));
+            Assert.Throws<IOException>(() => store.Move(file, source, "rename.txt"));
+            Assert.Throws<IOException>(() => store.Delete(file));
+            Assert.Equal("bait", File.ReadAllText(Path.Combine(parent, "b.txt")));
+            Assert.Single(Directory.GetFiles(parent));
+            Assert.Empty(Directory.GetFiles(Path.Combine(root.Path, "Office")));
+            var current = store.SelectFolder(root, "Projects");
+            var reopened = store.SelectFile(current, "b.txt");
+            var path = Path.Combine(parent, "b.txt");
+            File.Move(path, path + ".old");
+            File.WriteAllText(path, "replacement");
+            Assert.Throws<IOException>(() => store.Delete(reopened));
+            Assert.Throws<IOException>(() => store.Read(reopened, 20));
+            Assert.Throws<FileProblem>(() => new LocalFiles().Open(path));
+            Assert.Equal("replacement", File.ReadAllText(path));
+        }
+        finally { Directory.Delete(temp, true); }
+    }
+
+    [Fact]
     public void Lost_write_permission_keeps_the_destination_empty()
     {
         if (!OperatingSystem.IsWindows()) return;
