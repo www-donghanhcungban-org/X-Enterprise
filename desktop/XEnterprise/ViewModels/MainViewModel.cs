@@ -94,6 +94,7 @@ public sealed partial class MainViewModel : ObservableObject
             catch (FileProblem ex) { ShowToast(ex.Message); }
         }
         Launch = new LaunchViewModel(projects, launcher, studio, Reveal, ShowToast);
+        Launch.Records.VaultOnly = Files.VaultOnly;
         Launch.CopyRequested += text => CopyRequested?.Invoke(text);
         Launch.Cleanup.LetGo = Files.LetGo;
         if (SupportsChat)

@@ -13,6 +13,38 @@ namespace XEnterprise.Tests;
 public sealed class XDataRootTests
 {
     [Fact]
+    public Task Project_picker_cannot_go_to_siblings_and_refuses_a_late_selection() => Host.Run(async host =>
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string temp = Directory.CreateTempSubdirectory("xe-project-").FullName;
+        try
+        {
+            var store = new XDataRoot(Path.Combine(temp, "profile"));
+            var root = store.Create(Path.Combine(temp, "X-Data"));
+            var project = Directory.CreateDirectory(Path.Combine(root.Path, "Projects", "A"));
+            Directory.CreateDirectory(Path.Combine(root.Path, "Projects", "B"));
+            File.WriteAllText(Path.Combine(project.FullName, "demo.pdf"), "fake");
+            var picker = new XDataWindow(store) { Project = "A", Extensions = [".pdf"] };
+            var pending = picker.ShowDialog<XDataRoot.FileRef?>(host.Window);
+            Host.Settle();
+            var buttons = picker.GetVisualDescendants().OfType<Button>().ToArray();
+            Assert.DoesNotContain(buttons, b => b.Content as string is "Lên một cấp" or "B   ›");
+            buttons.Single(b => b.Content as string == "demo.pdf").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Host.Settle();
+            var selected = Assert.IsType<XDataRoot.FileRef>(await pending);
+            var records = host.Model.Launch.Records;
+            records.VaultOnly = true;
+            records.Project = new("B");
+            records.AttachSelected(selected);
+            Assert.False(records.IsAttached);
+            records.Project = new("A");
+            records.AttachSelected(selected);
+            Assert.Equal("demo.pdf", records.Attached);
+        }
+        finally { Directory.Delete(temp, true); }
+    });
+
+    [Fact]
     public Task Picker_returns_only_bound_files_and_child_destinations() => Host.Run(async host =>
     {
         if (!OperatingSystem.IsWindows()) return;

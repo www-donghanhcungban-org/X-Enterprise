@@ -18,6 +18,7 @@ internal sealed class XDataWindow : Window
     XDataRoot.Location? location;
     internal string[]? Extensions { get; init; }
     internal string? SaveName { get; init; }
+    internal string? Project { get; init; }
     internal XDataRoot Store => store;
     bool Picking => Extensions != null || SaveName != null;
 
@@ -58,7 +59,14 @@ internal sealed class XDataWindow : Window
         location = null;
         Run(() =>
         {
-            if (store.Configured) { location = store.Load(); parts.Clear(); Browse(); return; }
+            if (store.Configured)
+            {
+                location = store.Load();
+                parts.Clear();
+                if (Project != null) parts.AddRange(["Projects", Project]);
+                Browse();
+                return;
+            }
             if (Picking) { heading.Text = "Hãy chọn nơi lưu X-Data trong Cài đặt trước."; return; }
             heading.Text = "Chọn nơi lưu X-Data";
             status.Text = "Chọn thư mục trên ổ NTFS cục bộ. Bản thử cá nhân chỉ duyệt danh sách, chưa mở hoặc sửa tệp.";
@@ -127,7 +135,8 @@ internal sealed class XDataWindow : Window
         heading.Text = string.Join("  ›  ", new[] { "X-Data" }.Concat(parts));
         status.Text = items.Length == 0 ? "Thư mục trống" : $"{items.Length} mục · Chỉ xem danh sách";
         actions.Children.Clear();
-        if (parts.Count > 0) actions.Children.Add(ActionButton("Lên một cấp", () => Run(() => { parts.RemoveAt(parts.Count - 1); Browse(); })));
+        if (parts.Count > (Project == null ? 0 : 2))
+            actions.Children.Add(ActionButton("Lên một cấp", () => Run(() => { parts.RemoveAt(parts.Count - 1); Browse(); })));
         if (Picking)
         {
             status.Text = SaveName == null ? "Chọn tệp trong X-Data" : "Lưu tệp mới · " + SaveName;
