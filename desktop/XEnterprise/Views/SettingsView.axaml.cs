@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
 using XEnterprise.Services;
 using XEnterprise.ViewModels;
 
@@ -9,7 +8,6 @@ namespace XEnterprise.Views;
 
 public sealed partial class SettingsView : UserControl
 {
-    static readonly FilePickerFileType[] Lists = [new("Danh sách X-Launch") { Patterns = ["*.json"] }];
 
     public SettingsView() => InitializeComponent();
 
@@ -54,15 +52,16 @@ public sealed partial class SettingsView : UserControl
 
     async void OnImport(object? sender, RoutedEventArgs e)
     {
-        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } provider) return;
-        var found = await provider.OpenFilePickerAsync(new() { Title = "Nhập danh sách dự án", FileTypeFilter = Lists });
-        if (found.Count == 1 && found[0].TryGetLocalPath() is { } path) Model?.Launch.Import(path);
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var picker = new XDataWindow { Title = "Nhập danh sách dự án", Extensions = [".json"] };
+        if (await picker.ShowDialog<XDataRoot.FileRef?>(owner) is { } file) Model?.Launch.ImportFrom(picker.Store, file);
     }
 
     async void OnExport(object? sender, RoutedEventArgs e)
     {
-        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } provider) return;
-        var target = await provider.SaveFilePickerAsync(new() { Title = "Xuất danh sách dự án", SuggestedFileName = "x-launch-" + DateTime.Now.ToString("yyyy-MM-dd") + ".json", DefaultExtension = "json", FileTypeChoices = Lists });
-        if (target?.TryGetLocalPath() is { } path) Model?.Launch.Export(path);
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        string name = "x-launch-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss") + ".json";
+        var picker = new XDataWindow { Title = "Xuất danh sách dự án", SaveName = name };
+        if (await picker.ShowDialog<XDataRoot.FolderRef?>(owner) is { } folder) Model?.Launch.ExportTo(picker.Store, folder, name);
     }
 }

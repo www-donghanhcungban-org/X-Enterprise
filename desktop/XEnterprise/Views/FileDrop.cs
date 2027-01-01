@@ -30,6 +30,7 @@ static class FileDrop
 
     public static void Drop(DragEventArgs e, string folder, FilesViewModel files)
     {
+        if (files.VaultOnly) { e.DragEffects = DragDropEffects.None; e.Handled = true; return; }
         string[] paths = Paths(e.DataTransfer);
         var moves = Moves(e, folder);
         // Windows Explorer xoá nguồn khi thấy kết quả Move. Ứng dụng này đã tự chuyển, nên luôn báo Copy.
