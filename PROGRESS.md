@@ -2,7 +2,7 @@
 
 ## Đang làm
 
-- 01/01/2027 · D-072 · [X-Data](docs/autopilot/PLAN-x-data.md). Bản thử cá nhân xác nhận vị trí và kết nối lại đúng kho. Hub do CLI khởi chạy kiểm thư mục và thế hệ của phạm vi dự án, Office. Kho cũ chưa gắn định danh sẽ bị khóa. Chưa chuyển dữ liệu, chưa phát hành. Chỉ thử trên hồ sơ giả.
+- 01/01/2027 · D-072 · [X-Data](docs/autopilot/PLAN-x-data.md). #223–224 kiểm kho và thao tác tệp. T-141 giới hạn Tệp ở gốc ảo, lọc tab và ghim cũ. Chưa hỗ trợ mở ngoài, bảng tạm tệp, xóa, tạo thư mục hoặc xem trước ngoài văn bản nhỏ. T-142–144 còn các điểm vào desktop, Office và CAD. Chưa chuyển dữ liệu hoặc phát hành.
 
 - 31/12/2026 · T-128 · [D-071](docs/adr/0010-x-mep-revit-bridge.md) · Revit 2024.3 qua bridge riêng đã thử ống tròn và chữ nhật. Khi nâng rồi hạ tuyến, 5 giá tự đổi chiều dài ty 1.200 → 1.000 → 1.100 mm, giữ ID và Undo cả sàn thử. [Bằng chứng](docs/bang-chung/x-mep/README.md). Còn kiểm kết cấu liên kết, phát hành nhiều sheet và chuyển phiên bản.
 

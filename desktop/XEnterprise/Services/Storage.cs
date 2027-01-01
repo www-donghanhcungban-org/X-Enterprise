@@ -211,7 +211,8 @@ public sealed class Storage(string folder)
 
     /// <summary>Bỏ đường dẫn hỏng trong tệp cài đặt. Thư mục đã mất vẫn giữ, vì có thể là ổ chưa cắm.</summary>
     static List<string> Folders(List<string>? saved, bool home) =>
-        [.. (saved ?? []).Select(path => home && path == "" ? path : FileText.Clean(path)).OfType<string>()];
+        [.. (saved ?? []).Select(path => (home && path == "") || VaultBrowser.IsVirtual(path)
+            ? path : FileText.Clean(path)).OfType<string>()];
 
     public bool Save(Settings settings)
     {

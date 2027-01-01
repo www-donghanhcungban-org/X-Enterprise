@@ -1,0 +1,139 @@
+using System.Runtime.CompilerServices;
+using Avalonia.Media.Imaging;
+
+namespace XEnterprise.Services;
+
+// Only virtual names leave this service. A changed vault requires a new session.
+internal sealed class VaultBrowser(XDataRoot store) : IFiles
+{
+    readonly object sync = new();
+    XDataRoot.Location? location;
+    static FileProblem Unavailable() => new("Không thể truy cập mục này. Hãy kiểm tra X-Data trong Cài đặt.");
+    static FileProblem Unsupported() => new("Thao tác này chưa được hỗ trợ trong X-Data.");
+
+    public static VaultBrowser Create() => new(new XDataRoot(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X-Enterprise", "XData")));
+
+    T Guard<T>(Func<XDataRoot.Location, T> work)
+    {
+        try
+        {
+            XDataRoot.Location current;
+            lock (sync) current = location ??= store.Load();
+            if (current != store.Load()) throw Unavailable();
+            var result = work(current);
+            if (current != store.Load()) throw Unavailable();
+            return result;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        { throw Unavailable(); }
+    }
+
+    internal static bool IsVirtual(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || path.Length > 32767) return false;
+        try { return Parts(path).Length > 0; }
+        catch (FileProblem) { return false; }
+    }
+
+    static string[] Parts(string path)
+    {
+        if (path == "") return [];
+        string[] parts = path.Split('\\');
+        if (parts.Length < 2 || parts[0] != "X-Data" || parts.Any(p => p.Length == 0 || p is "." or ".." ||
+            p.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)) throw Unavailable();
+        return parts[1..];
+    }
+
+    IReadOnlyList<FileItem> List(XDataRoot.Location root, string path)
+    {
+        var entries = store.List(root, Parts(path));
+        return entries.Select(entry =>
+        {
+            var (kind, type) = entry.Folder ? (FileKind.Folder, "Thư mục") : FileText.Describe(entry.Name);
+            return new FileItem(entry.Name, (path == "" ? "X-Data" : path) + "\\" + entry.Name,
+                kind, type, null, null, false);
+        }).ToArray();
+    }
+
+    public IReadOnlyList<FileItem> Drives() => Guard(root => List(root, ""));
+    public Task<IReadOnlyList<FileItem>> ListAsync(string folder, CancellationToken cancel) =>
+        Task.Run(() => Guard(root => List(root, folder)), cancel);
+
+    public async IAsyncEnumerable<IReadOnlyList<FileItem>> FindAsync(string folder, string name, bool hidden,
+        [EnumeratorCancellation] CancellationToken cancel)
+    {
+        var queue = new Queue<string>();
+        queue.Enqueue(folder);
+        int count = 0;
+        while (queue.TryDequeue(out var path))
+        {
+            var items = await ListAsync(path, cancel);
+            cancel.ThrowIfCancellationRequested();
+            foreach (var child in items.Where(i => i.IsFolder)) queue.Enqueue(child.Path);
+            var batch = items.Where(i => i.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
+                .Take(IFiles.MostFound - count).Select(i => i with { Place = path }).ToArray();
+            if (batch.Length > 0) yield return batch;
+            count += batch.Length;
+            if (count >= IFiles.MostFound) yield break;
+        }
+    }
+
+    bool Exists(string path, bool directory)
+    {
+        if (path == "") return directory;
+        try
+        {
+            return Guard(root =>
+            {
+                var parts = Parts(path);
+                for (int n = 0; n < parts.Length; n++)
+                    if (!store.List(root, parts[..n]).Any(i => i.Name == parts[n] &&
+                        i.Folder == (n < parts.Length - 1 || directory))) return false;
+                return true;
+            });
+        }
+        catch (FileProblem) { return false; }
+    }
+
+    public bool FolderExists(string path) => Exists(path, true);
+    public bool FileExists(string path) => Exists(path, false);
+    public Task<Preview> PreviewAsync(FileItem item, CancellationToken cancel) =>
+        Task.Run(() => Guard(root =>
+        {
+            if (Path.GetExtension(item.Name).ToLowerInvariant() is not (".txt" or ".md" or ".csv"))
+                return new Preview(Note: "Chưa hỗ trợ xem trước định dạng này trong X-Data.");
+            var parent = Path.GetDirectoryName(item.Path) ?? throw Unavailable();
+            var file = store.SelectFile(store.SelectFolder(root, Parts(parent)), item.Name);
+            var bytes = store.Read(file, 256 * 1024);
+            cancel.ThrowIfCancellationRequested();
+            return new Preview(Text: System.Text.Encoding.UTF8.GetString(bytes));
+        }), cancel);
+    public Task<Bitmap?> ThumbAsync(FileItem item, CancellationToken cancel) => Task.FromResult<Bitmap?>(null);
+    public Task<FolderSize> MeasureAsync(string folder, CancellationToken cancel) => Task.FromException<FolderSize>(Unsupported());
+    public void Open(string path) => throw Unsupported();
+    public string CreateFolder(string parent) => throw Unsupported();
+    public bool HasBin(string path) => false;
+    public Task<bool> RecycleAsync(IReadOnlyList<string> paths, nint owner) => throw Unsupported();
+    public string Rename(string path, string name) => Guard(root =>
+    {
+        string parent = Path.GetDirectoryName(path) ?? throw Unavailable();
+        var folder = store.SelectFolder(root, Parts(parent));
+        store.Move(store.SelectFile(folder, Path.GetFileName(path)), folder, name);
+        return Path.Combine(parent, name);
+    });
+    public Task<bool> TransferAsync(IReadOnlyList<string> paths, string folder, bool move, nint owner)
+    {
+        if (paths.Count != 1) throw Unsupported();
+        return Task.Run(() => Guard(root =>
+        {
+            var parent = Path.GetDirectoryName(paths[0]) ?? throw Unavailable();
+            var name = Path.GetFileName(paths[0]);
+            var source = store.SelectFile(store.SelectFolder(root, Parts(parent)), name);
+            var target = store.SelectFolder(root, Parts(folder));
+            if (move) store.Move(source, target, name);
+            else store.Copy(source, target, name);
+            return true;
+        }));
+    }
+}

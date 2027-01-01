@@ -22,7 +22,7 @@ public sealed class App : Application
         {
             var client = new LmStudioClient(Program.Module is null or AppPage.Chat
                 ? Environment.GetEnvironmentVariable("LM_API_TOKEN") : null);
-            var model = Compose(client, new Storage(Program.DataFolder) { KeyFolder = Storage.DefaultFolder }, new SystemTyping(), new LocalFiles(), new LocalStudio(),
+            var model = Compose(client, new Storage(Program.DataFolder) { KeyFolder = Storage.DefaultFolder }, new SystemTyping(), VaultBrowser.Create(), new LocalStudio(),
                 new ProjectBook(ProjectBook.DefaultFolder), new SystemLauncher(), Program.Module);
             if (Program.Module is null) model.ShowPage(Program.PageOf(desktop.Args ?? []));
             var window = new MainWindow { DataContext = model };

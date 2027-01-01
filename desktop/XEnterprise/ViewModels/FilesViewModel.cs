@@ -170,7 +170,8 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     public string? Reveal { get; set; }
 
     public bool IsHome => Path == Home;
-    public string Title => IsHome ? "Máy này" : NameOf(Path);
+    string HomeLabel => files is VaultBrowser ? "X-Data" : "Máy này";
+    public string Title => IsHome ? HomeLabel : NameOf(Path);
     public bool CanGoBack => back.Count > 0;
     public bool CanGoForward => forward.Count > 0;
     public bool CanGoUp => !IsHome;
@@ -222,7 +223,8 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
             var crumbs = new List<Crumb>();
             for (string? at = IsHome ? null : Path; at is not null; at = System.IO.Path.GetDirectoryName(at))
                 crumbs.Insert(0, new Crumb(NameOf(at), at));
-            crumbs.Insert(0, new Crumb("Máy này", Home));
+            if (files is VaultBrowser) crumbs.RemoveAll(c => c.Path is "X-Data" or "");
+            crumbs.Insert(0, new Crumb(HomeLabel, Home));
             return crumbs;
         }
     }
@@ -232,6 +234,11 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
 
     public Task GoAsync(string path)
     {
+        if (files is VaultBrowser)
+        {
+            if (path == "X-Data") path = Home;
+            if (!files.FolderExists(path)) { Problem = "Chỉ có thể duyệt trong X-Data."; return Task.CompletedTask; }
+        }
         if (path == Path) return RefreshAsync();
         back.Push(Path);
         forward.Clear();
@@ -244,6 +251,12 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     Task Step(Stack<string> from, Stack<string> to)
     {
         if (!from.TryPop(out string? path)) return Task.CompletedTask;
+        if (files is VaultBrowser && !files.FolderExists(path))
+        {
+            from.Clear();
+            to.Clear();
+            return ShowAsync(Home);
+        }
         to.Push(Path);
         Reveal = Path;
         return ShowAsync(path);
@@ -400,7 +413,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     {
         watcher?.Dispose();
         watcher = null;
-        if (!IsShown || Paused || IsHome) return;
+        if (!IsShown || Paused || IsHome || files is VaultBrowser) return;
         try
         {
             var next = new FileSystemWatcher(Path)
@@ -450,6 +463,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
 /// <summary>Trình duyệt tệp nhiều tab.</summary>
 public sealed partial class FilesViewModel : ObservableObject, IDisposable
 {
+    internal bool VaultOnly => files is VaultBrowser;
     const int MostTabs = 50, MostThumbs = 240;
 
     readonly IFiles files;
@@ -467,6 +481,11 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         this.save = save;
         this.toast = toast;
         Thumbs = new ThumbShelf(files.ThumbAsync) { Most = settings.Tiles ? MostThumbs : 0 };
+        if (VaultOnly)
+        {
+            settings.Tabs = settings.Tabs.Take(MostTabs).Where(files.FolderExists).ToList();
+            settings.Pins.RemoveAll(p => string.IsNullOrEmpty(p) || !files.FolderExists(p));
+        }
         foreach (string path in settings.Tabs.Take(MostTabs)) Tabs.Add(new FolderTab(files, path, settings.ShowHidden));
         if (Tabs.Count == 0) Tabs.Add(new FolderTab(files, FolderTab.Home, settings.ShowHidden));
         int at = Math.Clamp(settings.Tab, 0, Tabs.Count - 1);
@@ -730,6 +749,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
 
     public bool OpenTab(string path, bool activate = true)
     {
+        if (VaultOnly && !files.FolderExists(path)) return false;
         if (Tabs.Count >= MostTabs) { toast("Đã mở " + MostTabs + " tab. Đóng bớt để mở thêm.", null, null); return false; }
         var tab = new FolderTab(files, path, settings.ShowHidden);
         int after = lastBehind is null ? -1 : Tabs.IndexOf(lastBehind);
@@ -811,7 +831,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     public async Task<bool> GoToTextAsync(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) { IsEditingPath = false; return false; }
-        if (FileText.Clean(text) is not { } path)
+        if ((VaultOnly ? (text == "X-Data" ? "" : text) : FileText.Clean(text)) is not { } path)
         {
             toast("Hãy nhập đường dẫn đầy đủ, ví dụ C:\\X-Enterprise.", null, null);
             return false;
@@ -819,7 +839,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         var tab = Current;
         // Ổ mạng tắt có thể treo vài giây, nên hỏi ngoài luồng giao diện.
         var (folder, file) = await Task.Run(() => (files.FolderExists(path), files.FileExists(path)));
-        if (!folder && !file) { toast("Không thấy “" + path + "”.", null, null); return false; }
+        if (!folder && !file) { toast(VaultOnly ? "Chỉ có thể duyệt trong X-Data." : "Không thấy “" + path + "”.", null, null); return false; }
         IsEditingPath = false;
         if (!folder) return await GoToFileAsync(tab, path);
         await tab.GoAsync(path);
@@ -1016,6 +1036,15 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
 
     void BuildPlaces()
     {
+        if (VaultOnly)
+        {
+            Places.Clear();
+            Places.Add(new Place("X-Data", "", FileKind.Folder, false));
+            foreach (var path in settings.Pins.Where(files.FolderExists))
+                Places.Add(new Place(Path.GetFileName(path), path, FileKind.Folder, true));
+            MarkHere();
+            return;
+        }
         string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var rows = new List<object> { new Place("Máy này", FolderTab.Home, FileKind.Drive, false) };
         foreach (var (name, path) in new[]
@@ -1050,6 +1079,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
 
     public void TogglePin(string path)
     {
+        if (VaultOnly && !files.FolderExists(path)) return;
         if (path.Length == 0) return;
         if (settings.Pins.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) == 0) settings.Pins.Add(path);
         BuildPlaces();

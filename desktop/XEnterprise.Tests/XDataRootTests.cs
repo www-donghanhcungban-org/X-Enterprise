@@ -5,12 +5,63 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using XEnterprise.Services;
 using XEnterprise.Views;
+using XEnterprise.ViewModels;
 
 namespace XEnterprise.Tests;
 
 [Collection("ui")]
 public sealed class XDataRootTests
 {
+    [Fact]
+    public Task Browser_filters_state_before_display_and_searches_only_virtual_children() => Host.Run(async host =>
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string temp = Directory.CreateTempSubdirectory("xe-browser-").FullName;
+        try
+        {
+            var store = new XDataRoot(Path.Combine(temp, "profile"));
+            var root = store.Create(Path.Combine(temp, "X-Data"));
+            var browser = new VaultBrowser(store);
+            string projects = @"X-Data\Projects";
+            var folder = Directory.CreateDirectory(Path.Combine(root.Path, "Projects", "DA01"));
+            File.WriteAllText(Path.Combine(folder.FullName, "inside.pdf"), "inside");
+            File.WriteAllText(Path.Combine(temp, "outside.pdf"), "outside");
+            var settings = new Settings { Tabs = [temp, projects], Pins = [temp, projects] };
+            var storage = new Storage(Path.Combine(temp, "state"));
+            Assert.True(storage.Save(settings));
+            settings = storage.LoadSettings();
+            using var model = new FilesViewModel(browser, settings, () => { }, (_, _, _) => { });
+            Assert.Equal(projects, Assert.Single(model.Tabs).Path);
+            Assert.Equal(projects, Assert.Single(settings.Pins));
+            Assert.False(model.OpenTab(temp));
+            Assert.False(await model.GoToTextAsync(@"X-Data\Projects\..\.."));
+            Assert.False(await model.GoToTextAsync(folder.FullName));
+            Assert.True(await model.GoToTextAsync(projects + @"\DA01"));
+            Assert.Equal("X-Data", model.Current.Crumbs.First().Name);
+            var hits = new List<FileItem>();
+            await foreach (var batch in browser.FindAsync(projects, ".pdf", true, TestContext.Current.CancellationToken))
+                hits.AddRange(batch);
+            Assert.Equal(projects + @"\DA01\inside.pdf", Assert.Single(hits).Path);
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            {
+                await foreach (var _ in browser.FindAsync(projects, ".pdf", false, cancelled.Token)) { }
+            });
+            await model.UpAsync();
+            await model.UpAsync();
+            await model.UpAsync();
+            Assert.True(model.Current.IsHome);
+            Assert.Equal("X-Data", model.Current.Title);
+            Assert.All(browser.Drives(), item => Assert.StartsWith(@"X-Data\", item.Path, StringComparison.Ordinal));
+            Directory.Move(folder.FullName, folder.FullName + "-old");
+            await model.Current.BackAsync();
+            await model.Current.BackAsync();
+            Assert.True(model.Current.IsHome);
+        }
+        finally { Directory.Delete(temp, true); }
+    });
+
     [Fact]
     public void File_operations_recheck_the_selected_parent_and_never_replace()
     {

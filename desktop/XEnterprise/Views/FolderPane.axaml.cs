@@ -338,6 +338,7 @@ public sealed partial class FolderPane : UserControl
     /// <summary>Null khi không gói đủ và người dùng đã được báo. Gói thiếu thì lần dán chỉ mang đi một phần.</summary>
     async Task<DataTransfer?> PackAsync(string[] paths)
     {
+        if (model?.VaultOnly == true) return null;
         if (TopLevel.GetTopLevel(this) is not { } top) return null;
         // Kiểm ở đây, vì gói rồi thì tên đã bị cắt đuôi và trông như tệp nằm cạnh.
         try { LocalFiles.Exact(paths); }
@@ -365,6 +366,7 @@ public sealed partial class FolderPane : UserControl
 
     void OnDragOver(object? sender, DragEventArgs e)
     {
+        if (model?.VaultOnly == true) { e.DragEffects = DragDropEffects.None; e.Handled = true; return; }
         if (model is null) return;
         var (folder, row) = Target(e);
         MarkDrop(FileDrop.Over(e, folder) ? row : null);
@@ -376,6 +378,7 @@ public sealed partial class FolderPane : UserControl
 
     void OnDrop(object? sender, DragEventArgs e)
     {
+        if (model?.VaultOnly == true) { e.Handled = true; return; }
         MarkDrop(null);
         if (model is not null) FileDrop.Drop(e, Target(e).Folder, model);
     }
@@ -515,6 +518,7 @@ public sealed partial class FolderPane : UserControl
 
     public async Task CopyAsync(bool move)
     {
+        if (model?.VaultOnly == true) { model.Say("X-Data chưa hỗ trợ đưa tệp vào bảng tạm."); return; }
         if (model is null || TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard }) return;
         string[] paths = model.Movable();
         if (paths.Length == 0 || await PackAsync(paths) is not { } data) return;
@@ -525,6 +529,7 @@ public sealed partial class FolderPane : UserControl
 
     public async Task PasteAsync()
     {
+        if (model?.VaultOnly == true) { model.Say("X-Data không nhận tệp từ bảng tạm."); return; }
         if (model is null || Tab is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
         // Clipboard bận thì phải chờ. Đổi khung hay đổi thư mục trong lúc đó, tệp vẫn vào nơi vừa nhấn Dán.
         string folder = Tab.Path;
