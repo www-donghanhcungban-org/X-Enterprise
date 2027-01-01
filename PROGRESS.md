@@ -2,6 +2,8 @@
 
 ## Đang làm
 
+- 01/01/2027 · #230 làm một phần T-142 (ảnh, âm thanh chọn trong kho). Còn đính kèm Hồ sơ, Trò chuyện, mở tệp. #231 mở dự án theo nơi lưu. Mở lại Claude Code bằng PowerShell tại `C:\X-Enterprise\X-Enterprise` rồi `loop unblock` để làm tiếp. Treo: lỗi gõ trên Facebook (X-Typing 1.6.1, chưa tái hiện), hồ sơ GO 0.7.0.
+
 - 01/01/2027 · D-072 · [X-Data](docs/autopilot/PLAN-x-data.md). #223–224 kiểm kho và thao tác tệp. T-141 giới hạn Tệp ở gốc ảo, lọc tab và ghim cũ. Chưa hỗ trợ mở ngoài, bảng tạm tệp, xóa, tạo thư mục hoặc xem trước ngoài văn bản nhỏ. T-142–144 còn các điểm vào desktop, Office và CAD. Chưa chuyển dữ liệu hoặc phát hành.
 
 - 31/12/2026 · T-128 · [D-071](docs/adr/0010-x-mep-revit-bridge.md) · Revit 2024.3 qua bridge riêng đã thử ống tròn và chữ nhật. Khi nâng rồi hạ tuyến, 5 giá tự đổi chiều dài ty 1.200 → 1.000 → 1.100 mm, giữ ID và Undo cả sàn thử. [Bằng chứng](docs/bang-chung/x-mep/README.md). Còn kiểm kết cấu liên kết, phát hành nhiều sheet và chuyển phiên bản.
