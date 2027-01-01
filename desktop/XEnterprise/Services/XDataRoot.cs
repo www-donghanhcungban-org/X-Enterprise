@@ -117,7 +117,7 @@ internal sealed partial class XDataRoot(string profile)
         }
     }
 
-    static bool Valid(string name) => name.Length > 0 && name[^1] is not (' ' or '.')
+    internal static bool Valid(string name) =>name.Length > 0 && name[^1] is not (' ' or '.')
         && !System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³]) *(\.|$)",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)
         && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0

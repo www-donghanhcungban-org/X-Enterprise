@@ -116,8 +116,9 @@ internal sealed partial class XDataRoot
 
     // Chép tệp của ứng dụng vào kho, theo đúng thứ tự đưa vào. Không ghi đè: trả tên đã có.
     // Lỗi giữa chừng thì bỏ những tệp vừa ghi.
-    internal string? Import(FolderRef folder, IReadOnlyList<string> sources)
+    internal string? Import(FolderRef folder, IReadOnlyList<string> sources, IReadOnlyList<string>? names = null)
     {
+        names ??= [.. sources.Select(source => Path.GetFileName(source))];
         var inputs = new List<FileStream>();
         var made = new List<FileRef>();
         try
@@ -126,12 +127,12 @@ internal sealed partial class XDataRoot
             using (var chain = new Chain())
             {
                 Hold(chain, folder);
-                foreach (string source in sources)
-                    if (Exists(Child(chain, Path.GetFileName(source)))) return Path.GetFileName(source);
+                foreach (string name in names)
+                    if (Exists(Child(chain, name))) return name;
             }
             for (int i = 0; i < sources.Count; i++)
             {
-                string name = Path.GetFileName(sources[i]);
+                string name = names[i];
                 made.Add(new(folder, name, Publish(folder, name, output => inputs[i].CopyTo(output))));
             }
             return null;

@@ -466,13 +466,13 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Chép vào thư mục người dùng đã chọn trong X-Data.</summary>
-    internal async Task SaveToVaultAsync(XDataRoot store, XDataRoot.FolderRef chosen, string[] sources)
+    internal async Task SaveToVaultAsync(XDataRoot store, XDataRoot.FolderRef chosen, string[] sources, string[]? names = null)
     {
         Failure = null;
         Saving(1);
         try
         {
-            if (await Task.Run(() => store.Import(chosen, sources)) is { } taken)
+            if (await Task.Run(() => store.Import(chosen, sources, names)) is { } taken)
                 Failure = "Đã có “" + taken + "” trong thư mục đó. Chọn thư mục khác.";
             else toast("Đã lưu vào " + string.Join(" › ", new[] { "X-Data" }.Concat(chosen.Parts)) + ".", null, null);
         }
@@ -481,6 +481,24 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             Failure = "Chưa lưu được vào X-Data. Kiểm tra tệp nguồn, kho và quyền ghi rồi thử lại.";
         }
         finally { Saving(-1); }
+    }
+
+    /// <summary>Tên trong kho khi tệp chính (đứng cuối) đổi thành <paramref name="name"/>.
+    /// Tệp kèm đặt theo tên tệp chính thì đổi theo. Ảnh của bài giữ tên vì tệp bài trỏ tới chúng.</summary>
+    internal static string[] SaveNames(string[] sources, string name, bool renameCompanions)
+    {
+        string[] names = [.. sources.Select(source => Path.GetFileName(source))];
+        string old = names[^1];
+        names[^1] = name;
+        if (!renameCompanions || name == old) return names;
+        string oldStem = Path.GetFileNameWithoutExtension(old) + ".";
+        string stem = Path.GetFileNameWithoutExtension(name) + ".";
+        for (int i = 0; i < names.Length - 1; i++)
+        {
+            if (names[i].StartsWith(old + ".", StringComparison.OrdinalIgnoreCase)) names[i] = name + names[i][old.Length..];
+            else if (names[i].StartsWith(oldStem, StringComparison.OrdinalIgnoreCase)) names[i] = stem + names[i][oldStem.Length..];
+        }
+        return names;
     }
 
     int saving;
