@@ -13,6 +13,11 @@ public sealed partial class SettingsView : UserControl
 
     public SettingsView() => InitializeComponent();
 
+    void OnXData(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is Window owner) new XDataWindow().Show(owner);
+    }
+
     /// <summary>Mở đúng mục của trang đang đứng.</summary>
     public void FocusFirst() => Show(Model?.Page switch { AppPage.Chat => 2, AppPage.Launch => 3, _ => 0 });
 
