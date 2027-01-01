@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .config import child_environ, env
 from .repos import Repo, RepoError, windows_to_wsl
+from .xdata import overlaps
 
 SECTIONS = ("Đang làm", "Tiếp theo", "Quyết định", "Bàn giao phiên")
 MAX_SECTION_CHARS = 4000
@@ -201,6 +202,8 @@ def snapshot(root: Path, since: str | None = None) -> RepoSnapshot:
     """Chụp PROGRESS.md và git. `since` là HEAD của bản bàn giao sắp so: tính luôn các commit chen giữa.
 
     Không chạm SQLite. Hub gọi ở luồng phụ rồi truyền kết quả đi, vì git chậm không được chặn vòng lặp sự kiện."""
+    if overlaps(root):  # `git status` và PROGRESS.md ở đây sẽ liệt kê hồ sơ mà không hỏi quyền dự án
+        raise RepoError("Thư mục repo giao với kho X-Data nên không đọc qua công cụ mã nguồn.")
     git = read_git(root)
     commits = {}
     if since and git.head_sha and since != git.head_sha:

@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import re
 import sqlite3
+import stat
 import subprocess
 import sys
 import unicodedata
@@ -51,7 +52,20 @@ def notice(text):
 
 
 def valid(path):
-    return not path.is_symlink() and not path.is_junction()
+    """False for every kind of redirection, not only links and junctions. A missing path is left to the caller."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return True
+    redirected = getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    return not redirected and not stat.S_ISLNK(info.st_mode)
+
+
+def told(problem):
+    """Words for the person or agent asking. Windows puts the real path of the vault in an OSError."""
+    if isinstance(problem, (OSError, sqlite3.Error)):
+        return "Không đọc được dữ liệu trên máy. Kiểm tra tệp, quyền truy cập rồi thử lại."
+    return clean(str(problem))
 
 
 def clean(text):
@@ -206,11 +220,22 @@ def retrieve(question, rows, limit=4):
     return list(dict.fromkeys(first + ordered))[:limit]
 
 
-def ask(
+def ask(project, question, *, root=None, **options):
+    """Without `root`, use the configured vault and drop the answer if the grant ended meanwhile."""
+    if root is not None:
+        return _ask(root, project, question, **options)
+    with project_session() as configured:
+        check_project(configured, project)
+        answer = _ask(configured, project, question, **options)
+        check_project(configured, project)
+        return answer
+
+
+def _ask(
+    root,
     project,
     question,
     *,
-    root=None,
     search_only=False,
     mem=None,
     office=False,
@@ -223,15 +248,7 @@ def ask(
         raise ValueError("Câu hỏi phải dài 1–600 byte UTF-8.")
     sources = []
     prompt = f"Câu hỏi: {question}\nDữ liệu trích dẫn:\n"
-    if memory_only:
-        rows = []
-    elif root is None:
-        with project_session() as configured:
-            check_project(configured, project)
-            rows = list(records(configured, project))
-            check_project(configured, project)
-    else:
-        rows = list(records(root, project))
+    rows = [] if memory_only else list(records(root, project))
     rows.extend((ref, clean(text)) for ref, text in extra if ref.startswith("["))
     if mem:
         scopes = [f"projects/{project}", "global"]
@@ -330,8 +347,12 @@ def assist(root, project, q, search_only=False, office=False, source=None):
     """Answer one question. `source` is a key of SOURCES, or None to route by the wording."""
     if not re.fullmatch(r"[\w-]{1,64}", project):
         raise ValueError("Sai mã dự án.")
+    # Hỏi quyền trước khi chạm thư mục, để dự án lạ và dự án chưa được cấp nhận cùng một câu.
+    check_project(root, project)
     with xdata.pin(root / project, directory=True) if _bound.get() else nullcontext():
-        return _assist(root, project, q, search_only, office, source)
+        answer = _assist(root, project, q, search_only, office, source)
+    check_project(root, project)
+    return answer
 
 
 def _assist(root, project, q, search_only, office, source):
@@ -374,8 +395,6 @@ def _assist(root, project, q, search_only, office, source):
             app = "revit"
         elif re.search(r"\b(?:autocad|dwg|layer|block|ban ve)\b", key):
             app = "autocad"
-    if not app:
-        check_project(root, project)
     if (
         not app
         and not files
@@ -413,7 +432,6 @@ def _assist(root, project, q, search_only, office, source):
         raise ValueError("Không thể đọc qua X-MCP. Kiểm tra hub, quyền dự án, từ khóa và bridge.") from exc
     paths = result["files"]
     if files:
-        check_project(root, project)
         extensions = set(re.findall(r"\b(?:dwg|dxf|rvt|pdf|docx|xlsx|xlsm|pptx|csv|png|jpg|jpeg|md)\b", key))
         if extensions:
             paths = [p for p in paths if Path(p).suffix.lower()[1:] in extensions]
@@ -456,7 +474,6 @@ def _assist(root, project, q, search_only, office, source):
         memory_only=memory_only,
         use_lora=cmd == "/lora",
     )
-    check_project(root, project)
     if versions() != before:
         return notice("Nguồn thay đổi khi tra cứu. Cần hỏi lại.")
     if any(ref.startswith("[") for ref, _ in result["notes"]):
@@ -628,8 +645,8 @@ def run_cli(root):
             subprocess.TimeoutExpired,
         ) as exc:
             if not interactive:
-                parser.exit(1, f"{exc}\n")
-            print(clean(str(exc)))
+                parser.exit(1, f"{told(exc)}\n")
+            print(told(exc))
         if not interactive:
             break
 

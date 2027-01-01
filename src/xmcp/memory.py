@@ -62,8 +62,11 @@ def digest(folder: str, source: str) -> str:
     path = Path(folder) / name
     if not plain(path) or path.resolve() != path.absolute():
         return "missing"
-    with pin(path), path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+    try:
+        with pin(path), path.open("rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest()
+    except (OSError, ValueError):  # đang được ghi: chỉ dữ kiện của nguồn này chưa dùng được
+        return "missing"
 
 
 class Memory:

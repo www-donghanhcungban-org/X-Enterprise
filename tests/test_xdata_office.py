@@ -1,37 +1,525 @@
+"""T-143: launcher, Office and agent reads stay inside the granted X-Data scope. Synthetic vaults only."""
+
+import importlib
+import io
 import json
+import os
+import sys
 import tempfile
+import threading
 import unittest
+import zipfile
+from collections.abc import Callable
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from typing import Any
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, NameObject, TextStringObject
+
 from xmcp import xdata
+from xmcp.memory import Memory
+from xmcp.project_search import search
+from xmcp.repo_reader import snapshot
+from xmcp.repos import RepoError
+from xmcp.store import Store
+
+# launcher.delegate reads LOCALAPPDATA while it loads; the Linux gate has none.
+with patch.dict(os.environ, {"LOCALAPPDATA": os.environ.get("LOCALAPPDATA", tempfile.gettempdir())}):
+    knowledge: Any = importlib.import_module("launcher.knowledge")
+connect_qwen: Any = importlib.import_module("launcher.connect_qwen")
+openpyxl: Any = importlib.import_module("openpyxl")
+media: Any = importlib.import_module("launcher.media")
+office: Any = importlib.import_module("office.extract")
+# The launcher loads the hub as src.xmcp, so its copy of the module needs the same synthetic configuration.
+launcher_xdata: Any = importlib.import_module("src.xmcp.xdata")
+
+CASES = json.loads((Path(__file__).parent / "fixtures/xdata/scope.json").read_text(encoding="utf8"))
+WINDOWS = sys.platform == "win32"
+READER = "qwen-local"
+
+opened: list[str] | None = None
 
 
-class ProjectSessionTest(unittest.TestCase):
-    def test_bound_projects_detect_config_change_at_return(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            base = Path(temp).resolve()
-            root = base / "X-Data"
-            project = root / "Projects" / "A"
-            project.mkdir(parents=True)
-            (root / "Office").mkdir()
-            config = base / "location.json"
-            data = dict(Path=str(root), Generation=1, Id=str(uuid4()), Identity=xdata.identity(root))
-            with patch.object(xdata, "location_file", return_value=config):
-                with self.assertRaises(ValueError), xdata.project_root():
-                    self.fail("Missing configuration")
-                config.write_text(json.dumps(data))
-                with xdata.project_root() as projects:
-                    self.assertEqual(projects, project.parent)
-                initial = xdata.configured_root()
-                changed = (root, "changed", initial[2])
-                with (
-                    patch.object(xdata, "configured_root", side_effect=[initial, changed]),
-                    self.assertRaises(ValueError),
-                    xdata.project_root() as opened,
-                ):
-                    self.assertEqual(opened, project.parent)
-                config.write_text(json.dumps({**data, "Identity": "wrong"}))
-                with self.assertRaises(ValueError), xdata.project_root():
-                    self.fail("Wrong vault")
+def watch(event: str, args: tuple[object, ...]) -> None:
+    if opened is not None and event == "open":
+        opened.append(str(args[0]))
+
+
+sys.addaudithook(watch)  # Python has no way to remove a hook, so it only records while a test asks.
+
+
+class VaultTest(unittest.TestCase):
+    """Dự án A được cấp quyền đọc, B đã đăng ký nhưng chưa cấp."""
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name).resolve()
+        self.root = self.base / "Công việc" / "X-Data"
+        self.projects = self.root / "Projects"
+        self.project = self.projects / "A"
+        for name in ("Projects/A/Hồ sơ", "Projects/B", "Office", "Library", "Exports/A", "Exports/B", "Temp"):
+            (self.root / name).mkdir(parents=True)
+        self.bait = self.base / "moi-bi-mat.txt"
+        self.bait.write_text("LEAK-99", encoding="utf-8")
+        self.config = self.base / "location.json"
+        self.data = dict(
+            Path=str(self.root), Generation=1, Id=str(uuid4()), Identity=xdata.identity(self.root)
+        )
+        self.config.write_text(json.dumps(self.data), encoding="utf-8")
+        self.enterContext(patch.object(xdata, "location_file", return_value=self.config))
+        self.enterContext(patch.object(launcher_xdata, "location_file", return_value=self.config))
+        self.enterContext(patch.dict(os.environ, {"XMCP_HOME": str(self.base / "home")}))
+        self.owner = Memory(self.base / "home" / "memory", restrict_xdata=True)
+        self.owner.register("global")
+        self.owner.register("office", self.root / "Office")
+        for name in ("A", "B"):
+            self.owner.register(f"projects/{name}", self.projects / name)
+        self.owner.grant("projects/A", READER, "read")
+        self.notes = self.project / "DU-AN.md"
+        self.notes.write_text("## Ống\nD21 âm dài 10 m\nD21 nổi dài 13 m", encoding="utf-8")
+
+    def revoke(self) -> None:
+        self.owner.grant("projects/A", READER, "none")
+
+    def move_root(self) -> None:
+        """Đổi cấu hình như ứng dụng desktop: ghi tệp mới rồi thay tệp cũ."""
+        fresh = self.base / "new.json"
+        fresh.write_text(json.dumps({**self.data, "Generation": 2}), encoding="utf-8")
+        fresh.replace(self.config)
+
+    def restore(self) -> None:
+        self.config.write_text(json.dumps(self.data), encoding="utf-8")
+        self.owner.grant("projects/A", READER, "read")
+
+    def book(self, name: str, value: object = "D21") -> Path:
+        path = self.root / name
+        book = openpyxl.Workbook()
+        book.active["A1"] = value
+        book.save(path)
+        book.close()
+        return path
+
+
+class PinTest(VaultTest):
+    def test_pinned_items_cannot_be_swapped_while_in_use(self) -> None:
+        other = self.project / "khác.md"
+        other.write_text("sai", encoding="utf-8")
+        attempts: list[Callable[[], object]] = [
+            lambda: self.notes.write_text("sai", encoding="utf-8"),
+            lambda: self.notes.rename(self.project / "moved.md"),
+            lambda: other.replace(self.notes),
+            lambda: self.project.rename(self.projects / "C"),
+        ]
+        with xdata.pin(self.notes):
+            self.assertIn("D21", self.notes.read_text(encoding="utf-8"))
+            if WINDOWS:  # Khoá chia sẻ tệp chỉ có trên Windows, nơi X-Data hoạt động.
+                for attempt in attempts:
+                    with self.assertRaises(OSError):
+                        attempt()
+        with xdata.pin(self.project, directory=True):
+            if WINDOWS:
+                with self.assertRaises(OSError):
+                    self.project.rename(self.projects / "C")
+            # Người dùng vẫn lưu được tài liệu khác trong dự án đang tra.
+            other.rename(self.project / "đã lưu.md")
+        self.notes.write_text("xong", encoding="utf-8")
+
+    def test_busy_source_hides_only_its_own_fact(self) -> None:
+        for topic, source in (("ống", "file:DU-AN.md#2"), ("van", "Biên bản 01")):
+            number = self.owner.propose("projects/A", topic, "dài 10 m", source)
+            self.owner.review("projects/A", number, "approve")
+        reader = Memory(self.owner.root, READER, restrict_xdata=True)
+        self.assertEqual(len(reader.recall("projects/A")), 2)
+        self.notes.unlink()
+        self.notes.hardlink_to(self.bait)
+        self.assertEqual(["van" in line for line in reader.recall("projects/A")], [True])
+        if WINDOWS:
+            self.notes.unlink()
+            with self.notes.open("w"):
+                self.assertEqual(["van" in line for line in reader.recall("projects/A")], [True])
+
+
+class NameTest(VaultTest):
+    def test_shared_cases_never_resolve_to_a_granted_scope(self) -> None:
+        for name in CASES["deny"]:
+            with self.subTest(name=name):
+                try:
+                    scope = xdata.scope_of(xdata.parts(name))
+                except ValueError:
+                    continue
+                self.assertEqual(scope, "projects/B")
+        for name in (*CASES["allow"]["read"], *CASES["allow"]["write"]):
+            self.assertEqual(xdata.scope_of(xdata.parts(name)), "projects/A")
+        self.assertEqual(xdata.scope_of(["Office", "a.pdf"]), "office")
+
+    def test_ambiguous_names_are_refused(self) -> None:
+        for name in (
+            "",
+            ".ẩn",
+            "~$a.xlsx",
+            "con",
+            "a/LPT1.pdf",
+            "COM¹.txt",
+            "a/b.url",
+            "a\x00b",
+            "a?b",
+            "a/",
+        ):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                xdata.parts(name)
+        self.assertEqual(xdata.parts("Hồ sơ\\console.pdf"), ["Hồ sơ", "console.pdf"])
+
+    def test_attachment_uses_the_same_names(self) -> None:
+        for name in ("a.pdf:x", "../B/x.pdf", "Hồ sơ/./a.pdf", "Hồ sơ//a.pdf", "NUL.png", "a.lnk", ""):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                media.attachment(self.projects, "A", name)
+
+
+class OfficeTest(VaultTest):
+    def extract(self, file: object) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            redirect_stdout(out),
+            redirect_stderr(err),
+            patch.object(sys, "argv", ["extract.py", "--", str(file)]),
+        ):
+            code = office.main()
+        for text in (out.getvalue(), err.getvalue()):
+            self.assertNotIn(self.base.name, text)  # Không lộ nơi đặt kho.
+            self.assertNotIn("LEAK-99", text)
+        return code, out.getvalue(), err.getvalue()
+
+    def refused(self, file: object) -> str:
+        code, out, err = self.extract(file)
+        self.assertEqual((code, out), (1, ""), file)
+        return err
+
+    def test_reads_a_granted_file_by_either_path(self) -> None:
+        path = self.book("Projects/A/Hồ sơ/bảng.xlsx")
+        for name in (path, "Projects/A/Hồ sơ/bảng.xlsx"):
+            code, out, err = self.extract(name)
+            self.assertEqual((code, err), (0, ""))
+            found = json.loads(out)
+            self.assertEqual(found["file"], "Projects/A/Hồ sơ/bảng.xlsx")
+            self.assertEqual(found["items"][0]["value"], "D21")
+        self.book("Exports/A/xuất.xlsx")
+        self.assertEqual(self.extract("Exports/A/xuất.xlsx")[0], 0)
+
+    def test_everything_else_gets_one_answer(self) -> None:
+        for name in (
+            "Projects/B/kín.xlsx",
+            "Exports/B/x.xlsx",
+            "Office/chung.xlsx",
+            "Library/m.xlsx",
+            "g.xlsx",
+        ):
+            self.book(name)
+        (self.project / "liên kết.xlsx").hardlink_to(self.root / "Projects/B/kín.xlsx")
+        names = [
+            *CASES["deny"],
+            self.bait,
+            self.root,
+            self.root / "Projects/B/kín.xlsx",
+            self.project / "../B/kín.xlsx",
+            self.project / "liên kết.xlsx",
+            "Projects/A/không có.xlsx",
+            "Projects/B/không có.xlsx",
+            "Projects/Z/x.xlsx",
+            "Exports/B/x.xlsx",
+            "Office/chung.xlsx",
+            "Library/m.xlsx",
+            "g.xlsx",
+        ]
+        self.assertEqual(len({self.refused(name) for name in names}), 1)
+        self.owner.grant("office", READER, "read")
+        self.assertEqual(self.extract("Office/chung.xlsx")[0], 0)
+
+    def test_redirected_folder_is_refused_everywhere(self) -> None:
+        self.book("Projects/B/kín.xlsx")
+        link = self.project / "nối"
+        if WINDOWS:
+            winapi: Any = importlib.import_module("_winapi")
+            winapi.CreateJunction(str(self.projects / "B"), str(link))
+        else:
+            link.symlink_to(self.projects / "B", target_is_directory=True)
+        self.assertTrue((link / "kín.xlsx").is_file())
+        self.refused("Projects/A/nối/kín.xlsx")
+        self.refused(link / "kín.xlsx")
+        self.assertRaises(ValueError, media.attachment, self.projects, "A", "nối/kín.xlsx")
+        with self.assertRaises(ValueError), xdata.pin(link / "kín.xlsx"):
+            self.fail("Junction")
+        self.assertFalse(knowledge.valid(link))
+        reader = Memory(self.owner.root, READER, restrict_xdata=True)
+        self.assertEqual(json.loads(search(reader, "A", "xlsx"))["files"], [])
+
+    def test_revoked_or_moved_while_extracting(self) -> None:
+        self.book("Projects/A/bảng.xlsx")
+        for change in (self.revoke, self.move_root):
+            self.restore()
+
+            def late(
+                path: Path, limit: int, change: Callable[[], None] = change
+            ) -> tuple[list[object], bool]:
+                change()
+                return [{"text": "D21"}], False
+
+            with self.subTest(change=change.__name__), patch.object(office, "extract", late):
+                self.refused("Projects/A/bảng.xlsx")
+
+    def test_without_a_vault_nothing_is_read(self) -> None:
+        self.book("Projects/A/bảng.xlsx")
+        self.config.unlink()
+        self.refused("Projects/A/bảng.xlsx")
+
+    def test_io_errors_do_not_name_the_vault(self) -> None:
+        path = self.book("Projects/A/bảng.xlsx")
+        with patch.object(office, "extract", side_effect=PermissionError(13, "denied", str(path))):
+            self.refused(path)
+
+    def test_readers_share_one_file(self) -> None:
+        self.book("Projects/A/bảng.xlsx")
+        ready = threading.Barrier(2, timeout=20)
+        results = []
+
+        def work() -> None:
+            with office.permitted("Projects/A/bảng.xlsx") as (path, _, check):
+                ready.wait()
+                rows, _ = office.extract(path, 5)
+                check()
+                results.append(rows[0]["value"])
+
+        threads = [threading.Thread(target=work) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(30)
+        self.assertEqual(results, ["D21", "D21"])
+
+    def linked(self) -> dict[str, Path]:
+        """Tài liệu trong A trỏ tới tệp mồi bằng những cách mà định dạng cho phép."""
+        target = self.bait.as_uri()
+        rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        package = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+        def rels(kind: str) -> str:
+            return (
+                f'<Relationships xmlns="{package}"><Relationship Id="x1" Type="{rel}/{kind}" '
+                f'Target="{target}" TargetMode="External"/></Relationships>'
+            )
+
+        plain = self.book("Projects/A/gốc.xlsx", "=[1]S!A1")
+        sheet = self.project / "liên kết ngoài.xlsx"
+        with zipfile.ZipFile(plain) as source, zipfile.ZipFile(sheet, "w") as made:
+            for name in source.namelist():
+                data = source.read(name).decode()
+                if name == "xl/_rels/workbook.xml.rels":
+                    data = data.replace(
+                        "</Relationships>",
+                        f'<Relationship Id="x9" Type="{rel}/externalLink" '
+                        'Target="externalLinks/externalLink1.xml"/></Relationships>',
+                    )
+                made.writestr(name, data)
+            made.writestr("xl/externalLinks/externalLink1.xml", "<externalLink/>")
+            made.writestr("xl/externalLinks/_rels/externalLink1.xml.rels", rels("externalLinkPath"))
+        word = self.project / "a.docx"
+        space = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        with zipfile.ZipFile(word, "w") as made:
+            made.writestr(
+                "word/document.xml",
+                f'<w:document xmlns:w="{space}" xmlns:r="{rel}"><w:body><w:altChunk r:id="x1"/>'
+                "<w:p><w:r><w:t>D21</w:t></w:r></w:p></w:body></w:document>",
+            )
+            made.writestr("word/_rels/document.xml.rels", rels("aFChunk"))
+        slide = self.project / "a.pptx"
+        with zipfile.ZipFile(slide, "w") as made:
+            made.writestr(
+                "ppt/presentation.xml",
+                f'<p xmlns:r="{rel}"><sldIdLst><sldId r:id="x1"/></sldIdLst></p>',
+            )
+            made.writestr("ppt/_rels/presentation.xml.rels", rels("slide"))
+        pdf = self.project / "a.pdf"
+        writer = PdfWriter()
+        page = writer.add_blank_page(100, 100)
+        stream = DecodedStreamObject()
+        stream.set_data(b"BT ET")
+        stream[NameObject("/F")] = TextStringObject(str(self.bait))
+        page[NameObject("/Contents")] = stream
+        writer.write(pdf)
+        return {"xlsx": sheet, "docx": word, "pptx": slide, "pdf": pdf}
+
+    def test_references_outside_the_vault_are_never_opened(self) -> None:
+        global opened
+        codes = {}
+        for kind, path in self.linked().items():
+            seen = opened = []
+            try:
+                codes[kind], out, err = self.extract(path)
+            finally:
+                opened = None
+            self.assertTrue(any(name.endswith(path.name) for name in seen), kind)
+            self.assertFalse([name for name in seen if self.bait.name in name], kind)
+            self.assertNotIn(self.bait.name, out + err)
+        # Trang chiếu nằm ngoài tệp thì từ chối, không trả bản thiếu trang như đã đủ.
+        self.assertEqual(codes, {"xlsx": 0, "docx": 0, "pptx": 1, "pdf": 0})
+
+
+class LauncherTest(VaultTest):
+    def ask(self, question: str, source: str | None = None, project: str = "A") -> Any:
+        with knowledge.project_session() as projects:
+            return knowledge.assist(projects, project, question, source=source)
+
+    def lookup(self) -> AsyncMock:
+        return AsyncMock(return_value={"notes": [], "files": ["Hồ sơ/a.pdf"], "more": False})
+
+    def test_projects_detect_config_change_at_return(self) -> None:
+        with self.assertRaises(ValueError), xdata.project_root() as projects:
+            self.assertEqual(projects, self.projects)
+            self.move_root()  # Phiên đang mở không được cản chủ máy đổi nơi lưu.
+        self.config.write_text(json.dumps({**self.data, "Identity": "wrong"}), encoding="utf-8")
+        with self.assertRaises(ValueError), xdata.project_root():
+            self.fail("Wrong vault")
+        self.config.unlink()
+        with self.assertRaises(ValueError), xdata.project_root():
+            self.fail("Missing configuration")
+
+    def test_late_answers_are_dropped(self) -> None:
+        for change in (self.revoke, self.move_root):
+            self.restore()
+
+            def late(*args: object, change: Callable[[], None] = change, **kwargs: object) -> str:
+                change()
+                return "A"
+
+            with (
+                self.subTest(change=change.__name__),
+                patch.object(knowledge.reader, "lookup", self.lookup()),
+                patch.object(knowledge, "run", side_effect=late) as model,
+            ):
+                with self.assertRaises(ValueError):
+                    self.ask("D21 âm", "notes")
+                model.assert_called_once()
+
+    def test_direct_question_checks_the_grant_again(self) -> None:
+        def late(*args: object, **kwargs: object) -> str:
+            self.revoke()
+            return "A"
+
+        with patch.object(knowledge, "run", return_value="A"):
+            self.assertIn("10 m", knowledge.ask("A", "D21 âm"))
+        with patch.object(knowledge, "run", side_effect=late), self.assertRaises(ValueError):
+            knowledge.ask("A", "D21 âm")
+
+    def test_files_and_drawings_need_a_live_grant(self) -> None:
+        drawing, lookup = AsyncMock(return_value="Tổng: 3"), self.lookup()
+        with (
+            patch.object(knowledge.reader, "lookup", lookup),
+            patch.object(knowledge.reader, "drawing", drawing),
+        ):
+            self.assertEqual(self.ask("pdf", "files").files, ("Hồ sơ/a.pdf",))
+            self.assertEqual(self.ask("layer", "autocad"), "Tổng: 3")
+            for mock, source in ((lookup, "files"), (drawing, "autocad")):
+                self.restore()
+
+                def late(*args: object, mock: AsyncMock = mock, **kwargs: object) -> object:
+                    self.revoke()
+                    return mock.return_value
+
+                mock.side_effect = late
+                with self.subTest(source=source), self.assertRaises(ValueError):
+                    self.ask("pdf", source)
+            drawing.reset_mock()
+            with self.assertRaises(ValueError):
+                self.ask("layer", "autocad")
+            drawing.assert_not_called()
+
+    def test_document_read_is_dropped_after_revocation(self) -> None:
+        self.book("Projects/A/bảng.xlsx")
+        self.assertIn("D21", self.ask("/doc bảng.xlsx | D21"))
+
+        def late(path: Path, limit: int) -> tuple[list[object], bool]:
+            self.revoke()
+            return [{"text": "D21"}], False
+
+        with patch.object(office, "extract", late), self.assertRaises(ValueError):
+            self.ask("/doc bảng.xlsx | D21")
+
+    def test_unknown_and_forbidden_projects_look_the_same(self) -> None:
+        said = set()
+        for project in ("B", "Z"):
+            for question in ("D21", "/doc a.pdf", "/tep dwg", "/cad layer"):
+                with self.assertRaises(ValueError) as caught:
+                    self.ask(question, project=project)
+                said.add(str(caught.exception))
+        self.assertEqual(len(said), 1, said)
+
+    def test_command_line_hides_paths_in_io_errors(self) -> None:
+        typed = io.TextIOWrapper(io.BytesIO(b"D21"), encoding="utf-8")
+        err = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["knowledge", "A"]),
+            patch.object(sys, "stdin", typed),
+            patch.object(knowledge, "assist", side_effect=PermissionError(13, "denied", str(self.notes))),
+            redirect_stderr(err),
+            self.assertRaises(SystemExit),
+        ):
+            knowledge.main()
+        self.assertIn("Không đọc được", err.getvalue())
+        self.assertNotIn(self.base.name, err.getvalue())
+
+
+class EnrolmentTest(VaultTest):
+    def setUp(self) -> None:
+        super().setUp()
+        self.store = Store.open(self.base / "khác" / "hub.db")
+        self.addCleanup(self.store.close)
+
+    def register(self, restrict: bool) -> None:
+        self.store.restrict_xdata = restrict
+        mem = self.store.memory()
+        mem.register("global")
+        mem.register("office", self.root / "Office")
+        for name in ("A", "B"):
+            mem.register(f"projects/{name}", self.projects / name)
+
+    def denied(self, scope: str) -> None:
+        with self.assertRaises(ValueError):
+            self.store.memory(READER).check_read(scope)
+
+    def test_scopes_registered_before_x_data_are_not_granted(self) -> None:
+        self.register(False)
+        with self.assertRaises(ValueError):
+            connect_qwen.allow(self.store, ["A"])
+        self.store.restrict_xdata = False
+        self.denied("projects/A")
+
+    def test_one_bad_scope_grants_nothing(self) -> None:
+        self.register(True)
+        with self.assertRaises(ValueError):
+            connect_qwen.allow(self.store, ["A", "Z"])
+        self.denied("projects/A")
+        for _ in range(2):
+            connect_qwen.allow(self.store, ["A"])
+        self.store.memory(READER).check_read("projects/A")
+        self.denied("projects/B")
+
+
+class RepositoryTest(VaultTest):
+    def test_repository_tools_do_not_list_the_vault(self) -> None:
+        outside = self.base / "repo"
+        outside.mkdir()
+        self.assertFalse(snapshot(outside).progress.exists)
+        for path in (self.project, self.root, self.base):
+            with self.subTest(path=path.name), self.assertRaises(RepoError) as caught:
+                snapshot(path)
+            self.assertNotIn(self.base.name, str(caught.exception))
+        for text in ("{", "{}", '{"Path": "X-Data"}'):  # Không biết kho ở đâu thì không đoán.
+            self.config.write_text(text, encoding="utf-8")
+            self.assertRaises(RepoError, snapshot, outside)
+        self.config.unlink()
+        self.assertFalse(snapshot(outside).progress.exists)
+        with patch.object(xdata, "location_file", side_effect=ValueError):
+            self.assertFalse(snapshot(outside).progress.exists)

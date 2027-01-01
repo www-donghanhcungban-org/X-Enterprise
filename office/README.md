@@ -1,17 +1,27 @@
 # Office — tài liệu dự án
 
-Dùng [skill Office](../.agents/skills/office/SKILL.md) với bản gốc tại `workspaces/projects/<dự án>/`. Không đưa hồ sơ vào Git, gửi ra ngoài, tự cài gói hay sửa bản gốc.
+Dùng [skill Office](../.agents/skills/office/SKILL.md) với bản gốc trong X-Data, ví dụ `Projects/<mã dự án>/`. Không đưa hồ sơ vào Git, gửi ra ngoài, tự cài gói hay sửa bản gốc.
 
 ## Trích xuất
 
 ```powershell
-python office/extract.py "duong-dan/tai-lieu.pdf" --limit 10
-python office/extract.py "duong-dan/bang.xlsx" --limit 100
-python office/extract.py "duong-dan/tai-lieu.docx" --limit 100
-python office/extract.py "duong-dan/trinh-bay.pptx" --limit 20
+python office/extract.py "Projects/DA01/tai-lieu.pdf" --limit 10
+python office/extract.py "Projects/DA01/bang.xlsx" --limit 100
+python office/extract.py "Projects/DA01/tai-lieu.docx" --limit 100
+python office/extract.py "Projects/DA01/trinh-bay.pptx" --limit 20
 ```
 
 Công cụ chỉ đọc theo yêu cầu. JSON gồm SHA-256 nguồn, vị trí và `truncated` báo còn dữ liệu. `--limit` từ 1 đến 1.000.000 giới hạn phần trích, không hỗ trợ phân trang đầy đủ.
+
+Ghi đường dẫn tính từ X-Data hoặc đường dẫn đầy đủ tới tệp trong kho. Kết quả chỉ ghi đường dẫn tính từ X-Data. Công cụ dùng quyền đọc của trợ lý cục bộ `qwen-local`, kiểm trước khi mở và trước khi in.
+
+| Nơi đặt tệp | Quyền cần có |
+|---|---|
+| `Projects/<mã>`, `Exports/<mã>` | `projects/<mã>` |
+| `Office` | `office` |
+| Nơi khác, kể cả `Library` | Chưa hỗ trợ |
+
+Tệp thiếu, tệp ngoài kho và tệp chưa được cấp quyền nhận cùng một câu từ chối. Xem [cách cấp và thu hồi quyền](../launcher/README.md#hỏi-hồ-sơ-trên-máy). Đóng tệp trong Word hoặc Excel trước khi trích, vì công cụ không đọc tệp đang mở để ghi.
 
 | Tệp | Cách kiểm |
 |---|---|

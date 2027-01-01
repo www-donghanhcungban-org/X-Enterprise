@@ -5,9 +5,11 @@ import hashlib
 import json
 import posixpath
 import re
+import sqlite3
 import sys
 import zipfile
 import zlib
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -172,44 +174,76 @@ def extract(path, limit):
     return rows, more
 
 
+class Refused(Exception):
+    """One answer for a missing file, a foreign path and a missing grant."""
+
+
+@contextmanager
+def permitted(name):
+    """Yield the pinned file, its name inside X-Data and a check to repeat before publishing anything."""
+    from xmcp import xdata
+    from xmcp.config import data_dir
+    from xmcp.memory import Memory
+
+    def check():
+        try:
+            reader.check_read(scope)
+            if xdata.configured_root() != vault or xdata.identity(root) != vault[2]:
+                raise Refused
+        except (OSError, ValueError, sqlite3.Error):
+            raise Refused from None
+
+    with ExitStack() as held:
+        try:
+            vault = xdata.configured_root()
+            root = vault[0]
+            if Path(name).is_absolute():
+                name = str(Path(name).relative_to(root))
+            names = xdata.parts(name)
+            scope = xdata.scope_of(names)
+            # Cùng danh tính chỉ đọc với trợ lý cục bộ, nên thu hồi một lần là đóng cả hai đường.
+            reader = Memory(data_dir() / "memory", "qwen-local", restrict_xdata=True)
+            check()
+            path = root.joinpath(*names)
+            held.enter_context(xdata.pin(path))
+            if path.resolve(strict=True) != path:
+                raise Refused
+        except (OSError, ValueError, sqlite3.Error):
+            raise Refused from None
+        yield path, "/".join(names), check
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("file", type=Path)
+    parser.add_argument("file", help="đường dẫn trong X-Data, ví dụ Projects/DA01/bảng.xlsx")
     parser.add_argument("--limit", type=int, default=20)
     args = parser.parse_args()
     if not 1 <= args.limit <= MOST_ITEMS:
         parser.error(f"--limit phải từ 1 đến {MOST_ITEMS}")
     try:
-        from xmcp import xdata
-
-        with xdata.pin(xdata.location_file()):
-            root, _, expected = xdata.configured_root()
-            relative = args.file.relative_to(root)
-            if (
-                len(relative.parts) < 2
-                or relative.parts[0] not in {"Projects", "Office", "Library", "Exports"}
-                or any(
-                    p.startswith((".", "~$")) or p.endswith((" ", ".")) or ":" in p for p in relative.parts
-                )
-            ):
-                raise ValueError("Tệp phải nằm trong X-Data.")
-            with xdata.pin(args.file):
-                if xdata.identity(root) != expected or args.file.resolve(strict=True) != args.file:
-                    raise ValueError("Không xác minh được tệp X-Data.")
-                with args.file.open("rb") as stream:
-                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
-                rows, more = extract(args.file, args.limit)
-                with args.file.open("rb") as stream:
-                    if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                        raise ValueError("Nguồn thay đổi khi trích xuất")
-        print(
-            json.dumps(
-                {"file": str(args.file), "sha256": digest, "truncated": more, "items": rows},
+        with permitted(args.file) as (path, name, check):
+            with path.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            rows, more = extract(path, args.limit)
+            with path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                    raise ValueError("Nguồn thay đổi khi trích xuất")
+            found = json.dumps(
+                {"file": name, "sha256": digest, "truncated": more, "items": rows},
                 ensure_ascii=False,
                 default=str,
             )
+            check()
+        print(found)
+    except Refused:
+        print(
+            "Không thể trích xuất: tệp không có trong X-Data hoặc chưa được cấp quyền đọc.", file=sys.stderr
         )
-    except (OSError, ValueError, ImportError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+        return 1
+    except OSError:  # Câu của Windows có kèm đường dẫn thật.
+        print("Không thể trích xuất: không đọc được tệp.", file=sys.stderr)
+        return 1
+    except (ValueError, ImportError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
         print(f"Không thể trích xuất: {exc}", file=sys.stderr)
         return 1
     except KeyError as exc:
