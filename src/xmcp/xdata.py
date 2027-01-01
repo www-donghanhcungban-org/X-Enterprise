@@ -90,10 +90,7 @@ def walk(root: Path, depth: int = 0) -> Iterator[tuple[Path, list[str], list[str
             yield from walk(root / name, depth + 1)
 
 
-def binding(scope: str, folder: Path | None) -> str:
-    """Only the exact registered project or office directory can back a scope."""
-    if scope == "global" and folder is None:
-        return ""
+def configured_root() -> tuple[Path, str, str]:
     try:
         config = location_file()
         with pin(config):
@@ -125,6 +122,30 @@ def binding(scope: str, folder: Path | None) -> str:
                 or fs.value != "NTFS"
             ):
                 raise ValueError
+        return root, f"{uid.hex}:{generation}", str(data["Identity"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        raise ValueError("Phạm vi X-Data không khả dụng.") from None
+
+
+@contextmanager
+def project_root() -> Iterator[Path]:
+    with pin(location_file()):
+        root, stamp, expected = configured_root()
+        projects = root / "Projects"
+        with pin(projects, directory=True):
+            if identity(root) != expected or projects.resolve(strict=True) != projects:
+                raise ValueError("Kho X-Data không khớp.")
+            yield projects
+            if configured_root() != (root, stamp, expected):
+                raise ValueError("Kho X-Data đã thay đổi.")
+
+
+def binding(scope: str, folder: Path | None) -> str:
+    """Only the exact registered project or office directory can back a scope."""
+    if scope == "global" and folder is None:
+        return ""
+    try:
+        root, stamp, root_id = configured_root()
         if scope == "office":
             expected = root / "Office"
         elif re.fullmatch(r"projects/[\w-]{1,64}", scope):
@@ -135,8 +156,8 @@ def binding(scope: str, folder: Path | None) -> str:
             not plain(p, directory=True) for p in [*reversed(expected.parents), expected]
         ):
             raise ValueError
-        if identity(root) != data["Identity"] or folder.resolve(strict=True) != expected:
+        if identity(root) != root_id or folder.resolve(strict=True) != expected:
             raise ValueError
-        return f"{uid.hex}:{generation}:{identity(root)}:{identity(expected)}"
+        return f"{stamp}:{identity(root)}:{identity(expected)}"
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         raise ValueError("Phạm vi X-Data không khả dụng.") from None

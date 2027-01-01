@@ -1,11 +1,15 @@
 """Offline retrieval and output checks with synthetic local projects."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
+from launcher import knowledge
 from launcher.knowledge import UNKNOWN, ask, manage
+from src.xmcp import xdata
 from src.xmcp.memory import Memory
 
 
@@ -158,3 +162,39 @@ class ProjectAnswers(unittest.TestCase):
         self.assertIn("20 mm", result)
         self.assertIn("30 mm", result)
         run.assert_not_called()
+
+
+class ProjectSessionTest(unittest.TestCase):
+    def test_only_bound_projects_and_single_link_notes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp).resolve()
+            root = base / "X-Data"
+            project = root / "Projects" / "A"
+            project.mkdir(parents=True)
+            (root / "Office").mkdir()
+            config = base / "location.json"
+            data = dict(Path=str(root), Generation=1, Id=str(uuid4()), Identity=xdata.identity(root))
+            with (
+                patch.object(xdata, "location_file", return_value=config),
+                patch.object(knowledge, "data_dir", return_value=base),
+            ):
+                with self.assertRaises(ValueError), knowledge.project_session():
+                    self.fail("Missing configuration")
+                config.write_text(json.dumps(data))
+                with knowledge.project_session() as projects:
+                    self.assertEqual(projects, project.parent)
+                    owner = knowledge.memory()
+                    knowledge.register(owner, projects, "A")
+                    owner.grant("projects/A", "qwen-local", "read")
+                    knowledge.check_project(projects, "A")
+                    bait = base / "outside.txt"
+                    bait.write_text("outside")
+                    (project / "DU-AN.md").hardlink_to(bait)
+                    with self.assertRaises(ValueError):
+                        list(knowledge.records(projects, "A"))
+                config.write_text(json.dumps({**data, "Generation": 2}))
+                with knowledge.project_session() as projects, self.assertRaises(ValueError):
+                    knowledge.check_project(projects, "A")
+                config.write_text(json.dumps({**data, "Identity": "wrong"}))
+                with self.assertRaises(ValueError), knowledge.project_session():
+                    self.fail("Wrong vault")

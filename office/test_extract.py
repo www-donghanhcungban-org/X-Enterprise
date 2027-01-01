@@ -10,10 +10,15 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-import extract as module
-from extract import extract
 from openpyxl import Workbook
 from openpyxl.styles import Font
+
+if __package__:
+    from . import extract as module
+else:
+    import extract as module
+
+extract = module.extract
 
 WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
@@ -38,7 +43,7 @@ class ExtractionTests(unittest.TestCase):
             }
         )
         original = zipfile.ZipFile
-        with patch("extract.zipfile.ZipFile", side_effect=lambda _: original(data)):
+        with patch.object(module.zipfile, "ZipFile", side_effect=lambda _: original(data)):
             rows, more = extract(Path("source.pptx"), 1)
         self.assertEqual(rows[0]["slide_part"], "ppt/slides/slide2.xml")
         self.assertTrue(more)
@@ -47,7 +52,7 @@ class ExtractionTests(unittest.TestCase):
         content = b'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>B</w:t></w:r></w:p></w:body></w:document>'
         data = archive({"word/document.xml": content})
         original = zipfile.ZipFile
-        with patch("extract.zipfile.ZipFile", side_effect=lambda _: original(data)):
+        with patch.object(module.zipfile, "ZipFile", side_effect=lambda _: original(data)):
             rows, more = extract(Path("source.docx"), 1)
         self.assertEqual(rows, [{"paragraph": 1, "text": "A"}])
         self.assertTrue(more)
@@ -57,7 +62,7 @@ class ExtractionTests(unittest.TestCase):
             {"word/document.xml": f'<w:document xmlns:w="{WORD}"><w:body>{body}</w:body></w:document>'}
         )
         original = zipfile.ZipFile
-        with patch("extract.zipfile.ZipFile", side_effect=lambda _: original(data)):
+        with patch.object(module.zipfile, "ZipFile", side_effect=lambda _: original(data)):
             return [row["text"] for row in extract(Path("source.docx"), 10)[0]]
 
     def test_word_tabs_and_breaks_keep_numbers_apart(self):
@@ -143,7 +148,7 @@ class ExtractionTests(unittest.TestCase):
 
         data = archive({"ppt/slides/slide10.xml": slide("ten"), "ppt/slides/slide2.xml": slide("two")})
         original = zipfile.ZipFile
-        with patch("extract.zipfile.ZipFile", side_effect=lambda _: original(data)):
+        with patch.object(module.zipfile, "ZipFile", side_effect=lambda _: original(data)):
             rows, more = extract(Path("source.pptx"), 1)
         self.assertEqual(rows[0]["text"], "two")
         self.assertTrue(more)
@@ -151,7 +156,7 @@ class ExtractionTests(unittest.TestCase):
     def test_slide_after_limit_is_never_parsed(self):
         data = archive({"ppt/slides/slide1.xml": "<p/>", "ppt/slides/slide2.xml": "<invalid>"})
         original = zipfile.ZipFile
-        with patch("extract.zipfile.ZipFile", side_effect=lambda _: original(data)):
+        with patch.object(module.zipfile, "ZipFile", side_effect=lambda _: original(data)):
             rows, more = extract(Path("source.pptx"), 1)
         self.assertTrue(more)
         self.assertEqual(len(rows), 1)
@@ -159,7 +164,7 @@ class ExtractionTests(unittest.TestCase):
     def test_word_rejects_dtd(self):
         data = archive({"word/document.xml": b'<!DOCTYPE x [<!ENTITY x "value">]><x>&x;</x>'})
         original = zipfile.ZipFile
-        with patch("extract.zipfile.ZipFile", side_effect=lambda _: original(data)):
+        with patch.object(module.zipfile, "ZipFile", side_effect=lambda _: original(data)):
             with self.assertRaises(ValueError):
                 extract(Path("source.docx"), 1)
 
@@ -168,7 +173,8 @@ class WorkbookTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / "bang.xlsx"
+        self.path = Path(folder.name).resolve() / "X-Data" / "Office" / "bang.xlsx"
+        self.path.parent.mkdir(parents=True)
 
     def save(self, *styled):
         book = Workbook()
@@ -178,13 +184,37 @@ class WorkbookTests(unittest.TestCase):
         book.save(self.path)
         book.close()
 
-    def run_tool(self, *args):
+    def run_tool(self, *args, source=None):
         return subprocess.run(  # noqa: S603 - script của repo, tệp giả trong thư mục tạm
-            [sys.executable, "-X", "utf8", module.__file__, self.path, *args],
+            [
+                sys.executable,
+                "-X",
+                "utf8",
+                "-c",
+                "import runpy,sys,json,uuid; from pathlib import Path; from xmcp import xdata; "
+                "sys.argv.pop(0); root=Path(sys.argv.pop(1)); cfg=root.parent/'location.json'; "
+                "cfg.write_text(json.dumps(dict(Path=str(root),Identity=xdata.identity(root),"
+                "Generation=1,Id=str(uuid.uuid4())))); xdata.location_file=lambda:cfg; "
+                "runpy.run_path(sys.argv[0],run_name='__main__')",
+                module.__file__,
+                self.path.parents[1],
+                source or self.path,
+                *args,
+            ],
             capture_output=True,
             encoding="utf-8",
             timeout=60,
         )
+
+    def test_cli_refuses_external_and_hardlinked_files(self):
+        self.save()
+        outside = self.path.parents[2] / "outside.xlsx"
+        self.path.rename(outside)
+        self.path.hardlink_to(outside)
+        for path in (self.path, outside):
+            done = self.run_tool(source=path)
+            self.assertEqual((done.returncode, done.stdout), (1, ""))
+            self.assertNotIn("Traceback", done.stderr)
 
     def test_a_stray_format_in_the_last_corner_does_not_stall(self):
         self.save("XFD1048576")
