@@ -13,6 +13,48 @@ namespace XEnterprise.Tests;
 public sealed class XDataRootTests
 {
     [Fact]
+    public Task Picker_returns_only_bound_files_and_child_destinations() => Host.Run(async host =>
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string temp = Directory.CreateTempSubdirectory("xe-picker-").FullName;
+        try
+        {
+            var store = new XDataRoot(Path.Combine(temp, "profile"));
+            var root = store.Create(Path.Combine(temp, "X-Data"));
+            var file = Path.Combine(root.Path, "Exports", "demo.json");
+            File.WriteAllText(file, "{}");
+            File.WriteAllText(file + ".txt", "bait");
+            static Button[] Buttons(Window w) => [.. w.GetVisualDescendants().OfType<Button>()];
+            static void Click(Window w, string text)
+            {
+                Buttons(w).Single(b => b.Content as string == text).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Host.Settle();
+            }
+            var open = new XDataWindow(store) { Extensions = [".json"] };
+            var reading = open.ShowDialog<XDataRoot.FileRef?>(host.Window);
+            Host.Settle();
+            Click(open, "Exports   ›");
+            Assert.DoesNotContain(Buttons(open), b => b.Content as string == "demo.json.txt");
+            Click(open, "demo.json");
+            var selected = Assert.IsType<XDataRoot.FileRef>(await reading);
+            Assert.Equal("{}"u8.ToArray(), store.Read(selected, 10));
+            File.Move(file, file + ".old");
+            File.WriteAllText(file, "replacement");
+            Assert.Throws<IOException>(() => store.Read(selected, 50));
+            var save = new XDataWindow(store) { SaveName = "new.json" };
+            var writing = save.ShowDialog<XDataRoot.FolderRef?>(host.Window);
+            Host.Settle();
+            Assert.DoesNotContain(Buttons(save), b => b.Content as string == "Lưu tại đây");
+            Click(save, "Exports   ›");
+            Click(save, "Lưu tại đây");
+            var folder = Assert.IsType<XDataRoot.FolderRef>(await writing);
+            store.CreateFile(folder, "new.json", [42]);
+            Assert.Equal(new byte[] { 42 }, File.ReadAllBytes(Path.Combine(root.Path, "Exports", "new.json")));
+        }
+        finally { Directory.Delete(temp, true); }
+    });
+
+    [Fact]
     public Task Browser_filters_state_before_display_and_searches_only_virtual_children() => Host.Run(async host =>
     {
         if (!OperatingSystem.IsWindows()) return;

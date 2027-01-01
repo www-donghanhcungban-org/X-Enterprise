@@ -435,10 +435,26 @@ public sealed partial class LaunchViewModel : ObservableObject
         catch (LaunchProblem ex) { toast(ex.Message, null, null); }
     }
 
-    public void Import(string path)
+    internal void ExportTo(XDataRoot store, XDataRoot.FolderRef folder, string name)
+    {
+        try
+        {
+            store.CreateFile(folder, name, book.ExportBytes());
+            toast("Đã lưu " + name + " trong X-Data. Tệp chứa cả nội dung lệnh.", null, null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or LaunchProblem)
+        { toast("Chưa thể xuất danh sách vào X-Data.", null, null); }
+    }
+
+    internal void ImportFrom(XDataRoot store, XDataRoot.FileRef file) =>
+        ApplyImport(() => book.ImportText(() => System.Text.Encoding.UTF8.GetString(store.Read(file, 2 * 1024 * 1024)).TrimStart('\uFEFF')));
+
+    public void Import(string path) => ApplyImport(() => book.Import(path));
+
+    void ApplyImport(Func<(int Added, int Changed, Action Undo)> import)
     {
         (int Added, int Changed, Action Undo) done;
-        try { done = book.Import(path); }
+        try { done = import(); }
         catch (LaunchProblem ex) { toast(ex.Message, null, null); return; }
         string? id = Selected?.Id;
         Reload();

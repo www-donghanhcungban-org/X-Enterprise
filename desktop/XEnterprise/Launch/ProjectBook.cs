@@ -85,6 +85,8 @@ public sealed partial class ProjectBook(string folder)
     // ---- Nhập và xuất ----
 
     /// <summary>Ghi cả danh sách ra một tệp mà bản X-Launch riêng cũng nhập được.</summary>
+    internal byte[] ExportBytes() => System.Text.Encoding.UTF8.GetBytes(Read().ToJsonString(new(Json) { WriteIndented = true }));
+
     public void Export(string path)
     {
         string text = Read().ToJsonString(new(Json) { WriteIndented = true });
@@ -97,13 +99,18 @@ public sealed partial class ProjectBook(string folder)
     /// Thêm dự án chưa có và cập nhật dự án trùng mã. Dự án khác và mọi cài đặt giữ nguyên.
     /// Chỉ lấy những trường đã biết, và một dự án sai thì không nhập gì, vì bản riêng từ chối cả tệp nếu có một chỗ sai.
     /// </summary>
-    public (int Added, int Changed, Action Undo) Import(string path)
+    public (int Added, int Changed, Action Undo) Import(string path) => ImportText(() =>
+    {
+        if (new FileInfo(path).Length > MostBytes) throw new LaunchProblem("Tệp vượt quá 2 MB nên không phải danh sách của X-Launch.");
+        return File.ReadAllText(path);
+    });
+
+    internal (int Added, int Changed, Action Undo) ImportText(Func<string> read)
     {
         (Project Project, JsonObject Entry)[] incoming;
         try
         {
-            if (new FileInfo(path).Length > MostBytes) throw new LaunchProblem("Tệp vượt quá 2 MB nên không phải danh sách của X-Launch.");
-            var root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+            var root = JsonNode.Parse(read()) as JsonObject;
             root = root?["config"] as JsonObject ?? root;
             if (root?["projects"] is not JsonArray list || root["version"]?.GetValue<int>() != 1) throw new FormatException();
             ValidateSettings(root);

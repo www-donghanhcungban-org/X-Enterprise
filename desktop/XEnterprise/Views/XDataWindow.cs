@@ -16,6 +16,10 @@ internal sealed class XDataWindow : Window
     readonly StackPanel rows = new() { Spacing = 6 };
     readonly StackPanel actions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     XDataRoot.Location? location;
+    internal string[]? Extensions { get; init; }
+    internal string? SaveName { get; init; }
+    internal XDataRoot Store => store;
+    bool Picking => Extensions != null || SaveName != null;
 
     internal XDataWindow() : this(new XDataRoot(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X-Enterprise", "XData"))) { }
@@ -55,6 +59,7 @@ internal sealed class XDataWindow : Window
         Run(() =>
         {
             if (store.Configured) { location = store.Load(); parts.Clear(); Browse(); return; }
+            if (Picking) { heading.Text = "Hãy chọn nơi lưu X-Data trong Cài đặt trước."; return; }
             heading.Text = "Chọn nơi lưu X-Data";
             status.Text = "Chọn thư mục trên ổ NTFS cục bộ. Bản thử cá nhân chỉ duyệt danh sách, chưa mở hoặc sửa tệp.";
             actions.Children.Clear();
@@ -109,7 +114,7 @@ internal sealed class XDataWindow : Window
         heading.Text = "Không thể truy cập X-Data";
         status.Text = "Kiểm tra đúng ổ, quyền truy cập và vị trí đã chọn. Kho mới cần thư mục trống.";
         actions.Children.Add(ActionButton("Thử lại", Start));
-        if (location != null)
+        if (location != null && !Picking)
         {
             status.Text = "Kết nối ổ đĩa cũ hoặc chọn lại đúng kho đã đăng ký. Không thể dùng kho khác.";
             actions.Children.Add(ActionButton("Kết nối lại", Pick));
@@ -123,10 +128,29 @@ internal sealed class XDataWindow : Window
         status.Text = items.Length == 0 ? "Thư mục trống" : $"{items.Length} mục · Chỉ xem danh sách";
         actions.Children.Clear();
         if (parts.Count > 0) actions.Children.Add(ActionButton("Lên một cấp", () => Run(() => { parts.RemoveAt(parts.Count - 1); Browse(); })));
+        if (Picking)
+        {
+            status.Text = SaveName == null ? "Chọn tệp trong X-Data" : "Lưu tệp mới · " + SaveName;
+            if (SaveName != null && parts.Count > 0)
+            {
+                var destination = store.SelectFolder(location!, [.. parts]);
+                actions.Children.Add(ActionButton("Lưu tại đây", () => Close(destination)));
+            }
+            actions.Children.Add(ActionButton("Hủy", Close));
+        }
         actions.Children.Add(ActionButton("Làm mới", () => Run(Browse)));
         rows.Children.Clear();
         foreach (var item in items)
         {
+            if (Picking && !item.Folder)
+            {
+                if (Extensions?.Contains(Path.GetExtension(item.Name), StringComparer.OrdinalIgnoreCase) == true)
+                {
+                    var file = store.SelectFile(store.SelectFolder(location!, [.. parts]), item.Name);
+                    rows.Children.Add(ActionButton(item.Name, () => Close(file)));
+                }
+                continue;
+            }
             if (!item.Folder) { rows.Children.Add(new TextBlock { Text = item.Name, Margin = new Thickness(12,6) }); continue; }
             var folder = ActionButton(item.Name + "   ›", () => Run(() => { parts.Add(item.Name); Browse(); }));
             folder.HorizontalAlignment = HorizontalAlignment.Stretch;

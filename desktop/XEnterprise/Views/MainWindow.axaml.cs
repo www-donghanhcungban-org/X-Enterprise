@@ -277,6 +277,7 @@ public sealed partial class MainWindow : Window
 
     void OnPlaceDragOver(object? sender, DragEventArgs e)
     {
+        if (model?.Files.VaultOnly == true) { e.DragEffects = DragDropEffects.None; e.Handled = true; return; }
         if (PlaceOf(sender) is { } place) ((StyledElement)sender!).Classes.Set("drop", FileDrop.Over(e, place.Path));
     }
 
@@ -288,6 +289,7 @@ public sealed partial class MainWindow : Window
 
     void OnTabDragOver(object? sender, DragEventArgs e)
     {
+        if (model?.Files.VaultOnly == true) { e.DragEffects = DragDropEffects.None; e.Handled = true; return; }
         if (TabOf(sender) is not { } tab) return;
         ((StyledElement)sender!).Classes.Set("drop", FileDrop.Over(e, tab.Path));
         if (hovered == tab) return;
