@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 import re
 from bisect import insort
+from contextlib import nullcontext
 from pathlib import Path
 
 from .memory import Memory, identifiers, normalize
+from .xdata import pin, plain, walk
 
 FORMATS = {
     ".pdf",
@@ -50,9 +52,11 @@ def search(mem: Memory, project: str, query: str) -> str:
         notes: list[tuple[int, str, str]] = []
         files: list[tuple[bool, int, str]] = []
         path = root / "DU-AN.md"
-        if path.is_file() and path.resolve() == path and path.stat().st_size <= 2_000_000:
+        if plain(path) and path.resolve() == path and path.stat().st_size <= 2_000_000:
             archived = False
-            for i, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+            with pin(path) if mem.restrict_xdata else nullcontext():
+                content = path.read_text(encoding="utf-8-sig")
+            for i, line in enumerate(content.splitlines(), 1):
                 if line.startswith(("# ", "## ")):
                     archived = "ho so cu" in normalize(line)
                 if archived or line.startswith(("#", "|")) or len(line) > 1600:
@@ -62,12 +66,8 @@ def search(mem: Memory, project: str, query: str) -> str:
                     insort(notes, (-score, f"DU-AN.md:{i}", line))
                     del notes[6:]
         scanned = 0
-        for base, dirs, names in root.walk():
-            dirs[:] = sorted(
-                d
-                for d in dirs
-                if not d.startswith(".") and not (base / d).is_junction() and not (base / d).is_symlink()
-            )
+        for base, dirs, names in walk(root) if mem.restrict_xdata else root.walk():
+            dirs[:] = sorted(d for d in dirs if not d.startswith(".") and plain(base / d, directory=True))
             if base.resolve() != base:
                 dirs.clear()
                 continue
@@ -83,6 +83,8 @@ def search(mem: Memory, project: str, query: str) -> str:
                 if name.startswith((".", "~$")) or item.suffix.lower() not in FORMATS or item.is_symlink():
                     continue
                 rel = (relative / name).as_posix()
+                if mem.restrict_xdata and not plain(item):
+                    continue
                 name_terms = keywords(name)
                 score = len(terms & (folder_terms | name_terms)) + 2 * len(terms & name_terms)
                 if (

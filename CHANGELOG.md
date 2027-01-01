@@ -4,6 +4,12 @@
 
 ## [0.7.0] - 2026-12-29
 
+### Ghi chú lịch sử từ PROGRESS
+
+- Lần chạy desktop đầu của T-106 phát hiện lỗi đổi tên thư mục khi đang tìm sâu. Trên `fix/files-rename-search`, bài `Late_search_results_cannot_restore_the_old_folder_name` giữ kết quả cũ đến khi tên đã đổi trên đĩa. Bài này thất bại trước sửa, đạt sau sửa. Chạy riêng `Found_files_follow_the_new_name_of_their_folder` từ 5/10 lên 10/10 lượt đạt.
+- [GO 0.6.0](docs/ops/GO-NO-GO-v0.6.0.md) đã ký cho nội dung cũ. Vòng công bố đang bị chặn ở bước tạo tag. Tạm dừng phân phối vì phát hiện mới. Giữ nguyên hồ sơ, hai gói và bản quay lui 0.5.0. Cần kiểm G7 và ký đúng nội dung nếu dựng lại.
+- D-049, D-050 · Nhánh `feat/chat-providers` thêm [chọn dịch vụ AI và lưu khóa theo tài khoản Windows](desktop/AI-PROVIDERS.md). Đạt 67 bài chat và 13 bài nhà cung cấp.
+
 ### Added
 
 - Đối chiếu mẫu FAD với đơn hàng Excel, giữ danh sách ứng viên khi mơ hồ và xuất JSON kèm nguồn từng dòng. Tính năng đang thử nghiệm trên dữ liệu giả.

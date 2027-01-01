@@ -8,18 +8,20 @@ import sqlite3
 import tempfile
 import unicodedata
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
 from .inputs import check_text
 from .protection import protect
+from .xdata import binding, pin, plain
 
 CATALOG = """
 CREATE TABLE IF NOT EXISTS scopes(name TEXT PRIMARY KEY COLLATE NOCASE, uid TEXT UNIQUE, folder TEXT, marker TEXT);
 CREATE TABLE IF NOT EXISTS access(uid TEXT, agent TEXT, role TEXT, PRIMARY KEY(uid,agent));
 CREATE TABLE IF NOT EXISTS copies(uid TEXT, marker TEXT, sha TEXT, PRIMARY KEY(uid,marker,sha));
+CREATE TABLE IF NOT EXISTS xdata_bindings(uid TEXT PRIMARY KEY, stamp TEXT NOT NULL);
 """
 SCHEMA = (
     """CREATE TABLE fact(
@@ -58,14 +60,15 @@ def digest(folder: str, source: str) -> str:
     if not folder or not re.fullmatch(r"DU-AN\.md|[\w .-]+ - Tra cứu [\w .-]+\.xlsx", name):
         raise ValueError("Nguồn file phải là DU-AN.md hoặc bảng tra cứu trong đúng dự án.")
     path = Path(folder) / name
-    if not path.is_file() or path.resolve() != path.absolute():
+    if not plain(path) or path.resolve() != path.absolute():
         return "missing"
-    with path.open("rb") as f:
+    with pin(path), path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 class Memory:
-    def __init__(self, root: Path, agent: str | None = None):
+    def __init__(self, root: Path, agent: str | None = None, *, restrict_xdata: bool = False):
+        self.restrict_xdata = restrict_xdata
         self.root = root
         self.agent = agent
         self.catalog = root / "catalog.sqlite"
@@ -84,6 +87,7 @@ class Memory:
         self.owner()
         if not _SCOPE.fullmatch(scope):
             raise ValueError("Phạm vi phải là global, office hoặc projects/<mã>.")
+        stamp = binding(scope, folder) if self.restrict_xdata else ""
         if folder and (
             not folder.is_dir()
             or folder.resolve() != folder.absolute()
@@ -94,15 +98,24 @@ class Memory:
         with closing(sqlite3.connect(self.catalog, timeout=5)) as db:
             db.executescript(CATALOG)
             db.execute("BEGIN IMMEDIATE")
-            old = db.execute("SELECT folder FROM scopes WHERE name=?", (scope,)).fetchone()
+            old = db.execute("SELECT folder,uid FROM scopes WHERE name=?", (scope,)).fetchone()
             location = str(folder.absolute()) if folder else ""
             if old:
+                if (
+                    stamp
+                    and not db.execute(
+                        "SELECT 1 FROM xdata_bindings WHERE uid=? AND stamp=?", (old[1], stamp)
+                    ).fetchone()
+                ):
+                    raise self._unavailable()
                 if location and old[0] != location:
                     raise ValueError("Phạm vi đã gắn với nơi khác.")
                 return
             uid = uuid4().hex
             marker = uuid4().hex
             db.execute("INSERT INTO scopes VALUES (?,?,?,?)", (scope, uid, location, marker))
+            if stamp:
+                db.execute("INSERT INTO xdata_bindings VALUES (?,?)", (uid, stamp))
             db.execute("ATTACH ? AS setup", (str(self.root / (uid + ".sqlite")),))
             db.execute("CREATE TABLE setup.vault(marker TEXT, payload BLOB)")
             with closing(sqlite3.connect(":memory:", timeout=5)) as plain:
@@ -128,7 +141,7 @@ class Memory:
             raise ValueError("Phạm vi phải là global, office hoặc projects/<mã>.")
         if not self.catalog.is_file():
             raise self._unavailable()
-        with closing(sqlite3.connect(self.catalog, timeout=5)) as db:
+        with closing(sqlite3.connect(self.catalog, timeout=5)) as db, ExitStack() as handles:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             row = db.execute("SELECT * FROM scopes WHERE name=?", (scope,)).fetchone()
@@ -140,6 +153,26 @@ class Memory:
                 ).fetchone()
                 if not auth or auth[0] not in ({"propose"} if write else {"read", "propose"}):
                     raise self._unavailable()
+
+            def verify_binding() -> None:
+                if not self.restrict_xdata or (scope == "global" and not row["folder"]):
+                    return
+                try:
+                    stamp = binding(scope, Path(row["folder"]) if row["folder"] else None)
+                    if not db.execute(
+                        "SELECT 1 FROM xdata_bindings WHERE uid=? AND stamp=?", (row["uid"], stamp)
+                    ).fetchone():
+                        raise self._unavailable()
+                except (ValueError, sqlite3.OperationalError):
+                    raise self._unavailable() from None
+
+            verify_binding()
+            if self.restrict_xdata and row["folder"]:
+                try:
+                    handles.enter_context(pin(Path(row["folder"]), directory=True))
+                except ValueError:
+                    raise self._unavailable() from None
+                verify_binding()
             file = self.root / (row["uid"] + ".sqlite")
             if not file.is_file() or file.is_symlink():
                 raise ValueError("Thiếu kho nhớ.")
@@ -147,6 +180,7 @@ class Memory:
             if db.execute("SELECT marker FROM v.vault").fetchone()[0] != row["marker"]:
                 raise ValueError("Phiên bản kho không khớp. Cần rà bản phục hồi.")
             yield db, row
+            verify_binding()
             if write and db.total_changes:
                 marker = uuid4().hex
                 db.execute("UPDATE v.vault SET marker=?", (marker,))

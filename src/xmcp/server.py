@@ -500,6 +500,8 @@ def build_app(
     from .cad_server import build_cad_server
 
     host, port = validate_listen(host, port)
+    # Both xe serve and xmcp serve use this factory.
+    store.restrict_xdata = True
     address = f"[{host}]" if ":" in host else host
     authority = f"{address}:{port}" if is_lan(host) else None
     security = TransportSecuritySettings(

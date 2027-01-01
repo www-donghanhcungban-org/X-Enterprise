@@ -204,6 +204,7 @@ class Store:
     """Một kết nối SQLite tới file của hub. Dùng `Store.open(path)`."""
 
     def __init__(self, conn: sqlite3.Connection) -> None:
+        self.restrict_xdata = False
         self.conn = conn
 
     @classmethod
@@ -237,7 +238,11 @@ class Store:
         if not path:
             raise ValueError("Bộ nhớ dài hạn cần hub lưu trên đĩa.")
         db = Path(path)
-        return Memory(db.parent / ("memory" if db.name == "hub.db" else db.name + ".memory"), agent)
+        return Memory(
+            db.parent / ("memory" if db.name == "hub.db" else db.name + ".memory"),
+            agent,
+            restrict_xdata=self.restrict_xdata,
+        )
 
     def check_version(self) -> None:
         """Gọi sau `StoreLock.share()`: lúc hạ khoá có một khe để hub mới hơn kịp nâng kho."""
