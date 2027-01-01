@@ -36,16 +36,20 @@ MOST_ROWS = 1_048_576
 MOST_ITEMS = 1_000_000
 
 
+class Unreadable(ValueError):
+    """Words written here. Text from a library may carry the real path, so it is never printed."""
+
+
 def xml_part(archive, name):
     try:
         info = archive.getinfo(name)
     except KeyError as exc:
-        raise ValueError("Tài liệu thiếu phần XML.") from exc
+        raise Unreadable("Tài liệu thiếu phần XML.") from exc
     if info.file_size > 10_000_000:
-        raise ValueError(f"Phần XML quá lớn: {name}")
+        raise Unreadable(f"Phần XML quá lớn: {name}")
     data = archive.read(info)
     if b"\x00" in data or b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
-        raise ValueError(f"Không hỗ trợ khai báo DTD/entity: {name}")
+        raise Unreadable(f"Không hỗ trợ khai báo DTD/entity: {name}")
     return ElementTree.fromstring(data)  # noqa: S314 - DTD/entity bị từ chối ở trên
 
 
@@ -67,11 +71,11 @@ def slides(archive):
             if rel.get("TargetMode", "Internal") != "Internal" or not re.fullmatch(
                 r"ppt/slides/slide\d+\.xml", target
             ):
-                raise ValueError("Liên kết slide không hợp lệ.")
+                raise Unreadable("Liên kết slide không hợp lệ.")
             targets[rel.attrib["Id"]] = target
         return [targets[next(v for k, v in item.items() if k.endswith("}id"))] for item in order]
     except (KeyError, StopIteration) as exc:
-        raise ValueError("Thiếu liên kết slide.") from exc
+        raise Unreadable("Thiếu liên kết slide.") from exc
 
 
 def walk(node, closed=None):
@@ -113,7 +117,7 @@ def extract(path, limit):
                 rows.append({"page": index + 1, "text": reader.pages[index].extract_text() or ""})
             more = len(reader.pages) > limit
         except PyPdfError as exc:
-            raise ValueError("Không đọc được nội dung PDF.") from exc
+            raise Unreadable("Không đọc được nội dung PDF.") from exc
     elif suffix in {".xlsx", ".xlsm"}:
         from openpyxl import load_workbook
 
@@ -121,8 +125,14 @@ def extract(path, limit):
             for part in archive.infolist():
                 streamed = part.filename.startswith("xl/worksheets/") or not part.filename.endswith(".xml")
                 if part.file_size > MOST_PART and not streamed:
-                    raise ValueError(f"Phần XML quá lớn: {part.filename}")
-        book = load_workbook(path, read_only=True, data_only=False, keep_links=False)
+                    raise Unreadable(f"Phần XML quá lớn: {part.filename}")
+        # openpyxl để tệp mở khi sổ hỏng, nên tự giữ và tự đóng.
+        raw = path.open("rb")
+        try:
+            book = load_workbook(raw, read_only=True, data_only=False, keep_links=False)
+        except BaseException:
+            raw.close()
+            raise
         more = False
         seen = 0
         try:
@@ -148,6 +158,7 @@ def extract(path, limit):
                     break
         finally:
             book.close()
+            raw.close()
     elif suffix in {".docx", ".pptx"}:
         with zipfile.ZipFile(path) as archive:
             names = ["word/document.xml"] if suffix == ".docx" else slides(archive)
@@ -170,7 +181,7 @@ def extract(path, limit):
         more = len(rows) > limit or len(names) > limit
         rows = rows[:limit]
     else:
-        raise ValueError("Chỉ hỗ trợ PDF, DOCX, XLSX, XLSM và PPTX")
+        raise Unreadable("Chỉ hỗ trợ PDF, DOCX, XLSX, XLSM và PPTX")
     return rows, more
 
 
@@ -227,7 +238,7 @@ def main():
             rows, more = extract(path, args.limit)
             with path.open("rb") as stream:
                 if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                    raise ValueError("Nguồn thay đổi khi trích xuất")
+                    raise Unreadable("Nguồn thay đổi khi trích xuất.")
             found = json.dumps(
                 {"file": name, "sha256": digest, "truncated": more, "items": rows},
                 ensure_ascii=False,
@@ -235,31 +246,27 @@ def main():
             )
             check()
         print(found)
+        return 0
     except Refused:
-        print(
-            "Không thể trích xuất: tệp không có trong X-Data hoặc chưa được cấp quyền đọc.", file=sys.stderr
-        )
-        return 1
-    except OSError:  # Câu của Windows có kèm đường dẫn thật.
-        print("Không thể trích xuất: không đọc được tệp.", file=sys.stderr)
-        return 1
-    except (ValueError, ImportError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
-        print(f"Không thể trích xuất: {exc}", file=sys.stderr)
-        return 1
-    except KeyError as exc:
-        print(f"Không thể trích xuất: tệp Office thiếu phần bắt buộc. {exc}", file=sys.stderr)
-        return 1
-    except zlib.error as exc:
-        print(f"Không thể trích xuất: dữ liệu nén bị hỏng. {exc}", file=sys.stderr)
-        return 1
-    except RuntimeError as exc:
-        # zipfile báo tệp có mật khẩu và kiểu nén lạ bằng RuntimeError.
-        print(
-            f"Không thể trích xuất: tệp có mật khẩu hoặc kiểu nén chưa hỗ trợ. {exc}",
-            file=sys.stderr,
-        )
-        return 1
-    return 0
+        why = "tệp không có trong X-Data hoặc chưa được cấp quyền đọc."
+    except Unreadable as exc:
+        why = str(exc)
+    except ImportError as exc:
+        why = f"thiếu thư viện {exc.name}."
+    except OSError:
+        why = "không đọc được tệp."
+    except KeyError:
+        why = "tệp Office thiếu phần bắt buộc."
+    except zlib.error:
+        why = "dữ liệu nén bị hỏng."
+    except RecursionError:
+        why = "không đọc được nội dung tệp."
+    except RuntimeError:  # zipfile báo tệp có mật khẩu và kiểu nén lạ bằng RuntimeError.
+        why = "tệp có mật khẩu hoặc kiểu nén chưa hỗ trợ."
+    except Exception:  # Thư viện ném đủ loại lỗi với tệp hỏng; traceback cũng có đường dẫn thật.
+        why = "không đọc được nội dung tệp."
+    print(f"Không thể trích xuất: {why}", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

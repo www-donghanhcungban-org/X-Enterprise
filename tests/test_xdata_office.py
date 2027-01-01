@@ -4,11 +4,13 @@ import importlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 import zipfile
+import zlib
 from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -19,7 +21,7 @@ from uuid import uuid4
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, NameObject, TextStringObject
 
-from xmcp import xdata
+from xmcp import repo_reader, xdata
 from xmcp.memory import Memory
 from xmcp.project_search import search
 from xmcp.repo_reader import snapshot
@@ -280,6 +282,48 @@ class OfficeTest(VaultTest):
         with patch.object(office, "extract", side_effect=PermissionError(13, "denied", str(path))):
             self.refused(path)
 
+    def test_library_errors_do_not_name_the_vault(self) -> None:
+        plain = self.book("Projects/A/gốc.xlsx")
+        path = self.project / "hỏng.xlsx"  # Ghi lại được mỗi vòng thì lượt trước đã đóng tệp.
+        for part, old, new in (
+            ("xl/styles.xml", 'patternType="gray125"', 'patternType="la"'),
+            ("xl/styles.xml", 'numFmtId="0"', 'numFmtId="abc"'),
+            ("xl/workbook.xml", 'visibility="visible"', 'visibility="bad"'),
+        ):
+            with zipfile.ZipFile(plain) as source, zipfile.ZipFile(path, "w") as made:
+                for name in source.namelist():
+                    data = source.read(name).decode()
+                    if name == part:
+                        self.assertIn(old, data)
+                        data = data.replace(old, new)
+                    made.writestr(name, data)
+            with self.subTest(new=new):
+                self.assertIn("nội dung", self.refused(path))
+
+    def test_any_reader_failure_gets_fixed_words(self) -> None:
+        for suffix in ("pdf", "docx", "pptx", "xlsx"):
+            path = self.project / f"hỏng.{suffix}"
+            path.write_bytes(b"%PDF-1.4 hong")
+            self.refused(path)
+        named = f"lỗi ở {path}"
+        for problem in (
+            ValueError(named),
+            TypeError(named),
+            KeyError(named),
+            AttributeError(named),
+            RuntimeError(named),
+            RecursionError(named),
+            zipfile.BadZipFile(named),
+            zlib.error(named),
+            SyntaxError(named),
+            ImportError(named, name="openpyxl", path=str(path)),
+        ):
+            with (
+                self.subTest(problem=type(problem).__name__),
+                patch.object(office, "extract", side_effect=problem),
+            ):
+                self.refused(path)
+
     def test_readers_share_one_file(self) -> None:
         self.book("Projects/A/bảng.xlsx")
         ready = threading.Barrier(2, timeout=20)
@@ -523,3 +567,53 @@ class RepositoryTest(VaultTest):
         self.assertFalse(snapshot(outside).progress.exists)
         with patch.object(xdata, "location_file", side_effect=ValueError):
             self.assertFalse(snapshot(outside).progress.exists)
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True, timeout=30)
+
+    def test_repository_whose_work_tree_is_the_vault(self) -> None:
+        self.repo = self.base / "repo"
+        (self.repo / "con").mkdir(parents=True)
+        self.git("init", "-q")
+        self.assertTrue(snapshot(self.repo).git.is_repo)
+        for target in (self.project, self.base):
+            self.git("config", "core.worktree", target.as_posix())
+            for folder in (self.repo, self.repo / "con"):
+                with self.subTest(target=target.name, folder=folder.name), self.assertRaises(RepoError):
+                    snapshot(folder)
+        self.git("config", "core.worktree", self.repo.as_posix())
+        self.assertTrue(snapshot(self.repo).git.is_repo)
+        unsure = repo_reader.GitState(True, dirty=("kín.dwg",))
+        with (
+            patch.object(repo_reader, "_git", return_value=None),
+            patch.object(repo_reader, "read_git", return_value=unsure),
+            self.assertRaises(RepoError),
+        ):
+            snapshot(self.repo)
+
+    def test_work_tree_inside_wsl_is_compared_as_a_windows_path(self) -> None:
+        root = Path(r"\\wsl.localhost\Ubuntu\home\u\x")
+        for top, seen in (
+            ("/mnt/c/Kho\n", "C:\\Kho"),
+            ("/home/u/x\n", str(root)),
+        ):
+            with (
+                patch.object(repo_reader, "_git", return_value=top),
+                patch.object(repo_reader, "overlaps", side_effect=lambda path, seen=seen: str(path) == seen),
+                self.subTest(top=top),
+                self.assertRaises(RepoError),
+            ):
+                repo_reader.refuse_vault(root)
+        with patch.object(repo_reader, "_git", return_value="C:/lạ\n"), self.assertRaises(RepoError):
+            repo_reader.refuse_vault(root)  # Không đổi được đường dẫn thì không đoán.
+
+    def test_progress_file_linked_to_the_vault_is_not_read(self) -> None:
+        repo = self.base / "repo"
+        repo.mkdir()
+        progress = repo / "PROGRESS.md"
+        progress.write_text("## Đang làm\nviệc", encoding="utf-8")
+        self.assertTrue(snapshot(repo).progress.exists)
+        progress.unlink()
+        self.notes.write_text("## Đang làm\nLEAK-99", encoding="utf-8")
+        progress.hardlink_to(self.notes)
+        self.assertEqual(snapshot(repo).progress, repo_reader.ProgressInfo(exists=False))
