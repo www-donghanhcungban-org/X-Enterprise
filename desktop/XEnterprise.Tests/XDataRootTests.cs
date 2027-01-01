@@ -1,9 +1,158 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using XEnterprise.Services;
+using XEnterprise.Views;
 
 namespace XEnterprise.Tests;
 
+[Collection("ui")]
 public sealed class XDataRootTests
 {
+    [Fact]
+    public void Lost_write_permission_keeps_the_destination_empty()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string temp = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var store = new XDataRoot(Path.Combine(temp, "profile"));
+            var parent = Directory.CreateDirectory(Path.Combine(temp, "deny"));
+            var selected = store.Preview(parent.FullName);
+            using var user = WindowsIdentity.GetCurrent();
+            var acl = parent.GetAccessControl();
+            acl.AddAccessRule(new FileSystemAccessRule(user.User!, FileSystemRights.CreateDirectories, AccessControlType.Deny));
+            parent.SetAccessControl(acl);
+            Assert.Throws<IOException>(() => store.Confirm(selected));
+            Assert.False(store.Configured);
+            Assert.Empty(parent.GetFileSystemInfos());
+        }
+        finally { Directory.Delete(temp, true); }
+    }
+
+    [Fact]
+    public Task Cancelling_the_preview_does_not_create_a_vault() => Host.Run(host =>
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string temp = Directory.CreateTempSubdirectory().FullName;
+        var store = new XDataRoot(Path.Combine(temp, "profile"));
+        var window = new XDataWindow(store);
+        try
+        {
+            window.Show(host.Window);
+            Host.Settle();
+            window.Preview(temp);
+            Host.Settle();
+            var cancel = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Hủy");
+            cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Host.Settle();
+            Assert.Empty(Directory.EnumerateFileSystemEntries(temp));
+            Assert.Contains(window.GetVisualDescendants().OfType<Button>(), b => b.Content as string == "Chọn thư mục…");
+        }
+        finally { window.Close(); Directory.Delete(temp, true); }
+    });
+
+    [Fact]
+    public void A_second_setup_cannot_override_the_first_or_leak_a_second_vault()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string temp = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string profile = Path.Combine(temp, "profile");
+            var first = new XDataRoot(profile);
+            var other = new XDataRoot(profile);
+            var one = first.Preview(Directory.CreateDirectory(Path.Combine(temp, "Kho dữ liệu")).FullName);
+            var two = other.Preview(Directory.CreateDirectory(Path.Combine(temp, "Other")).FullName);
+            Directory.CreateDirectory(profile);
+            using (File.Open(Path.Combine(profile, "xdata-location.json.lock"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                Assert.Throws<IOException>(() => first.Confirm(one));
+            Assert.False(Path.Exists(one.Path));
+            var actual = first.Confirm(one);
+            Assert.Throws<IOException>(() => other.Confirm(two));
+            Assert.False(Path.Exists(two.Path));
+            Assert.Equal(actual, other.Load());
+            Assert.Equal(8, Directory.GetDirectories(actual.Path).Length);
+        }
+        finally { Directory.Delete(temp, true); }
+    }
+
+    [Fact]
+    public void Parent_swapped_before_confirmation_is_rejected()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string temp = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var store = new XDataRoot(Path.Combine(temp, "profile"));
+            string parent = Directory.CreateDirectory(Path.Combine(temp, "one")).FullName;
+            var pick = store.Preview(parent);
+            Directory.Move(parent, parent + "-old");
+            Directory.CreateDirectory(parent);
+            Assert.Throws<IOException>(() => store.Confirm(pick));
+            Assert.False(store.Configured);
+            Assert.False(Directory.Exists(pick.Path));
+        }
+        finally { Directory.Delete(temp, true); }
+    }
+
+    [Fact]
+    public void Reconnect_requires_the_original_directory_and_invalidates_old_requests()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string temp = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var store = new XDataRoot(Path.Combine(temp, "profile"));
+            string parent = Directory.CreateDirectory(Path.Combine(temp, "one")).FullName;
+            var old = store.Confirm(store.Preview(parent));
+            Assert.Equal(old, store.Confirm(store.Preview(old.Path, old)));
+            Directory.Move(parent, parent + "-moved");
+            Assert.Throws<IOException>(() => store.List(old, []));
+            Directory.CreateDirectory(old.Path);
+            Assert.Throws<IOException>(() => store.Preview(old.Path, old));
+            var next = store.Preview(parent + "-moved", old);
+            Assert.Equal(old, store.Load());
+            var connected = store.Confirm(next);
+            Assert.Equal(old.Id, connected.Id);
+            Assert.Equal(old.Generation + 1, connected.Generation);
+            Assert.Equal(connected, store.Load());
+            Assert.NotEmpty(store.List(connected, []));
+            Assert.Throws<IOException>(() => store.List(old, []));
+            Assert.Throws<IOException>(() => store.Confirm(next));
+        }
+        finally { Directory.Delete(temp, true); }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(",\"Generation\":0")]
+    [InlineData(",\"Generation\":1,\"Schema\":2")]
+    [InlineData(",\"Generation\":1,\"Generation\":2")]
+    public void Corrupt_configuration_is_never_replaced(string extra)
+    {
+        string temp = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var store = new XDataRoot(temp);
+            string path = Path.Combine(temp, "xdata-location.json");
+            string target = XDataRoot.Target(temp);
+            var valid = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Path = target, Identity = "AB123456-0000000000000001", Id = Guid.NewGuid()
+            });
+            string broken = valid[..^1] + extra + "}";
+            File.WriteAllText(path, broken);
+            Assert.Throws<IOException>(() => store.Load());
+            Assert.Throws<IOException>(() => store.Create(target));
+            Assert.False(Path.Exists(target));
+            Assert.Equal(broken, File.ReadAllText(path));
+        }
+        finally { Directory.Delete(temp, true); }
+    }
+
     [Fact]
     public void Selection_is_idempotent_and_only_creates_on_confirmation()
     {

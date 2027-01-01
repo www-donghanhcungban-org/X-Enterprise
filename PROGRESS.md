@@ -2,6 +2,8 @@
 
 ## Đang làm
 
+- 01/01/2027 · D-072 · [X-Data](docs/autopilot/PLAN-x-data.md). Bản thử cá nhân xác nhận vị trí và kết nối lại đúng kho. Hub do CLI khởi chạy kiểm thư mục và thế hệ của phạm vi dự án, Office. Kho cũ chưa gắn định danh sẽ bị khóa. Chưa chuyển dữ liệu, chưa phát hành. Chỉ thử trên hồ sơ giả.
+
 - 31/12/2026 · T-128 · [D-071](docs/adr/0010-x-mep-revit-bridge.md) · Revit 2024.3 qua bridge riêng đã thử ống tròn và chữ nhật. Khi nâng rồi hạ tuyến, 5 giá tự đổi chiều dài ty 1.200 → 1.000 → 1.100 mm, giữ ID và Undo cả sàn thử. [Bằng chứng](docs/bang-chung/x-mep/README.md). Còn kiểm kết cấu liên kết, phát hành nhiều sheet và chuyển phiên bản.
 
 - 31/12/2026 · T-128 · [#211](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/211) đã xuất và mở lại M000 DWG, thử Kéo tuyến, 5 đai và Undo trên L2 qua giao diện. [D-070](docs/adr/0010-x-mep-revit-bridge.md) thêm đường đọc riêng X-MEP Revit. Còn kiểm bridge trên RVT, lệnh ghi có duyệt, đặt lặp và chuyển phiên bản.
@@ -21,17 +23,12 @@
 - Ngày 29/12/2026 đã phát hành [v0.6.0](https://github.com/www-donghanhcungban-org/X-Enterprise/releases/tag/v0.6.0) tại 8834b48. [G7 và phát hành](https://github.com/www-donghanhcungban-org/X-Enterprise/actions/runs/52463238069) đạt. Đã đối chiếu SHA-256 của EXE và ZIP.
 - T-104 đến T-113 đã qua kiểm thử. [Ba lượt thử Windows](docs/bang-chung/upgrade-next/trials.json) và [đối chiếu M1–M4](docs/bang-chung/mep-demo/README.md) đạt. Còn kiểm G7 và ký GO cho 0.7.0.
 
-- Lần chạy desktop đầu của T-106 phát hiện lỗi đổi tên thư mục khi đang tìm sâu. Trên `fix/files-rename-search`, bài `Late_search_results_cannot_restore_the_old_folder_name` giữ kết quả cũ đến khi tên đã đổi trên đĩa. Bài này thất bại trước sửa, đạt sau sửa. Chạy riêng `Found_files_follow_the_new_name_of_their_folder` từ 5/10 lên 10/10 lượt đạt.
-
 - D-057 · [Đối chiếu sau PR #174 trên main](docs/ops/AUDIT-REPORT-2026-12-28.md) tại `f9e75f6` xác nhận T-114 đến T-118. Đã kiểm hai cửa sổ, hai tiến trình xuất, thư mục bị từ chối ghi và Idle trong AutoCAD 2026 trên bản sao DWG. Còn kiểm G7 trước khi phát hành.
 - D-056 · [Lộ trình đến 2.0](docs/plans/2026-12-28-x-enterprise.md) và [T-104 đến T-113](docs/autopilot/PLAN.md) từ [PR #169](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/169). Kiểm đường nâng cấp, trình diễn đối soát mẫu CAD và Excel trước khi mở rộng.
-- [GO 0.6.0](docs/ops/GO-NO-GO-v0.6.0.md) đã ký cho nội dung cũ. Vòng công bố đang bị chặn ở bước tạo tag. Tạm dừng phân phối vì phát hiện mới. Giữ nguyên hồ sơ, hai gói và bản quay lui 0.5.0. Cần kiểm G7 và ký đúng nội dung nếu dựng lại.
-
 ### Các mốc trước
 
 - D-051, D-052 · [Rà soát 28/12](docs/ops/AUDIT-REPORT-2026-12-28.md) có bản sửa cục bộ cho X-Typing, API và các mô-đun. CI chỉ đọc, xuất bản vá khi lõi thay đổi. Desktop Windows đạt 1.072 bài gồm DPAPI, bỏ qua 22 bài. Còn kiểm tra thủ công các cửa sổ và lịch đồng bộ.
 - Windows · 27/12/2026 đã thử trên bản đóng gói. Khi bị từ chối IPC, X-Explorer [hiện cảnh báo](docs/bang-chung/windows-ipc-2026-12-27.png) rồi thoát. Khi IPC hoạt động, mở lần hai dùng lại cửa sổ cũ. Bộ desktop đạt 1.049 bài, 22 bài bỏ qua, không lỗi. Chạy riêng RealWindowTests đạt thêm 1 bài. Xem [số đo và điều kiện thử](TRAPS.md).
-- D-049, D-050 · Nhánh `feat/chat-providers` thêm [chọn dịch vụ AI và lưu khóa theo tài khoản Windows](desktop/AI-PROVIDERS.md). Đạt 67 bài chat và 13 bài nhà cung cấp.
 - D-024…D-027 · [Desktop Avalonia](desktop/README.md) đã tích hợp [X-Launch](desktop/README.md#trang-x-launch). Bản riêng đã gỡ. Repo ngoài chỉ quản lý đường dẫn và cách chạy theo Double Folder. Lõi X-Typing ghim PR #18 (`a454faf`). TypingTests đạt 38/38. Ngày 27/12/2026, bản Windows `.build/xtyping-pr18/X-Explorer.exe` ở chế độ Tích hợp nhận đúng “Tôi gõ tiếng việt webchat webhook” qua WM_CHAR trong ô chat thử.
 - D-015 · X-Launch tra đường dẫn, xung đột và bảng trước khi gọi GPU. LoRA chỉ qua `/lora`. Xem [bài đo](launcher/README.md#kiểm-tra-quy-trình) và [lịch sử hub/CAD](docs/research/2026-12-20-lich-su-hub.md).
 - D-008 · [Hub đa năng](docs/plans/2026-12-20-hub-da-nang.md) theo [ADR-0003](docs/adr/0003-hub-da-nang.md). Office có CLI. VPS, website và webapp chưa nối máy chủ.

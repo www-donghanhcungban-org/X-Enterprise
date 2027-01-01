@@ -1,22 +1,32 @@
 using Microsoft.Win32.SafeHandles;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace XEnterprise.Services;
 
 // Local, single-owner preview. A path alone never identifies an existing vault.
 internal sealed class XDataRoot(string profile)
 {
-    internal sealed record Location(string Path, string Identity, Guid Id, int Generation = 1);
+    internal sealed record Location(string Path, string Identity, Guid Id,
+        [property: JsonRequired] int Generation = 1, int Schema = 1);
+    internal sealed record Selection(string Path, string ParentId, string? ExistingId, Location? Previous, long FreeBytes);
+    static readonly JsonSerializerOptions ReadOptions = new() { AllowDuplicateProperties = false };
     internal sealed record Entry(string Name, bool Folder);
     static readonly string[] Areas = ["Projects", "Office", "Library", "Exports"];
     readonly string config = Path.Combine(profile, "xdata-location.json");
-    internal bool Configured => Path.Exists(config);
+    internal bool Configured => Exists(config);
+    static bool Exists(string path)
+    {
+        try { _ = File.GetAttributes(path); return true; }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
     static IOException Blocked() => new("Không xác minh được vị trí X-Data. Hãy kiểm tra ổ đĩa và quyền truy cập.");
 
     internal static string Target(string selected)
     {
-        if (!Path.IsPathFullyQualified(selected)) throw Blocked();
+        if (string.IsNullOrEmpty(selected) || !Path.IsPathFullyQualified(selected)) throw Blocked();
         var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(selected));
         return Path.GetFileName(path).Equals("X-Data", StringComparison.OrdinalIgnoreCase)
             ? path : Path.Combine(path, "X-Data");
@@ -97,39 +107,94 @@ internal sealed class XDataRoot(string profile)
 
     internal Location Load()
     {
-        var location = JsonSerializer.Deserialize<Location>(File.ReadAllText(config));
-        if (location is null || string.IsNullOrEmpty(location.Path) || location.Id == Guid.Empty
-            || location.Generation != 1 || Target(location.Path) != location.Path) throw Blocked();
-        return location;
+        try
+        {
+            var item = new FileInfo(config);
+            if (item.Attributes.HasFlag(FileAttributes.ReparsePoint) || item.Length is <= 0 or > 65536) throw Blocked();
+            var location = JsonSerializer.Deserialize<Location>(File.ReadAllBytes(config), ReadOptions);
+            if (location is null || string.IsNullOrEmpty(location.Path) || location.Id == Guid.Empty
+                || location.Generation < 1 || location.Schema != 1 || Target(location.Path) != location.Path
+                || string.IsNullOrEmpty(location.Identity)
+                || !System.Text.RegularExpressions.Regex.IsMatch(location.Identity, @"\A[A-F0-9]{8}-[A-F0-9]{16}\z"))
+                throw Blocked();
+            return location;
+        }
+        catch (Exception e) when (e is JsonException or ArgumentException or NotSupportedException) { throw Blocked(); }
+    }
+
+    internal Selection Preview(string selected, Location? expected = null)
+    {
+        using var chain = new Chain();
+        return Inspect(chain, Target(selected), expected);
+    }
+
+    Selection Inspect(Chain chain, string target, Location? expected)
+    {
+        if (Target(target) != target || (expected is null ? Configured : Load() != expected)) throw Blocked();
+        var parentId = chain.Enter(Path.GetDirectoryName(target) ?? throw Blocked());
+        for (var parent = Directory.GetParent(target); parent != null; parent = parent.Parent)
+            if (parent.Name.Equals("X-Data", StringComparison.OrdinalIgnoreCase)
+                || Exists(Path.Combine(parent.FullName, ".git"))
+                || parent.FullName.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase))
+                throw Blocked();
+        string? existing = Exists(target) ? chain.Descend(Path.GetFileName(target)) : null;
+        if (expected is not null && existing != expected.Identity) throw Blocked();
+        if (existing is not null && Directory.EnumerateFileSystemEntries(target).Any() && expected is null)
+            throw new IOException("Cần một thư mục X-Data trống.");
+        return new(target, parentId, existing, expected, new DriveInfo(target[..3]).AvailableFreeSpace);
     }
 
     internal Location Create(string target)
     {
-        if (Target(target) != target) throw Blocked();
+        if (Target(target) != target || Configured) throw Blocked();
+        return Confirm(Preview(target));
+    }
+
+    internal Location Confirm(Selection selection)
+    {
         Directory.CreateDirectory(profile);
         using var writer = File.Open(config + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        if (Configured) throw Blocked();
         using var chain = new Chain();
-        chain.Enter(Path.GetDirectoryName(target) ?? throw Blocked());
-        for (var parent = Directory.GetParent(target); parent != null; parent = parent.Parent)
-            if (parent.Name.Equals("X-Data", StringComparison.OrdinalIgnoreCase)
-                || Path.Exists(Path.Combine(parent.FullName, ".git"))
-                || parent.FullName.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase))
-                throw Blocked();
-        if (!Path.Exists(target)) Directory.CreateDirectory(target);
-        var location = new Location(target, chain.Descend(Path.GetFileName(target)), Guid.NewGuid());
-        if (Directory.EnumerateFileSystemEntries(target).Any()) throw new IOException("Cần một thư mục X-Data trống.");
-        foreach (var name in Areas.Concat(["Models", "Knowledge", "Temp", "Backups"]))
-            Directory.CreateDirectory(Path.Combine(target, name));
-        string temp = config + "." + location.Id;
+        string target = selection.Path;
+        var current = Inspect(chain, target, selection.Previous);
+        if (current.ParentId != selection.ParentId || current.ExistingId != selection.ExistingId) throw Blocked();
+        Location location;
+        if (selection.Previous is { } old)
+        {
+            if (target == old.Path) return old;
+            if (old.Generation == int.MaxValue) throw Blocked();
+            location = old with { Path = target, Generation = old.Generation + 1 };
+        }
+        else
+        {
+            if (current.FreeBytes == 0) throw Blocked();
+            string? identity = current.ExistingId;
+            if (identity is null)
+            {
+                if (!CreateDirectoryW(target, 0)) throw Blocked();
+                identity = chain.Descend(Path.GetFileName(target));
+            }
+            location = new Location(target, identity, Guid.NewGuid());
+            foreach (var name in Areas.Concat(["Models", "Knowledge", "Temp", "Backups"]))
+                if (!CreateDirectoryW(Path.Combine(target, name), 0)) throw Blocked();
+        }
+        string temp = config + "." + Guid.NewGuid().ToString("N");
         using (var output = File.Open(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
             JsonSerializer.Serialize(output, location);
             output.Flush(true);
         }
-        File.Move(temp, config);
+        if (selection.Previous is { } previous)
+        {
+            if (Load() != previous) throw Blocked();
+            File.Replace(temp, config, null);
+        }
+        else File.Move(temp, config);
         return location;
     }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateDirectoryW(string path, nint security);
 
     internal Entry[] List(Location expected, IReadOnlyList<string> parts)
     {

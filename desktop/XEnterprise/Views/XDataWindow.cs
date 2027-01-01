@@ -9,8 +9,7 @@ namespace XEnterprise.Views;
 internal sealed class XDataWindow : Window
 {
     // The desktop test profile can be redirected. The vault binding must stay per Windows user.
-    readonly XDataRoot store = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X-Enterprise", "XData"));
+    readonly XDataRoot store;
     readonly List<string> parts = [];
     readonly TextBlock heading = new() { FontSize = 22, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     readonly TextBlock status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
@@ -18,8 +17,12 @@ internal sealed class XDataWindow : Window
     readonly StackPanel actions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     XDataRoot.Location? location;
 
-    internal XDataWindow()
+    internal XDataWindow() : this(new XDataRoot(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X-Enterprise", "XData"))) { }
+
+    internal XDataWindow(XDataRoot store)
     {
+        this.store = store;
         Title = "X-Data · X-Enterprise";
         Width = 740;
         Height = 540;
@@ -48,34 +51,49 @@ internal sealed class XDataWindow : Window
             heading.Text = "X-Data cần hồ sơ Windows cục bộ";
             return;
         }
-        if (store.Configured) { Run(() => { location = store.Load(); parts.Clear(); Browse(); }); return; }
-        heading.Text = "Chọn nơi lưu X-Data";
-        status.Text = "Chọn thư mục trên ổ NTFS cục bộ. Bản thử cá nhân chỉ duyệt danh sách, chưa mở hoặc sửa tệp.";
-        actions.Children.Clear();
-        actions.Children.Add(ActionButton("Chọn thư mục…", Pick));
+        location = null;
+        Run(() =>
+        {
+            if (store.Configured) { location = store.Load(); parts.Clear(); Browse(); return; }
+            heading.Text = "Chọn nơi lưu X-Data";
+            status.Text = "Chọn thư mục trên ổ NTFS cục bộ. Bản thử cá nhân chỉ duyệt danh sách, chưa mở hoặc sửa tệp.";
+            actions.Children.Clear();
+            actions.Children.Add(ActionButton("Chọn thư mục…", Pick));
+        });
     }
 
     async void Pick()
     {
         try
         {
-            var result = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Chọn nơi lưu X-Data", AllowMultiple = false });
-            if (result.Count != 1 || result[0].TryGetLocalPath() is not { } path) return;
-            Run(() =>
+            if (store.Configured != (location != null) || (location != null && store.Load() != location)) { Start(); return; }
+            var result = await StorageProvider.OpenFolderPickerAsync(new()
             {
-                var target = XDataRoot.Target(path);
-                if (target.Length < 3 || !char.IsAsciiLetter(target[0]) || target[1..3] != @":\")
-                    throw new IOException();
-                var drive = new DriveInfo(target[..3]);
-                if (drive.DriveType != DriveType.Fixed || drive.DriveFormat != "NTFS") throw new IOException();
-                status.Text = $"Sẽ tạo kho trống tại {target} · Còn {FileText.Bytes(drive.AvailableFreeSpace)}";
-                actions.Children.Clear();
-                actions.Children.Add(ActionButton("Xác nhận", () => Run(() => { location = store.Create(target); Browse(); })));
-                actions.Children.Add(ActionButton("Hủy", Start));
+                Title = location == null ? "Chọn nơi lưu X-Data" : "Kết nối lại kho X-Data đã chọn",
+                AllowMultiple = false
             });
+            if (result.Count != 1 || result[0].TryGetLocalPath() is not { } path || !IsVisible) return;
+            Preview(path);
         }
+        catch (OperationCanceledException) { Start(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { Error(); }
     }
+
+    internal void Preview(string path) => Run(() =>
+    {
+        var selected = store.Preview(path, location);
+        heading.Text = location == null ? "Xác nhận nơi lưu" : "Kết nối lại đúng kho";
+        var summary = location == null ? "Tạo 8 thư mục trống. Cần quyền tạo thư mục." : "Giữ nguyên tệp và quyền của kho cũ.";
+        status.Text = $"{selected.Path}\n{summary} Còn {FileText.Bytes(selected.FreeBytes)}.";
+        actions.Children.Clear();
+        actions.Children.Add(ActionButton("Xác nhận", () => Run(() =>
+        {
+            location = store.Confirm(selected);
+            parts.Clear();
+            Browse();
+        })));
+        actions.Children.Add(ActionButton("Hủy", Start));
+    });
 
     void Run(Action run)
     {
@@ -91,6 +109,11 @@ internal sealed class XDataWindow : Window
         heading.Text = "Không thể truy cập X-Data";
         status.Text = "Kiểm tra đúng ổ, quyền truy cập và vị trí đã chọn. Kho mới cần thư mục trống.";
         actions.Children.Add(ActionButton("Thử lại", Start));
+        if (location != null)
+        {
+            status.Text = "Kết nối ổ đĩa cũ hoặc chọn lại đúng kho đã đăng ký. Không thể dùng kho khác.";
+            actions.Children.Add(ActionButton("Kết nối lại", Pick));
+        }
     }
 
     void Browse()
