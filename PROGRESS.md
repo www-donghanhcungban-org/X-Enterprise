@@ -2,7 +2,7 @@
 
 ## Đang làm
 
-- 01/01/2027 · `/complete` trên Windows. PR #233 (đã thêm lock và giấy phép, CI xanh) và #235 (đã thêm giấy phép) chờ merge; #236 xanh, #234 trùng #233 nhưng lên bản lớn. Lát `T-142` chọn tệp Hồ sơ ở `feat/xdata-record-selection`, mở PR sau khi hết PR đáy. Worktree cần `.venv` riêng kèm shim `.venv/bin`; git chưa có danh tính.
+- 01/01/2027 · `/complete` trên Windows. PR #233 (đã thêm lock và giấy phép, CI xanh) và #235 (đã thêm giấy phép) chờ merge; #236 xanh, #234 trùng #233 nhưng lên bản lớn. Đã rà, chưa đẩy, mở PR sau khi hết PR đáy: `T-142` ở `feat/xdata-chat-attach` (chứa `feat/xdata-record-selection`), `T-143` ở `feat/xdata-launcher-scope`. Còn ô tên tệp khi lưu, thử cửa sổ thật; Studio khóa mở/xóa video (D-076), nêu trước phát hành. Worktree cần `.venv` riêng kèm shim `.venv/bin`; git chưa có danh tính.
 - 01/01/2027 · #230 làm một phần T-142 (ảnh, âm thanh chọn trong kho). Còn đính kèm Hồ sơ, Trò chuyện, mở tệp. #231 mở dự án theo nơi lưu. Mở lại Claude Code bằng PowerShell tại `C:\X-Enterprise\X-Enterprise` rồi `loop unblock` để làm tiếp. Treo: lỗi gõ trên Facebook (X-Typing 1.6.1, chưa tái hiện), hồ sơ GO 0.7.0.
 
 - 01/01/2027 · D-072 · [X-Data](docs/autopilot/PLAN-x-data.md). #223–224 kiểm kho và thao tác tệp. T-141 giới hạn Tệp ở gốc ảo, lọc tab và ghim cũ. Chưa hỗ trợ mở ngoài, bảng tạm tệp, xóa, tạo thư mục hoặc xem trước ngoài văn bản nhỏ. T-142–144 còn các điểm vào desktop, Office và CAD. Chưa chuyển dữ liệu hoặc phát hành.
