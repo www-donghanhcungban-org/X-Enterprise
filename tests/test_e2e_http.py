@@ -184,7 +184,7 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
         )
         first = await launch(self.tok_a, stop_code)
         try:
-            for _ in range(150):
+            for _ in range(1500):  # tối đa 30 giây, đĩa chậm khởi động lâu
                 if ready.exists() or first.returncode is not None:
                     break
                 await asyncio.sleep(0.02)

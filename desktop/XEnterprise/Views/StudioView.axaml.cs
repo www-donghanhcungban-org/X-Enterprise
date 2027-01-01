@@ -31,8 +31,17 @@ public sealed partial class StudioView : UserControl
         if (Model.ReadCommand.CanExecute(null)) Model.ReadCommand.Execute(null);
     }
 
+    internal XDataRoot Vault { get; set; } = XDataRoot.ForUser();
+
+    // Tệp đồng ý không có bộ lọc ở hộp chọn của Windows. Trong kho chỉ nhận các loại này.
+    static readonly string[] ConsentEndings = [".pdf", ".txt", ".docx", ".png", ".jpg", ".jpeg", ".wav", ".mp3", ".m4a"];
+
     async Task<string?> PickAsync(string title, FilePickerFileType? type)
     {
+        if (TopLevel.GetTopLevel(this) is Window owner && Vault.Configured)
+            return await VaultPick.CopyAsync(owner, Vault, title,
+                type?.Patterns is { } patterns ? [.. patterns.Select(pattern => pattern.TrimStart('*'))] : ConsentEndings,
+                text => Model?.Report(text));
         if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } provider) return null;
         var found = await provider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, FileTypeFilter = type is null ? null : [type] });
         return found.Count == 1 ? found[0].TryGetLocalPath() : null;

@@ -38,8 +38,15 @@ public sealed partial class LessonEditor : UserControl
         Dispatcher.UIThread.Post(() => box?.Focus());
     }
 
+    internal XDataRoot Vault { get; set; } = XDataRoot.ForUser();
+
+    const string Outside = "X-Data đang bật. Thêm ảnh bằng nút chọn ảnh, từ trong kho.";
+
     async Task<string[]> PickAsync(string title, bool many)
     {
+        // Kho chỉ chọn được một tệp mỗi lần.
+        if (TopLevel.GetTopLevel(this) is Window owner && Vault.Configured)
+            return await VaultPick.CopyAsync(owner, Vault, title, [.. LessonFile.Pictures], text => Model?.Say(text)) is { } copy ? [copy] : [];
         if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } provider) return [];
         var found = await provider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -77,7 +84,8 @@ public sealed partial class LessonEditor : UserControl
         using var picture = await clipboard.TryGetBitmapAsync();
         if (picture is not null) { model.Paste(path => picture.Save(path, PngBitmapEncoderOptions.Default)); return; }
         string[] files = Images((await clipboard.TryGetFilesAsync())?.Select(file => file.TryGetLocalPath()));
-        if (files.Length > 0) model.AddPictures(files);
+        if (files.Length > 0 && Vault.Configured) model.Say(Outside);
+        else if (files.Length > 0) model.AddPictures(files);
         else if (say) model.Say("Chưa có ảnh để dán. Chụp bằng Win+Shift+S rồi thử lại.");
     }
 
@@ -86,14 +94,15 @@ public sealed partial class LessonEditor : UserControl
 
     void OnDragOver(object? sender, DragEventArgs e)
     {
-        e.DragEffects = Dropped(e).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+        e.DragEffects = !Vault.Configured && Dropped(e).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     void OnDrop(object? sender, DragEventArgs e)
     {
         e.Handled = true;
-        Model?.AddPictures(Dropped(e));
+        if (Vault.Configured) Model?.Say(Outside);
+        else Model?.AddPictures(Dropped(e));
     }
 
     static string[] Dropped(DragEventArgs e) => Images(e.DataTransfer.TryGetFiles()?.Select(file => file.TryGetLocalPath()));

@@ -21,8 +21,7 @@ internal sealed class XDataWindow : Window
     internal XDataRoot Store => store;
     bool Picking => Extensions != null || SaveName != null;
 
-    internal XDataWindow() : this(new XDataRoot(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X-Enterprise", "XData"))) { }
+    internal XDataWindow() : this(XDataRoot.ForUser()) { }
 
     internal XDataWindow(XDataRoot store)
     {
