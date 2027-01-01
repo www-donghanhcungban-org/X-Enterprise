@@ -1176,6 +1176,20 @@ public class LaunchTests
 
     // ---- Đường dẫn và lệnh ----
 
+    [Fact]
+    public async Task Windows_folders_open_with_Windows_tools_not_WSL()
+    {
+        var command = new ProjectCommand("c", "Kiểm", "git status");
+        var project = new Project("a", "A", "/mnt/c/Du an/it's", "Ubuntu", "", false, OpenMode.Terminal, [command], "c", null);
+        Assert.Equal(@"Set-Location -LiteralPath 'C:\Du an\it''s'; git status", await new SystemLauncher().LineAsync(project, command));
+        string[] arguments = SystemLauncher.WindowsArguments(SystemLauncher.WindowsRun(@"C:\a;b", "git status", keepOpen: true), stay: true);
+        Assert.Equal(["-NoLogo", "-NoExit", "-EncodedCommand"], arguments[..3]);
+        string script = System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(arguments[3]));
+        Assert.Contains(@"Set-Location -LiteralPath 'C:\a;b'", script);
+        Assert.Contains("\ngit status\n", script);
+        Assert.DoesNotContain(';', arguments[3]);
+    }
+
     [Theory]
     [InlineData(@"C:\X-Enterprise\Bản vẽ\", "/mnt/c/X-Enterprise/Bản vẽ", null)]
     [InlineData("\"d:/a b\"", "/mnt/d/a b", null)]

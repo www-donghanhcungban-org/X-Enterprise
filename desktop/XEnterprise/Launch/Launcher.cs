@@ -168,6 +168,7 @@ public sealed partial class SystemLauncher : ILauncher
 
     public async Task TerminalAsync(Project project, ProjectCommand? command, LaunchOptions options)
     {
+        if (ProjectPath.Windows(project.Path) is { } folder) { WindowsTerminalRun(project, folder, command, options); return; }
         string script = command is null ? Shell(project) : Run(project, command, options.KeepOpen);
         Show(options, project.Name + " · " + (command?.Label ?? "Terminal"), Wsl, Arguments(await DistroAsync(project), script), null);
     }
@@ -240,6 +241,7 @@ public sealed partial class SystemLauncher : ILauncher
 
     public async Task EditorAsync(Project project)
     {
+        if (ProjectPath.Windows(project.Path) is { } folder) { WindowsEditor(project, folder); return; }
         var (code, _, error) = await HiddenAsync(Arguments(await DistroAsync(project), Enter(project.Path, hold: false) + "code .\n"), 20);
         if (code == 44) throw Missing(project);
         if (code != 0) throw new LaunchProblem("Chưa mở được VS Code. Kiểm tra lệnh code trong Ubuntu. " + error);
@@ -265,6 +267,7 @@ public sealed partial class SystemLauncher : ILauncher
 
     public async Task<IReadOnlyList<string>> MissingAsync(Project project)
     {
+        if (ProjectPath.Windows(project.Path) is { } folder) return await WindowsMissingAsync(project, folder);
         var (code, output, error) = await HiddenAsync(Arguments(await DistroAsync(project), Probe(project)), 20);
         if (code == 44) throw Missing(project);
         if (code != 0) throw new LaunchProblem("Chưa kiểm tra được. " + error);
@@ -283,7 +286,8 @@ public sealed partial class SystemLauncher : ILauncher
 
     public void CreateShortcut(Project project, ProjectCommand command) => Shortcut.Create(project, command);
 
-    public async Task<string> LineAsync(Project project, ProjectCommand command) => Line(await DistroAsync(project), project.Path, command.Command);
+    public async Task<string> LineAsync(Project project, ProjectCommand command) => ProjectPath.Windows(project.Path) is { } folder
+        ? WindowsLine(folder, command.Command) : Line(await DistroAsync(project), project.Path, command.Command);
 
     /// <summary>PowerShell coi cả nháy cong là nháy đơn.</summary>
     [GeneratedRegex("['\u2018\u2019\u201A\u201B]")]
