@@ -1,0 +1,47 @@
+{
+  "root": "Công việc/X-Data",
+  "files": [
+    "Projects/A/Bản vẽ/ống.dwg",
+    "Projects/B/kín.dwg",
+    "gốc.dwg",
+    "../X-Data-old/cũ.dwg",
+    "../ngoài.dwg"
+  ],
+  "allow": {
+    "list": [
+      "",
+      "Projects",
+      "Projects/A",
+      "Projects/A/Bản vẽ",
+      "Exports/A"
+    ],
+    "read": [
+      "Projects/A/Bản vẽ/ống.dwg"
+    ],
+    "write": [
+      "Exports/A/mới.xlsx"
+    ]
+  },
+  "deny": [
+    "gốc.dwg",
+    "Projects/B/kín.dwg",
+    "../X-Data-old/cũ.dwg",
+    "../ngoài.dwg",
+    "Projects/A/../B/kín.dwg",
+    "Projects/A/./x",
+    "Projects//A",
+    "Projects/A\\..\\B",
+    "C:/X-Data/Projects/A",
+    "C:relative",
+    "//server/share",
+    "\\\\?\\C:\\",
+    "Exports/A/a:stream",
+    "Exports/A/NUL.txt",
+    "Projects/A/trailing. ",
+    "Projects/A/link.lnk",
+    "Temp",
+    "Backups",
+    "Knowledge",
+    "Exports/B/x.xlsx"
+  ]
+}
