@@ -470,3 +470,10 @@
 - Chọn: Chỉ định chứng thư khi build, bật ghi riêng, duyệt từng preview
 - Lý do (tiêu chí chất lượng cuối): Giữ quyền dùng khóa theo từng gói. Không mở ghi cho bản cài chỉ đọc. Một preview còn hiệu lực mỗi phiên, kiểm lại tài liệu trước khi ghi.
 - Đường lùi: Đóng Revit, bỏ write-enabled và phục hồi hai manifest của bản trước.
+
+### D-072 · 2027-01-01T01:36:13+00:00 · Chọn nơi lưu và giới hạn duyệt hồ sơ X-Data thế nào?
+
+- Phương án: (1) Giữ trình duyệt toàn máy và gợi ý thư mục ban đầu · (2) Chỉ ẩn ổ đĩa trên màn hình Tệp · (3) Chủ máy chọn vị trí, một gốc X-Data có định danh, chỉ duyệt mục con được cấp quyền và kiểm khi thao tác ở từng thành phần
+- Chọn: Chủ máy chọn vị trí, một gốc X-Data có định danh, chỉ duyệt mục con được cấp quyền và kiểm khi thao tác ở từng thành phần
+- Lý do (tiêu chí chất lượng cuối): Đáp ứng lựa chọn của chủ dự án. Chỉ đổi giao diện vẫn còn đường mở, lưu và tra cứu ngoài gốc. ADR-0011 và PLAN-x-data quy định ca thử và thứ tự triển khai.
+- Đường lùi: Khóa tác vụ, giữ dữ liệu, phục hồi cấu hình và ánh xạ quyền đã kiểm của gốc trước. Nếu không xác minh được thì giữ khóa.

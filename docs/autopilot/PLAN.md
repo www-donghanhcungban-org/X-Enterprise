@@ -2,6 +2,8 @@
 
 > Duyệt: D-056 · [Lộ trình và các ca M1–M6](../plans/2026-12-28-x-enterprise.md) · [Blueprint](../../BLUEPRINT.md) · [Sổ quyết định](DECISIONS.md)
 
+**Bổ sung ngày 01/01/2027** · [Kế hoạch 90 ngày](../plans/2027-01-01-x-data.md) · [T-137 đến T-154](PLAN-x-data.md) · [ADR-0011](../adr/0011-x-data.md). Chủ máy chọn vị trí X-Data. Chỉ duyệt và lưu trong các thư mục con được phép. Nghiệm thu phạm vi và phục hồi trên kho giả trước khi áp dụng cho luồng MEP. Giữ mở T-128.
+
 ## Kết quả sau 10 ngày làm việc
 
 1. Trình cập nhật nhận tên X-Enterprise và tên cũ với cùng mức kiểm tra. Bộ dựng cho **bản kế tiếp** tạo đúng gói chuyển tiếp. Không thay hai tệp ứng viên đã ký.
