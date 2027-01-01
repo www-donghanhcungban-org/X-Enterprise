@@ -1,0 +1,132 @@
+using Microsoft.Win32.SafeHandles;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace XEnterprise.Services;
+
+internal sealed partial class XDataRoot
+{
+    internal sealed record FolderRef(Location Root, string[] Parts, string Identity);
+    internal sealed record FileRef(FolderRef Parent, string Name, string Identity);
+
+    static string EnterArea(Chain chain, Location root, string[] parts)
+    {
+        if (chain.Enter(root.Path) != root.Identity || parts.Length == 0 ||
+            !Areas.Contains(parts[0], StringComparer.Ordinal)) throw Blocked();
+        string id = root.Identity;
+        foreach (string part in parts) id = chain.Descend(part);
+        return id;
+    }
+
+    internal FolderRef SelectFolder(Location root, params string[] parts)
+    {
+        using var chain = new Chain();
+        string[] copy = [.. parts];
+        var id = EnterArea(chain, root, copy);
+        if (Load() != root) throw Blocked();
+        return new(root, copy, id);
+    }
+
+    void Hold(Chain chain, FolderRef folder)
+    {
+        chain.Pin(config, false);
+        if (Load() != folder.Root || EnterArea(chain, folder.Root, [.. folder.Parts]) != folder.Identity)
+            throw Blocked();
+    }
+
+    static string Child(Chain chain, string name) =>
+        Valid(name) ? Path.Combine(chain.Current, name) : throw Blocked();
+
+    internal FileRef SelectFile(FolderRef folder, string name)
+    {
+        using var chain = new Chain();
+        Hold(chain, folder);
+        return new(folder, name, chain.Pin(Child(chain, name), false));
+    }
+
+    SafeFileHandle OpenChecked(Chain chain, FileRef file, uint access)
+    {
+        Hold(chain, file.Parent);
+        if ((access & 0x10000) != 0) LocalFiles.Writable(Child(chain, file.Name));
+        if (chain.Pin(Child(chain, file.Name), false, access | 0x80) != file.Identity) throw Blocked();
+        return chain.Last;
+    }
+
+    internal byte[] Read(FileRef file, int limit)
+    {
+        using var chain = new Chain();
+        using var input = new FileStream(OpenChecked(chain, file, 0x80000000), FileAccess.Read);
+        if (input.Length > limit) throw Blocked();
+        var bytes = new byte[input.Length];
+        input.ReadExactly(bytes);
+        return bytes;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool SetFileInformationByHandle(SafeFileHandle file, int kind, byte[] data, uint length);
+
+    static void RemoveHandle(SafeFileHandle file)
+    {
+        if (!SetFileInformationByHandle(file, 4, [1, 0, 0, 0], 4)) throw Blocked();
+    }
+
+    // FILE_RENAME_INFO with ReplaceIfExists = FALSE. Keep the destination parent pinned.
+    static void RenameHandle(SafeFileHandle file, string target)
+    {
+        var name = Encoding.Unicode.GetBytes(target);
+        int lengthOffset = 2 * IntPtr.Size;
+        var data = new byte[lengthOffset + 4 + name.Length + 2];
+        BitConverter.GetBytes(name.Length).CopyTo(data, lengthOffset);
+        name.CopyTo(data, lengthOffset + 4);
+        if (!SetFileInformationByHandle(file, 3, data, (uint)data.Length)) throw Blocked();
+    }
+
+    void Publish(FolderRef folder, string name, Action<Stream> write)
+    {
+        using var chain = new Chain();
+        Hold(chain, folder);
+        string target = Child(chain, name);
+        LocalFiles.Writable(target);
+        var temp = Path.Combine(chain.Current, "." + Guid.NewGuid().ToString("N"));
+        using var handle = CreateFileW(temp, 0x40010000, FileShare.None, 0, 1, 0x00200000, 0);
+        if (handle.IsInvalid) throw Blocked();
+        using var output = new FileStream(handle, FileAccess.Write);
+        try
+        {
+            write(output);
+            output.Flush(true);
+            RenameHandle(handle, target);
+        }
+        catch
+        {
+            RemoveHandle(handle);
+            throw;
+        }
+    }
+
+    internal void CreateFile(FolderRef folder, string name, byte[] bytes) =>
+        Publish(folder, name, output => output.Write(bytes));
+
+    internal void Copy(FileRef file, FolderRef folder, string name)
+    {
+        using var chain = new Chain();
+        using var input = new FileStream(OpenChecked(chain, file, 0x80000000), FileAccess.Read);
+        Publish(folder, name, output => input.CopyTo(output));
+    }
+
+    internal void Move(FileRef file, FolderRef folder, string name)
+    {
+        using var source = new Chain();
+        using var destination = new Chain();
+        var handle = OpenChecked(source, file, 0x10000);
+        Hold(destination, folder);
+        LocalFiles.Writable(Child(destination, name));
+        RenameHandle(handle, Child(destination, name));
+    }
+
+    internal void Delete(FileRef file)
+    {
+        using var chain = new Chain();
+        RemoveHandle(OpenChecked(chain, file, 0x10000));
+    }
+}

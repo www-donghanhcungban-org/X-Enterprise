@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
@@ -257,8 +256,7 @@ public sealed partial class LocalFiles : IFiles
     {
         Writable(path);
         Exact(path);
-        try { using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) ?? "" }); }
-        catch (Exception ex) when (Expected(ex) || ex is InvalidOperationException) { throw new FileProblem(Explain(ex, Path.GetFileName(path), "Chưa mở được “" + Path.GetFileName(path) + "”")); }
+        throw new FileProblem("X-Data chưa hỗ trợ mở tệp bằng ứng dụng bên ngoài.");
     }
 
     public string CreateFolder(string parent)
