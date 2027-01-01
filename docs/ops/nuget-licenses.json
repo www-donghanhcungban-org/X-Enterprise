@@ -42,7 +42,7 @@
   "skiasharp.nativeassets.win32@3.119.4": {"contentHash":"XOpbx/4CReO2wYsq2s6rbvdauc6dntG4Zv499sHGTJ87bwZaFXszFkwql3+FIZMc8kUPeaj3Mx2ezIJmo8a1Kg==","license":"MIT"},
   "skiasharp@3.119.4": {"contentHash":"53NOSUZ1Us+91Sm0uCkIivh/k7jOowRErZT2sIWwPFN9mLUvdxnE6rS4sWo4255+Rd2MWUSF+j0NMZHD6Cke+Q==","license":"MIT"},
   "system.security.accesscontrol@6.0.1": {"contentHash":"IQ4NXP/B3Ayzvw0rDQzVTYsCKyy0Jp9KI6aYcK7UnGVlR9+Awz++TIPCQtPYfLJfOpm8ajowMR09V7quD3sEHw==","license":"MIT"},
-  "system.security.cryptography.protecteddata@10.0.0": {"contentHash":"qy6C3gQRTrfhFfuiIYU1jNwWfFdJpBVo1BARW7jgMm1zTEm3LRzLLyOLJGaAuKE+nZCGkEP71y4rj9NWjqLGdQ==","license":"MIT"},
+  "system.security.cryptography.protecteddata@10.0.16": {"contentHash":"OQ//5KAkMYVd4qboo5sUKfYZW+BDprAgx7wzLNBkNXB1+hmh8u0GIglDwakZ2rEDUHpczbIipqlIfNscAPV2tw==","license":"MIT"},
   "textmatesharp.grammars@3.0.1": {"contentHash":"8Ixt2Tun/nl97rrKqugxcnkHCaB9/4H9KZ5iXwsIgIYn7PO/gPh/F9A9LzhPziMLQdTNrKxw9Q5cum1mXnV3YQ==","license":"MIT"},
   "textmatesharp@3.0.1": {"contentHash":"yCU42yr8gFhaGxuFVfd9LxP4YLa9PmZNtlg77E36vUJQ2FA90hG0ErAI6jS1m1ANdW6yNOPpR4ncXeYTkhdggg==","license":"MIT"},
   "tmds.dbus.protocol@0.94.1": {"contentHash":"11YMr7FnAbL83bQmVxlhbIKHvSLxjO81D12Ej0QMSGXMDTxNA9MTOa4MQxx43nv5el/efuPHwzyrj6a5ha2gug==","license":"MIT"},
