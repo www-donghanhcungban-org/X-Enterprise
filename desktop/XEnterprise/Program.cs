@@ -38,6 +38,11 @@ internal static class Program
             setup.Dispose();
             return;
         }
+        if (args is ["--x-data"])
+        {
+            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            return;
+        }
         if (Launch.Shortcut.Handle(args)) return;
         Module = ModuleOf(args);
         if (args is ["--module", ..] && Module is null) return;

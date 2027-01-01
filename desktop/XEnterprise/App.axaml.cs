@@ -16,7 +16,9 @@ public sealed class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { Args: ["--x-data"] } preview)
+            preview.MainWindow = new XDataWindow();
+        else if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var client = new LmStudioClient(Program.Module is null or AppPage.Chat
                 ? Environment.GetEnvironmentVariable("LM_API_TOKEN") : null);
