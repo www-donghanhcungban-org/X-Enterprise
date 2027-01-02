@@ -167,6 +167,67 @@ public sealed class XmepAuditTests
         Assert.Equal(KetQuaKhopGia.LechCao, KhopGiaCu.Ngang(-60, 100, true, 100, 15));
     }
 
+    [Theory]
+    [InlineData(3600)]
+    [InlineData(-3600)]
+    [InlineData(500.1)]
+    [InlineData(-500.1)]
+    public void Gia_chep_sang_tang_khac_khong_chan_dat_gia_moi(double lechCao)
+    {
+        // chép cả tầng giữ nguyên XMEP_Ong: cùng ống, cùng vị trí mặt bằng, khác cao độ tầng
+        Assert.Equal(KetQuaKhopGia.Khong, KhopGiaCu.Ngang(lechCao, 0, true, 100, 15));
+    }
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(-500)]
+    [InlineData(60)]
+    public void Gia_cu_trong_tran_lech_cao_van_bao_can_kiem(double lechCao) =>
+        Assert.Equal(KetQuaKhopGia.LechCao, KhopGiaCu.Ngang(lechCao, 0, true, 100, 15));
+
+    static VungKin<int> Vung(int ma, string loai, double? dienTich, params int[] duongBao) =>
+        new() { Ma = ma, Layer = "0", Loai = loai, DienTich = dienTich, DuongBao = duongBao };
+
+    [Fact]
+    public void Duong_bao_cua_hatch_lien_ket_khong_cong_doi()
+    {
+        // polyline ngoài 1, lỗ 2, hatch 3 liên kết cả hai; polyline 4 đứng riêng. Đường bao nằm trước hoặc sau hatch đều bỏ.
+        var giu = CongVung.Loc([Vung(1, "Polyline kín", 100), Vung(3, "Hatch", 75, 1, 2), Vung(2, "Polyline kín", 25), Vung(4, "Polyline kín", 9)],
+            out int soDuongBao, out int soHong);
+        Assert.Equal([3, 4], giu.Select(v => v.Ma));
+        Assert.Equal(84, giu.Sum(v => v.DienTich));
+        Assert.Equal((2, 0), (soDuongBao, soHong));
+    }
+
+    [Fact]
+    public void Vung_khong_co_hatch_lien_ket_giu_nguyen()
+    {
+        // hatch không liên kết; hatch liên kết có đường bao ngoài vùng chọn
+        var kin = Vung(4, "Polyline kín", 0);
+        kin.DuongBao = null;
+        var giu = CongVung.Loc([Vung(1, "Polyline kín", 100), Vung(2, "Hatch", 100), Vung(3, "Hatch", 50, 99), kin], out int soDuongBao, out int soHong);
+        Assert.Equal([1, 2, 3, 4], giu.Select(v => v.Ma));
+        Assert.Equal((0, 0), (soDuongBao, soHong));
+        Assert.Empty(CongVung.Loc(new List<VungKin<int>>(), out _, out _));
+    }
+
+    [Fact]
+    public void Hatch_khong_tinh_duoc_thi_dem_de_bao()
+    {
+        var giu = CongVung.Loc([Vung(1, "Polyline kín", 100), Vung(2, "Hatch", null, 1)], out int soDuongBao, out int soHong);
+        Assert.Empty(giu);
+        Assert.Equal((1, 1), (soDuongBao, soHong));
+    }
+
+    [Fact]
+    public void Nhap_block_neu_ten_block_con_trung()
+    {
+        var banVe = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "VAN", "Tay", "*U1", "Đế" };
+        Assert.Equal(["Tay", "VAN", "Đế"], BlockCon.TrungTen(["VAN", "van", "*U1", "Moi", "Tay", "Đế"], banVe.Contains));
+        Assert.Empty(BlockCon.TrungTen([], banVe.Contains));
+        Assert.Empty(BlockCon.TrungTen(["*U1", "Moi"], banVe.Contains));
+    }
+
     [Fact]
     public void Ong_dung_khong_nhan_gia_cua_ong_ben_canh()
     {

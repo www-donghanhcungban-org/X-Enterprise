@@ -22,6 +22,8 @@
     <Compile Include="..\..\XMep\AutoCAD\Core\TrungDuong.cs" Link="TrungDuong.cs" />
     <Compile Include="..\..\XMep\AutoCAD\Core\KhoCaiDat.cs" Link="KhoCaiDat.cs" />
     <Compile Include="..\..\XMep\AutoCAD\Core\GopOng.cs" Link="GopOng.cs" />
+    <Compile Include="..\..\XMep\AutoCAD\Core\VungKin.cs" Link="VungKin.cs" />
+    <Compile Include="..\..\XMep\AutoCAD\Core\BlockCon.cs" Link="BlockCon.cs" />
     <Compile Include="..\..\XMep\Revit\src\Core\KhopGiaCu.cs" Link="KhopGiaCu.cs" />
     <Compile Include="..\..\XMep\Revit\src\Core\TimOngTrung.cs" Link="TimOngTrung.cs" />
     <Compile Include="..\..\XMep\Revit\src\Level\KetQuaDoiLevel.cs" Link="KetQuaDoiLevel.cs" />

@@ -18,6 +18,12 @@ namespace XMEP.Core.Luat
     {
         public const double LechCaoMm = 60;
 
+        /// <summary>
+        /// Lệch cao lớn nhất còn coi là giá cũ của ống đã đổi cỡ hoặc dời. Ống gió 300 đổi thành 1200 hạ đáy 450 mm. Quá trần là giá chép sang
+        /// tầng khác mang theo XMEP_Ong, không thuộc ống này.
+        /// </summary>
+        public const double TranLechCaoMm = 500;
+
         /// <param name="lechCaoMm">Cao độ giá cũ trừ cao độ vị trí.</param>
         /// <param name="lechNgangMm">Lệch vuông góc trục trên mặt bằng.</param>
         /// <param name="cuaOng">XMEP_Ong của giá trỏ một đoạn của tuyến.</param>
@@ -27,7 +33,8 @@ namespace XMEP.Core.Luat
         {
             if (!HanhLangGiaDo.Trong(lechNgangMm, cuaOng ? rongMm : hepMm)) return KetQuaKhopGia.Khong;
             if (Math.Abs(lechCaoMm) < LechCaoMm) return KetQuaKhopGia.DaCo;
-            return cuaOng ? KetQuaKhopGia.LechCao : KetQuaKhopGia.Khong;
+            // dung sai 1e-6: cao độ đổi từ feet
+            return cuaOng && Math.Abs(lechCaoMm) <= TranLechCaoMm + 1e-6 ? KetQuaKhopGia.LechCao : KetQuaKhopGia.Khong;
         }
 
         /// <summary>
