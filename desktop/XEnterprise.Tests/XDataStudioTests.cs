@@ -188,18 +188,20 @@ public sealed class XDataStudioTests
         Click(Picker(host), "Hủy");
         Assert.Empty(Saved(root));
 
-        File.WriteAllText(Path.Combine(root, "Exports", "anh-2.png"), "có sẵn");
+        File.WriteAllText(Path.Combine(root, "Exports", "bai.json"), "có sẵn");
         ClickNamed(host, "Lưu bài vào x-workspaces");
         Click(Picker(host), "Exports   ›");
         Click(Picker(host), "Lưu tại đây");
         await Host.Until(() => studio.Failure is not null);
-        Assert.Equal([Path.Combine("Exports", "anh-2.png")], Saved(root));
+        Assert.Equal("Đã có “bai.json” trong thư mục đó. Đổi tên tệp hoặc chọn thư mục khác.", studio.Failure);
+        Assert.Equal([Path.Combine("Exports", "bai.json")], Saved(root));
+        Assert.Equal("có sẵn", File.ReadAllText(Path.Combine(root, "Exports", "bai.json")));
 
         ClickNamed(host, "Lưu bài vào x-workspaces");
         Click(Picker(host), "Office   ›");
         Click(Picker(host), "Lưu tại đây");
         await Host.Until(() => host.Model.Toast == "Đã lưu vào x-workspaces › Office.");
-        Assert.Equal([Path.Combine("Exports", "anh-2.png"), Path.Combine("Office", "anh-1.png"),
+        Assert.Equal([Path.Combine("Exports", "bai.json"), Path.Combine("Office", "anh-1.png"),
             Path.Combine("Office", "anh-2.png"), Path.Combine("Office", "bai.json")], Saved(root));
 
         // Tệp bài hỏng thì không mở hộp lưu.
@@ -207,5 +209,54 @@ public sealed class XDataStudioTests
         ClickNamed(host, "Lưu bài vào x-workspaces");
         Assert.Empty(host.Window.OwnedWindows.OfType<XDataWindow>());
         Assert.NotNull(studio.Failure);
+    });
+
+    // Mọi bài đều đặt tên ảnh từ anh-1, nên bài thứ hai luôn trùng tên ảnh với bài đầu.
+    [Fact]
+    public Task A_second_lesson_is_saved_beside_the_first_with_its_own_pictures() => Vault(async (host, store, root, video) =>
+    {
+        var view = View(host, store);
+        string exports = Path.Combine(root, "Exports");
+        async Task<string> Save(string name, string words)
+        {
+            string folder = Directory.CreateDirectory(Path.Combine(video, name)).FullName;
+            File.WriteAllText(Path.Combine(folder, "anh-1.png"), words + " một");
+            File.WriteAllText(Path.Combine(folder, "ANH-2.PNG"), words + " hai");
+            string lesson = Path.Combine(folder, "bai.json");
+            File.WriteAllText(lesson, """
+                {"title":"Ống gió","lang":"vi","size":[10,10],"thêm":"giữ","scenes":[
+                  {"title":"a","tip":"","say":"anh-1.png","image":"anh-1.png","after":"anh-2.png","click":[1,2]},
+                  {"title":"b","tip":"","say":"b"},
+                  {"title":"c","tip":"","say":"c","image":"anh-1.png"}]}
+                """);
+            var saving = view.SaveAsync([Path.Combine(folder, "anh-1.png"), Path.Combine(folder, "anh-2.png"), lesson], renameCompanions: false);
+            Click(Picker(host), "Exports   ›");
+            Picker(host).GetVisualDescendants().OfType<TextBox>().Single().Text = name;
+            Click(Picker(host), "Lưu tại đây");
+            await saving;
+            Assert.Null(host.Model.Studio.Failure);
+            return lesson;
+        }
+
+        string first = await Save("Bài đầu", "đầu");
+        // Không phải đổi tên ảnh thì tệp bài được chép nguyên từng byte.
+        Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(Path.Combine(exports, "Bài đầu.json")));
+        await Save("Bài sau", "sau");
+        await Save("Bài cuối", "cuối");
+
+        foreach (var (name, words) in new[] { ("Bài đầu", "đầu"), ("Bài sau", "sau"), ("Bài cuối", "cuối") })
+        {
+            string path = Path.Combine(exports, name + ".json");
+            var scenes = LessonFile.Load(path).Scenes;
+            Assert.Equal(words + " một", File.ReadAllText(scenes[0].Image!));
+            Assert.Equal(words + " hai", File.ReadAllText(scenes[0].After!));
+            Assert.Null(scenes[1].Image);
+            Assert.Equal(scenes[0].Image, scenes[2].Image);
+            // Chỉ tên ảnh đổi, chữ trùng tên ảnh và trường lạ giữ nguyên.
+            Assert.Equal("anh-1.png", scenes[0].Say);
+            Assert.Equal("[1,2]", scenes[0].Source!["click"]!.ToJsonString());
+            Assert.Equal("giữ", (string?)System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!["thêm"]);
+        }
+        Assert.Equal(9, Saved(root).Length);
     });
 }

@@ -108,6 +108,61 @@ public sealed class XDataAuditTests
         Assert.Equal([file, copy], Directory.GetFiles(state).Order(StringComparer.Ordinal));
     }));
 
+    /// <summary>Mở cả ứng dụng với cài đặt đó, trả về câu báo lúc mở.</summary>
+    static async Task<string?> Told(Host host, XDataRoot store, string state, AppPage? module = null)
+    {
+        var model = ((App)Avalonia.Application.Current!).Compose(new FakeChat(), new Storage(state), new FakeSystem(), new VaultBrowser(store),
+            new FakeStudio { Folder = state }, new XEnterprise.Launch.ProjectBook(host.LaunchFolder), new FakeLauncher(), module);
+        string? told = model.Toast;
+        await Quiet(model.Files);
+        return told;
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(AppPage.Studio)]
+    public Task Dropping_old_pins_and_tabs_is_told_once_with_the_name_of_the_copy(AppPage? module) => Host.Run(host => Vault(async (store, _, temp) =>
+    {
+        string state = Directory.CreateDirectory(Path.Combine(temp, "state")).FullName;
+        string file = Path.Combine(state, "settings.json"), copy = Path.Combine(state, "settings.truoc-x-workspaces.json"), old = OldSettings(temp, "cũ");
+        File.WriteAllText(file, old);
+
+        string told = await Told(host, store, state, module) ?? "";
+        Assert.Contains("settings.truoc-x-workspaces.json", told, StringComparison.Ordinal);
+        Assert.Contains(state, told, StringComparison.Ordinal);
+        // Câu báo nêu tên tệp thì tệp đó phải có rồi, dù người dùng chưa bấm gì.
+        Assert.Equal(old, File.ReadAllText(copy));
+        Assert.Null(await Told(host, store, state, module));
+
+        // Quay về bản cũ rồi nâng lần nữa: bản sao vẫn là của lần đầu, nên không được nói là vừa giữ lại.
+        File.WriteAllText(file, OldSettings(temp, "lần sau"));
+        string again = await Told(host, store, state, module) ?? "";
+        Assert.Contains("lần nâng cấp đầu", again, StringComparison.Ordinal);
+        Assert.Null(await Told(host, store, state, module));
+    }));
+
+    [Fact]
+    public Task Nothing_is_called_kept_when_the_copy_could_not_be_made() => Host.Run(host => Vault(async (store, _, temp) =>
+    {
+        string state = Directory.CreateDirectory(Path.Combine(temp, "state")).FullName;
+        string copy = Directory.CreateDirectory(Path.Combine(state, "settings.truoc-x-workspaces.json")).FullName;
+        File.WriteAllText(Path.Combine(state, "settings.json"), OldSettings(temp, "cũ"));
+        Assert.StartsWith("Không ghi được vào", await Told(host, store, state), StringComparison.Ordinal);
+        Directory.Delete(copy);
+        Assert.Contains("settings.truoc-x-workspaces.json", await Told(host, store, state), StringComparison.Ordinal);
+    }));
+
+    [Fact]
+    public Task A_damaged_old_file_tells_about_both_copies() => Host.Run(host => Vault(async (store, _, temp) =>
+    {
+        string state = Directory.CreateDirectory(Path.Combine(temp, "state")).FullName;
+        File.WriteAllText(Path.Combine(state, "settings.json"), OldSettings(temp, "cũ").Replace("\"Tab\":0", "\"Tab\":\"hỏng\"", StringComparison.Ordinal));
+        string told = await Told(host, store, state) ?? "";
+        Assert.Contains("settings.hong-", told, StringComparison.Ordinal);
+        Assert.Contains("settings.truoc-x-workspaces.json", told, StringComparison.Ordinal);
+        Assert.Null(await Told(host, store, state));
+    }));
+
     [Fact]
     public Task Settings_are_not_overwritten_while_the_old_pins_cannot_be_copied() => Vault((_, _, temp) =>
     {

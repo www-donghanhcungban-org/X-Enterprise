@@ -48,6 +48,7 @@ public sealed partial class StudioView : UserControl
     }
 
     // Đóng hộp chọn hoặc bấm Hủy thì không ghi gì.
+    // Chỉ bài hướng dẫn có tệp kèm giữ tên riêng: ảnh mà tệp bài trỏ tới.
     internal async Task SaveAsync(string[] sources, bool renameCompanions = true)
     {
         if (sources.Length == 0 || Model is not { } model || TopLevel.GetTopLevel(this) is not Window owner) return;
@@ -58,7 +59,7 @@ public sealed partial class StudioView : UserControl
             Companions = sources.Length - 1,
         };
         if (await picker.ShowDialog<XDataRoot.FolderRef?>(owner) is { } folder)
-            await model.SaveToVaultAsync(picker.Store, folder, sources, StudioViewModel.SaveNames(sources, picker.FileName, renameCompanions));
+            await model.SaveToVaultAsync(picker.Store, folder, sources, StudioViewModel.SaveNames(sources, picker.FileName, renameCompanions), isLesson: !renameCompanions);
     }
 
     internal Task SaveOutputAsync(string path) => SaveAsync(StudioViewModel.OutputFiles(path));

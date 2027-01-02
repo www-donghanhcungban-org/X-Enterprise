@@ -154,7 +154,10 @@ public sealed class Storage(string folder)
     /// <summary>Cài đặt còn ghim hoặc tab ngoài kho. Trang Tệp bỏ các mục này nên phải chép lại trước lần ghi đầu.</summary>
     bool copyOld;
 
-    /// <summary>Câu báo khi cài đặt cũ không đọc được trọn vẹn.</summary>
+    /// <summary>Còn ghim hoặc tab ngoài kho chưa chép lại.</summary>
+    internal bool HasOldPlaces => copyOld;
+
+    /// <summary>Câu báo khi cài đặt cũ không đọc được trọn vẹn, hoặc sau khi chép lại ghim và tab ngoài kho.</summary>
     public string? Problem { get; private set; }
 
     /// <summary>Null khi chưa có tệp. Tệp vẫn bị giữ sau nửa giây thì ném lỗi.</summary>
@@ -231,7 +234,15 @@ public sealed class Storage(string folder)
 
     public bool Save(Settings settings)
     {
-        if (copyOld && !CopyOld()) return false;
+        if (copyOld)
+        {
+            bool had = File.Exists(OldSettingsFile);
+            if (!CopyOld()) return false;
+            if (File.Exists(OldSettingsFile))
+                Problem = (Problem is null ? "" : Problem + " ") + "Trang Tệp chỉ mở thư mục trong x-workspaces nên đã bỏ ghim và tab ở nơi khác. "
+                    + (had ? "Bản sao cài đặt của lần nâng cấp đầu vẫn ở " : "Cài đặt cũ được giữ lại với tên ")
+                    + Path.GetFileName(OldSettingsFile) + " trong " + Folder + ".";
+        }
         copyOld = false;
         if (keep && !SetAside(SettingsFile)) return false;
         keep = false;

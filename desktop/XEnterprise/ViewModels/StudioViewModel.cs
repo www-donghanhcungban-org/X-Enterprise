@@ -465,18 +465,18 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Chép vào thư mục người dùng đã chọn trong x-workspaces.</summary>
-    internal async Task SaveToVaultAsync(XDataRoot store, XDataRoot.FolderRef chosen, string[] sources, string[]? names = null)
+    /// <summary>Chép vào thư mục người dùng đã chọn trong x-workspaces. Ảnh của bài trùng tên thì tự nhận tên khác.</summary>
+    internal async Task SaveToVaultAsync(XDataRoot store, XDataRoot.FolderRef chosen, string[] sources, string[]? names = null, bool isLesson = false)
     {
         Failure = null;
         Saving(1);
         try
         {
-            if (await Task.Run(() => store.Import(chosen, sources, names)) is { } taken)
-                Failure = "Đã có “" + taken + "” trong thư mục đó. Chọn thư mục khác.";
+            if (await Task.Run(() => isLesson ? store.ImportLesson(chosen, sources, names!) : store.Import(chosen, sources, names)) is { } taken)
+                Failure = "Đã có “" + taken + "” trong thư mục đó. Đổi tên tệp hoặc chọn thư mục khác.";
             else toast("Đã lưu vào " + string.Join(" › ", new[] { "x-workspaces" }.Concat(chosen.Parts)) + ".", null, null);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Failure = "Chưa lưu được vào x-workspaces. Kiểm tra tệp nguồn, kho và quyền ghi rồi thử lại.";
         }
@@ -484,7 +484,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Tên trong kho khi tệp chính (đứng cuối) đổi thành <paramref name="name"/>.
-    /// Tệp kèm đặt theo tên tệp chính thì đổi theo. Ảnh của bài giữ tên vì tệp bài trỏ tới chúng.</summary>
+    /// Tệp kèm đặt theo tên tệp chính thì đổi theo. Ảnh của bài không theo tên tệp bài, vì tệp bài trỏ tới chúng.</summary>
     internal static string[] SaveNames(string[] sources, string name, bool renameCompanions)
     {
         string[] names = [.. sources.Select(source => Path.GetFileName(source))];

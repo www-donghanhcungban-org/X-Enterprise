@@ -103,6 +103,8 @@ public sealed partial class MainViewModel : ObservableObject
             foreach (var saved in storage.LoadChats()) Track(new ChatViewModel(client, saved));
         Current = Blank();
         Rebuild();
+        // Ghi ngay, để bản sao có thật trước khi báo và lần mở sau không báo lại.
+        if (Files.VaultOnly && storage.HasOldPlaces) Save(storage.Save(settings));
         if (storage.Problem is { } problem) HoldToast(problem);
     }
 

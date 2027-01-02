@@ -39,7 +39,7 @@ Khi báo đã kiểm tra bản mới, lưu công việc, đóng AutoCAD và các
 - **Tab và khung** lưu thư mục, lịch sử, sắp xếp và lọc riêng. Kéo tab để đổi chỗ, bấm giữa để đóng, lăn để cuộn. Kéo tệp tới mép để cuộn tự động. Ứng dụng khôi phục tab và hai khung khi mở lại. Đường dẫn, lọc, xem trước và phím tắt theo khung đang dùng. Cửa sổ hẹp chỉ hiện khung đó.
 - **Mở nhanh** một thư mục trong kho: bấm giữa, Ctrl+Enter hoặc **Mở trong tab mới** để có tab riêng, lặp lại bao nhiêu lần cũng được. Tab đó lấy thư mục làm gốc, nên nút Lên, thanh địa chỉ và tìm sâu không ra ngoài. Ctrl+D ghim thư mục vào thanh bên. Bấm mục đã ghim thì sang tab của nó, Ctrl+bấm hoặc bấm giữa thì mở thêm tab nền. Ctrl+T mở tab cho cả kho. Bỏ ghim không xóa gì trên đĩa.
 - **Tìm** bằng cách gõ không dấu (`tang 2` khớp `Tầng 2.dwg`). Tên xếp theo giá trị số. Thanh trạng thái hiện số khớp trên tổng. Tìm trong thư mục con trả dần tối đa 5.000 mục. Bấm phải để mở nơi chứa. Nhấn F5 nếu ổ mạng chưa cập nhật.
-Từ bản 0.7.0 trang Tệp chỉ duyệt trong kho `x-workspaces`. Chọn kho ở **Cài đặt → Mở x-workspaces** trước khi dùng.
+Từ bản 0.7.0 trang Tệp chỉ duyệt trong kho `x-workspaces`. Chọn kho ở **Cài đặt → Mở x-workspaces** trước khi dùng. Nâng từ bản 0.6.0 trở về trước thì ghim và tab ngoài kho bị bỏ. Ứng dụng báo một lần và giữ cài đặt cũ ở `settings.truoc-x-workspaces.json`, trong [thư mục dữ liệu](#dữ-liệu-và-quyền-riêng-tư).
 
 - **Xem trước** chỉ với tệp văn bản `.txt`, `.md`, `.csv`. Ảnh, DWG, PDF, Excel và video chưa xem trước được, cũng không có ảnh thu nhỏ.
 - **Đổi tên** một tệp bằng F2. Thư mục chưa đổi tên được.
@@ -106,7 +106,7 @@ Cần WSL với Ubuntu. Danh sách dự án của bản X-Launch riêng trước
 - Nút sao chép ở mỗi lệnh cho một dòng dán vào PowerShell là chạy, ở đúng thư mục dự án.
 - **Cài đặt › Danh sách dự án** xuất cả danh sách ra một tệp để chuyển sang máy khác. Tệp có nguyên nội dung các lệnh, nên đừng gửi đi nếu trong lệnh có mật khẩu hay token. Khi nhập, dự án mới được thêm vào, dự án trùng mã được cập nhật, dự án khác và cài đặt giữ nguyên. Mỗi dự án có một mã riêng từ lúc thêm, nên cùng một kho mà thêm tay ở hai máy thì nhập xong thành hai mục. Bấm Hoàn tác để trả lại như cũ. Không lệnh nào tự chạy khi nhập.
 - **Cài đặt › Nơi đặt kho mã mới** là thư mục điền sẵn khi tải kho từ Git.
-- Chọn Windows Terminal hay console, và có giữ cửa sổ khi lệnh xong không, ở **Cài đặt**.
+- Chọn Windows Terminal hay console, và có giữ cửa sổ khi lệnh xong không, ở **Cài đặt**. Khi tắt giữ cửa sổ, lệnh PowerShell bị lỗi hoặc viết sai cú pháp vẫn chờ bạn bấm Enter để đọc lỗi.
 - Thanh bên có thêm máy chủ: ba máy chủ có tập lệnh kết nối ở `C:\VPS` và các máy chủ trong `~/.ssh/config` (mỗi dòng `Host` một tên, không đọc `Include`). Bấm một lần để xem trang của máy chủ, bấm đúp hoặc bấm ▶ để mở SSH ngay.
   - **SSH kèm Qwen** mở một terminal Qwen rồi mở SSH ở cửa sổ khác. Hai cửa sổ không nối với nhau, nội dung terminal không được tự chia sẻ cho AI.
   - **Sửa cấu hình** mở `~/.ssh/config`. Lưu xong, quay lại ứng dụng là danh sách tự đọc lại.
@@ -156,7 +156,7 @@ Cần [cài giọng đọc](../launcher/README.md#giọng-đọc-và-video-hư�
 
 Đang có tiếng thì dưới trang có dòng **Đang phát** kèm nút **Dừng tiếng**, ở mục nào cũng thấy. Esc cũng dừng tiếng.
 
-**Lưu vào x-workspaces** chép kết quả vào thư mục con bạn chọn trong kho. Bạn đổi được tên tệp ngay trong hộp lưu, phần mở rộng giữ nguyên. Tệp đi kèm video đổi tên theo, ảnh của bài giữ tên cũ vì tệp bài trỏ tới chúng. Nút nằm cạnh kết quả, trong menu chuột phải của tệp đã tạo, và cạnh ô chọn bài (chép `bai.json` cùng ảnh bài dùng). Tệp đi kèm như phụ đề, ảnh bìa và hồ sơ giọng AI được chép cùng. Trùng tên hoặc lỗi giữa chừng thì không giữ lại gì, bấm Hủy thì không ghi gì. Đóng ứng dụng khi đang lưu sẽ được hỏi lại. Nếu vẫn thoát, tệp đang chép dở tự mất, các tệp kèm đã chép xong còn lại trong thư mục.
+**Lưu vào x-workspaces** chép kết quả vào thư mục con bạn chọn trong kho. Bạn đổi được tên tệp ngay trong hộp lưu, phần mở rộng giữ nguyên. Tệp đi kèm video đổi tên theo. Ảnh của bài giữ tên cũ. Ảnh trùng tên với tệp đã có trong thư mục thì nhận tên còn trống như `anh-3.png`, và tệp bài trong kho trỏ theo tên mới. Nhờ vậy nhiều bài nằm chung một thư mục được, miễn là mỗi tệp bài một tên. Nút nằm cạnh kết quả, trong menu chuột phải của tệp đã tạo, và cạnh ô chọn bài (chép `bai.json` cùng ảnh bài dùng). Tệp đi kèm như phụ đề, ảnh bìa và hồ sơ giọng AI được chép cùng. Trùng tên tệp chính, trùng tên tệp đi kèm video hoặc lỗi giữa chừng thì không giữ lại gì, bấm Hủy thì không ghi gì. Đóng ứng dụng khi đang lưu sẽ được hỏi lại. Nếu vẫn thoát, tệp đang chép dở tự mất, các tệp kèm đã chép xong còn lại trong thư mục.
 
 Kho hồ sơ là thư mục `x-workspaces`, chọn ở **Cài đặt → Mở x-workspaces**. Thư mục đã có `projects` hoặc `office` được dùng nguyên trạng. Trang Tệp chỉ hiện `Projects`, `Office`, `Library` và `Exports`. Kho tên `X-Data` từ bản trước vẫn mở được. Nếu kho nằm trong một clone Git, hub từ chối công cụ đọc repo của clone đó ([ADR-0013](../docs/adr/0013-x-workspaces.md)).
 
