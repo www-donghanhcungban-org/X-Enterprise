@@ -133,7 +133,8 @@ namespace XMEP.DoiLevel
         {
             var progress = new LevelProgress(app.MainWindowHandle);
             progress.AllowFirstFrame();
-            string outcome = "Đã hoàn tác";
+            string outcome = "Đã hoàn tác", detail = null;
+            bool complete = false;
             try
             {
                 var ids = getIds();
@@ -142,13 +143,21 @@ namespace XMEP.DoiLevel
                 else
                 {
                     progress.SetTotal(ids.Length);
-                    Rebase.ApplyMany(doc, ids, destination, progress.Report);
-                    outcome = "Xong";
+                    var audit = new List<string>();
+                    var counts = Rebase.ApplyMany(doc, ids, destination, progress.Report, audit.Add);
+                    // đọc lại mô hình thay vì tin số đếm: phần tử giữ nguyên là phần tử chưa ở tầng đích
+                    var kept = ids.Where(id => (doc.GetElement(id) as MEPCurve)?.ReferenceLevel?.Id != destination.Id)
+                        .Select(Rebase.IdNumber).ToArray();
+                    var result = KetQuaDoiLevel.Lap(counts[0], counts[1], kept, audit);
+                    outcome = result.Cau;
+                    detail = result.ChiTiet;
+                    complete = result.TronVen;
+                    if (detail != null) Trace.TraceWarning("X-MEP Đổi Level giữ nguyên:\n" + detail);
                 }
             }
             catch (InvalidOperationException ex) { Trace.TraceError("X-MEP Đổi Level: " + ex); }
             catch (Autodesk.Revit.Exceptions.ApplicationException ex) { Trace.TraceError("X-MEP Đổi Level: " + ex); }
-            finally { progress.Finish(outcome); }
+            finally { progress.Finish(outcome, complete, detail); }
         }
 
         internal static Level[] DestinationLevels(Document doc) =>
@@ -560,9 +569,10 @@ namespace XMEP.DoiLevel
         {
             public readonly int Total, Done, Round;
             public readonly bool Saving;
-            public readonly string Outcome;
-            public State(int total, int done, int round, bool saving, string outcome = null)
-            { Total = total; Done = done; Round = round; Saving = saving; Outcome = outcome; }
+            public readonly string Outcome, Detail;
+            public readonly bool Complete;
+            public State(int total, int done, int round, bool saving, string outcome = null, bool complete = false, string detail = null)
+            { Total = total; Done = done; Round = round; Saving = saving; Outcome = outcome; Complete = complete; Detail = detail; }
         }
 
         volatile State state = new State(0, 0, 0, false);
@@ -599,11 +609,10 @@ namespace XMEP.DoiLevel
             state = done < 0 ? new State(now.Total, 0, now.Round + 1, false) : new State(now.Total, done, now.Round, saving);
         }
 
-        public void Finish(bool success) => Finish(success ? "Xong" : "Đã hoàn tác");
-        public void Finish(string outcome)
+        public void Finish(string outcome, bool complete, string detail)
         {
             var now = state;
-            state = new State(now.Total, now.Done, now.Round, false, outcome);
+            state = new State(now.Total, now.Done, now.Round, false, outcome, complete, detail);
         }
 
         internal sealed class Meter
@@ -657,7 +666,14 @@ namespace XMEP.DoiLevel
                 window.ContentRendered += (s, e) => SignalFirstFrame();
                 var root = new StackPanel { Margin = new Thickness(12) };
                 var title = new TextBlock { Text = "Đổi Level MEP", Foreground = Brush(0xE9EEF2), FontSize = 14, FontWeight = FontWeights.SemiBold };
-                var label = new TextBlock { Text = "Đang đọc phạm vi · 1%", Foreground = Brush(0xE9EEF2), Margin = new Thickness(0, 6, 0, 5) };
+                var label = new TextBlock { Text = "Đang đọc phạm vi · 1%", Foreground = Brush(0xE9EEF2), Margin = new Thickness(0, 6, 0, 5),
+                    TextWrapping = TextWrapping.Wrap };
+                var kept = new System.Windows.Controls.TextBox
+                {
+                    IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 160, Margin = new Thickness(0, 8, 0, 0),
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brush(0xF9FCFE), Foreground = Brush(0x162D3E),
+                    Visibility = Visibility.Collapsed
+                };
                 var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = 1, Height = 8, Foreground = Brush(0x78AFD0), Background = Brush(0x566471) };
                 var ok = new Button
                 {
@@ -686,6 +702,7 @@ namespace XMEP.DoiLevel
                             { RepeatBehavior = RepeatBehavior.Forever }
                         : null);
                 }
+                root.Children.Add(kept);
                 root.Children.Add(ok);
                 window.Content = root;
 
@@ -695,7 +712,7 @@ namespace XMEP.DoiLevel
                 void Draw()
                 {
                     var now = state;
-                    bool completed = now.Outcome == "Xong";
+                    bool completed = now.Complete;
                     meter.Advance(clock.Elapsed.TotalMilliseconds, now.Total, now.Done, now.Round, completed);
                     bar.Value = meter.Value;
                     int percent = (int)meter.Value;
@@ -706,6 +723,11 @@ namespace XMEP.DoiLevel
                     if (label.Text != status) label.Text = status;
                     ShowSaveMotion(now.Saving && !finished && Math.Abs(now.Done * 100d / Math.Max(1, now.Total) - meter.Value) < 1);
                     if (!finished) return;
+                    if (now.Detail != null)
+                    {
+                        kept.Text = "Giữ nguyên:\n" + now.Detail;
+                        kept.Visibility = Visibility.Visible;
+                    }
                     ok.Visibility = Visibility.Visible;
                     timer.Stop();
                 }

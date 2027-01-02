@@ -1106,7 +1106,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             bool create;
             string target = AskTargetLayer(out create);
 
-            int created = 0, joined = 0, relayer = 0, locked = 0, notFlat = 0, degenerate = 0, curved = 0, other = 0;
+            int created = 0, joined = 0, relayer = 0, locked = 0, notFlat = 0, degenerate = 0, curved = 0, other = 0, mixed = 0, mixedEnts = 0, slopes = 0;
             Cad.Tx((tr, db, space) =>
             {
                 if (target != null && create) Draw.EnsureLayer(tr, db, target, 7);
@@ -1152,6 +1152,16 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                             }
                             continue;
                         }
+                        // ống XE_CTN: dữ liệu hệ, DN phải còn trên polyline mới; lẫn hệ hoặc DN thì để nguyên cả chuỗi
+                        var sources = ch.Pieces.Select(p => (Entity)tr.GetObject(p.Id, OpenMode.ForRead)).ToList();
+                        var pipes = sources.Select(Ctn.DocThongTin).ToList();
+                        ThongTinOng pipe;
+                        if (GopOng.Xet(pipes, out pipe) == CachGop.KhacOng)
+                        {
+                            mixed++;
+                            mixedEnts += ch.Pieces.Count;
+                            continue;
+                        }
                         var seed = (Entity)tr.GetObject(ch.Seed.Id, OpenMode.ForRead);
                         var pl = MakePolyline(ch);
                         pl.SetDatabaseDefaults(db);
@@ -1166,6 +1176,11 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                         var owner = (BlockTableRecord)tr.GetObject(ch.Seed.Owner, OpenMode.ForWrite);
                         owner.AppendEntity(pl);
                         tr.AddNewlyCreatedDBObject(pl, true);
+                        if (pipe != null)
+                        {
+                            Ctn.GhiThongTin(tr, db, pl, pipe, sources);
+                            if (pipes.Any(p => Math.Abs(p.Doc - pipe.Doc) > 1e-9)) slopes++;
+                        }
                         foreach (var pc in ch.Pieces)
                         {
                             var e = tr.GetObject(pc.Id, OpenMode.ForWrite);
@@ -1177,6 +1192,8 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                 }
             });
             Cad.Msg("Đã tạo " + created + " polyline từ " + joined + " đối tượng" + (target != null ? " trên layer " + target : " (giữ layer)") + ".");
+            if (mixed > 0) Cad.Msg("Không nối " + mixed + " chuỗi (" + mixedEnts + " đối tượng) vì lẫn hệ, DN ống hoặc lẫn đường thường - chọn riêng từng hệ và DN rồi chạy lại.");
+            if (slopes > 0) Cad.Msg(slopes + " polyline nối từ ống khác độ dốc nên chưa ghi độ dốc - kiểm và ghi lại.");
             if (relayer > 0) Cad.Msg("Đổi layer " + relayer + " polyline có sẵn (không nối với đoạn nào).");
             if (locked > 0) Cad.Msg("Bỏ qua " + locked + " đối tượng trên layer khoá.");
             if (notFlat > 0) Cad.Msg("Bỏ qua " + notFlat + " đối tượng không nằm trên mặt phẳng song song XY (line nghiêng theo Z, cung/polyline 3D).");

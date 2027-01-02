@@ -166,8 +166,9 @@ namespace XMEP.Revit.Lenh
             foreach (var line in text.Split('\n'))
             {
                 var s = line.Trim('\r', ' ', '\uFEFF');
-                if (!s.StartsWith("XMEPCAD:", StringComparison.Ordinal)) continue;
-                var c = s.Substring(7).Split('|');
+                const string tienTo = "XMEPCAD:";
+                if (!s.StartsWith(tienTo, StringComparison.Ordinal)) continue;
+                var c = s.Substring(tienTo.Length).Split('|');
                 if (c[0] == "END") xong = true;
                 if (c[0] == "U" && c.Length == 2) r.DonVi = int.Parse(c[1], CultureInfo.InvariantCulture);
                 if (c[0] == "L" && c.Length == 9) r.NetThang.Add(new Net { Id = c[1], Layer = c[2], A = Diem(c, 3), B = Diem(c, 6) });
