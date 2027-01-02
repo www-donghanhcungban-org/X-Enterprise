@@ -4,7 +4,7 @@
 
 ## 1. Dự án này
 - **Trợ lý cục bộ trên máy này dùng Qwen3.5 9B Q5_K_M qua LM Studio CUDA.** Giao việc ngắn, độc lập và kiểm chứng được theo §9 (D-009). Dùng `launcher/delegate.py` để chọn đúng cấu hình máy. Không nạp LoRA 4B vào 9B.
-- **Tên / mục tiêu:** X-MCP — hub MCP cục bộ: AI đọc/sửa AutoCAD và Revit (qua bridge của Dhcb-Tools), AI khác hãng nhắn nhau và bàn giao việc giữa các repo.
+- **Tên / mục tiêu:** X-MCP — hub MCP cục bộ: AI đọc/sửa AutoCAD (add-in X-MCP) và Revit (bridge X-MEP); không dùng MCP hay bridge ngoài dự án (ADR-0012), AI khác hãng nhắn nhau và bàn giao việc giữa các repo.
 - **Hồ sơ khung:** `cli-tool` (đề xuất; hub nhiều agent cân nhắc thêm `agentic-system`, chưa chốt) · **Gói ngành:** (không) · **Quy mô:** `S`
 - **Blueprint:** `BLUEPRINT.md` (`<XT> compose …`).
 - **Stack thật:** đọc manifest/CI — **không hỏi người điều đã có trong code**. Lệnh chuẩn ở `xt.yaml`.
@@ -62,7 +62,7 @@ Skill `.claude/skills/`: factory autopilot complete optimize blueprint gate rese
 - X-Launch là thành phần của X-MCP. Với repo bên ngoài, chỉ quản lý đường dẫn và cách chạy. Không nhập mã hay phụ thuộc của repo vào hub. Chỉ kiểm tra và sửa repo theo yêu cầu người dùng.
 - Cấu trúc thư mục: `src/xmcp/` (mã), `tests/` (unittest), `docs/plans/` và `docs/research/` (kế hoạch, nghiên cứu), `docs/adr/` (quyết định). Kế hoạch gốc: `docs/plans/2026-12-18-ke-hoach-phat-trien.md`.
 - Python ≥ 3.13; lõi dùng thư viện chuẩn; SDK `mcp` 2.x chỉ vào từ giai đoạn 1 (ghim phiên bản). Hub thụ động, chỉ nghe `127.0.0.1`, không ghi vào repo khác, không chạy mã tuỳ ý trong Revit/AutoCAD. Chi tiết K-01…K-14 ở kế hoạch (đề xuất, chưa phải ADR).
-- Token của hub và token bridge Dhcb-Tools (`%APPDATA%\DHCB\bridge-token.txt`): chỉ đọc từ file/biến môi trường lúc chạy; không in, không ghi log, không commit. Dev: `python3 -m venv .venv && .venv/bin/pip install -e .[dev] coverage`; Gate qua `xt.yaml`.
+- Token của hub và token add-in X-MCP (`%APPDATA%\XMCP\autocad-bridge-token.txt`): chỉ đọc từ file/biến môi trường lúc chạy; không in, không ghi log, không commit. Dev: `python3 -m venv .venv && .venv/bin/pip install -e .[dev] coverage`; Gate qua `xt.yaml`.
 - Quy ước theo thư mục (`XC-DOCAI-011`): thư mục con có luật riêng đặt `AGENTS.md` con kèm `CLAUDE.md` cầu nối (`@AGENTS.md`), không lặp luật gốc; độ dài theo `XC-DOCAI-006`/`XC-DOCAI-011`.
 - UI (bỏ nếu không có giao diện): theo `DESIGN.md` và token; xong việc UI khi `<XT> contrast <theme.css> --pairs <file>` xanh (`UX-DS-003`, `UX-DS-020`).
 - Tên phiên **bắt buộc, đặt ngay đầu phiên**: `<Tên repo> — <tên nhánh>` (`LOOP-HARNESS-028`).
