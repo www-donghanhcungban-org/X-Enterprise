@@ -156,4 +156,22 @@ public class PureEditTests
         Assert.Null(Pure.PlotArea(w, (x, _) => (x, 0)));
         Assert.Null(Pure.PlotArea(w, (x, y) => (x, double.NaN)));
     }
+
+    [Theory]
+    [InlineData(false, null, "")]
+    [InlineData(true, null, " (chỉ đọc)")]
+    [InlineData(true, true, " (chỉ đọc)")]
+    [InlineData(false, true, " (chỉ đọc)")]
+    [InlineData(false, false, "")]
+    [InlineData(true, false, " (tab đang mở để ghi, không đổi sang chỉ đọc)")]
+    public void Open_note_reports_the_real_mode(bool asked, bool? opened, string expected) =>
+        Assert.Equal(expected, Pure.OpenNote(asked, opened));
+
+    [Fact]
+    public void Missing_tags_ignore_case_and_extra_tags()
+    {
+        Assert.Equal(["E", "R"], Pure.MissingTags(["hxw", "TEN"], ["R", "HXW", "E"]));
+        Assert.Empty(Pure.MissingTags(["r"], ["R"]));
+        Assert.Empty(Pure.MissingTags(["R"], []));
+    }
 }

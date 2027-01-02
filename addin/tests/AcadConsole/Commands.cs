@@ -257,6 +257,8 @@ public sealed class Commands
         var filtered = (JsonObject)Queries.Run("entity_geometry", Pure.ParseObject("""{"layer":"xt-dim","type":"rotateddimension","limit":1}"""), null);
         Check("lọc layer, loại và phân trang", filtered["count"]!.GetValue<int>() == 1 && filtered["hasMore"]!.GetValue<bool>());
 
+        StaleShapeCases();
+        KhoInsertCases();
         EditCases();
 
         // Xoá nhiều hơn trần cũ 500.
@@ -265,6 +267,74 @@ public sealed class Commands
         var total = Count();
         Write("entity_delete", $$"""{"handles":["{{string.Join("\",\"", many)}}"]}""");
         Check("xoá 700 phần tử một lần", many.Count == 700 && Count() == total - 700, total - Count());
+    }
+
+    /// <summary>Đổi chiều, dời đỉnh bên trong, đổi độ cong: khung bao y nguyên nhưng kết quả offset khác, nên xem trước cũ phải hết hiệu lực.</summary>
+    private void StaleShapeCases()
+    {
+        void Edit(string handle, Action<Curve> body)
+        {
+            using var tr = _doc.Database.TransactionManager.StartTransaction();
+            var curve = (Curve)Open(tr, handle);
+            curve.UpgradeOpen();
+            body(curve);
+            tr.Commit();
+        }
+
+        var made = Created(Write("entity_create", """
+            {"entities":[{"type":"polyline","layer":"XT-ONG","points":[[14000,0],[14400,0],[14400,400],[14000,400],[14000,200],[14200,200]]},
+                         {"type":"arc","layer":"XT-ONG","x":15000,"y":0,"radius":100,"startDeg":0,"endDeg":180}]}
+            """));
+        var edits = new (string Name, string Handle, Action<Curve> Body)[]
+        {
+            ("đổi chiều", made[0], c => c.ReverseCurve()),
+            ("dời đỉnh bên trong", made[0], c => ((Polyline)c).SetPointAt(0, new Point2d(14210, 210))),
+            ("đổi độ cong", made[0], c => ((Polyline)c).SetBulgeAt(0, 0.1)),
+        };
+        foreach (var (name, handle, body) in edits)
+        {
+            var box = Read(tr => Open(tr, handle).GeometricExtents);
+            var config = $$"""{"handles":["{{handle}}"],"distance":5}""";
+            var token = Call("entity_offset", config, null)["previewToken"]!.GetValue<string>();
+            Edit(handle, body);
+            var refused = Call("entity_offset", config, token);
+            Check($"{name}: khung bao y nguyên mà xem trước cũ vẫn bị từ chối",
+                Error(refused).StartsWith("E-PREVIEW-CHANGED", StringComparison.Ordinal) && Read(tr => Open(tr, handle).GeometricExtents).IsEqualTo(box, new Tolerance(1e-9, 1e-6)),
+                refused["summary"]?.ToString() + Error(refused));
+        }
+
+        Write("entity_offset", $$"""{"handles":["{{made[1]}}"],"distance":5}""");
+    }
+
+    /// <summary>block_insert với kho thật: trả createdIds để ghi thuộc tính tiếp; bản vẽ có định nghĩa cũ thiếu R thì xem trước phải nhắc.</summary>
+    private void KhoInsertCases()
+    {
+        var kho = Environment.GetEnvironmentVariable("XMCP_THU_KHO")!.Replace('\\', '/');
+        string Config(string name) => $$"""{"name":"{{name}}","x":16000,"y":0,"khoPath":"{{kho}}"}""";
+        static string Summary(JsonObject r) => r["summary"]?.GetValue<string>() ?? Error(r);
+        var done = Write("block_insert", Config("OG-PK-CO90-W400"));
+        var handle = done["createdIds"] is JsonArray { Count: 1 } ids ? ids[0]!.GetValue<string>() : null;
+        Check("block_insert trả createdIds", handle is not null, Summary(done));
+        if (handle is not null)
+        {
+            Write("attribute_set", $$"""{"edits":[{"handle":"{{handle}}","tag":"R","value":"150"}]}""");
+        }
+
+        Check("định nghĩa đủ thuộc tính: không nhắc", !Summary(Call("block_insert", Config("OG-PK-CO90-W400"), null)).Contains("thiếu thuộc tính"));
+        using (var tr = _doc.Database.TransactionManager.StartTransaction())
+        {
+            var blocks = (BlockTable)tr.GetObject(_doc.Database.BlockTableId, OpenMode.ForWrite);
+            var old = new BlockTableRecord { Name = "OG-PK-CO90-W700" };
+            blocks.Add(old);
+            tr.AddNewlyCreatedDBObject(old, true);
+            var circle = new Circle(Point3d.Origin, Vector3d.ZAxis, 50);
+            old.AppendEntity(circle);
+            tr.AddNewlyCreatedDBObject(circle, true);
+            tr.Commit();
+        }
+
+        var warned = Summary(Call("block_insert", Config("OG-PK-CO90-W700"), null));
+        Check("định nghĩa cũ thiếu R: xem trước nhắc", warned.Contains("thiếu thuộc tính R"), warned);
     }
 
     private void EditCases()
@@ -382,8 +452,9 @@ public sealed class Commands
         Write("block_define", $$"""{"name":"XT_LONG","handles":["{{good}}"],"x":12000,"y":0}""");
         Write("layer_create", """{"name":"MEP-THU"}""");
         var mep = Created(Write("block_place", """{"name":"XT_TRONG","x":12500,"y":0,"layer":"MEP-THU"}"""))[0];
-        var nested = Call("block_define", $$"""{"name":"XT_LONG_MEP","handles":["{{mep}}"],"x":12500,"y":0}""", null);
-        Check("block_define lồng block MEP bị từ chối", Error(nested).StartsWith("E-FLAT-BLOCK", StringComparison.Ordinal), Error(nested));
+        var nested = Call("block_define", $$"""{"name":"XT_LONG_BA","handles":["{{mep}}"],"x":12500,"y":0}""", null);
+        // Tên block mới không chứa chữ MEP, nên chỉ có thể bị chặn vì chính phần tử lồng bên trong.
+        Check("block_define lồng block MEP bị từ chối theo phần tử", Error(nested).StartsWith($"E-FLAT-BLOCK: {mep}: lồng", StringComparison.Ordinal), Error(nested));
 
         var indirect = Call("block_define", $$"""{"name":"XT_LONG_HAI","handles":["{{good}}"],"x":12000,"y":0}""", null);
         Check("block con thành MEP vì bản chèn khác: cũng từ chối", Error(indirect).StartsWith("E-FLAT-BLOCK", StringComparison.Ordinal), Error(indirect));

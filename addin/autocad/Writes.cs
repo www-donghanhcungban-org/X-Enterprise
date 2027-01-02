@@ -474,6 +474,40 @@ public static partial class Writes
         }
     }
 
+    /// <summary>Định nghĩa block chỉ lấy từ KHO-BLOCK-MEP.dwg do hub chỉ định; đường dẫn lạ (khác tên file, UNC) bị từ chối.</summary>
+    private static bool IsKhoFile(string? path) =>
+        !string.IsNullOrEmpty(path)
+        && Path.IsPathRooted(path)
+        && !path.StartsWith(@"\\", StringComparison.Ordinal)
+        && string.Equals(Path.GetFileName(path), KhoFileName, StringComparison.OrdinalIgnoreCase)
+        && File.Exists(path);
+
+    /// <summary>Bản vẽ giữ định nghĩa cũ thì block chèn vào thiếu thuộc tính mới của kho (R, VITRI…), attribute_set sau đó không ghi được: nhắc trước.</summary>
+    private static string? OldDefinitionNote(BlockTableRecord definition, Transaction tr, string? khoPath)
+    {
+        static IEnumerable<string> Tags(BlockTableRecord block, Transaction t) =>
+            block.Cast<ObjectId>().Select(id => t.GetObject(id, OpenMode.ForRead)).OfType<AttributeDefinition>().Select(a => a.Tag);
+
+        if (!IsKhoFile(khoPath))
+        {
+            return null;
+        }
+
+        var (source, id, error) = OpenKho(khoPath!, definition.Name);
+        if (source is null)
+        {
+            return $"dùng định nghĩa có sẵn trong bản vẽ, chưa đối chiếu được với kho ({error})";
+        }
+
+        using (source)
+        {
+            using var st = source.TransactionManager.StartOpenCloseTransaction();
+            var missing = Pure.MissingTags(Tags(definition, tr), Tags((BlockTableRecord)st.GetObject(id, OpenMode.ForRead), st));
+            return missing.Count == 0 ? null
+                : $"định nghĩa có sẵn trong bản vẽ là bản cũ, thiếu thuộc tính {string.Join(", ", missing)} so với kho; attribute_set sẽ không ghi được các thuộc tính này";
+        }
+    }
+
     private static string Num(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
     private static JsonObject BlockInsert(JsonObject config, Database db, Transaction tr, bool commit, string? expected)
@@ -559,17 +593,12 @@ public static partial class Writes
         var sourceId = ObjectId.Null;
         if (!hasDefinition)
         {
-            // Định nghĩa block chỉ lấy từ KHO-BLOCK-MEP.dwg do hub chỉ định; đường dẫn lạ (khác tên file, UNC) bị từ chối.
-            if (string.IsNullOrEmpty(khoPath)
-                || !Path.IsPathRooted(khoPath)
-                || khoPath.StartsWith(@"\\", StringComparison.Ordinal)
-                || !string.Equals(Path.GetFileName(khoPath), KhoFileName, StringComparison.OrdinalIgnoreCase)
-                || !File.Exists(khoPath))
+            if (!IsKhoFile(khoPath))
             {
                 return Failure($"E-KHO: bản vẽ chưa có block \"{name}\" và hub không cung cấp được {KhoFileName}");
             }
 
-            var (db2, id2, openError) = OpenKho(khoPath, name!);
+            var (db2, id2, openError) = OpenKho(khoPath!, name!);
             if (openError is not null)
             {
                 return Failure(openError);
@@ -596,6 +625,10 @@ public static partial class Writes
             if (!hasDefinition)
             {
                 notes.Add($"nhập định nghĩa block từ {KhoFileName}");
+            }
+            else if (OldDefinitionNote((BlockTableRecord)tr.GetObject(blocks[name!], OpenMode.ForRead), tr, khoPath) is { } old)
+            {
+                notes.Add(old);
             }
 
             if (layerNew)
@@ -637,7 +670,7 @@ public static partial class Writes
             tr.AddNewlyCreatedDBObject(reference, true);
             AppendDefaultAttributes((BlockTableRecord)tr.GetObject(definitionId, OpenMode.ForRead), reference, tr);
             if (FlatBlocks.Blocked(db, tr)) return Failure("E-FLAT-BLOCK: nested_block_audit");
-            return Done($"Đã chèn block \"{name}\" tại {where}{tail}", 1, [reference.Handle.ToString()], digest);
+            return DoneCreated($"Đã chèn block \"{name}\" tại {where}{tail}", [reference.Handle.ToString()], digest);
         }
     }
 
