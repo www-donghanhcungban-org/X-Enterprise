@@ -22,6 +22,7 @@ from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, NameObject, TextStringObject
 
 from xmcp import repo_reader, xdata
+from xmcp import snapshot as snapshots
 from xmcp.memory import Memory
 from xmcp.project_search import search
 from xmcp.repo_reader import snapshot
@@ -611,6 +612,28 @@ class RepositoryTest(VaultTest):
             self.assertRaises(RepoError),
         ):
             snapshot(self.repo)
+
+    def test_link_inside_a_repository_does_not_carry_vault_files_out(self) -> None:
+        self.repo = self.base / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q")
+        self.git(
+            "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "--allow-empty", "-m", "goc"
+        )
+        (self.project / "bi-mat.dwg").write_text("kín", encoding="utf-8")
+        link = self.repo / "link"
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(str(self.project), str(link))
+            self.addCleanup(os.rmdir, link)  # Gỡ junction trước, để dọn thư mục tạm không đi xuyên vào kho.
+        else:
+            link.symlink_to(self.project, target_is_directory=True)
+        for take in (lambda: snapshot(self.repo), lambda: snapshots.create(self.repo, 1)):
+            with self.assertRaises((RepoError, snapshots.SnapshotError)) as caught:
+                take()
+            self.assertNotIn("bi-mat", str(caught.exception))
+        self.assertFalse(snapshots.exists(self.repo, snapshots.ref_for(1)))
 
     def test_work_tree_inside_wsl_is_compared_as_a_windows_path(self) -> None:
         root = Path(r"\\wsl.localhost\Ubuntu\home\u\x")

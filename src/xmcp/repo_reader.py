@@ -232,6 +232,8 @@ def snapshot(root: Path, since: str | None = None) -> RepoSnapshot:
     git = read_git(root)
     if git.dirty and not known:
         raise RepoError("Không xác minh được cây làm việc của repo. Thử lại.")
+    if any(overlaps(root / path) for path in git.dirty):  # junction trong repo dẫn tới tên tệp trong kho
+        raise RepoError("Có liên kết trong repo trỏ vào kho X-Data nên không đọc qua công cụ mã nguồn.")
     commits = {}
     if since and git.head_sha and since != git.head_sha:
         commits[since] = commits_between(root, since, git.head_sha)

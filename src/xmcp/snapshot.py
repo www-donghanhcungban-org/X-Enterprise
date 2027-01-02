@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 from .config import child_environ
+from .xdata import overlaps
 
 REF_PREFIX = "refs/xmcp/handoff/"
 MAX_PATHS = 2000
@@ -65,6 +66,11 @@ def create(root: Path, handoff_id: int, *, label: str = "") -> tuple[str, str]:
         raise SnapshotError(
             f"quá nhiều file thay đổi ({len(changed)} > {MAX_PATHS}); hãy commit hoặc dọn bớt"
         )
+    # Liên kết trong repo trỏ vào kho X-Data thì `git add -A` chép nội dung hồ sơ vào `.git`.
+    for entry in changed:
+        path = entry[3:] if entry[2:3] == " " else entry  # mục không có mã là nguồn của rename
+        if overlaps(root / path):
+            raise SnapshotError("Có liên kết trong repo trỏ vào kho X-Data nên không chụp.")
     head = _git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False).strip()
     with tempfile.TemporaryDirectory(prefix="xmcp-snap-") as tmp:
         env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
