@@ -1,7 +1,6 @@
 """Lớp logic của tool CAD chỉ đọc (T-032): `cad_status`, `cad_catalog`, `cad_query`. Trả văn bản có trần ký tự.
 
-Chỉ dùng `/health`, `/tools`, `/query` của bridge; `/query` là đường chỉ đọc của Dhcb-Tools (ghi đi qua `/execute`, chưa
-nối ở đây). `limit` bắt buộc ở cả hai lớp: gửi cho bridge qua `params.limit` (đã xác minh trên AutoCAD thật với
+Chỉ dùng `/health`, `/tools`, `/query` của bridge; `/query` là đường chỉ đọc (ghi đi qua `/execute`, xem `cad_write`). `limit` bắt buộc ở cả hai lớp: gửi cho bridge qua `params.limit` (đã xác minh trên AutoCAD thật với
 query `layers`, 2026-12-19; bridge còn có `offset`) và hub tự cắt danh sách trả về theo `limit`, nên dù bridge bỏ
 qua tham số ở một query khác, đầu ra vẫn bị chặn.
 """
@@ -14,7 +13,7 @@ from collections.abc import Mapping
 from importlib.resources import files
 from typing import Any
 
-from .cad_bridge import Bridge, BridgeError, as_list, load_token, load_xmcp_token
+from .cad_bridge import Bridge, BridgeError, as_list, load_token
 from .tools import DEFAULT_MAX_CHARS as DEFAULT_MAX_CHARS
 from .tools import HARD_MAX_CHARS as HARD_MAX_CHARS
 from .tools import MIN_MAX_CHARS as MIN_MAX_CHARS
@@ -33,7 +32,7 @@ def _has_token(client: Bridge) -> bool:
     if client.token:
         return True
     try:
-        (load_xmcp_token if getattr(client, "flavor", "dhcb") == "xmcp" else load_token)()
+        load_token()
     except BridgeError:
         return False
     return True
@@ -48,12 +47,12 @@ def status(clients: Mapping[str, Bridge]) -> str:
         except BridgeError as exc:
             lines.append(f"{app}: không nối được ({exc.kind}) — {exc.message}")
             continue
+        origin = ""
         if getattr(client, "needs_token", True):
+            origin = " (add-in X-MCP)"
             auth_note = "có token" if _has_token(client) else "THIẾU token bridge (không truy vấn được)"
         else:
             auth_note = "chỉ đọc, không cần khoá"
-        origin = {"xmcp": "add-in X-MCP", "dhcb": "bridge Dhcb-Tools"}.get(getattr(client, "flavor", ""), "")
-        origin = f" ({origin})" if origin else ""
         lines.append(f"{app}: đang chạy{origin}, phiên bản {info.get('version', '?')}, {auth_note}")
     return "\n".join(lines) if lines else "(không có ứng dụng nào được cấu hình)"
 
@@ -68,7 +67,7 @@ def _params_summary(schema: Any) -> str:
 def catalog(
     client: Bridge, *, search: str | None = None, limit: int = 20, max_chars: int = DEFAULT_MAX_CHARS
 ) -> str:
-    """Tìm lệnh/truy vấn theo từ khoá. Lệnh ghi mô hình đánh dấu [GHI]: hiện chưa gọi được qua hub (T-050)."""
+    """Tìm lệnh/truy vấn theo từ khoá. Lệnh ghi mô hình đánh dấu [GHI], gọi qua `cad_preview`."""
     limit = max(1, min(limit, 100))
     data = client.tools()
     tools = data.get("tools")
@@ -137,8 +136,8 @@ def run_query(
     if not _QUERY_NAME.fullmatch(query):
         raise CadToolError("tên truy vấn chỉ gồm chữ thường, số, '_' (tra bằng cad_catalog)")
     sent = dict(params or {})
-    # Hai truy vấn của bridge Dhcb-Tools đổi trạng thái giao diện (chọn đối tượng, zoom): không phải đọc thuần, và
-    # lệnh ERASE kế tiếp của người dùng sẽ xoá đúng thứ AI đã chọn sẵn.
+    # Truy vấn đổi trạng thái giao diện (chọn đối tượng, zoom) không phải đọc thuần, không bridge nào được nhận: lệnh
+    # ERASE kế tiếp của người dùng sẽ xoá đúng thứ AI đã chọn sẵn.
     if query == "show_entities" or (query == "selection" and sent.get("handles")):
         raise CadToolError(f"{query!r} đổi vùng chọn/khung nhìn trên giao diện nên không chạy qua cad_query")
     try:

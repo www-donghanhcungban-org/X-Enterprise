@@ -147,11 +147,10 @@ class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
 
     # ------------------------------------------------------------------ quyền và kiểm tra đầu vào
 
-    async def test_read_only_agent_cannot_preview_commit_or_cancel(self) -> None:
+    async def test_read_only_agent_cannot_preview_or_commit(self) -> None:
         for tool, args in (
             ("cad_preview", {"app": "autocad", "command": "delete_entities"}),
             ("cad_commit", {"app": "autocad", "preview_token": "0" * 32}),
-            ("cad_job", {"app": "autocad", "job_id": "job-1", "cancel": True}),
         ):
             err, text = await self.call(self.reader, tool, args)
             self.assertTrue(err, tool)
@@ -243,16 +242,14 @@ class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
         err, text = await self.call(self.writer, "cad_commit", {"app": "autocad", "preview_token": token})
         self.assertFalse(err)  # là thông tin, không phải lỗi tool
         self.assertIn("CHƯA RÕ", text)
-        self.assertIn("job-1", text)
         self.assertIn("KHÔNG gọi lại", text)
         commit = self.ops("commit")[0]
         self.assertTrue(commit["result"].startswith("chưa rõ"))
-        self.assertEqual(commit["job_id"], "job-1")
         before = len(self.bridge.requests)
         err, text = await self.call(self.writer, "cad_commit", {"app": "autocad", "preview_token": token})
         self.assertTrue(err)
         self.assertIn("kết quả chưa rõ", text)
-        self.assertIn("cad_job", text)
+        self.assertIn("cad_query", text)  # cách đối soát duy nhất: đọc lại bản vẽ
         self.assertEqual(len(self.bridge.requests), before)  # tuyệt đối không gửi lại
         self.assertEqual(len(self.bridge.writes_done), 1)
 
@@ -367,7 +364,7 @@ class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
         kinds = [r["kind"] for r in self.store.conn.execute("SELECT kind FROM event ORDER BY seq")]
         self.assertEqual(kinds, ["cad.preview", "cad.commit.start", "cad.commit.end"])
 
-    def test_bridge_error_record_without_job(self) -> None:
+    def test_bridge_error_is_recorded_as_unknown(self) -> None:
         token = "a" * 32
         agent = self.writer
         self.store.conn.execute(
@@ -385,7 +382,7 @@ class WriteFlowTest(unittest.IsolatedAsyncioTestCase):
             self.store, agent, "autocad", pending, None, BridgeError("unreachable", "không nối được")
         )
         self.assertIn("CHƯA RÕ", out)
-        self.assertNotIn("job ", out.split("CHƯA RÕ")[1].split(".")[0])
+        self.assertIn("cad_query", out)
 
 
 class OddBridgeAnswerTest(unittest.IsolatedAsyncioTestCase):
@@ -395,7 +392,7 @@ class OddBridgeAnswerTest(unittest.IsolatedAsyncioTestCase):
         store = Store.open(":memory:")
         self.addCleanup(store.close)
         agent, _ = issue_agent(store, "writer", "claude-code", cad_write=True)
-        bridge = mock.Mock(app="autocad", token="t" * 40, flavor="dhcb")  # noqa: S106 - token giả
+        bridge = mock.Mock(app="autocad", token="t" * 40)  # noqa: S106 - token giả
         bridge.tools.return_value = {
             "tools": [
                 5,
@@ -427,7 +424,7 @@ class OddBridgeAnswerTest(unittest.IsolatedAsyncioTestCase):
         store = Store.open(":memory:")
         self.addCleanup(store.close)
         agent, _ = issue_agent(store, "writer", "claude-code", cad_write=True)
-        bridge = mock.Mock(app="autocad", token="t" * 40, flavor="dhcb")  # noqa: S106 - token giả
+        bridge = mock.Mock(app="autocad", token="t" * 40)  # noqa: S106 - token giả
         bridge.query.return_value = {}
         server = build_cad_server(store, fixed_agent=agent, bridge_factory=lambda app: bridge)
         deep, fair = ('{"a":' + "[" * depth + "]" * depth + "}" for depth in (200, 50))

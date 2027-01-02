@@ -192,16 +192,6 @@ GHI THẬT bằng previewToken của cad_preview (dùng một lần, 10 phút). 
 | `app` | `autocad` \| `revit` \| `dxf` | có |  |  |
 | `preview_token` | string | có |  |  |
 
-### `cad_job`
-
-Tiến độ hoặc huỷ một job nền của bridge (id lấy từ kết quả 'chưa rõ'). Đối soát sổ khi job đã xong.
-
-| Tham số | Kiểu | Bắt buộc | Mặc định | Mô tả |
-|---|---|---|---|---|
-| `app` | `autocad` \| `revit` \| `dxf` | có |  |  |
-| `job_id` | string | có |  |  |
-| `cancel` | boolean | không | `false` |  |
-
 ### `cad_preview`
 
 Xem trước (dry-run) một lệnh GHI; chưa ghi gì. Trả tóm tắt, số phần tử ảnh hưởng và previewToken. Cần quyền cad_write.
@@ -228,7 +218,7 @@ Chạy một truy vấn CHỈ ĐỌC trên tài liệu đang mở. limit (1-500)
 
 ### `cad_status`
 
-Ứng dụng CAD nào đang mở (AutoCAD/Revit), phiên bản, bridge có sẵn sàng không.
+AutoCAD có đang mở không, phiên bản, add-in X-MCP có sẵn sàng không; kèm thư mục DXF. Revit: dùng cad_query xmep:status.
 
 | Tham số | Kiểu | Bắt buộc | Mặc định | Mô tả |
 |---|---|---|---|---|
