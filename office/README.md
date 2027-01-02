@@ -5,10 +5,10 @@ Dùng [skill Office](../.agents/skills/office/SKILL.md) với bản gốc trong 
 ## Trích xuất
 
 ```powershell
-python office/extract.py "Projects/DA01/tai-lieu.pdf" --limit 10
-python office/extract.py "Projects/DA01/bang.xlsx" --limit 100
-python office/extract.py "Projects/DA01/tai-lieu.docx" --limit 100
-python office/extract.py "Projects/DA01/trinh-bay.pptx" --limit 20
+.venv\Scripts\python.exe office/extract.py "Projects/DA01/tai-lieu.pdf" --limit 10
+.venv\Scripts\python.exe office/extract.py "Projects/DA01/bang.xlsx" --limit 100
+.venv\Scripts\python.exe office/extract.py "Projects/DA01/tai-lieu.docx" --limit 100
+.venv\Scripts\python.exe office/extract.py "Projects/DA01/trinh-bay.pptx" --limit 20
 ```
 
 Công cụ chỉ đọc theo yêu cầu. JSON gồm SHA-256 nguồn, vị trí và `truncated` báo còn dữ liệu. `--limit` từ 1 đến 1.000.000 giới hạn phần trích, không hỗ trợ phân trang đầy đủ.

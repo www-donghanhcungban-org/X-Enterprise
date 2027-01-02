@@ -1,9 +1,9 @@
 """Quy ước MEP: bản chung (trong repo) + phần riêng của từng dự án (ngoài repo).
 
-    python quy_uoc_mep.py tao --ma AVIO-TB --dich D:\\DuAn\\AVIO-TB [--che-do ke-thua|sao-chep]
-    python quy_uoc_mep.py gop --du-an D:\\DuAn\\AVIO-TB\\du-an.json     # in quy tắc nhận diện sau khi gộp
+    python quy_uoc_mep.py tao --ma DA01 --dich D:\\DuAn\\DA01 [--che-do ke-thua|sao-chep]
+    python quy_uoc_mep.py gop --du-an D:\\DuAn\\DA01\\du-an.json     # in quy tắc nhận diện sau khi gộp
     python quy_uoc_mep.py tien-do|xong|xong-nhom|cong ...                 # cổng kiểm trước khi bóc (QUY-TRINH-BOC-KL.md)
-    python quy_uoc_mep.py kiem [--du-an D:\\DuAn\\AVIO-TB\\du-an.json]  # kiểm tên hệ, tên layer, khóa lạ
+    python quy_uoc_mep.py kiem [--du-an D:\\DuAn\\DA01\\du-an.json]  # kiểm tên hệ, tên layer, khóa lạ
 
 Không cần AutoCAD; chỉ dùng thư viện chuẩn (Python >= 3.9). Giải thích ở README.md cùng thư mục.
 """
@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 
 GOC = os.path.dirname(os.path.abspath(__file__))
@@ -197,16 +198,44 @@ def kiem(du_an_path=None):
     return loi
 
 
-def trong_repo(duong_dan):
-    """Thư mục có nằm trong một kho git không (dữ liệu dự án thật không được để ở đó)."""
+def goc_git(duong_dan):
+    """Gốc của kho git gần nhất chứa thư mục, None khi không nằm trong kho git nào."""
     p = os.path.abspath(duong_dan)
     while True:
         if os.path.exists(os.path.join(p, ".git")):
-            return True
+            return p
         cha = os.path.dirname(p)
         if cha == p:
-            return False
+            return None
         p = cha
+
+
+def trong_repo(duong_dan):
+    """Thư mục có nằm trong một kho git không, kể cả khi tới đó qua liên kết (dữ liệu dự án thật không được để ở đó)."""
+    return bool(goc_git(duong_dan) or goc_git(os.path.realpath(duong_dan)))
+
+
+def trong_kho_duoc_che(duong_dan, ten_tep):
+    """ADR-0013: thư mục thật nằm ở x-workspaces/projects/<mã> của clone và git bỏ qua mọi tệp sắp tạo."""
+    that = os.path.realpath(duong_dan)
+    goc = goc_git(that)
+    di_qua = goc_git(duong_dan)
+    if not goc or (di_qua and os.path.realpath(di_qua) != goc):  # liên kết từ kho git khác
+        return False
+    phan = os.path.relpath(that, goc).replace("\\", "/").split("/")
+    if len(phan) < 3 or [p.casefold() for p in phan[:2]] != ["x-workspaces", "projects"]:
+        return False
+    # Cổng commit đặt GIT_DIR, GIT_INDEX_FILE cho kho của nó, không phải kho đang hỏi.
+    moi_truong = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    hoi = ["/".join(phan + [ten]) for ten in ten_tep]
+    try:
+        tra = subprocess.run(
+            ["git", "-C", goc, "check-ignore", "-z", "--stdin"], input="\0".join(hoi).encode("utf8"),
+            capture_output=True, env=moi_truong, timeout=30, check=False,
+        ).stdout.decode("utf8", "replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return False  # không hỏi được git thì không đoán
+    return set(hoi) <= set(tra.split("\0"))
 
 
 def tao_du_an(ma, dich, che_do="ke-thua", cho_phep_trong_repo=False, ten=None, hom_nay=None):
@@ -215,10 +244,14 @@ def tao_du_an(ma, dich, che_do="ke-thua", cho_phep_trong_repo=False, ten=None, h
         raise ValueError("che_do phải là ke-thua hoặc sao-chep")
     if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]*$", ma):
         raise ValueError("mã dự án chỉ gồm chữ, số, '-' và '_'")
-    if trong_repo(dich) and not cho_phep_trong_repo:
-        raise ValueError("'%s' nằm trong một kho git; dữ liệu dự án thật phải để ngoài repo "
-                         "(thêm --cho-phep-trong-repo nếu đây chỉ là dự án mẫu)" % dich)
     dich = os.path.abspath(dich)
+    ban_chup = "quy-uoc-chung-%s" % phien_ban(CHUNG, QUY_TAC_CHUNG)
+    se_tao = ["du-an.json", "%s.md" % ma, FILE_TIEN_DO]
+    se_tao += ["%s/%s" % (ban_chup, t) for t in FILE_CHUNG + ("quy-tac.json",)]
+    if trong_repo(dich) and not cho_phep_trong_repo and not trong_kho_duoc_che(dich, se_tao):
+        raise ValueError("'%s' nằm trong một kho git; dữ liệu dự án thật phải để ngoài repo, hoặc trong "
+                         "x-workspaces/projects/<mã> khi git bỏ qua thư mục đó "
+                         "(thêm --cho-phep-trong-repo nếu đây chỉ là dự án mẫu)" % dich)
     f_du_an = os.path.join(dich, "du-an.json")
     if os.path.exists(f_du_an):
         raise ValueError("đã có %s, không ghi đè" % f_du_an)
@@ -345,7 +378,11 @@ def kiem_ban_ghi(spec, ban_ghi, td, he, thu_muc):
     can = yc.get("toi_thieu", 0)
     if yc.get("theo"):
         n = _tra(td, he, yc["theo"], sl)
-        can = int(n * yc.get("he_so", 1)) if isinstance(n, (int, float)) else 0
+        if isinstance(n, (int, float)) and not isinstance(n, bool) and n > 0:
+            can = int(n * yc.get("he_so", 1))
+        else:
+            # Không đọc được số thì không biết cần mấy ảnh, cho qua là bỏ trống cổng
+            loi.append("%s: '%s' phải là số lớn hơn 0, đang là %r" % (spec["id"], yc["theo"], n))
     if len(anh) < can:
         loi.append("%s: cần ít nhất %d ảnh bằng chứng, mới có %d" % (spec["id"], can, len(anh)))
     for a in anh:

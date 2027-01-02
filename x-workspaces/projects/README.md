@@ -1,6 +1,6 @@
 # Hồ sơ dự án
 
-Mỗi mã có một thư mục trong `x-workspaces/projects/`. Lưu ghi chú ở `DU-AN.md`, lập [bảng tra](../../launcher/README.md) và sao lưu ngoài Git. Chuyển thủ công từ `projects/` sau khi sao lưu và đối chiếu từng mã. Không ghi đè mã trùng.
+Mỗi mã có một thư mục trong `x-workspaces/projects/`. Lưu ghi chú ở `DU-AN.md`, lập [bảng tra](../../launcher/README.md) và sao lưu ngoài Git. Hồ sơ của bản cũ ở `projects/` hoặc `workspaces/projects/` chuyển thủ công theo [RUNBOOK](../../docs/ops/RUNBOOK.md#chọn-kho-và-chuyển-hồ-sơ-cũ), không ghi đè mã trùng.
 
 ## Chạy trên Windows
 

@@ -794,7 +794,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                         if (!ht && !onLayer) continue;
                         int c;
                         counts.TryGetValue(name, out c);
-                        counts[name] = c + 1;
+                        counts[name] = c + Blocks.SoLuong(br);
                     }
                     else if (e is Curve cv && string.Equals(cv.Layer, Layers.DienDay.Name, StringComparison.OrdinalIgnoreCase))
                     {

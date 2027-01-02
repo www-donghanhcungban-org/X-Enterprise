@@ -34,9 +34,9 @@ jobs:
       - name: licenses
         run: .venv/bin/python scripts/supply_chain.py licenses
       - name: format
-        run: .venv/bin/ruff format --check src tests launcher office scripts/check_project.py scripts/sync_xtyping.py scripts/test_desktop.py
+        run: .venv/bin/ruff format --check src tests launcher office scripts installer
       - name: lint
-        run: .venv/bin/ruff check src tests launcher office scripts/check_project.py scripts/sync_xtyping.py scripts/test_desktop.py
+        run: .venv/bin/ruff check src tests launcher office scripts installer addin/XMep
       - name: typecheck
         run: .venv/bin/mypy
       - name: build
@@ -84,6 +84,10 @@ jobs:
           .venv\Scripts\python.exe -m pip install --no-index --no-build-isolation -e .[dev]
       - name: test desktop
         run: python scripts/test_desktop.py
+      # Lõi X-MEP chỉ cần .NET Framework của Windows và trình biên dịch trong .NET SDK, không cần DLL của Revit.
+      # Lệnh dựng thư viện lõi rồi chạy bài kiểm số học; phần gọi API Revit vẫn phải thử trên máy có Revit.
+      - name: test X-MEP core
+        run: python addin/XMep/build_revit.py --core
       # Khoá chia sẻ tệp, junction và DPAPI của X-Data chỉ có trên Windows, job `gate` bỏ qua các nhánh đó.
       # TEMP mặc định của runner là tên ngắn 8.3 (RUNNER~1), khác đường dẫn thật nên phạm vi từ chối đăng ký.
       - name: test X-Data

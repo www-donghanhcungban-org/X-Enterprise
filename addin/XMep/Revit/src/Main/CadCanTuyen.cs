@@ -1,11 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
-using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using Autodesk.Revit.DB;
 
 namespace XMEP.Revit.Lenh
@@ -30,16 +25,6 @@ namespace XMEP.Revit.Lenh
         public readonly List<Nhan> NhanCad = new List<Nhan>();
         public readonly List<Nhan> BlockCad = new List<Nhan>();
         public readonly List<string> NetChuaHoTro = new List<string>();
-        public int DonVi;
-
-        static double So(string s)
-        {
-            if (s.StartsWith(".", StringComparison.Ordinal)) s = "0" + s;
-            return double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
-        }
-
-        static XYZ Diem(string[] s, int i) => new XYZ(So(s[i]), So(s[i + 1]), So(s[i + 2]));
-
 
         internal static CadCanTuyen Doc(ImportInstance link)
         {
@@ -111,86 +96,6 @@ namespace XMEP.Revit.Lenh
             }
             DocHinh(geometry, 0);
             return cad;
-        }
-
-        public static CadCanTuyen Doc(string dwg)
-        {
-            if (!File.Exists(dwg) || !string.Equals(Path.GetExtension(dwg), ".dwg", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Không tìm thấy DWG gốc của CAD link. Kiểm tra lại đường dẫn trong Manage Links.");
-            var acad = TimAutoCad();
-            var script = Path.Combine(Path.GetDirectoryName(typeof(CadCanTuyen).Assembly.Location), "XMEP_DocCad.scr");
-            if (!File.Exists(script)) throw new InvalidOperationException("Thiếu tệp XMEP_DocCad.scr trong bộ cài XMEP.");
-
-            var psi = new ProcessStartInfo(acad, "/i \"" + dwg + "\" /s \"" + script + "\" /l en-US")
-            {
-                CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-                WorkingDirectory = Path.GetDirectoryName(script)
-            };
-            var workspace = Path.Combine(ProfessionalPaths.Data, "CAD");
-            Directory.CreateDirectory(workspace);
-            var readme = Path.Combine(workspace, "00_DOC_TRUOC.txt");
-            if (!File.Exists(readme)) File.WriteAllText(readme, "Tệp tạm do AutoCAD tạo khi X-MEP đọc CAD. Quy tắc nhận diện không được lưu.");
-            psi.WorkingDirectory = workspace;
-            psi.EnvironmentVariables["TEMP"] = workspace;
-            psi.EnvironmentVariables["TMP"] = workspace;
-            using (var p = Process.Start(psi))
-            using (var buffer = new MemoryStream())
-            {
-                Task read = p.StandardOutput.BaseStream.CopyToAsync(buffer);
-                Task<string> errors = p.StandardError.ReadToEndAsync();
-                try
-                {
-                    if (!p.WaitForExit(45000))
-                    {
-                        p.Kill();
-                        throw new InvalidOperationException("AutoCAD đọc DWG quá 45 giây. Kiểm tra quyền đọc và khả năng mở file CAD gốc.");
-                    }
-                    Task.WaitAll(new Task[] { read, errors }, 5000);
-                    if (!read.IsCompleted) throw new InvalidOperationException("AutoCAD chưa trả xong dữ liệu DWG.");
-                }
-                finally
-                {
-                    if (!p.HasExited) p.Kill();
-                }
-                var bytes = buffer.ToArray();
-                var unicode = bytes.Length > 3 && (bytes[1] == 0 || (bytes[0] == 255 && bytes[1] == 254));
-                var text = (unicode ? Encoding.Unicode : Encoding.UTF8).GetString(bytes);
-                return PhanTich(text);
-            }
-        }
-
-        internal static CadCanTuyen PhanTich(string text)
-        {
-            var r = new CadCanTuyen();
-            bool xong = false;
-            foreach (var line in text.Split('\n'))
-            {
-                var s = line.Trim('\r', ' ', '\uFEFF');
-                const string tienTo = "XMEPCAD:";
-                if (!s.StartsWith(tienTo, StringComparison.Ordinal)) continue;
-                var c = s.Substring(tienTo.Length).Split('|');
-                if (c[0] == "END") xong = true;
-                if (c[0] == "U" && c.Length == 2) r.DonVi = int.Parse(c[1], CultureInfo.InvariantCulture);
-                if (c[0] == "L" && c.Length == 9) r.NetThang.Add(new Net { Id = c[1], Layer = c[2], A = Diem(c, 3), B = Diem(c, 6) });
-                if (c[0] == "T" && c.Length == 7) r.NhanCad.Add(new Nhan { Id = c[1], Layer = c[2], ViTri = Diem(c, 3), NoiDung = c[6] });
-                if (c[0] == "I" && c.Length == 10) r.BlockCad.Add(new Nhan { Id = c[1], Layer = c[2], ViTri = Diem(c, 3), NoiDung = c[6], Huong = Diem(c, 7) });
-                if (c[0] == "S" && c.Length >= 3) r.NetChuaHoTro.Add(c[2] + " · " + c[1]);
-            }
-            if (!xong || r.NetThang.Count == 0)
-                throw new InvalidOperationException("Không đọc được nét thẳng từ DWG. Kiểm tra AutoCAD và các nét LINE hoặc polyline hở trong Model Space.");
-            return r;
-        }
-
-        static string TimAutoCad()
-        {
-            var exe = Environment.GetEnvironmentVariable("XMEP_ACCORECONSOLE");
-            if (File.Exists(exe)) return exe;
-            var autodesk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Autodesk");
-            var installs = Directory.Exists(autodesk) ? Directory.GetDirectories(autodesk, "AutoCAD*") : Array.Empty<string>();
-            exe = installs.OrderByDescending(p => p, StringComparer.OrdinalIgnoreCase)
-                .Select(p => Path.Combine(p, "accoreconsole.exe")).FirstOrDefault(File.Exists);
-            if (exe != null) return exe;
-            throw new InvalidOperationException("Cần AutoCAD có Core Console để đọc chữ và đường tim từ DWG gốc.");
         }
     }
 }

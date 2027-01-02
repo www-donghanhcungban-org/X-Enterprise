@@ -547,6 +547,7 @@ namespace XMEP.Revit.Lenh
                             _viewDaBoc = view.Id;
                             _tuyenChon = null;
                         }
+                        int boMotPhan = XMEP.Core.KhoiLuong.GiuDongBo.Chuyen(_rows.Select(DongBo).ToList(), docRows.Select(DongBo).ToList(), _dongBoKL);
                         _rows = docRows;
                         CapNhatMaDoiChieu();
                         var tenPhamVi = !quet || vung == null ? phamVi + " · " + view.Name :
@@ -575,6 +576,8 @@ namespace XMEP.Revit.Lenh
                             capNhat ? "Đã cập nhật khối lượng từ mô hình." : diemTuyenCu?.Count > 0
                             ? "Đã cập nhật bảng với các tuyến chọn cộng dồn." : !quet ? "Đã bốc khối lượng." :
                             coDongMoi ? "Các dòng mới ở đầu bảng KL." : "Vùng quét không có phần tử mới.");
+                        if (boMotPhan > 0)
+                            _bao.Text += $" {boMotPhan:N0} ống trước đó chỉ loại một phần, cách chia này tính cả ống. Loại lại nếu cần.";
                         return TrangThaiKhungQuet.DaChon;
                     }
 
@@ -677,6 +680,10 @@ namespace XMEP.Revit.Lenh
             return (string.Join(",", r.Ids.OrderBy(id => id)), r.LaDoanCap ? "THANG/MÁNG" : r.Ma, r.Nguon, r.Doan,
                 chia ? r.Dai : null, chia ? Diem(r.Dau) : null, chia ? Diem(r.Cuoi) : null);
         }
+
+        static XMEP.Core.KhoiLuong.DongOngBo<(string, string, string, int, double?, string, string)> DongBo(DongOngMang r)
+            => new XMEP.Core.KhoiLuong.DongOngBo<(string, string, string, int, double?, string, string)>
+                { Khoa = KhoaBoKL(r), Ids = r.Ids, LaNoi = r.Dvt == "vị trí" || r.Nguon == "Tính theo chiều dài" };
 
         void GiuDongDaBoKhiThay(List<Autodesk.Revit.DB.Element> phanTu)
             => GiuDongDaBoKhiThay(KhungQuetKL.DauVet(phanTu));

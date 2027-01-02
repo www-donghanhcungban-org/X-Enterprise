@@ -13,23 +13,48 @@ from typing import Any
 
 LOGGER = "xmcp"
 REDACTED = "[REDACTED]"
-_SECRET_KEY = re.compile(r"password|passwd|token|authorization|cookie|secret|key|credential", re.IGNORECASE)
+_SECRET_KEY = re.compile(
+    r"password|passwd|passphrase|pwd|token|authorization|cookie|secret|key|credential", re.IGNORECASE
+)
+# Khối PEM dài nhiều dòng. Bị cắt mất dòng kết thì che tới hết chữ.
+_PEM = re.compile(
+    r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----.*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|\Z)", re.DOTALL
+)
 _SECRET_TEXT = re.compile(r"(?i)(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
 # Không đòi ranh giới từ: qua `repr` hay JSON, xuống dòng thành chữ `\\n` dính liền ngay trước token.
 _TOKEN_TEXT = re.compile(r"xmcp_[A-Za-z0-9_-]{20,}")  # token của hub đứng riêng, không có chữ Bearer
 # Giá trị trong nháy che tới nháy đóng, kể cả khoảng trắng và xuống dòng. Thiếu nháy đóng thì che hết dòng.
 # Nháy có `\\` đứng trước là JSON nằm trong chuỗi khác: nháy đóng phải có cùng số `\\`.
 # Thân trong nháy không được đi qua một khoá bí mật khác, kẻo nháy mở của nó bị coi là nháy đóng và lộ giá trị.
-_KEY = (
-    r"""(?:password|passwd|token|secret(?:[_-]?(?:access[_-]?)?key)?|api[_-]?key|mật[ ]khẩu)"""
-    r"""(?:\\*["'])?\s*[:=]"""
+_NAME = (
+    r"""(?:password|passwd|passphrase|pwd|token|secret(?:[_-]?(?:access[_-]?)?key)?"""
+    r"""|(?:api|access|private)[ _-]?key|m(?:ậ|\\+u1ead)t[ ]kh(?:ẩ|\\+u1ea9)u)"""
 )
+_KEY = rf"""{_NAME}(?:\\*["'])?\s*[:=]"""
+# Khoá nằm giữa giá trị không có nháy. Chỉ dừng khi giá trị của nó cần đọc riêng, tức có nháy hoặc khoảng trắng.
+_NEXT = rf"""{_NAME}(?:\\*["']\s*[:=]|\s+[:=]|[:=]{{1,2}}>?(?:\s+\S|\\*["']))"""
+
+
+def _quoted(name: str, char: str) -> str:
+    """Nháy mở, thân rồi nháy đóng. Không có nháy đóng thì lấy hết dòng. `char` là ký tự thân được phép chứa."""
+    plain, nested = f"{name}_plain", f"{name}_nested"
+    return rf"""(?:
+        (?P<{plain}>\"\"\"|\'\'\'|["\']) (?: (?: (?!{_KEY}) (?: \\{char} | (?!\\|(?P={plain})){char} ) )*+ (?P={plain}) | [^\r\n]* )
+      | (?P<{nested}>(?:\\"){{3}}|(?:\\\'){{3}}|\\+["\']) (?: (?: (?!{_KEY}) (?!(?<!\\)(?P={nested})) {char} )*+ (?P={nested}) | [^\r\n]* ) )"""
+
+
+# Phần dính liền sau giá trị vẫn thuộc giá trị: `"a""b"`, `a,b;c`, `a'b c'`. Dấu ngăn ở cuối (`)`, `,`) và nháy đóng
+# của chuỗi bao ngoài thì không. Các nhánh không lùi lại (`++`, `*+`) nên thời gian tăng tuyến tính.
+_GLUED = r"""(?= \\*["'] (?:\\*["']\\*["'])? [^\s,;:.)}\]"'\\] )"""
+_CHUNK = rf"""(?: (?!{_NEXT})
+      (?: [^\s"'\\,;)}}\]]
+        | \\++ (?!["'])
+        | [,;)}}\]]++ (?!{_NEXT}) (?= [^\s"'\\,;)}}\]] | \\++[^\s"'\\] ) ) )"""
 _SECRET_PAIR = re.compile(
     rf"""(?isx)
-    ({_KEY}\s*)
-    (?: (?P<bare>["'])      (?: (?:(?!{_KEY})(?:\\.|(?!(?P=bare))[^\\]))*+ (?P=bare) | [^\r\n]* )
-      | (?P<nested>\\+["']) (?: (?:(?!{_KEY})(?!(?<!\\)(?P=nested)).)*+ (?P=nested) | [^\r\n]* )
-      | [^\s"',;)}}\]]+ )"""
+    ({_KEY}[:=]?>?\s*)
+    (?: (?:[bruf]{{1,2}}{_GLUED})? {_quoted("open", ".")} | \[REDACTED\] | {_CHUNK} )
+    (?: {_CHUNK} | {_GLUED} {_quoted("more", r"[^\r\n]")} )*+"""
 )
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 _STANDARD = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {"message", "asctime", "taskName"}
@@ -41,12 +66,14 @@ def clean(text: str) -> str:
 
 
 def _hide(match: re.Match[str]) -> str:
-    quote = match["bare"] or match["nested"] or ""
-    return match[1] + quote + REDACTED + (quote if quote and match[0].endswith(quote) else "")
+    quote = match["open_plain"] or match["open_nested"] or ""
+    _, _, body = match[0][len(match[1]) :].partition(quote) if quote else ("", "", "")
+    return match[1] + quote + REDACTED + (quote if quote in body else "")
 
 
 def mask(text: str) -> str:
     """Che token trong chữ tự do."""
+    text = _PEM.sub(REDACTED, text)
     text = _SECRET_TEXT.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
     return _SECRET_PAIR.sub(_hide, _TOKEN_TEXT.sub(REDACTED, text))
 

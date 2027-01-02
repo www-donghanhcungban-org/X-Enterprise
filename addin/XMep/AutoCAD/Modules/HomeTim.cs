@@ -380,6 +380,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
         [MepMenu(Menus.CHUNG, 450, G, "Tìm trùng / chồng",
             Help = "Chọn đối tượng (Enter = cả bản vẽ), nhập dung sai (mm thật). Tìm đường trùng hình (Line/Polyline cùng đỉnh kể cả đảo chiều, Circle, Arc), "
                  + "Line thẳng hàng chồng một phần, block trùng (tên + vị trí + góc + tỷ lệ + thuộc tính), chữ trùng (nội dung + vị trí + cỡ + góc) - đều phải cùng layer. "
+                 + "Ống, dây trùng hình nhưng khác hệ, DN hoặc dữ liệu X-MEP chỉ được khoanh, không xoá. "
                  + "DanhDau = khoanh tròn; XoaTrung = chỉ xoá bản trùng HOÀN TOÀN (giữ bản cũ nhất), phần chồng một phần chỉ khoanh.")]
         public static void Trung() => Cad.Run("XE_TRUNG", () =>
         {
@@ -400,6 +401,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                     it.Id = id;
                     it.Handle = e.Handle.Value;
                     it.Layer = e.Layer;
+                    if (it.Cat <= 2) it.DuLieu = DocDuLieu(e);
                     try
                     {
                         var ex = e.GeometricExtents;
@@ -431,6 +433,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                 if (!map.TryGetValue(k, out l)) map[k] = l = new List<int>();
                 l.Add(i);
             }
+            var khacDuLieu = new List<int>(); // trùng hình nhưng khác hệ, DN…: chỉ khoanh
             for (int i = 0; i < items.Count; i++)
             {
                 var it = items[i];
@@ -442,7 +445,11 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                         List<int> l;
                         if (!map.TryGetValue(CellKey(ix + dx, iy + dy), out l)) continue;
                         foreach (int j in l)
-                            if (j > i && Find(uf, i) != Find(uf, j) && SameItem(it, items[j], tol)) Union(uf, i, j);
+                            if (j > i && Find(uf, i) != Find(uf, j) && SameItem(it, items[j], tol))
+                            {
+                                if (it.DuLieu == items[j].DuLieu) Union(uf, i, j);
+                                else khacDuLieu.Add(i);
+                            }
                     }
             }
             var groups = new Dictionary<int, List<int>>();
@@ -475,7 +482,9 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             Cad.Msg("  Block trùng hoàn toàn: " + nExtra[1] + " bản thừa trong " + nGroups[1] + " nhóm");
             Cad.Msg("  Chữ trùng hoàn toàn: " + nExtra[2] + " bản thừa trong " + nGroups[2] + " nhóm");
             Cad.Msg("  Line thẳng hàng chồng một phần: " + overlaps.Count + " cặp");
-            if (extra.Count == 0 && overlaps.Count == 0) { Cad.Msg("Không có đối tượng trùng / chồng."); return; }
+            var khac = khacDuLieu.Distinct().Where(i => !extraSet.Contains(i)).ToList();
+            if (khac.Count > 0) Cad.Msg("  Ống / dây trùng hình nhưng khác hệ, DN hoặc dữ liệu: " + khac.Count + " chỗ - chỉ khoanh, không xoá");
+            if (extra.Count == 0 && overlaps.Count == 0 && khac.Count == 0) { Cad.Msg("Không có đối tượng trùng / chồng."); return; }
 
             // không nhớ lựa chọn xoá: mặc định luôn là DanhDau cho an toàn
             string act = Ask.Keyword("Xử lý", "DanhDau", "DanhDau", "XoaTrung");
@@ -499,14 +508,15 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                 }
                 else
                 {
-                    foreach (int k in keepIdx)
-                    {
-                        var it = items[k];
-                        var c = Geo.Mid(it.Min, it.Max);
-                        double r = Math.Max(Dist2d(it.Min, it.Max) / 2 * 1.15, minR);
-                        Draw.AddCircle(tr, db, space, c, r, layer);
-                        marks++;
-                    }
+                    foreach (int k in keepIdx.Except(khac)) Khoanh(items[k]);
+                }
+                foreach (int k in khac) Khoanh(items[k]);
+                void Khoanh(DupItem it)
+                {
+                    var c = Geo.Mid(it.Min, it.Max);
+                    double r = Math.Max(Dist2d(it.Min, it.Max) / 2 * 1.15, minR);
+                    Draw.AddCircle(tr, db, space, c, r, layer);
+                    marks++;
                 }
                 foreach (var o in overlaps)
                 {
@@ -1354,6 +1364,19 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             public double R, Rot, H;
             public Scale3d Sc;
             public string Name, Extra;
+            /// <summary>Hệ, DN, độ dốc… gắn trên đường; "" = đường thường.</summary>
+            public string DuLieu = "";
+        }
+
+        /// <summary>Dữ liệu X-MEP gắn trên ống CTN và dây điện.</summary>
+        static string DocDuLieu(Entity e)
+        {
+            var gt = new List<KeyValuePair<int, object>>();
+            foreach (var app in new[] { "XE_CTN", "XE_DIEN" })
+                using (var rb = e.GetXDataForApplication(app))
+                    if (rb != null)
+                        foreach (var tv in rb.AsArray()) gt.Add(new KeyValuePair<int, object>(tv.TypeCode, tv.Value));
+            return TrungDuong.DuLieu(gt);
         }
 
         sealed class Overlap

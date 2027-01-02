@@ -193,12 +193,30 @@ namespace XMEP.Revit.Lenh
             // ống cùng tuyến nằm ngoài vùng chọn (nối qua mặt bích) cũng được chia → có kết cục riêng
             bc.DauVao(tuyen.SelectMany(t => t.Ong).Select(Compat.Id));
             nc.DoGio.Ghi("tuyến", tuyen.Count);
+            var daChon = new HashSet<ElementId>(pv.Ong.Select(e => e.Id));
+            int ngoaiVung = tuyen.SelectMany(t => t.Ong).Distinct().Count(i => !daChon.Contains(i));
+            if (ngoaiVung > 0)
+            {
+                bc.PhamVi += " · gồm " + ngoaiVung + " ống ngoài vùng chọn";
+                if (TuyChonThu == null && Runner.HienKetQua && !nc.ChoAnh(() => DongYNgoaiVung(pv.Ong.Count, ngoaiVung)))
+                    throw new HuyLenhException("Anh bấm Huỷ khi tuyến gồm ống ngoài vùng chọn.", lucChon: true);
+            }
             // central: mượn ống + mặt bích + tap của mọi tuyến MỘT lần trước khi sửa (mượn không làm được giữa giao dịch)
             var khoa = tuyen.SelectMany(t => t.KhoaHet).Distinct().ToList();
             var duoc = new HashSet<ElementId>(KhoaChung.LocSuaDuoc(nc, khoa, i => MoTaMot(doc.GetElement(i))));
             ChiaCacTuyen(nc, tc, bd, tuyen, duoc);
             nc.DoGio.Buoc("báo cáo");
         }
+
+        static bool DongYNgoaiVung(int chon, int ngoai) => new TaskDialog(TenChia)
+        {
+            TitleAutoPrefix = false,
+            MainInstruction = "Chia cả " + ngoai + " ống ngoài vùng chọn?",
+            MainContent = "Anh chọn " + chon + " ống. Các ống này nối thẳng qua mặt bích với " + ngoai +
+                " ống khác, nên cả tuyến được chia lại. Bấm Cancel để giữ nguyên mô hình.",
+            CommonButtons = TaskDialogCommonButtons.Ok | TaskDialogCommonButtons.Cancel,
+            DefaultButton = TaskDialogResult.Ok
+        }.Show() == TaskDialogResult.Ok;
 
         static double LNhoNhat(TuyChonDoiKieu tc) => tc.LNhoNhat > 0 ? tc.LNhoNhat : 300;
 

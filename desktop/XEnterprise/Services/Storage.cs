@@ -112,6 +112,8 @@ public sealed class Storage(string folder)
     internal string KeyFolder { get; init; } = folder;
     string Chats => Path.Combine(Folder, "chats");
     string SettingsFile => Path.Combine(Folder, "settings.json");
+    /// <summary>Cài đặt của bản 0.6.0 trở về trước, khi ghim và tab còn là thư mục bất kỳ trên máy.</summary>
+    string OldSettingsFile => Path.Combine(Folder, "settings.truoc-x-workspaces.json");
     string DraftFile => Path.Combine(Folder, "bai-dang-soan.json");
     /// <summary>Bản nháp, tệp tạm của nó và các bản hỏng đã cất.</summary>
     internal const string Drafts = "bai-dang-soan.*";
@@ -149,7 +151,13 @@ public sealed class Storage(string folder)
     /// <summary>Tệp cài đặt, bản nháp cũ có chỗ không đọc được, nên phải cất đi trước lần ghi đầu.</summary>
     bool keep, keepDraft;
 
-    /// <summary>Câu báo khi cài đặt cũ không đọc được trọn vẹn.</summary>
+    /// <summary>Cài đặt còn ghim hoặc tab ngoài kho. Trang Tệp bỏ các mục này nên phải chép lại trước lần ghi đầu.</summary>
+    bool copyOld;
+
+    /// <summary>Còn ghim hoặc tab ngoài kho chưa chép lại.</summary>
+    internal bool HasOldPlaces => copyOld;
+
+    /// <summary>Câu báo khi cài đặt cũ không đọc được trọn vẹn, hoặc sau khi chép lại ghim và tab ngoài kho.</summary>
     public string? Problem { get; private set; }
 
     /// <summary>Null khi chưa có tệp. Tệp vẫn bị giữ sau nửa giây thì ném lỗi.</summary>
@@ -212,6 +220,7 @@ public sealed class Storage(string folder)
         settings.Tabs = [.. tabs.Select(tab => tab.Path!)];
         settings.TabRoots = [.. tabs.Select(tab => tab.Root is { } root && VaultBrowser.IsIn(tab.Path!, root) ? root : "")];
         settings.Pins = [.. (settings.Pins ?? []).Select(path => CleanPath(path, home: false)).OfType<string>()];
+        copyOld = settings.Tabs.Concat(settings.Pins).Any(path => path != "" && !VaultBrowser.IsVirtual(path));
         if (!Enum.IsDefined(settings.Page)) settings.Page = AppPage.Files;
         return settings;
     }
@@ -225,9 +234,34 @@ public sealed class Storage(string folder)
 
     public bool Save(Settings settings)
     {
+        if (copyOld)
+        {
+            bool had = File.Exists(OldSettingsFile);
+            if (!CopyOld()) return false;
+            if (File.Exists(OldSettingsFile))
+                Problem = (Problem is null ? "" : Problem + " ") + "Trang Tệp chỉ mở thư mục trong x-workspaces nên đã bỏ ghim và tab ở nơi khác. "
+                    + (had ? "Bản sao cài đặt của lần nâng cấp đầu vẫn ở " : "Cài đặt cũ được giữ lại với tên ")
+                    + Path.GetFileName(OldSettingsFile) + " trong " + Folder + ".";
+        }
+        copyOld = false;
         if (keep && !SetAside(SettingsFile)) return false;
         keep = false;
         return Write(SettingsFile, settings);
+    }
+
+    /// <summary>Chép tệp cài đặt cũ, không đè bản sao đã có. False khi chưa chép được, lúc đó cũng không được ghi đè.</summary>
+    bool CopyOld()
+    {
+        try
+        {
+            if (File.Exists(OldSettingsFile) || !File.Exists(SettingsFile)) return true;
+            // Chép dở vì mất điện thì không được coi là đã có bản sao.
+            string temporary = OldSettingsFile + ".tmp";
+            File.Copy(SettingsFile, temporary, overwrite: true);
+            File.Move(temporary, OldSettingsFile);
+            return true;
+        }
+        catch (Exception ex) when (IsFileProblem(ex)) { return false; }
     }
 
     /// <summary>Tệp hỏng được bỏ qua và giữ nguyên trên đĩa để còn khôi phục.</summary>

@@ -215,6 +215,8 @@ public static class Output {
   bool written=false;
   try{
    progress.Report=log;log("X-MEP Publish · "+typeof(Output).Module.ModuleVersionId);
+   int daDon=DonQA.Chay(Distribution.Home,DateTime.Now);
+   if(daDon>0)log("CLEAN "+daDon+" thư mục QA cũ hơn "+DonQA.SoNgayGiu+" ngày");
    log(d.Title+" | "+j.Date+" | "+j.Caption+" | "+j.PdfSetup+" | "+j.DwgSetup);
    log("MODE "+(j.Update?"WRITE_AND_VERIFY":"KEEP_EXISTING")+" count="+j.Items.Count+" PDF="+j.PDF+" DWG="+j.DWG+" prepare="+j.Prepare+" preview="+j.Preview);
    TraceFrames(j,"BEFORE",log);

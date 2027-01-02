@@ -29,6 +29,8 @@ internal sealed class XDataWindow : Window
     int turn;
     /// <summary>Đang đọc thư mục ngoài luồng giao diện.</summary>
     internal bool IsReading { get; private set; }
+    /// <summary>Số lượt đọc chưa dừng hẳn, kể cả lượt đã bị bỏ kết quả. Còn lượt nào thì tệp của kho còn bị giữ.</summary>
+    internal int Reads { get; private set; }
     bool Picking => Extensions != null || SaveName != null;
 
     internal XDataWindow() : this(XDataRoot.ForUser()) { }
@@ -175,6 +177,7 @@ internal sealed class XDataWindow : Window
         int mine = turn;
         var root = location!;
         IsReading = true;
+        Reads++;
         status.Text = "Đang đọc thư mục…";
         try
         {
@@ -190,6 +193,7 @@ internal sealed class XDataWindow : Window
             IsReading = false;
             Error();
         }
+        finally { Reads--; }
     }
 
     // Định danh lấy lúc liệt kê. Tệp bị tráo trước khi bấm thì không nhận.

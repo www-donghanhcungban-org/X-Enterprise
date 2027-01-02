@@ -129,16 +129,44 @@ internal sealed partial class XDataRoot
     internal void CreateFile(FolderRef folder, string name, byte[] bytes) =>
         Publish(folder, name, output => output.Write(bytes));
 
+    /// <summary>Lưu một bài: tệp bài đứng cuối, trước nó là ảnh. Ảnh trùng tên với tệp đã có thì nhận tên còn trống
+    /// và tệp bài trỏ theo. Tệp bài trùng tên thì từ chối như Import.</summary>
+    internal string? ImportLesson(FolderRef folder, IReadOnlyList<string> sources, IReadOnlyList<string> names)
+    {
+        var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string[] final = [.. names];
+        using (var chain = new Chain())
+        {
+            Hold(chain, folder);
+            bool Taken(string name) => Exists(Child(chain, name));
+            if (Taken(names[^1])) return names[^1];
+            // Tên của mọi tệp trong bài cũng tính là đã dùng, để hai ảnh không nhận cùng một tên.
+            var used = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+            int number = 1;
+            for (int i = 0; i < final.Length - 1; i++)
+            {
+                if (!Taken(names[i])) continue;
+                string ending = Path.GetExtension(names[i]), name;
+                do name = "anh-" + number++ + ending;
+                while (used.Contains(name) || Taken(name));
+                used.Add(name);
+                renamed[names[i]] = final[i] = name;
+            }
+        }
+        return Import(folder, sources, final, renamed.Count == 0 ? null : LessonFile.WithPictures(sources[^1], renamed));
+    }
+
     // Chép tệp của ứng dụng vào kho, theo đúng thứ tự đưa vào. Không ghi đè: trả tên đã có.
-    // Lỗi giữa chừng thì bỏ những tệp vừa ghi.
-    internal string? Import(FolderRef folder, IReadOnlyList<string> sources, IReadOnlyList<string>? names = null)
+    // Lỗi giữa chừng thì bỏ những tệp vừa ghi. Có last thì tệp cuối mang nội dung đó thay cho nội dung nguồn.
+    internal string? Import(FolderRef folder, IReadOnlyList<string> sources, IReadOnlyList<string>? names = null, byte[]? last = null)
     {
         names ??= [.. sources.Select(source => Path.GetFileName(source))];
-        var inputs = new List<FileStream>();
+        var inputs = new List<Stream>();
         var made = new List<FileRef>();
         try
         {
-            foreach (string source in sources) inputs.Add(new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read));
+            for (int i = 0; i < sources.Count; i++)
+                inputs.Add(last is not null && i == sources.Count - 1 ? new MemoryStream(last) : new FileStream(sources[i], FileMode.Open, FileAccess.Read, FileShare.Read));
             using (var chain = new Chain())
             {
                 Hold(chain, folder);

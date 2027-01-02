@@ -1186,8 +1186,65 @@ public class LaunchTests
         Assert.Equal(["-NoLogo", "-NoExit", "-EncodedCommand"], arguments[..3]);
         string script = System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(arguments[3]));
         Assert.Contains(@"Set-Location -LiteralPath 'C:\a;b'", script);
-        Assert.Contains("\ngit status\n", script);
+        Assert.Contains("'git status'", script);
         Assert.DoesNotContain(';', arguments[3]);
+    }
+
+    public static TheoryData<string, string, bool> WindowsCommands()
+    {
+        var all = new TheoryData<string, string, bool>();
+        foreach (string shell in new[] { "powershell.exe", "pwsh.exe" })
+        {
+            all.Add(shell, "if (", true);
+            all.Add(shell, "'chưa đóng", true);
+            all.Add(shell, "khong-co-lenh-nay", true);
+            all.Add(shell, "cmd /c exit 2", true);
+            all.Add(shell, "cmd /c exit 0 # xong", false);
+            all.Add(shell, "khong-co-lenh-nay\r\nWrite-Output 'it''s ’ok‘'", false);
+            all.Add(shell, "return", false);
+        }
+        // PowerShell 5.1 không có &&, bản 7 thì có.
+        all.Add("powershell.exe", "cmd /c exit 0 && cmd /c exit 0", true);
+        all.Add("pwsh.exe", "cmd /c exit 0 && cmd /c exit 0", false);
+        return all;
+    }
+
+    /// <summary>Lệnh viết sai làm PowerShell bỏ cả kịch bản, nên phần giữ cửa sổ không được nằm chung với lệnh.</summary>
+    [Theory]
+    [MemberData(nameof(WindowsCommands))]
+    public void A_broken_windows_command_waits_so_the_error_can_be_read(string shell, string command, bool waits)
+    {
+        string script = SystemLauncher.WindowsRun(Path.GetTempPath(), command, keepOpen: false);
+        var (code, output) = PowerShell(shell, SystemLauncher.WindowsArguments(script, stay: false), "\n");
+        Assert.Equal((waits, waits ? 1 : 0), (output.Contains("Nhan Enter de dong cua so", StringComparison.Ordinal), code));
+    }
+
+    [Theory]
+    [InlineData("powershell.exe")]
+    [InlineData("pwsh.exe")]
+    public void A_broken_command_in_a_kept_window_still_leaves_you_in_the_project(string shell)
+    {
+        string folder = Path.Combine(Environment.SystemDirectory, "drivers");
+        string[] arguments = SystemLauncher.WindowsArguments(SystemLauncher.WindowsRun(folder, "if (", keepOpen: true), stay: true);
+        Assert.Contains("o:" + folder, PowerShell(shell, arguments, "'o:' + (Get-Location).Path\nexit\n").Output, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static (int Code, string Output) PowerShell(string shell, string[] arguments, string input)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "PowerShell của Windows");
+        string? path = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Where(Path.IsPathFullyQualified)
+            .Select(folder => Path.Combine(folder, shell)).FirstOrDefault(File.Exists);
+        Assert.SkipWhen(path is null, "Máy chưa có " + shell);
+        using var process = Process.Start(new ProcessStartInfo(path!, arguments)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        })!;
+        process.StandardInput.Write(input);
+        process.StandardInput.Close();
+        _ = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output);
     }
 
     [Theory]

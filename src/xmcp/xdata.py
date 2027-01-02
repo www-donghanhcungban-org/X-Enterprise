@@ -208,6 +208,15 @@ def _file_id(path: Path) -> str | None:
         return None
 
 
+def moved(stamp: str) -> bool:
+    """Whether the configured vault is another one than `stamp` names. An unreadable configuration tells nothing."""
+    try:
+        _, current, _ = configured_root()
+    except ValueError:
+        return False
+    return not stamp.startswith(current + ":")
+
+
 def binding(scope: str, folder: Path | None) -> str:
     """Only the exact registered project or office directory can back a scope."""
     if scope == "global" and folder is None:

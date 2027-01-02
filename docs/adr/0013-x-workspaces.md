@@ -40,6 +40,14 @@ Không làm liên kết tới thư mục ngoài kho. Ứng dụng không có g�
 - Đổi vị trí kho tăng thế hệ, nên các phạm vi bộ nhớ đã gắn với vị trí cũ phải chuyển theo [RUNBOOK](../ops/RUNBOOK.md).
 - `.gitignore` bỏ qua toàn bộ `x-workspaces/` trừ hai README, và bỏ qua cả `workspaces/` để clone chưa đổi tên không lộ hồ sơ.
 
+## Bổ sung 02/01/2027
+
+Các quyết định trên giữ nguyên. Mục này thêm cách dùng an toàn.
+
+- **Kho đang tên `X-Data` thì nên giữ nguyên tên.** Đổi tên rồi **Kết nối lại** (điểm 1) tăng thế hệ kho, nên mọi phạm vi nhớ `office` và `projects/<mã>` đã gắn bị khóa. Hiện chưa có lệnh chuyển phạm vi. Chỉ đổi tên khi chưa dùng bộ nhớ dự án hoặc đã lưu nội dung theo [RUNBOOK](../ops/RUNBOOK.md).
+- **`git clean -fd` cũng có thể xóa hồ sơ**, không chỉ `-fdx`. `.gitignore` đổi theo commit đang checkout: về commit cũ chưa có dòng che thì hồ sơ thành tệp lạ, `git add -A` đưa vào git và `git clean -fd` xóa mất. Thêm dòng `/x-workspaces/` vào `.git/info/exclude` của clone để che ở mọi commit (`scripts/setup_windows.py` tự thêm). Dòng này không chặn được `git clean -fdx`.
+- Lệnh `quy_uoc_mep.py tao` nhận `x-workspaces/projects/<mã>` trong clone khi git bỏ qua thư mục đó.
+
 ## Đường lùi
 
 Bản ứng dụng trước chỉ đọc kho tên `X-Data`. Trước khi quay lui, đổi lại tên thư mục và sửa `Path` theo bản sao cấu hình đã lưu. Dữ liệu trong kho không đổi định dạng.

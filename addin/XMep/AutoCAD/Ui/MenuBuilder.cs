@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using Autodesk.AutoCAD.Customization;
 using XEnterprise.Mep.AutoCAD.Core;
 using AcApp = Autodesk.AutoCAD.ApplicationServices.Application;
@@ -34,32 +36,38 @@ namespace XEnterprise.Mep.AutoCAD.Ui
             return sb.ToString();
         }
 
-        static string GuardPath => Path.Combine(Env.DataDir, "menu.dangtao");
+        static string GuardPath => Path.Combine(Env.DataDir, DauTaoMenu.TenTep(Environment.ProcessId));
         const string ComModeKey = "menu.dungCOM";
 
         /// <summary>
         /// Tạo (nếu cần) + nạp menu + đưa lên thanh menubar. force = tạo lại file menu.
         /// Cách chính: file .cuix riêng (AcCui). Nếu lỗi - hoặc lần trước bị dừng bất thường giữa lúc tạo
-        /// (còn dấu menu.dangtao) - thì chuyển hẳn sang cách dự phòng: tạo menu trực tiếp bằng COM.
+        /// (còn dấu của phiên đã chết) - thì chuyển hẳn sang cách dự phòng: tạo menu trực tiếp bằng COM.
         /// </summary>
         public static void Ensure(bool force)
         {
             var entries = MenuCatalog.Collect();
             dynamic acad = AcApp.AcadApplication;
 
-            if (File.Exists(GuardPath))
+            foreach (var dau in Directory.GetFiles(Env.DataDir, DauTaoMenu.TienTo + "*"))
             {
+                // phiên kia vừa gỡ dấu, hoặc đang chạy với quyền khác nên không xem được: không phải dấu sót
+                try { if (!DauTaoMenu.BiDungNgang(File.ReadAllText(dau), GioKhoiDong)) continue; }
+                catch (Exception ex) when (ex is IOException || ex is System.ComponentModel.Win32Exception) { continue; }
                 Log.Info("Lần trước tạo menu .cuix bị dừng bất thường -> dùng cách dự phòng (COM) từ nay.");
                 Settings.Set(ComModeKey, true);
-                TryDelete(GuardPath);
+                TryDelete(dau);
             }
 
             if (!Settings.GetBool(ComModeKey, false))
             {
                 try
                 {
-                    File.WriteAllText(GuardPath, DateTime.Now.ToString("s"));
-                    EnsureViaCuix(acad, entries, force);
+                    TrongKhoaMenu(() =>
+                    {
+                        using (var p = Process.GetCurrentProcess()) GhiDau(DauTaoMenu.NoiDung(p.Id, p.StartTime.ToUniversalTime()));
+                        EnsureViaCuix(acad, entries, force);
+                    });
                     TryDelete(GuardPath);
                     return;
                 }
@@ -71,6 +79,35 @@ namespace XEnterprise.Mep.AutoCAD.Ui
                 }
             }
             EnsureViaCom(acad, entries);
+        }
+
+        /// <summary>Ghi tệp tạm rồi đổi tên để phiên khác không đọc thấy dấu rỗng.</summary>
+        static void GhiDau(string noiDung)
+        {
+            string tam = Path.Combine(Env.DataDir, "tam." + DauTaoMenu.TenTep(Environment.ProcessId));
+            File.WriteAllText(tam, noiDung);
+            File.Move(tam, GuardPath, true);
+        }
+
+        /// <summary>Giờ khởi động (UTC) của tiến trình đang chạy; null = không còn.</summary>
+        static DateTime? GioKhoiDong(int pid)
+        {
+            try { using (var p = Process.GetProcessById(pid)) return p.StartTime.ToUniversalTime(); }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException) { return null; }
+        }
+
+        /// <summary>Mỗi lúc một phiên tạo và nạp X-MEP.cuix, phiên sau thấy tệp đã đúng thì chỉ nạp.</summary>
+        static void TrongKhoaMenu(Action viec)
+        {
+            using (var khoa = new Mutex(false, "Local\\XEnterprise.MEP.Menu"))
+            {
+                bool giu;
+                try { giu = khoa.WaitOne(TimeSpan.FromSeconds(10)); }
+                catch (AbandonedMutexException) { giu = true; }
+                if (!giu) throw new IOException("Phiên AutoCAD khác đang tạo menu X-MEP.");
+                try { viec(); }
+                finally { khoa.ReleaseMutex(); }
+            }
         }
 
         static void TryDelete(string p)

@@ -83,14 +83,34 @@ public static partial class Writes
         try
         {
             var box = entity.GeometricExtents;
-            return $"{Num(box.MinPoint.X)},{Num(box.MinPoint.Y)},{Num(box.MinPoint.Z)},{Num(box.MaxPoint.X)},{Num(box.MaxPoint.Y)},{Num(box.MaxPoint.Z)}";
+            return $"{At(box.MinPoint)},{At(box.MaxPoint)}" + (entity is Curve curve ? ";" + CurveShape(curve) : "");
         }
         catch (Autodesk.AutoCAD.Runtime.Exception)
         {
             return entity is DBText text ? Along(text.Position, text.Normal) : "-"; // không có khung bao (chữ rỗng…)
         }
 
-        static string Along(Point3d at, Vector3d way) => $"{Num(at.X)},{Num(at.Y)},{Num(at.Z)};{Num(way.X)},{Num(way.Y)},{Num(way.Z)}";
+        static string Along(Point3d at, Vector3d way) => $"{At(at)};{Num(way.X)},{Num(way.Y)},{Num(way.Z)}";
+    }
+
+    private static string At(Point3d p) => $"{Num(p.X)},{Num(p.Y)},{Num(p.Z)}";
+
+    /// <summary>
+    /// Đỉnh, độ cong và chiều của đường. Đổi chiều hay dời đỉnh bên trong không đổi khung bao, nhưng đổi kết quả offset, hatch, kéo giãn.
+    /// </summary>
+    private static string CurveShape(Curve curve)
+    {
+        if (curve is Polyline polyline)
+        {
+            return $"{polyline.Closed};" + string.Join(';', Enumerable.Range(0, polyline.NumberOfVertices)
+                .Select(i => $"{At(polyline.GetPoint3dAt(i))},{Num(polyline.GetBulgeAt(i))}"));
+        }
+
+        // Polyline2d/3d có tham số nguyên ở đỉnh, nên bước 0,5 đi qua mọi đỉnh và giữa cung. Spline, elip lấy mẫu đều.
+        double first = curve.StartParam, span = curve.EndParam - first;
+        var steps = curve is Polyline2d or Polyline3d ? Math.Max(1, (int)Math.Ceiling(span * 2)) : curve is Line ? 1 : 32;
+        return $"{curve.Closed};" + string.Join(';', Enumerable.Range(0, steps + 1)
+            .Select(i => At(curve.GetPointAtParameter(i == steps ? curve.EndParam : first + span * i / steps))));
     }
 
     private static string? UsableLayer(string name, Database db, Transaction tr, out ObjectId id)

@@ -646,8 +646,8 @@ namespace XMEP.DimMEP
                     if(detail!=null)
                     {
                         var nearType=section.All(x=>x is Duct) && Math.Abs((point-Marks.Axis(section[0]).Evaluate(.5,true)).DotProduct(detail.Across(view)))*Chain.Mm<.1 ? type : NearWitnessType(doc,type);
-                        var rows=section.All(x=>x is Duct) && section.Any(x=>Shallow(view,x)||Math.Abs((Marks.Axis(x).GetEndPoint(0)-Marks.Axis(section[0]).GetEndPoint(0)).DotProduct(view.ViewDirection))*Chain.Mm>.1)
-                            ? MissingRows(view,detail,point,ids).ToArray() : new[]{detail};
+                        // Tuyến phẳng cũng có thể đã có Dim trên một phần: chỉ điền khoảng còn thiếu, không đặt cả chuỗi đè lên.
+                        var rows=section.All(x=>x is Duct) ? MissingRows(view,detail,point,ids).ToArray() : new[]{detail};
                         foreach(var row in rows){
                             ids.Add(NativeDimensions.Create(doc,view,row,point,nearType,false,reuseExisting:true));
                             EnsureDuctRow(view,row,ids.Last(),nearType);
@@ -673,29 +673,40 @@ namespace XMEP.DimMEP
             var schema=Autodesk.Revit.DB.ExtensibleStorage.Schema.Lookup(NativeDimensions.StorageId);
             if(schema==null){yield return row;yield break;}
             var occupied=new bool[row.Marks.Length-1];
-            var index=row.Marks.Select((m,i)=>new{key=NativeDimensions.StableIdentity(m.NativeKey),i}).ToDictionary(t=>t.key,t=>t.i);
+            var rowKeys=row.Marks.Select(m=>NativeDimensions.StableIdentity(m.NativeKey)).ToArray();
+            double start=row.Marks[0].Point.DotProduct(row.Direction),end=row.Marks.Last().Point.DotProduct(row.Direction);
             var dims=new FilteredElementCollector(view.Document).OfClass(typeof(Dimension)).OwnedByView(view.Id)
                 .WherePasses(new Autodesk.Revit.DB.ExtensibleStorage.ExtensibleStorageFilter(NativeDimensions.StorageId)).Cast<Dimension>().ToList();
             foreach(var dim in dims){
                 if(!(dim.Curve is Line line)||Math.Abs(line.Direction.DotProduct(row.Direction))<.999999999 ||
                     Math.Abs((line.Origin-point).DotProduct(row.Across(view)))*Chain.Mm>.1 || dim.IsHidden(view))continue;
                 var data=dim.GetEntity(schema);
-                if(!data.IsValid()||data.Get<string>("Mode")!=row.Mode.ToString())continue;
+                if(!data.IsValid())continue;
                 var keys=(data.Get<string>("Marks")??"").Split('\n').Select(NativeDimensions.StableIdentity).ToArray();
-                if(keys.Length<2 || keys.Length>row.Marks.Length || keys.Any(k=>!index.ContainsKey(k)))continue;
-                var order=keys.Select(k=>index[k]).OrderBy(i=>i).ToArray();
-                if(!order.SequenceEqual(Enumerable.Range(order[0],keys.Length)))continue;
-                var part=new Chain(view,row.Mode,row.Marks.Skip(order[0]).Take(keys.Length),false);
+                int first=data.Get<string>("Mode")==row.Mode.ToString()?PhuDoan.ViTri(rowKeys,keys):-1;
+                if(first<0){
+                    // Nối thêm đốt thì mốc cuối cũ (mặt đầu ống) thành tâm bích. Dim cũ vẫn nằm đó nhưng đo tới mốc đã mất, đặt thêm là chồng số.
+                    var span=Span(dim,row.Direction);
+                    if(span.HasValue && PhuDoan.Chong(start,end,span.Value.From,span.Value.To,1/Chain.Mm))
+                        throw new InvalidOperationException("Đã có Dim X-MEP (ID "+dim.Id+") trên đoạn này với mốc khác, có thể do tuyến đã dài thêm hoặc đổi mốc. Xóa Dim đó rồi đặt lại để không chồng số.");
+                    continue;
+                }
+                var part=new Chain(view,row.Mode,row.Marks.Skip(first).Take(keys.Length),false);
                 EnsureDuctRow(view,part,dim.Id,(DimensionType)view.Document.GetElement(dim.GetTypeId()));
-                for(int i=order[0];i<order.Last();i++)occupied[i]=true;
+                for(int i=first;i<first+keys.Length-1;i++)occupied[i]=true;
                 ids.Add(dim.Id);
             }
-            for(int i=0;i<occupied.Length;){
-                if(occupied[i]){i++;continue;}
-                int start=i;
-                while(i<occupied.Length&&!occupied[i])i++;
-                yield return new Chain(view,row.Mode,row.Marks.Skip(start).Take(i-start+1),false);
-            }
+            foreach(var gap in PhuDoan.Trong(occupied))
+                yield return new Chain(view,row.Mode,row.Marks.Skip(gap.Dau).Take(gap.SoKhoang+1),false);
+        }
+
+        // Khoảng mà Dim đang chiếm dọc theo đường kích thước. Null khi Revit chưa tính được giá trị.
+        static (double From,double To)? Span(Dimension dim,XYZ direction)
+        {
+            var parts=(dim.NumberOfSegments==0?new[]{(At:dim.Origin,dim.Value)}:
+                dim.Segments.Cast<DimensionSegment>().Select(x=>(At:x.Origin,x.Value)).ToArray())
+                .Where(x=>x.At!=null && x.Value.HasValue).Select(x=>(Mid:x.At.DotProduct(direction),Half:x.Value.Value/2)).ToArray();
+            return parts.Length==0?((double,double)?)null:(parts.Min(x=>x.Mid-x.Half),parts.Max(x=>x.Mid+x.Half));
         }
         static void EnsureDuctRow(View view,Chain chain,ElementId id,DimensionType style)
         {
