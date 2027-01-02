@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace XMEP.DimTuyen
+namespace XMEP.DimMEP
 {
     /// <summary>Đối chiếu Dim đã có với chuỗi mốc mới trên cùng đường kích thước. Không dùng API Revit.</summary>
     public static class PhuDoan

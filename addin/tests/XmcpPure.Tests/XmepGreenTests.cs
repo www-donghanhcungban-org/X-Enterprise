@@ -1,7 +1,7 @@
 using XEnterprise.Mep.AutoCAD.Core;
 using XMEP.Core.KhoiLuong;
 using XMEP.Core.Luat;
-using XMEP.DimTuyen;
+using XMEP.DimMEP;
 
 public sealed class XmepGreenTests
 {
