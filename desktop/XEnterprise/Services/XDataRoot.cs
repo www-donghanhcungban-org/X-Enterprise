@@ -16,7 +16,7 @@ internal sealed partial class XDataRoot(string profile)
         [property: JsonRequired] int Generation = 1, int Schema = 1);
     internal sealed record Selection(string Path, string ParentId, string? ExistingId, Location? Previous, long FreeBytes);
     static readonly JsonSerializerOptions ReadOptions = new() { AllowDuplicateProperties = false };
-    internal sealed record Entry(string Name, bool Folder);
+    internal sealed record Entry(string Name, bool Folder, string Identity);
     static readonly string[] Areas = ["Projects", "Office", "Library", "Exports"];
     readonly string config = Path.Combine(profile, "xdata-location.json");
     internal bool Configured => Exists(config);
@@ -50,6 +50,11 @@ internal sealed partial class XDataRoot(string profile)
         public System.Runtime.InteropServices.ComTypes.FILETIME Created, Accessed, Written;
         public uint Volume, High, Low, Links, IdHigh, IdLow;
     }
+
+    // Gọi thẳng Windows thì đường dẫn từ 260 ký tự bị từ chối, trừ khi tệp chạy khai nhận đường dẫn dài.
+    // Tiền tố này bỏ giới hạn đó và tắt việc Windows tự sửa đường dẫn. Chỉ gọi sau khi đã kiểm từng tên.
+    static string Long(string path) => path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1..3] == @":\"
+        ? @"\\?\" + path : throw Blocked();
 
     static string Id(Info info) => $"{info.Volume:X8}-{info.IdHigh:X8}{info.IdLow:X8}";
 
@@ -89,26 +94,40 @@ internal sealed partial class XDataRoot(string profile)
 
         string Open(string path, bool folder, uint access)
         {
+            held.Push(Check(path, folder, access, out var id));
+            return id;
+        }
+
+        static SafeFileHandle Check(string path, bool folder, uint access, out string id)
+        {
             // Thư mục vẫn cho ghi để thêm được tệp khác vào trong.
             var share = folder ? FileShare.Read | FileShare.Write : FileShare.Read;
             // OPEN_EXISTING, BACKUP_SEMANTICS | OPEN_REPARSE_POINT
-            var handle = CreateFileW(path, access, share, 0, 3, 0x02200000, 0);
-            held.Push(handle);
+            var handle = CreateFileW(Long(path), access, share, 0, 3, 0x02200000, 0);
             if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var info)
                 || info.Attributes.HasFlag(FileAttributes.ReparsePoint)
                 || info.Attributes.HasFlag(FileAttributes.Directory) != folder
-                || (!folder && info.Links != 1)) throw Blocked();
-            return Id(info);
+                || (!folder && info.Links != 1))
+            {
+                handle.Dispose();
+                throw Blocked();
+            }
+            id = Id(info);
+            return handle;
         }
 
         public SafeFileHandle Last => held.Peek();
 
-        public bool Accessible(FileSystemInfo item)
+        /// <summary>Định danh của một mục, null khi mục không được hiện.</summary>
+        public static string? Peek(string path, bool folder)
         {
             // Chỉ liệt kê, không giữ: tệp đang mở ở chương trình khác vẫn phải hiện.
-            try { Open(item.FullName, item is DirectoryInfo, 0x80); return true; }
-            catch (IOException) { return false; }
-            finally { held.Pop().Dispose(); }
+            try
+            {
+                using var handle = Check(path, folder, 0x80, out var id);
+                return id;
+            }
+            catch (IOException) { return null; }
         }
 
         public void Dispose()
@@ -117,7 +136,7 @@ internal sealed partial class XDataRoot(string profile)
         }
     }
 
-    internal static bool Valid(string name) =>name.Length > 0 && name[^1] is not (' ' or '.')
+    internal static bool Valid(string name) => name.Length > 0 && name[^1] is not (' ' or '.')
         && !System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³]) *(\.|$)",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)
         && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
@@ -190,12 +209,12 @@ internal sealed partial class XDataRoot(string profile)
             string? identity = current.ExistingId;
             if (identity is null)
             {
-                if (!CreateDirectoryW(target, 0)) throw Blocked();
+                if (!CreateDirectoryW(Long(target), 0)) throw Blocked();
                 identity = chain.Descend(Path.GetFileName(target));
             }
             location = new Location(target, identity, Guid.NewGuid());
             foreach (var name in Areas.Concat(["Models", "Knowledge", "Temp", "Backups"]))
-                if (!CreateDirectoryW(Path.Combine(target, name), 0)) throw Blocked();
+                if (!CreateDirectoryW(Long(Path.Combine(target, name)), 0)) throw Blocked();
         }
         string temp = config + "." + Guid.NewGuid().ToString("N");
         using (var output = File.Open(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -215,19 +234,72 @@ internal sealed partial class XDataRoot(string profile)
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool CreateDirectoryW(string path, nint security);
 
-    internal Entry[] List(Location expected, IReadOnlyList<string> parts)
+    const FileAttributes Unlisted = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint;
+
+    internal Entry[] List(Location expected, IReadOnlyList<string> parts) => Browse(expected, parts).Entries;
+
+    /// <summary>Danh sách cùng thư mục đã xác minh trong một lượt giữ. Ở gốc kho thì không có thư mục để chọn.</summary>
+    internal (FolderRef? Folder, Entry[] Entries) Browse(Location expected, IReadOnlyList<string> parts)
     {
         if (Load() != expected) throw Blocked();
         using var chain = new Chain();
         if (chain.Enter(expected.Path) != expected.Identity) throw Blocked();
         if (parts.Count != 0 && !Areas.Contains(parts[0], StringComparer.Ordinal)) throw Blocked();
-        foreach (var part in parts) chain.Descend(part);
+        string id = expected.Identity;
+        foreach (var part in parts) id = chain.Descend(part);
         var entries = new DirectoryInfo(chain.Current).EnumerateFileSystemInfos()
             .Where(i => parts.Count != 0 || (i is DirectoryInfo && Areas.Contains(i.Name)))
-            .Where(i => Valid(i.Name) && (i.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) == 0)
-            .Where(chain.Accessible).Select(i => new Entry(i.Name, i is DirectoryInfo))
+            .Where(i => Valid(i.Name) && (i.Attributes & Unlisted) == 0)
+            .Select(i => Chain.Peek(i.FullName, i is DirectoryInfo) is { } own ? new Entry(i.Name, i is DirectoryInfo, own) : null).OfType<Entry>()
             .OrderByDescending(i => i.Folder).ThenBy(i => i.Name).ToArray();
         if (Load() != expected) throw Blocked();
-        return entries;
+        return (parts.Count == 0 ? null : new(expected, [.. parts], id), entries);
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Found
+    {
+        public FileAttributes Attributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME Created, Accessed, Written;
+        public uint High, Low, Reserved0, Reserved1;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string Short;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern nint FindFirstFileW(string path, out Found found);
+
+    [DllImport("kernel32.dll")]
+    static extern bool FindClose(nint search);
+
+    // Hỏi đúng một tên trong thư mục, vẫn cần quyền xem danh sách như khi liệt kê.
+    // So đúng chữ hoa thường và tên dài: Windows coi tên ngắn kiểu cũ là cùng một mục, danh sách thì không có tên đó.
+    static bool Listed(string folder, string name, bool directory)
+    {
+        if (!Valid(name)) return false;
+        nint search = FindFirstFileW(Long(Path.Combine(folder, name)), out var found);
+        if (search == -1) return false;
+        FindClose(search);
+        return found.Name == name && (found.Attributes & Unlisted) == 0
+            && found.Attributes.HasFlag(FileAttributes.Directory) == directory;
+    }
+
+    /// <summary>Mục này có trong danh sách của thư mục cha hay không. Đi thẳng từng cấp, cùng điều kiện với Browse.</summary>
+    internal bool Contains(Location expected, IReadOnlyList<string> parts, bool directory)
+    {
+        if (Load() != expected) throw Blocked();
+        using var chain = new Chain();
+        if (chain.Enter(expected.Path) != expected.Identity) throw Blocked();
+        bool found = parts.Count > 0 && Areas.Contains(parts[0], StringComparer.Ordinal);
+        for (int n = 0; found && n < parts.Count; n++)
+        {
+            bool last = n == parts.Count - 1, folder = !last || directory;
+            found = Listed(chain.Current, parts[n], folder);
+            if (!found) break;
+            if (last) found = Chain.Peek(Path.Combine(chain.Current, parts[n]), folder) is not null;
+            else chain.Descend(parts[n]);
+        }
+        if (Load() != expected) throw Blocked();
+        return found;
     }
 }

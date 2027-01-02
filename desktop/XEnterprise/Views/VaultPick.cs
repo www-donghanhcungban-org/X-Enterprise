@@ -8,7 +8,8 @@ internal static class VaultPick
 {
     const int Limit = 64 * 1024 * 1024;
 
-    internal static string Staging => Path.Combine(Program.DataFolder, "xdata-imports");
+    internal static string Staging => StagingOf(Program.DataFolder);
+    internal static string StagingOf(string data) => Path.Combine(data, "xdata-imports");
 
     internal static async Task<string?> CopyAsync(Window owner, XDataRoot store, string title, string[] extensions, Action<string> say)
     {
@@ -26,23 +27,37 @@ internal static class VaultPick
     {
         var bytes = store.Read(file, Limit);
         Sweep(staging);
-        var folder = Directory.CreateDirectory(Path.Combine(staging, Guid.NewGuid().ToString("N"))).FullName;
+        string name = Guid.NewGuid().ToString("N");
+        Held.TryAdd(name, true);
+        var folder = Directory.CreateDirectory(Path.Combine(staging, name)).FullName;
         var path = Path.Combine(folder, file.Name);
         File.WriteAllBytes(path, bytes);
         return path;
     }
 
-    // Bản sao cũ hơn một ngày không còn phiên nào cần.
-    static void Sweep(string staging)
+    // Bản sao phiên này đã nhận hoặc nháp đã nhắc tới. Trình soạn, nhạc, mẫu giọng và nút Hoàn tác có thể còn dùng, nên giữ tới khi thoát.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Held = new();
+
+    /// <summary>
+    /// Xóa bản sao cũ hơn một ngày mà không phiên hay nháp nào còn dùng. Mỗi thư mục dữ liệu chỉ một cửa sổ mở, nên phiên khác không có phần ở đây.
+    /// Nháp nằm cạnh thư mục bản sao. Chỉ tìm tên trong chữ của nó, để nháp hỏng được cất lại cũng giữ được ảnh.
+    /// </summary>
+    internal static void Sweep(string staging)
     {
-        if (!Directory.Exists(staging)) return;
-        foreach (var folder in Directory.EnumerateDirectories(staging))
+        try
         {
-            try
+            if (!Directory.Exists(staging)) return;
+            // Nháp chưa đọc được thì chưa biết nó cần gì, nên lượt này không xóa.
+            string[] drafts = [.. Directory.EnumerateFiles(Path.GetDirectoryName(staging)!, Storage.Drafts).Select(File.ReadAllText)];
+            foreach (var folder in Directory.GetDirectories(staging))
             {
-                if (Directory.GetCreationTimeUtc(folder) < DateTime.UtcNow.AddDays(-1)) Directory.Delete(folder, true);
+                string name = Path.GetFileName(folder);
+                if (drafts.Any(draft => draft.Contains(name, StringComparison.OrdinalIgnoreCase))) Held.TryAdd(name, true);
+                if (Held.ContainsKey(name) || Directory.GetCreationTimeUtc(folder) >= DateTime.UtcNow.AddDays(-1)) continue;
+                try { Directory.Delete(folder, true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

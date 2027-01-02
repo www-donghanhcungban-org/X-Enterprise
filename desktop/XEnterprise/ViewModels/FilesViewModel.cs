@@ -60,6 +60,8 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     readonly Dispatcher ui = Dispatcher.UIThread;
     TimeSpan took;
     bool showHidden;
+    /// <summary>Số thư mục con mà lượt tìm gần nhất không đọc được.</summary>
+    int unread;
     /// <summary>Đã đọc xong thư mục này ít nhất một lần. Trước đó chưa biết có bao nhiêu mục.</summary>
     bool known;
 
@@ -209,7 +211,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
                 return !Searches ? Filters ? count + " / " + all.Count(Allowed).ToString("N0", Vietnamese.Culture) + " mục khớp" : count + " mục"
                     : IsSearching ? "Đang tìm…  ·  " + count + " kết quả"
                     : found.Count >= IFiles.MostFound ? "Hiện " + count + " kết quả đầu. Gõ thêm chữ để thu hẹp."
-                    : count + " kết quả";
+                    : count + " kết quả" + (unread == 0 ? "" : "  ·  bỏ qua " + unread.ToString("N0", Vietnamese.Culture) + " thư mục không đọc được");
             long size = Selected.Sum(item => item.Size ?? 0);
             return "Đã chọn " + Selected.Count.ToString("N0", Vietnamese.Culture) + " / " + Items.Count.ToString("N0", Vietnamese.Culture) +
                 " mục" + (Selected.All(item => item.Size is not null) ? "  ·  " + FileText.Bytes(size) : "");
@@ -355,6 +357,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         searching?.Cancel();
         var mine = searching = new CancellationTokenSource();
         var next = new List<FileItem>();
+        int skipped = 0;
         var clock = Stopwatch.StartNew();
         if (fresh) found = [];
         IsSearching = true;
@@ -371,9 +374,10 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
             }
         }
         catch (OperationCanceledException) { return; }
+        catch (PartlySearched partly) { skipped = partly.Folders; }
         catch (FileProblem problem) { if (mine == searching) Problem = problem.Message; }
         if (mine != searching) return;
-        found = next;
+        (found, unread) = (next, skipped);
         took = clock.Elapsed;
         IsSearching = false;
         Arrange();
@@ -471,6 +475,8 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     readonly Action save;
     readonly Action<string, string?, Action?> toast;
     readonly Stack<string> closed = new();
+    /// <summary>Tab trong kho chưa mở được lúc khởi động. Không hiện, nhưng vẫn ghi lại cho lần mở sau.</summary>
+    readonly List<string> away = [];
     /// <summary>Tab nền mở gần nhất từ tab hiện tại, để tab nền kế tiếp đứng ngay sau nó.</summary>
     FolderTab? lastBehind;
 
@@ -483,14 +489,35 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         Thumbs = new ThumbShelf(files.ThumbAsync) { Most = settings.Tiles ? MostThumbs : 0 };
         if (VaultOnly)
         {
-            settings.Tabs = settings.Tabs.Take(MostTabs).Where(files.FolderExists).ToList();
-            settings.Pins.RemoveAll(p => string.IsNullOrEmpty(p) || !files.FolderExists(p));
+            // Chỉ bỏ mục chắc chắn nằm ngoài kho. Mục trong kho chưa kiểm được có thể do ổ chưa cắm, nên chỉ không hiện.
+            settings.Pins.RemoveAll(path => !VaultBrowser.IsVirtual(path));
+            var kept = new List<string>();
+            int now = 0, next = -1;
+            for (int i = 0; i < settings.Tabs.Count; i++)
+            {
+                string path = settings.Tabs[i];
+                if (path != FolderTab.Home && !VaultBrowser.IsVirtual(path)) continue;
+                if (i <= settings.Tab) now = kept.Count;
+                if (i == settings.Beside) next = kept.Count;
+                kept.Add(path);
+            }
+            (settings.Tabs, settings.Tab, settings.Beside) = (kept, now, next);
         }
-        foreach (string path in settings.Tabs.Take(MostTabs)) Tabs.Add(new FolderTab(files, path, settings.ShowHidden));
+        FolderTab? current = null, other = null;
+        for (int i = 0; i < settings.Tabs.Count; i++)
+        {
+            string path = settings.Tabs[i];
+            if (VaultOnly && (Tabs.Count >= MostTabs || !files.FolderExists(path))) { away.Add(path); continue; }
+            if (Tabs.Count >= MostTabs) break;
+            var tab = new FolderTab(files, path, settings.ShowHidden);
+            Tabs.Add(tab);
+            if (i <= settings.Tab || current is null) current = tab;
+            if (i == settings.Beside) other = tab;
+        }
         if (Tabs.Count == 0) Tabs.Add(new FolderTab(files, FolderTab.Home, settings.ShowHidden));
-        int at = Math.Clamp(settings.Tab, 0, Tabs.Count - 1);
-        if (settings.Beside >= 0 && settings.Beside < Tabs.Count && settings.Beside != at) (Other, otherIsLeft) = (Tabs[settings.Beside], settings.BesideIsLeft);
-        Current = Tabs[at];
+        current ??= Tabs[0];
+        if (other is not null && other != current) (Other, otherIsLeft) = (other, settings.BesideIsLeft);
+        Current = current;
         if (Other is { } beside) _ = beside.RefreshAsync();
         BuildPlaces();
     }
@@ -728,7 +755,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
 
     void Remember()
     {
-        settings.Tabs = [.. Tabs.Select(tab => tab.Path)];
+        settings.Tabs = [.. Tabs.Select(tab => tab.Path), .. away];
         settings.Tab = Tabs.IndexOf(Current);
         settings.Beside = Other is null ? -1 : Tabs.IndexOf(Other);
         settings.BesideIsLeft = otherIsLeft;
