@@ -13,7 +13,8 @@ Chạy `.venv/Scripts/python.exe -m unittest tests.test_xdata_package tests.test
 
 ## Dựng thử trên mã thật
 
-02/01/2027, bản `1733d00` với `--preview --revit`: rà độc lập chạy lại các hàm kiểm trên thư mục chuẩn bị, 1.840 tệp và kế hoạch cài khớp, ZIP khớp. Bản đó còn đường dẫn máy dựng trong `X-Enterprise.exe`. Đã thêm `DebugType=none`, bước quét và bước dừng khi nguồn khác HEAD. Chưa dựng lại đầy đủ sau các thay đổi này.
+02/01/2027, bản `1733d00` với `--preview --revit`: rà độc lập chạy lại các hàm kiểm trên thư mục chuẩn bị, 1.840 tệp và kế hoạch cài khớp, ZIP khớp. Bản đó còn đường dẫn máy dựng trong `X-Enterprise.exe`. Đã thêm `DebugType=none`, bước quét và bước dừng khi nguồn khác HEAD. 
+Dựng lại trên `1200042` với cùng tham số: các bước so danh mục, quét đường dẫn, nhật ký `iscc` và ZIP đạt, danh sách có 1.843 tệp, `X-Enterprise.exe` không còn đường dẫn máy dựng. Bước ghi mã băm cuối dừng vì thư mục đầu ra còn `XMCP-Setup-0.7.0.exe` của lượt trước. Cần dựng vào thư mục sạch trước khi dùng làm ứng viên phát hành.
 
 ## Còn hạn chế
 
