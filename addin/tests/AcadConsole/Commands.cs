@@ -253,12 +253,94 @@ public sealed class Commands
         var filtered = (JsonObject)Queries.Run("entity_geometry", Pure.ParseObject("""{"layer":"xt-dim","type":"rotateddimension","limit":1}"""), null);
         Check("lọc layer, loại và phân trang", filtered["count"]!.GetValue<int>() == 1 && filtered["hasMore"]!.GetValue<bool>());
 
+        EditCases();
+
         // Xoá nhiều hơn trần cũ 500.
         var groups = string.Join(",", Enumerable.Range(1, 700).Select(i => $$"""{"handles":["{{line}}"],"dx":0,"dy":{{i * 10}}}"""));
         var many = Created(Write("entity_copy", $$"""{"groups":[{{groups}}]}"""));
         var total = Count();
         Write("entity_delete", $$"""{"handles":["{{string.Join("\",\"", many)}}"]}""");
         Check("xoá 700 phần tử một lần", many.Count == 700 && Count() == total - 700, total - Count());
+    }
+
+    private void EditCases()
+    {
+        // Vẽ, kéo giãn, xoay, lật.
+        var made = Created(Write("entity_create", """
+            {"entities":[{"type":"line","layer":"XT-ONG","x1":5000,"y1":0,"x2":6000,"y2":0},
+                         {"type":"polyline","layer":"XT-ONG","points":[[5000,100],[6000,100],[6000,300]]},
+                         {"type":"text","layer":"XT-DIM","x":5000,"y":500,"text":"12","height":100}]}
+            """));
+        Check("vẽ đủ 3 phần tử", made.Count == 3);
+        var dim = Created(Write("dimension_create", """{"dimensions":[{"x1":5000,"y1":0,"x2":6000,"y2":0,"px":5000,"py":-200,"layer":"XT-DIM"}]}"""))[0];
+        var all = string.Join("\",\"", made.Append(dim));
+        Write("entity_stretch", $$"""{"handles":["{{all}}"],"window":{"x1":5900,"y1":-500,"x2":6100,"y2":400},"dx":110,"dy":0}""");
+        Read(tr =>
+        {
+            var line = (Line)Open(tr, made[0]);
+            Check("kéo đầu đoạn thẳng", Near(line.StartPoint, 5000, 0) && Near(line.EndPoint, 6110, 0), line.EndPoint);
+            var polyline = (Polyline)Open(tr, made[1]);
+            Check("kéo đỉnh polyline", Near(polyline.GetPoint3dAt(0), 5000, 100) && Near(polyline.GetPoint3dAt(2), 6110, 300));
+            var measured = ((RotatedDimension)Open(tr, dim)).Measurement;
+            Check("DIM đo lại sau khi kéo", Math.Abs(measured - 1110) < 1e-6, measured);
+            return 0;
+        });
+        Write("entity_transform", $$"""{"handles":["{{made[0]}}"],"rotate":{"x":5000,"y":0,"angleDeg":90} }""");
+        Check("xoay 90°", Read(tr => Near(((Line)Open(tr, made[0])).EndPoint, 5000, 1110)));
+        Write("entity_transform", $$"""{"handles":["{{made[0]}}"],"mirror":{"x1":0,"y1":0,"x2":1,"y2":0} }""");
+        Check("lật qua trục X", Read(tr => Near(((Line)Open(tr, made[0])).EndPoint, 5000, -1110)));
+
+        var flat = Created(Write("block_place", """{"name":"XT_NGOAI","x":0,"y":2000,"layer":"XT-ONG"}"""))[0];
+        var refused = Call("block_dynamic_set", $$"""{"edits":[{"handle":"{{flat}}","name":"R","value":1}]}""", null);
+        Check("block tĩnh: từ chối đổi tham số", Error(refused).StartsWith("E-DYNAMIC-REJECTED", StringComparison.Ordinal), Error(refused));
+
+        // Đợt hai: tròn, cung, offset, hatch, chữ, thuộc tính nét, tạo block, chép tệp, plot.
+        var round = Created(Write("entity_create", """
+            {"entities":[{"type":"circle","layer":"XT-ONG","x":8000,"y":0,"radius":100},
+                         {"type":"arc","layer":"XT-ONG","x":8000,"y":500,"radius":100,"startDeg":0,"endDeg":90},
+                         {"type":"text","layer":"XT-DIM","x":8000,"y":900,"text":"cu","height":50}]}
+            """));
+        var ring = Created(Write("entity_offset", $$"""{"handles":["{{round[0]}}"],"distance":25}"""))[0];
+        Check("offset đường tròn", Read(tr => Math.Abs(((Circle)Open(tr, ring)).Radius - 125) < 1e-6));
+        Write("text_set", $$"""{"edits":[{"handle":"{{round[2]}}","text":"moi"},{"handle":"{{dim}}","text":"770"}]}""");
+        Check("sửa chữ và ghi đè DIM", Read(tr => ((DBText)Open(tr, round[2])).TextString == "moi" && ((Dimension)Open(tr, dim)).DimensionText == "770"));
+        Write("entity_appearance", $$"""{"handles":["{{ring}}"],"colorIndex":3,"linetypeScale":2}""");
+        Check("đặt màu và tỉ lệ nét", Read(tr => Open(tr, ring) is { ColorIndex: 3, LinetypeScale: 2 }));
+        var filled = Created(Write("hatch_create", $$"""{"boundaries":["{{round[0]}}"],"layer":"XT-ONG"}"""))[0];
+        var area = Read(tr => Open(tr, filled) is Hatch { NumberOfLoops: 1 } h ? h.GeometricExtents : default);
+        Check("hatch theo đường tròn", Near(area.MinPoint, 7900, -100) && Near(area.MaxPoint, 8100, 100), area);
+        Write("block_define", $$"""{"name":"XT_MOI","handles":["{{round[0]}}","{{round[1]}}"],"x":8000,"y":0}""");
+        var copy = Created(Write("block_place", """{"name":"XT_MOI","x":9000,"y":0,"layer":"XT-ONG"}"""))[0];
+        var size = Read(tr => Open(tr, copy).GeometricExtents);
+        Check("block mới đúng gốc", Near(size.MinPoint, 8900, -100) && Near(size.MaxPoint, 9100, 600), size);
+
+        var folder = Path.Combine(Path.GetTempPath(), "xmcp-thu-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var dwg = Path.Combine(folder, "chep.dwg").Replace('\\', '/');
+        Write("drawing_save_copy", $$"""{"path":"{{dwg}}"}""");
+        Check("chép ra tệp mới", File.Exists(dwg) && new FileInfo(dwg).Length > 1000);
+        Check("không ghi đè bản chép", Error(Call("drawing_save_copy", $$"""{"path":"{{dwg}}"}""", null)).StartsWith("E-COPY-PATH", StringComparison.Ordinal));
+        var pdf = Path.Combine(folder, "in.pdf").Replace('\\', '/');
+        Write("plot_pdf", $$"""{"path":"{{pdf}}","window":{"x1":7800,"y1":-200,"x2":9200,"y2":1000},"style":"monochrome.ctb"}""");
+        Check("plot ra PDF", File.Exists(pdf) && new FileInfo(pdf).Length > 500);
+        Directory.Delete(folder, true);
+
+        // Block động thật: chỉ chạy khi máy có tệp chứa block "OG-CO-DONG" (tham số R, W); tệp không nằm trong repo.
+        var fixture = Environment.GetEnvironmentVariable("XMCP_THU_DONG");
+        if (string.IsNullOrEmpty(fixture))
+        {
+            _log.Add("bỏ qua  block động thật: chưa đặt XMCP_THU_DONG");
+            return;
+        }
+
+        var path = fixture.Replace('\\', '/');
+        Write("block_import", $$"""{"path":"{{path}}","names":["OG-CO-DONG"]}""");
+        var again = Call("block_import", $$"""{"path":"{{path}}","names":["OG-CO-DONG"]}""", null);
+        Check("nhập lần hai: không ghi đè", Error(again).StartsWith("E-IMPORT-NOOP", StringComparison.Ordinal), Error(again));
+        var elbow = Created(Write("block_place", """{"name":"OG-CO-DONG","x":10000,"y":0,"layer":"XT-ONG"}"""))[0];
+        Write("block_dynamic_set", $$"""{"edits":[{"handle":"{{elbow}}","name":"R","value":100},{"handle":"{{elbow}}","name":"W","value":550}]}""");
+        var box = Read(tr => Open(tr, elbow).GeometricExtents);
+        Check("đổi R, W thì hình đổi theo", Near(box.MinPoint, 9450, -550) && Near(box.MaxPoint, 10100, 100), box);
     }
 
     private void RealBlockCases()
