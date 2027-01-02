@@ -12,6 +12,7 @@
 
 ### Added
 
+- Hộp lưu của X-Data cho đổi tên tệp. Tệp đi kèm video đổi tên theo.
 - Studio có **Lưu vào X-Data** cho kết quả và bài hướng dẫn, chép vào thư mục con người dùng chọn trong kho, kèm các tệp đi cùng.
 - Đối chiếu mẫu FAD với đơn hàng Excel, giữ danh sách ứng viên khi mơ hồ và xuất JSON kèm nguồn từng dòng. Tính năng đang thử nghiệm trên dữ liệu giả.
 

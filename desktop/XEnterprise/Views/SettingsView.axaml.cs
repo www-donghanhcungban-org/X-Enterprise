@@ -57,11 +57,15 @@ public sealed partial class SettingsView : UserControl
         if (await picker.ShowDialog<XDataRoot.FileRef?>(owner) is { } file) Model?.Launch.ImportFrom(picker.Store, file);
     }
 
-    async void OnExport(object? sender, RoutedEventArgs e)
+    internal XDataRoot Vault { get; set; } = XDataRoot.ForUser();
+
+    async void OnExport(object? sender, RoutedEventArgs e) => await ExportAsync();
+
+    internal async Task ExportAsync()
     {
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
         string name = "x-launch-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss") + ".json";
-        var picker = new XDataWindow { Title = "Xuất danh sách dự án", SaveName = name };
-        if (await picker.ShowDialog<XDataRoot.FolderRef?>(owner) is { } folder) Model?.Launch.ExportTo(picker.Store, folder, name);
+        var picker = new XDataWindow(Vault) { Title = "Xuất danh sách dự án", SaveName = name };
+        if (await picker.ShowDialog<XDataRoot.FolderRef?>(owner) is { } folder) Model?.Launch.ExportTo(picker.Store, folder, picker.FileName);
     }
 }
