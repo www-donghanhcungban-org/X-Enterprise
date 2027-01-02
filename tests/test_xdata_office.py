@@ -23,6 +23,8 @@ from pypdf.generic import DecodedStreamObject, NameObject, TextStringObject
 
 from xmcp import repo_reader, xdata
 from xmcp import snapshot as snapshots
+from xmcp.cad_bridge import BridgeError
+from xmcp.dxf_bridge import DxfBridge
 from xmcp.memory import Memory
 from xmcp.project_search import search
 from xmcp.repo_reader import snapshot
@@ -32,6 +34,7 @@ from xmcp.store import Store
 # launcher.delegate reads LOCALAPPDATA while it loads; the Linux gate has none.
 with patch.dict(os.environ, {"LOCALAPPDATA": os.environ.get("LOCALAPPDATA", tempfile.gettempdir())}):
     knowledge: Any = importlib.import_module("launcher.knowledge")
+    records: Any = importlib.import_module("launcher.records")
 connect_qwen: Any = importlib.import_module("launcher.connect_qwen")
 openpyxl: Any = importlib.import_module("openpyxl")
 media: Any = importlib.import_module("launcher.media")
@@ -105,6 +108,58 @@ class VaultTest(unittest.TestCase):
         book.save(path)
         book.close()
         return path
+
+    def linked(self) -> dict[str, Path]:
+        """Tài liệu trong A trỏ tới tệp mồi bằng những cách mà định dạng cho phép."""
+        target = self.bait.as_uri()
+        rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        package = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+        def rels(kind: str) -> str:
+            return (
+                f'<Relationships xmlns="{package}"><Relationship Id="x1" Type="{rel}/{kind}" '
+                f'Target="{target}" TargetMode="External"/></Relationships>'
+            )
+
+        plain = self.book("Projects/A/gốc.xlsx", "=[1]S!A1")
+        sheet = self.project / "liên kết ngoài.xlsx"
+        with zipfile.ZipFile(plain) as source, zipfile.ZipFile(sheet, "w") as made:
+            for name in source.namelist():
+                data = source.read(name).decode()
+                if name == "xl/_rels/workbook.xml.rels":
+                    data = data.replace(
+                        "</Relationships>",
+                        f'<Relationship Id="x9" Type="{rel}/externalLink" '
+                        'Target="externalLinks/externalLink1.xml"/></Relationships>',
+                    )
+                made.writestr(name, data)
+            made.writestr("xl/externalLinks/externalLink1.xml", "<externalLink/>")
+            made.writestr("xl/externalLinks/_rels/externalLink1.xml.rels", rels("externalLinkPath"))
+        word = self.project / "a.docx"
+        space = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        with zipfile.ZipFile(word, "w") as made:
+            made.writestr(
+                "word/document.xml",
+                f'<w:document xmlns:w="{space}" xmlns:r="{rel}"><w:body><w:altChunk r:id="x1"/>'
+                "<w:p><w:r><w:t>D21</w:t></w:r></w:p></w:body></w:document>",
+            )
+            made.writestr("word/_rels/document.xml.rels", rels("aFChunk"))
+        slide = self.project / "a.pptx"
+        with zipfile.ZipFile(slide, "w") as made:
+            made.writestr(
+                "ppt/presentation.xml",
+                f'<p xmlns:r="{rel}"><sldIdLst><sldId r:id="x1"/></sldIdLst></p>',
+            )
+            made.writestr("ppt/_rels/presentation.xml.rels", rels("slide"))
+        pdf = self.project / "a.pdf"
+        writer = PdfWriter()
+        page = writer.add_blank_page(100, 100)
+        stream = DecodedStreamObject()
+        stream.set_data(b"BT ET")
+        stream[NameObject("/F")] = TextStringObject(str(self.bait))
+        page[NameObject("/Contents")] = stream
+        writer.write(pdf)
+        return {"xlsx": sheet, "docx": word, "pptx": slide, "pdf": pdf}
 
 
 class PinTest(VaultTest):
@@ -344,58 +399,6 @@ class OfficeTest(VaultTest):
             thread.join(30)
         self.assertEqual(results, ["D21", "D21"])
 
-    def linked(self) -> dict[str, Path]:
-        """Tài liệu trong A trỏ tới tệp mồi bằng những cách mà định dạng cho phép."""
-        target = self.bait.as_uri()
-        rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-        package = "http://schemas.openxmlformats.org/package/2006/relationships"
-
-        def rels(kind: str) -> str:
-            return (
-                f'<Relationships xmlns="{package}"><Relationship Id="x1" Type="{rel}/{kind}" '
-                f'Target="{target}" TargetMode="External"/></Relationships>'
-            )
-
-        plain = self.book("Projects/A/gốc.xlsx", "=[1]S!A1")
-        sheet = self.project / "liên kết ngoài.xlsx"
-        with zipfile.ZipFile(plain) as source, zipfile.ZipFile(sheet, "w") as made:
-            for name in source.namelist():
-                data = source.read(name).decode()
-                if name == "xl/_rels/workbook.xml.rels":
-                    data = data.replace(
-                        "</Relationships>",
-                        f'<Relationship Id="x9" Type="{rel}/externalLink" '
-                        'Target="externalLinks/externalLink1.xml"/></Relationships>',
-                    )
-                made.writestr(name, data)
-            made.writestr("xl/externalLinks/externalLink1.xml", "<externalLink/>")
-            made.writestr("xl/externalLinks/_rels/externalLink1.xml.rels", rels("externalLinkPath"))
-        word = self.project / "a.docx"
-        space = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-        with zipfile.ZipFile(word, "w") as made:
-            made.writestr(
-                "word/document.xml",
-                f'<w:document xmlns:w="{space}" xmlns:r="{rel}"><w:body><w:altChunk r:id="x1"/>'
-                "<w:p><w:r><w:t>D21</w:t></w:r></w:p></w:body></w:document>",
-            )
-            made.writestr("word/_rels/document.xml.rels", rels("aFChunk"))
-        slide = self.project / "a.pptx"
-        with zipfile.ZipFile(slide, "w") as made:
-            made.writestr(
-                "ppt/presentation.xml",
-                f'<p xmlns:r="{rel}"><sldIdLst><sldId r:id="x1"/></sldIdLst></p>',
-            )
-            made.writestr("ppt/_rels/presentation.xml.rels", rels("slide"))
-        pdf = self.project / "a.pdf"
-        writer = PdfWriter()
-        page = writer.add_blank_page(100, 100)
-        stream = DecodedStreamObject()
-        stream.set_data(b"BT ET")
-        stream[NameObject("/F")] = TextStringObject(str(self.bait))
-        page[NameObject("/Contents")] = stream
-        writer.write(pdf)
-        return {"xlsx": sheet, "docx": word, "pptx": slide, "pdf": pdf}
-
     def test_references_outside_the_vault_are_never_opened(self) -> None:
         global opened
         codes = {}
@@ -492,6 +495,86 @@ class LauncherTest(VaultTest):
         with patch.object(office, "extract", late), self.assertRaises(ValueError):
             self.ask("/doc bảng.xlsx | D21")
 
+    def test_document_references_outside_the_vault_are_never_opened(self) -> None:
+        global opened
+        for kind, path in self.linked().items():
+            seen = opened = []
+            try:
+                if kind == "pptx":  # Trang chiếu nằm ngoài tệp thì từ chối.
+                    with self.assertRaises(ValueError) as caught:
+                        self.ask(f"/doc {path.name}")
+                    said = str(caught.exception)
+                else:
+                    said = str(self.ask(f"/doc {path.name}"))
+            finally:
+                opened = None
+            self.assertTrue(any(name.endswith(path.name) for name in seen), kind)
+            self.assertFalse([name for name in seen if self.bait.name in name], kind)
+            self.assertNotIn("LEAK-99", said, kind)
+            self.assertNotIn(self.base.name, said, kind)
+
+    def test_document_name_outside_the_project_is_refused(self) -> None:
+        self.book("Projects/B/kín.xlsx")
+        (self.project / "cứng.xlsx").hardlink_to(self.root / "Projects/B/kín.xlsx")
+        for name in (str(self.bait), "../B/kín.xlsx", "../../../moi-bi-mat.txt", "cứng.xlsx", ""):
+            with self.subTest(name=name), self.assertRaises(ValueError) as caught:
+                self.ask(f"/doc {name}")
+            self.assertNotIn(self.base.name, str(caught.exception))
+
+    def table(self, external: bool = False) -> Path:
+        path = self.project / "A - Tra cứu ống.xlsx"
+        book = openpyxl.Workbook()
+        sheet = book.active
+        sheet.title = "Vật tư"
+        for row in (["Bảng"], [], ["Mã", "Vị trí", "Dài"], ["D22", "âm", "7 m"], ["D23", "nổi", "=[1]S!A1"]):
+            sheet.append(row)
+        book.save(path)
+        book.close()
+        if external:
+            rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+            package = "http://schemas.openxmlformats.org/package/2006/relationships"
+            with zipfile.ZipFile(path) as source:
+                parts = {name: source.read(name).decode() for name in source.namelist()}
+            parts["xl/_rels/workbook.xml.rels"] = parts["xl/_rels/workbook.xml.rels"].replace(
+                "</Relationships>",
+                f'<Relationship Id="x9" Type="{rel}/externalLink" '
+                'Target="externalLinks/externalLink1.xml"/></Relationships>',
+            )
+            parts["xl/externalLinks/externalLink1.xml"] = "<externalLink/>"
+            parts["xl/externalLinks/_rels/externalLink1.xml.rels"] = (
+                f'<Relationships xmlns="{package}"><Relationship Id="x1" Type="{rel}/externalLinkPath" '
+                f'Target="{self.bait.as_uri()}" TargetMode="External"/></Relationships>'
+            )
+            with zipfile.ZipFile(path, "w") as made:
+                for name, data in parts.items():
+                    made.writestr(name, data)
+        return path
+
+    def test_lookup_table_never_follows_references_outside_the_vault(self) -> None:
+        global opened
+        path = self.table(external=True)
+        seen = opened = []
+        try:
+            with patch.object(knowledge.reader, "lookup", self.lookup()):
+                said = str(self.ask("D22 âm dài", "notes"))
+        finally:
+            opened = None
+        self.assertIn("7 m", said)
+        self.assertTrue(any(name.endswith(path.name) for name in seen))
+        self.assertFalse([name for name in seen if self.bait.name in name])
+        self.assertNotIn("LEAK-99", said)
+
+    def test_lookup_table_linked_to_another_project_is_not_read(self) -> None:
+        other = self.projects / "B" / "kín.xlsx"
+        self.table().replace(other)
+        (self.project / "A - Tra cứu ống.xlsx").hardlink_to(other)
+        with (
+            patch.object(knowledge.reader, "lookup", self.lookup()),
+            self.assertRaises(ValueError) as caught,
+        ):
+            self.ask("D22 âm dài", "notes")
+        self.assertNotIn(self.base.name, str(caught.exception))
+
     def test_unknown_and_forbidden_projects_look_the_same(self) -> None:
         said = set()
         for project in ("B", "Z"):
@@ -514,6 +597,156 @@ class LauncherTest(VaultTest):
             knowledge.main()
         self.assertIn("Không đọc được", err.getvalue())
         self.assertNotIn(self.base.name, err.getvalue())
+
+
+class RecordsTest(VaultTest):
+    """`python -m launcher.records` trên kho giả: trang desktop chỉ đọc stdout."""
+
+    def run_records(self, *argv: str, question: str = "D21 âm") -> tuple[int, str]:
+        stdin = io.TextIOWrapper(io.BytesIO(question.encode()), encoding="utf-8")
+        out, err = io.StringIO(), io.StringIO()
+        code = 0
+        with patch.object(sys, "stdin", stdin), redirect_stdout(out), redirect_stderr(err):
+            try:
+                records.main(["--json", *argv])
+            except SystemExit as exc:
+                code = int(exc.code or 0)
+        for text in (out.getvalue(), err.getvalue()):
+            self.assertNotIn(self.base.name, text)
+        return code, out.getvalue()
+
+    def found(self) -> AsyncMock:
+        return AsyncMock(return_value={"notes": [], "files": [], "more": False})
+
+    def denied(self, *argv: str, question: str = "D21 âm") -> None:
+        code, out = self.run_records(*argv, question=question)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(list(json.loads(out)), ["error"], out)
+        for secret in ("10 m", "13 m", "LEAK-99"):
+            self.assertNotIn(secret, out)
+
+    def test_ask_reads_only_a_granted_project(self) -> None:
+        with patch.object(knowledge.reader, "lookup", self.found()):
+            code, out = self.run_records("ask", "A", "--source", "notes", "--search")
+            self.assertEqual(code, 0, out)
+            self.assertIn("10 m", out)
+            for project in ("B", "Z", "../A", ""):
+                with self.subTest(project=project):
+                    self.denied("ask", project, "--source", "notes", "--search")
+            for question in ("", "x" * 601):
+                self.denied("ask", "A", "--source", "notes", "--search", question=question)
+
+    def test_ask_drops_the_answer_when_access_ends_midway(self) -> None:
+        for change in (self.revoke, self.move_root):
+            self.restore()
+
+            def late(*args: object, change: Callable[[], None] = change, **kwargs: object) -> str:
+                change()
+                return "A"
+
+            with (
+                self.subTest(change=change.__name__),
+                patch.object(knowledge.reader, "lookup", self.found()),
+                patch.object(knowledge, "run", side_effect=late) as model,
+            ):
+                self.denied("ask", "A", "--source", "notes")
+                model.assert_called_once()
+
+    def test_read_returns_a_granted_document_only(self) -> None:
+        self.book("Projects/A/bảng.xlsx")
+        self.book("Projects/B/kín.xlsx")
+        code, out = self.run_records("read", "A", "--file", "bảng.xlsx", question="D21")
+        self.assertEqual(code, 0, out)
+        self.assertIn("D21", out)
+        for project, name in (
+            ("B", "kín.xlsx"),
+            ("A", "../B/kín.xlsx"),
+            ("A", str(self.bait)),
+            ("A", "không có.xlsx"),
+        ):
+            with self.subTest(project=project, name=name):
+                self.denied("read", project, "--file", name, question="")
+
+    def test_read_drops_the_answer_when_access_ends_midway(self) -> None:
+        self.book("Projects/A/bảng.xlsx")
+        for change in (self.revoke, self.move_root):
+            self.restore()
+
+            def late(
+                path: Path, limit: int, change: Callable[[], None] = change
+            ) -> tuple[list[object], bool]:
+                change()
+                return [{"text": "10 m"}], False
+
+            with self.subTest(change=change.__name__), patch.object(office, "extract", late):
+                self.denied("read", "A", "--file", "bảng.xlsx", question="")
+
+    def test_without_a_vault_nothing_is_answered(self) -> None:
+        self.config.unlink()
+        self.denied("ask", "A", "--source", "notes", "--search")
+        self.denied("read", "A", "--file", "DU-AN.md")
+
+
+class DxfTest(VaultTest):
+    """`XMCP_DXF_DIR` không được thành đường đọc kho."""
+
+    DRAWING = "0\nSECTION\n2\nENTITIES\n0\nTEXT\n8\n0\n1\nLEAK-99\n0\nENDSEC\n0\nEOF\n"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.drawings = self.base / "bản vẽ"
+        self.drawings.mkdir()
+        self.inside = self.project / "kín.dxf"
+        self.inside.write_text(self.DRAWING, encoding="utf-8")
+
+    def forbidden(self, call: Callable[[], object]) -> None:
+        with self.assertRaises(BridgeError) as caught:
+            call()
+        self.assertEqual(caught.exception.kind, "forbidden")
+        for secret in (self.base.name, "Projects", "LEAK-99"):
+            self.assertNotIn(secret, str(caught.exception))
+
+    def refused_folder(self, folder: Path) -> None:
+        bridge = DxfBridge(folder)
+        for call in (bridge.health, lambda: bridge.query("text"), lambda: bridge.query("stats")):
+            self.forbidden(call)
+
+    def test_folder_overlapping_the_vault_is_refused(self) -> None:
+        for folder in (self.root, self.project, self.base):
+            with self.subTest(folder=folder.name):
+                self.refused_folder(folder)
+        self.config.write_text("{", encoding="utf-8")  # Không biết kho ở đâu thì không đoán.
+        self.refused_folder(self.drawings)
+        self.config.unlink()
+        self.assertEqual(DxfBridge(self.drawings).health()["files"], 0)
+
+    def test_folder_link_into_the_vault_is_refused(self) -> None:
+        link = self.base / "lối tắt"
+        if sys.platform == "win32":  # mypy trên Linux bỏ qua nhánh này
+            import _winapi
+
+            _winapi.CreateJunction(str(self.project), str(link))
+            self.addCleanup(os.rmdir, link)  # Gỡ trước, để dọn thư mục tạm không xuyên vào kho.
+        else:
+            link.symlink_to(self.project, target_is_directory=True)
+        self.refused_folder(link)
+
+    def test_hardlink_to_a_vault_drawing_is_refused(self) -> None:
+        (self.drawings / "cứng.dxf").hardlink_to(self.inside)
+        bridge = DxfBridge(self.drawings)
+        self.forbidden(lambda: bridge.query("text", document_id="cứng.dxf"))
+        self.forbidden(lambda: bridge.query("text"))  # Không document_id cũng đi qua phép kiểm.
+
+    def test_symlink_to_a_vault_drawing_is_refused(self) -> None:
+        try:
+            (self.drawings / "mềm.dxf").symlink_to(self.inside)
+        except OSError:
+            self.skipTest("không tạo được symlink trên máy này")
+        self.forbidden(lambda: DxfBridge(self.drawings).query("text"))
+
+    def test_plain_drawing_outside_the_vault_is_read(self) -> None:
+        (self.drawings / "thường.dxf").write_text(self.DRAWING, encoding="utf-8")
+        self.assertEqual(DxfBridge(self.drawings).query("text")["count"], 1)
 
 
 class EnrolmentTest(VaultTest):
