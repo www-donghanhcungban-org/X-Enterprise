@@ -622,7 +622,7 @@ class RepositoryTest(VaultTest):
         )
         (self.project / "bi-mat.dwg").write_text("kín", encoding="utf-8")
         link = self.repo / "link"
-        if os.name == "nt":
+        if sys.platform == "win32":  # mypy trên Linux bỏ qua nhánh này
             import _winapi
 
             _winapi.CreateJunction(str(self.project), str(link))
