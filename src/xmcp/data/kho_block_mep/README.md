@@ -5,7 +5,7 @@ xuất từ Revit.
 
 | File | Nội dung |
 |---|---|
-| `KHO-BLOCK-MEP.dwg` | 51 block phụ kiện và 13 block ống. Có bảng phân loại kèm hình ký hiệu (layer `KHO-BANG`). |
+| `KHO-BLOCK-MEP.dwg` | 41 block phụ kiện và 12 block ống. Có bảng phân loại kèm hình ký hiệu (layer `KHO-BANG`). |
 | `danh-muc.json` | Danh mục cho từng block: mã, hệ, nhóm, tên, cỡ, đơn vị tính, quy tắc nhận diện, block gốc. |
 | `quy-tac.json` | Quy tắc mà script dùng để nhận diện. |
 | `nhan_dien_phu_kien.py` | Script nhận diện và chuyển phụ kiện lên layer chuẩn trong bản vẽ đang mở. |
@@ -33,6 +33,7 @@ Tên block trùng tên layer.
 | Mã | Loại |
 |---|---|
 | `CO45`, `CO90` | Co |
+| `LUON` | Lượn |
 | `GIAM` | Côn thu |
 | `VUONGTRON` | Côn vuông–tròn |
 | `CHANRE`, `CHANRE-TRON` | Chân rẽ (tap) |
@@ -55,6 +56,31 @@ Cỡ của ống gió là cạnh vẽ trên mặt bằng (`W`). Cỡ của ống
   - Phụ kiện: tâm của phụ kiện.
   - Ống: đầu trái, ở giữa bề rộng. Mỗi block ống là hình chữ nhật dài 1000 × bề rộng vẽ.
 - **Chỉ có phụ kiện:** block không chứa nét ống, tag hay ghi chú.
+
+## Quy tắc ghi co và lượn ống gió
+
+Đo từ hình, không chép theo bảng khối lượng cũ. Giá trị ghi vào thuộc tính ẩn của block (sửa bằng `attribute_set`
+hoặc bảng Properties).
+
+- **Co vuông và co tròn** (thuộc tính `R`): tâm co là giao điểm hai mặt bích của co. `R` là khoảng cách từ tâm tới
+  mép ống gần nhất (cạnh co nhỏ), làm tròn 10 mm. Mặt bích lấy ở chỗ ống thẳng hai bên kết thúc, gồm cả đoạn cổ.
+- **Lượn** `Lượn HxW E… L…` (thuộc tính `HXW`, `E`, `L`): `H` là cạnh theo phương lượn, `E` là chênh BOD sau và
+  trước, `L` là chiều dài giữa hai mặt bích. Block lượn là ký hiệu, cỡ thật đọc ở thuộc tính.
+
+**Giảm, bịt đầu có cổ, lệch tâm** (thuộc tính `VITRI`, `E`):
+
+- **Côn thu, giảm, vuông tròn:** đứng ở đầu lớn nhìn về đầu nhỏ, cạnh phẳng ở tay nào thì ghi "bằng trái" hoặc
+  "bằng phải". Không suy theo chiều gió hay thứ tự tiết diện trong tên.
+- **Cổ miệng gió trên đốt bịt đầu:** đứng ở đầu nối nhìn về đầu bịt, tâm cổ lệch về tay nào thì ghi "lệch tâm sang"
+  bên đó.
+- **Bằng đáy:** BOD hai đầu bằng nhau. **Bằng đỉnh:** BOD + cao hai đầu bằng nhau.
+- **Đồng tâm:** tim hai đầu trùng nhau, không có `E`. **Đều:** các bên thu vào hoặc bố trí bằng nhau.
+- `E` là khoảng cách trên mặt bằng từ tâm cổ hoặc tim đầu nhỏ tới tim ống.
+
+Một số mục có trong danh mục nhưng kho DWG chưa có hình (trong đó có `OG-PK-GIAM` và `OG-PK-VUONGTRON`), nên chưa
+chèn được và chưa có thuộc tính.
+
+Script nhận diện chưa tự tính `R`, `E`, `L`, `VITRI`.
 
 ## Quy tắc nhận diện
 

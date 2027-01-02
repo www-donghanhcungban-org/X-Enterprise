@@ -11,3 +11,6 @@ file DWG dành cho việc chèn block vào bản vẽ.
 
 Ngày 2026-12-22 bổ sung tại đây 10 block ống gió (9 phụ kiện và `OG-ONG-TDC-KEO`), lấy hình từ bản vẽ DWG đang
 dùng.
+
+Ngày 2027-01-02 thêm thuộc tính `R` cho 4 block co ống gió, thêm block `OG-PK-LUON-W400` (`HXW`, `E`, `L`) và quy tắc
+ghi co, lượn; thêm `VITRI`, `E` cho 3 block giảm và 3 block bịt đầu cùng quy tắc trái, phải, đáy, đỉnh.
