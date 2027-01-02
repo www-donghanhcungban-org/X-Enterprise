@@ -3,11 +3,12 @@
 ## Đang làm
 
 - 02/01/2027 · Chuẩn bị 0.7.0 trên nhánh `fix/phat-hanh-070`. Bản phát hành mới nhất vẫn là [v0.6.0](https://github.com/www-donghanhcungban-org/X-Enterprise/releases/tag/v0.6.0), chưa có tag `v0.7.0`. Còn dựng lại bộ cài, kiểm G7, lập hồ sơ GO mới và ký.
-- 02/01/2027 · Đã merge #247–#253:
+- 02/01/2027 · Đã merge #247–#254:
   - #247 bỏ Dhcb-Tools ([ADR-0012](docs/adr/0012-bo-dhcb-tools.md)), đưa quy ước MEP vào repo.
   - #248, #249, #250 sửa phát hiện audit ở add-in, desktop và Python. #251 sửa X-MEP (xoá nhầm ống, đặt chồng giá).
   - #252 thêm thuộc tính co, lượn, giảm trong kho block.
   - #253 đổi kho hồ sơ thành `x-workspaces`, thêm tab mở nhanh ([ADR-0013](docs/adr/0013-x-workspaces.md)).
+  - #254 thêm skill xuất Excel ra PDF và ảnh A3, A4.
 - Kho hồ sơ · [PLAN-x-data](docs/autopilot/PLAN-x-data.md). Xong T-137–T-141, T-143. Còn mở:
   - T-142: thử trên cửa sổ thật.
   - T-144: cần máy Autodesk cô lập.
@@ -46,7 +47,7 @@ Tiếp tục các nhánh mẫu MEP và cập nhật bộ cài theo D-056. T-112 
 
 ## Bàn giao phiên
 
-- Mốc main gần nhất là `aedba63` (#253). Worktree mới trên Windows chạy `python scripts/setup_windows.py` một lần (AUD-HAR-009). PR báo `MERGE` và CI xanh thì merge, không hỏi.
+- Mốc main gần nhất là `6d66d87` (#254). Worktree mới trên Windows chạy `python scripts/setup_windows.py` một lần (AUD-HAR-009). PR báo `MERGE` và CI xanh thì merge, không hỏi.
 - T-114 đến T-118 đã đối chiếu trên main. T-119 có [kết quả Windows và AutoCAD](docs/ops/AUDIT-REPORT-2026-12-28.md). Giữ riêng quyết định G7.
 - [GO-NO-GO](GO-NO-GO.md) hiện là hồ sơ của 0.5.0. Không dùng kết quả cũ cho bản 0.7.0.
 - `python scripts/check_project.py`, thêm `--desktop` hoặc chạy riêng `python scripts/test_desktop.py`. Ngưỡng coverage 97% chỉ áp dụng cho `src/xmcp`. CI kiểm C# thuần, ghi kết quả AutoCAD thật ở `docs/bang-chung/`.

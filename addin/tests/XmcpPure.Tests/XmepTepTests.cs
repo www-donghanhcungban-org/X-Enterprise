@@ -74,6 +74,14 @@ public sealed class XmepTepTests : IDisposable
         Assert.False(han.QuaHan(2, TimeSpan.FromMinutes(16)));
     }
 
+    [Theory]
+    [InlineData(true, 2, 5, false, true)]
+    [InlineData(true, 2, 5, true, false)] // Revit đã dừng: AutoCAD treo thì hạn tám phút phải chạy lại
+    [InlineData(true, 5, 5, false, false)]
+    [InlineData(false, 0, 5, false, false)]
+    public void Chi_ngung_tinh_han_khi_Revit_con_dua_Sheet(bool noiTiep, int daCo, int tong, bool daDung, bool cho) =>
+        Assert.Equal(cho, HanTienDo.ChoSheet(noiTiep, daCo, tong, daDung));
+
     [Fact]
     public void Cho_Revit_con_song_thi_khong_co_han()
     {
@@ -93,10 +101,13 @@ public sealed class XmepTepTests : IDisposable
     public void Don_QA_chi_xoa_dung_mau_ten_va_qua_han()
     {
         var luc = new DateTime(2027, 1, 20, 8, 0, 0);
-        string Tao(string ten, int ngayGhi)
+        string Tao(string ten, int ngayGhi, int? ngayTep = null, int? ngayCon = null)
         {
-            var d = Directory.CreateDirectory(Path.Combine(_goc, ten, "Run1")).Parent!.FullName;
-            File.WriteAllText(Path.Combine(d, "Run1", "001.dwg"), "x");
+            var con = Directory.CreateDirectory(Path.Combine(_goc, ten, "Run1")).FullName;
+            var d = Path.GetDirectoryName(con)!;
+            File.WriteAllText(Path.Combine(con, "001.dwg"), "x");
+            File.SetLastWriteTime(Path.Combine(con, "001.dwg"), luc.AddDays(-(ngayTep ?? ngayGhi)));
+            Directory.SetLastWriteTime(con, luc.AddDays(-(ngayCon ?? ngayGhi)));
             Directory.SetLastWriteTime(d, luc.AddDays(-ngayGhi));
             return d;
         }
@@ -105,6 +116,8 @@ public sealed class XmepTepTests : IDisposable
         [
             Tao("QA_20261230_190127_965_0fcfb", 3), // mới ghi lại
             Tao("QA_20270119_190127_965_0fcfb", 30), // tên mới hơn mốc ghi
+            Tao("QA_20261230_190127_965_0fcfc", 20, ngayTep: 2), // sửa tệp bên trong, thư mục ngoài không đổi giờ
+            Tao("QA_20261230_190127_965_0fcfd", 20, ngayCon: 2), // chép tệp có giờ cũ vào thư mục con
             Tao("QA_du_an", 400), Tao("QA_20261230_170636_686_cabe6_giu", 400), Tao("Ho_so", 400), Tao("QA_20269930_170636_686_cabe6", 400)
         ];
         Assert.Equal(1, DonQA.Chay(_goc, luc));

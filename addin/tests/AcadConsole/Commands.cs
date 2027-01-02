@@ -198,6 +198,25 @@ public sealed class Commands
         Check("đường dựng: xem trước cũ bị từ chối", Error(again).StartsWith("E-PREVIEW-CHANGED", StringComparison.Ordinal), Error(again));
         Check("đường dựng chỉ dời một lần", Read(tr => Near(((Xline)Open(tr, guide)).BasePoint, 100, 0)));
 
+        // Line dài 0 không lấy mẫu được theo tham số: dấu vị trí vẫn phải đổi khi dời.
+        string dot;
+        using (var tr = _doc.Database.TransactionManager.StartTransaction())
+        {
+            var space = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(_doc.Database), OpenMode.ForWrite);
+            var zero = new Line(new Point3d(40, 40, 0), new Point3d(40, 40, 0)) { Layer = "XT-ONG" };
+            space.AppendEntity(zero);
+            tr.AddNewlyCreatedDBObject(zero, true);
+            dot = zero.Handle.ToString();
+            tr.Commit();
+        }
+
+        var nudge = $$"""{"groups":[{"handles":["{{dot}}"],"dx":100,"dy":0}]}""";
+        var first = Call("entity_move", nudge, null)["previewToken"]!.GetValue<string>();
+        Write("entity_move", nudge);
+        var twice = Call("entity_move", nudge, first);
+        Check("Line dài 0: xem trước cũ bị từ chối", Error(twice).StartsWith("E-PREVIEW-CHANGED", StringComparison.Ordinal), Error(twice));
+        Check("Line dài 0 chỉ dời một lần", Read(tr => Near(((Line)Open(tr, dot)).StartPoint, 140, 40)));
+
         // Đặt block có thuộc tính.
         var placed = Created(Write("block_place", """{"name":"XT_NGOAI","x":1000,"y":500,"rotationDeg":90,"scale":2,"layer":"XT-ONG"}"""))[0];
         Check("đặt block đúng layer, đủ thuộc tính", Read(tr => Open(tr, placed) is BlockReference r && r.Layer == "XT-ONG" && r.AttributeCollection.Count == 2));

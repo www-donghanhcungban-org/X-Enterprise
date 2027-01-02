@@ -56,8 +56,8 @@ namespace XMEP.Issue {
     bool stream=!finish&&!paper&&File.Exists(Path.Combine(tmp,"Streaming.txt"));long nhip=0;
     while(!proc.WaitForExit(750)){
      int count=Directory.GetFiles(tmp,"*.ready").Length;
-     // Còn chờ Revit xuất Sheet thì chưa tính hạn. AutoCAD tự thoát khi có Abort.txt hoặc khi Revit đã dừng.
-     bool dangCho=stream&&count<names.Length;
+     // Còn chờ Revit xuất Sheet thì chưa tính hạn. Revit đã báo dừng thì AutoCAD phải tự thoát trong hạn.
+     bool dangCho=HanTienDo.ChoSheet(stream,count,names.Length,File.Exists(Path.Combine(tmp,"Abort.txt")));
      if(han.QuaHan(dangCho?-(++nhip):count,luc.Elapsed)){proc.Kill();throw new TimeoutException("AutoCAD không phản hồi");}
     }
     oa.Wait();ea.Wait();}

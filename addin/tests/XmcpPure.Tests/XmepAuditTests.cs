@@ -229,6 +229,19 @@ public sealed class XmepAuditTests
     }
 
     [Fact]
+    public void Block_con_trung_ten_chi_khac_khi_noi_dung_khac()
+    {
+        string la = BlockCon.KhongRo + "Hatch";
+        Assert.True(BlockCon.Giong(["Line;0,0", "Circle;5"], ["Line;0,0", "Circle;5"]));
+        Assert.True(BlockCon.Giong([], []));
+        Assert.False(BlockCon.Giong(["Line;0,0"], ["Line;0,1"]));
+        Assert.False(BlockCon.Giong(["Line;0,0"], ["Line;0,0", "Circle;5"]));
+        Assert.Null(BlockCon.Giong(["Line;0,0", la], ["Line;0,0", la])); // có phần không đọc hết: không dám nói giống
+        Assert.Null(BlockCon.Giong(["Line;0,0"], [BlockCon.KhongRo + "Line;0,0"])); // một bên có thêm từ điển mở rộng
+        Assert.False(BlockCon.Giong([la, "Line;0,0"], [la, "Line;0,1"]));
+    }
+
+    [Fact]
     public void Ong_dung_khong_nhan_gia_cua_ong_ben_canh()
     {
         Assert.True(KhopGiaCu.Dung(80, 0, true, 34));

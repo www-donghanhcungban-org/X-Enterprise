@@ -225,10 +225,6 @@ public static partial class Pure
         return null;
     }
 
-    /// <summary>
-    /// Đường dẫn đầy đủ trên ổ đĩa, đúng đuôi. UNC và đường thiết bị bị từ chối vì AutoCAD sẽ tự gửi danh tính Windows ra mạng;
-    /// việc đường dẫn có chạm kho x-workspaces hay không do hub kiểm (<c>cad_write.check_path</c>).
-    /// </summary>
     /// <summary>Trạng thái chỉ đọc thật của bản vẽ sau drawing_open. Tab đang mở giữ nguyên chế độ của nó, readOnly không đổi được.</summary>
     /// <param name="openedReadOnly">Tab đang mở có ở chế độ chỉ đọc không; null = chưa mở.</param>
     public static string OpenNote(bool readOnly, bool? openedReadOnly) => (openedReadOnly ?? readOnly, readOnly) switch
@@ -242,6 +238,10 @@ public static partial class Pure
     public static List<string> MissingTags(IEnumerable<string> drawing, IEnumerable<string> library) =>
         library.Except(drawing, StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList();
 
+    /// <summary>
+    /// Đường dẫn đầy đủ trên ổ đĩa, đúng đuôi. UNC và đường thiết bị bị từ chối vì AutoCAD sẽ tự gửi danh tính Windows ra mạng;
+    /// việc đường dẫn có chạm kho x-workspaces hay không do hub kiểm (<c>cad_write.check_path</c>).
+    /// </summary>
     public static string? LocalPath(JsonObject config, string extension, out string path)
     {
         var error = GetString(config, "path", out var raw);

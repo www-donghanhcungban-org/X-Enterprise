@@ -1202,6 +1202,8 @@ public class LaunchTests
             all.Add(shell, "cmd /c exit 0 # xong", false);
             all.Add(shell, "khong-co-lenh-nay\r\nWrite-Output 'it''s ’ok‘'", false);
             all.Add(shell, "return", false);
+            all.Add(shell, "throw 'hong'", true);
+            all.Add(shell, "$ErrorActionPreference = 'Stop'\nGet-Item 'C:\\khong-co-tep-nay'\nWrite-Output 'khong toi day'", true);
         }
         // PowerShell 5.1 không có &&, bản 7 thì có.
         all.Add("powershell.exe", "cmd /c exit 0 && cmd /c exit 0", true);
@@ -1215,7 +1217,7 @@ public class LaunchTests
     public void A_broken_windows_command_waits_so_the_error_can_be_read(string shell, string command, bool waits)
     {
         string script = SystemLauncher.WindowsRun(Path.GetTempPath(), command, keepOpen: false);
-        var (code, output) = PowerShell(shell, SystemLauncher.WindowsArguments(script, stay: false), "\n");
+        var (code, output) = PowerShell(shell, SystemLauncher.WindowsArguments(script, stay: true), "\n");
         Assert.Equal((waits, waits ? 1 : 0), (output.Contains("Nhan Enter de dong cua so", StringComparison.Ordinal), code));
     }
 

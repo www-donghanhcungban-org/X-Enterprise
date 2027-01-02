@@ -1,6 +1,7 @@
 """Kiểm máy cho các mục MUST nền tảng: mã hoá, ràng buộc kho, phiên bản, kênh báo lỗ hổng."""
 
 import ast
+import importlib.util
 import re
 import sqlite3
 import subprocess
@@ -304,7 +305,18 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(bad, [])
 
     def test_lint_and_format_are_clean(self) -> None:
-        paths = ["src", "tests", "launcher", "office", "scripts/check_project.py"]
+        spec = importlib.util.spec_from_file_location("check_project", ROOT / "scripts/check_project.py")
+        assert spec and spec.loader
+        check_project = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(check_project)
+        paths: list[str] = check_project.LINT_PATHS
+        # Cổng chạy tay, hook và CI phải quét cùng một danh sách.
+        for name in ("xt.yaml", ".github/workflows/ci.yml"):
+            found = re.findall(
+                r"ruff (?:check|format(?: --check)?) ([^\"\n]+)", (ROOT / name).read_text(encoding="utf-8")
+            )
+            self.assertGreaterEqual(len(found), 2, name)
+            self.assertEqual({tuple(item.split()) for item in found}, {tuple(paths)}, name)
         for args in (["format", "--check"], ["check"]):
             run = subprocess.run(  # noqa: S603 - fixed project command
                 [sys.executable, "-m", "ruff", *args, *paths], cwd=ROOT, capture_output=True, text=True

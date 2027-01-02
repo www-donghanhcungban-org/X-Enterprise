@@ -1,10 +1,13 @@
 """Tệp chuyển tiếp phải đủ cho các lệnh trong xt.yaml."""
 
 import importlib.util
+import os
 import re
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("setup_windows", ROOT / "scripts/setup_windows.py")
@@ -33,10 +36,30 @@ class SetupWindowsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             exclude = Path(folder) / "info" / "exclude"
             exclude.parent.mkdir()
+            (Path(folder) / "HEAD").write_text("ref: refs/heads/main\n", encoding="ascii")
             exclude.write_text("*.log", encoding="utf-8")
             setup_windows.keep_vault_out_of_git(Path(folder))
             setup_windows.keep_vault_out_of_git(Path(folder))
             self.assertEqual(exclude.read_text("utf-8"), "*.log\n/x-workspaces/\n")
+
+    def test_a_missing_git_folder_is_reported_and_not_created(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            for git_dir in (Path(folder) / "sai" / ".git", Path(folder)):
+                with self.assertRaises(SystemExit):
+                    setup_windows.keep_vault_out_of_git(git_dir)
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_git_folder_with_vietnamese_name_is_found(self) -> None:
+        # Biến GIT_* của cổng commit trỏ sang repo thật nên phải bỏ.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, env, clear=True):
+            root, git_dir = Path(folder) / "Bản vẽ", Path(folder) / "Kho gốc"
+            subprocess.run(
+                ["git", "init", "-q", "--separate-git-dir", str(git_dir), str(root)],  # noqa: S607 - git lấy theo PATH của máy thử
+                check=True,
+            )
+            self.assertEqual(setup_windows.git_common_dir(root), git_dir.resolve())
+            self.assertIsNone(setup_windows.git_common_dir(Path(folder)))
 
 
 if __name__ == "__main__":

@@ -80,14 +80,29 @@ public static partial class Writes
             return Along(ray.BasePoint, ray.UnitDir);
         }
 
+        string box;
         try
         {
-            var box = entity.GeometricExtents;
-            return $"{At(box.MinPoint)},{At(box.MaxPoint)}" + (entity is Curve curve ? ";" + CurveShape(curve) : "");
+            var extents = entity.GeometricExtents;
+            box = $"{At(extents.MinPoint)},{At(extents.MaxPoint)}";
         }
         catch (Autodesk.AutoCAD.Runtime.Exception)
         {
-            return entity is DBText text ? Along(text.Position, text.Normal) : "-"; // không có khung bao (chữ rỗng…)
+            box = entity is DBText text ? Along(text.Position, text.Normal) : "-"; // không có khung bao (chữ rỗng…)
+        }
+
+        if (entity is not Curve curve)
+        {
+            return box;
+        }
+
+        try
+        {
+            return box + ";" + CurveShape(curve);
+        }
+        catch (Autodesk.AutoCAD.Runtime.Exception)
+        {
+            return box + ";-"; // đường suy biến (dài 0…) không lấy mẫu được, vẫn giữ khung bao
         }
 
         static string Along(Point3d at, Vector3d way) => $"{At(at)};{Num(way.X)},{Num(way.Y)},{Num(way.Z)}";
@@ -100,6 +115,12 @@ public static partial class Writes
     /// </summary>
     private static string CurveShape(Curve curve)
     {
+        // Line dài 0 ném eDegenerateGeometry khi lấy điểm theo tham số, đọc thẳng hai đầu thì không.
+        if (curve is Line line)
+        {
+            return $"{At(line.StartPoint)};{At(line.EndPoint)}";
+        }
+
         if (curve is Polyline polyline)
         {
             return $"{polyline.Closed};" + string.Join(';', Enumerable.Range(0, polyline.NumberOfVertices)
@@ -108,7 +129,7 @@ public static partial class Writes
 
         // Polyline2d/3d có tham số nguyên ở đỉnh, nên bước 0,5 đi qua mọi đỉnh và giữa cung. Spline, elip lấy mẫu đều.
         double first = curve.StartParam, span = curve.EndParam - first;
-        var steps = curve is Polyline2d or Polyline3d ? Math.Max(1, (int)Math.Ceiling(span * 2)) : curve is Line ? 1 : 32;
+        var steps = curve is Polyline2d or Polyline3d ? Math.Max(1, (int)Math.Ceiling(span * 2)) : 32;
         return $"{curve.Closed};" + string.Join(';', Enumerable.Range(0, steps + 1)
             .Select(i => At(curve.GetPointAtParameter(i == steps ? curve.EndParam : first + span * i / steps))));
     }

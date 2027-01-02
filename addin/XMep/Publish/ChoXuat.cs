@@ -17,6 +17,9 @@ namespace XMEP.Issue
 
         public HanTienDo(TimeSpan han) { _han = han; }
 
+        /// <summary>AutoCAD đang chờ Revit đưa Sheet, chưa tính hạn. Có Abort.txt thì không còn Sheet nào tới nữa.</summary>
+        public static bool ChoSheet(bool noiTiep, int daCo, int tong, bool daDung) => noiTiep && !daDung && daCo < tong;
+
         /// <summary>Ghi nhận mức tiến độ tại thời điểm <paramref name="luc"/>. Trả true khi mức này đứng yên quá hạn.</summary>
         public bool QuaHan(long tienDo, TimeSpan luc)
         {
@@ -68,6 +71,7 @@ namespace XMEP.Issue
         public static int Chay(string goc, DateTime luc)
         {
             int xoa = 0;
+            var moc = luc.AddDays(-SoNgayGiu);
             if (!Directory.Exists(goc)) return 0;
             foreach (var dir in Directory.GetDirectories(goc, "QA_*"))
             {
@@ -76,10 +80,9 @@ namespace XMEP.Issue
                         CultureInfo.InvariantCulture, DateTimeStyles.None, out var tao)) continue;
                 try
                 {
-                    // Người dùng mở lại hồ sơ rồi ghi thêm tệp thì tính theo lần ghi đó.
-                    var ghi = Directory.GetLastWriteTime(dir);
-                    if ((luc - (ghi > tao ? ghi : tao)).TotalDays <= SoNgayGiu) continue;
                     if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) continue;
+                    // Người dùng mở lại hồ sơ rồi ghi thêm tệp thì tính theo lần ghi đó.
+                    if (tao >= moc || CoGhiTu(new DirectoryInfo(dir), moc)) continue;
                     Directory.Delete(dir, true);
                     xoa++;
                 }
@@ -87,6 +90,18 @@ namespace XMEP.Issue
                 catch (UnauthorizedAccessException) { }
             }
             return xoa;
+        }
+
+        /// <summary>Thư mục, hoặc tệp và thư mục con ở mọi cấp, có lần ghi từ mốc trở đi. Không đi vào liên kết.</summary>
+        static bool CoGhiTu(DirectoryInfo dir, DateTime moc)
+        {
+            if (dir.LastWriteTime >= moc) return true;
+            foreach (var muc in dir.EnumerateFileSystemInfos())
+            {
+                if (muc.LastWriteTime >= moc) return true;
+                if (muc is DirectoryInfo con && (con.Attributes & FileAttributes.ReparsePoint) == 0 && CoGhiTu(con, moc)) return true;
+            }
+            return false;
         }
     }
 }

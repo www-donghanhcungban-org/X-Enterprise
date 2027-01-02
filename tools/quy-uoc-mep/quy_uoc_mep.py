@@ -13,6 +13,7 @@ import datetime
 import glob
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -300,7 +301,22 @@ def _so(v):
         f = float(str(v).replace(",", "."))
     except ValueError:
         return v
+    if not math.isfinite(f):
+        return v  # nan, inf không đổi sang số nguyên được; _loi_vo_han báo cho người dùng
     return int(f) if f == int(f) else f
+
+
+def _loi_vo_han(so_lieu):
+    """Số liệu ghi là nan hoặc inf: so sánh với chúng không có nghĩa."""
+    loi = []
+    for k, v in so_lieu.items():
+        try:
+            f = float(str(v).replace(",", "."))
+        except ValueError:
+            continue
+        if not math.isfinite(f):
+            loi.append("số liệu '%s' phải là số hữu hạn, đang là '%s'" % (k, v))
+    return loi
 
 
 def doc_quy_trinh(du_an_path=None):
@@ -363,6 +379,7 @@ def kiem_ban_ghi(spec, ban_ghi, td, he, thu_muc):
     for k in spec.get("so_lieu", []):
         if k not in sl or sl[k] == "":
             loi.append("%s: thiếu số liệu '%s'" % (spec["id"], k))
+    loi += ["%s: %s" % (spec["id"], x) for x in _loi_vo_han(sl)]
     if loi:
         return loi
     for dc in spec.get("doi_chieu", []):
@@ -378,11 +395,11 @@ def kiem_ban_ghi(spec, ban_ghi, td, he, thu_muc):
     can = yc.get("toi_thieu", 0)
     if yc.get("theo"):
         n = _tra(td, he, yc["theo"], sl)
-        if isinstance(n, (int, float)) and not isinstance(n, bool) and n > 0:
+        if isinstance(n, (int, float)) and not isinstance(n, bool) and n >= 1 and n == int(n):
             can = int(n * yc.get("he_so", 1))
         else:
             # Không đọc được số thì không biết cần mấy ảnh, cho qua là bỏ trống cổng
-            loi.append("%s: '%s' phải là số lớn hơn 0, đang là %r" % (spec["id"], yc["theo"], n))
+            loi.append("%s: '%s' phải là số nguyên từ 1 trở lên, đang là %r" % (spec["id"], yc["theo"], n))
     if len(anh) < can:
         loi.append("%s: cần ít nhất %d ảnh bằng chứng, mới có %d" % (spec["id"], can, len(anh)))
     for a in anh:
@@ -502,6 +519,8 @@ def ghi_nhom(du_an_path, he, nhom, so_lieu, anh=None, ghi_chu="", nguoi=""):
     for k in ("tong", "don_vi", "so_dong", "da_danh_dau"):
         if k not in so_lieu or so_lieu[k] == "":
             return ["thiếu số liệu '%s'" % k]
+    if loi := _loi_vo_han(so_lieu):
+        return loi
     anh_ghi = _them_anh(thu_muc, anh)
     if not anh_ghi:
         return ["cần ít nhất 1 ảnh bằng chứng (ảnh nhóm đã tô màu 'đã bóc')"]

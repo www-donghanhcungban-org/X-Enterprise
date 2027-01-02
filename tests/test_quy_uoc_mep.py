@@ -409,11 +409,28 @@ class CongKiemTests(unittest.TestCase):
         self.b0()
         b1 = {"chua_phan_loai": 0, "da_doi_layer": 1, "du_kien_doi_layer": 1}
         self.assertEqual(q.ghi_buoc(self.f, "OG", "B1", b1, self.anhs(1)), [])
-        for sai in ("3x3", 0, -2, True):
+        for sai in ("3x3", 0, -2, True, 0.4, 2.5, "0,4"):
             sl = {"do_doi_x": 1, "so_o_luoi": sai, "n_goc": 9, "n_sao": 9}
             self.assertIn(
-                "'so_o_luoi' phải là số lớn hơn 0", "\n".join(q.ghi_buoc(self.f, "OG", "B2", sl, []))
+                "'so_o_luoi' phải là số nguyên từ 1 trở lên",
+                "\n".join(q.ghi_buoc(self.f, "OG", "B2", sl, [])),
             )
+
+    def test_so_lieu_vo_han_bao_loi_gon(self) -> None:
+        self.b0()
+        b1 = {"chua_phan_loai": 0, "da_doi_layer": 1, "du_kien_doi_layer": 1}
+        self.assertEqual(q.ghi_buoc(self.f, "OG", "B1", b1, self.anhs(1)), [])
+        for sai in ("nan", "inf", "-inf", "1e999", float("nan"), float("inf")):
+            sl = {"do_doi_x": 1, "so_o_luoi": 1, "n_goc": sai, "n_sao": sai}
+            loi = "\n".join(q.ghi_buoc(self.f, "OG", "B2", sl, self.anhs(2)))
+            self.assertIn("'n_goc' phải là số hữu hạn", loi)
+            loi = "\n".join(q.ghi_buoc(self.f, "OG", "B2", dict(sl, so_o_luoi=sai), []))
+            self.assertIn("'so_o_luoi' phải là số hữu hạn", loi)
+        err = io.StringIO()
+        with contextlib.redirect_stdout(err), contextlib.redirect_stderr(err):
+            lenh = ["xong", "--du-an", self.f, "--he", "OG", "--buoc", "B2", "--so-lieu"]
+            self.assertEqual(q.main([*lenh, "do_doi_x=1", "so_o_luoi=inf", "n_goc=nan", "n_sao=nan"]), 1)
+        self.assertIn("'so_o_luoi' phải là số hữu hạn", err.getvalue())
 
     def test_nhom_theo_thu_tu_va_dau_ban_ve(self) -> None:
         self.assertTrue(

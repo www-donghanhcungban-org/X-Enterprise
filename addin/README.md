@@ -108,6 +108,8 @@ dotnet build addin/tests/AcadConsole -c Release -o .build/acad-console
 python addin/tests/AcadConsole/chay.py                      # dữ liệu mẫu, mọi lệnh trừ drawing_save
 python addin/tests/AcadConsole/chay.py ban-sao.dwg 1A2B,3C  # phá các block thật theo handle
 python addin/tests/AcadConsole/chay.py --kho                # kho block MEP khớp danh-muc.json, thuộc tính ghi phụ kiện đều ẩn
+dotnet build addin/XMep/AutoCAD -c Release -o .build/xmep
+python addin/tests/AcadConsole/thu_vien.py .build/xmep/XEnterprise.Mep.AutoCAD.dll  # XE_THUVIEN với thư viện giả
 ```
 
 `drawing_save`, `drawing_open`, `drawing_close` cần AutoCAD có giao diện: `python addin/tests/AcadConsole/chay_luu.py nguon.dwg` mở một phiên `acad.exe` riêng trên bản sao trong thư mục tạm, lưu, mở rồi đóng, sau đó tự thoát.
