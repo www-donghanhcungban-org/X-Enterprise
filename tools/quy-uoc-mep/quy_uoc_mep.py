@@ -1,9 +1,9 @@
 """Quy ước MEP: bản chung (trong repo) + phần riêng của từng dự án (ngoài repo).
 
-    python quy_uoc_mep.py tao --ma AVIO-TB --dich D:\\DuAn\\AVIO-TB [--che-do ke-thua|sao-chep]
-    python quy_uoc_mep.py gop --du-an D:\\DuAn\\AVIO-TB\\du-an.json     # in quy tắc nhận diện sau khi gộp
+    python quy_uoc_mep.py tao --ma DA01 --dich D:\\DuAn\\DA01 [--che-do ke-thua|sao-chep]
+    python quy_uoc_mep.py gop --du-an D:\\DuAn\\DA01\\du-an.json     # in quy tắc nhận diện sau khi gộp
     python quy_uoc_mep.py tien-do|xong|xong-nhom|cong ...                 # cổng kiểm trước khi bóc (QUY-TRINH-BOC-KL.md)
-    python quy_uoc_mep.py kiem [--du-an D:\\DuAn\\AVIO-TB\\du-an.json]  # kiểm tên hệ, tên layer, khóa lạ
+    python quy_uoc_mep.py kiem [--du-an D:\\DuAn\\DA01\\du-an.json]  # kiểm tên hệ, tên layer, khóa lạ
 
 Không cần AutoCAD; chỉ dùng thư viện chuẩn (Python >= 3.9). Giải thích ở README.md cùng thư mục.
 """
@@ -345,7 +345,11 @@ def kiem_ban_ghi(spec, ban_ghi, td, he, thu_muc):
     can = yc.get("toi_thieu", 0)
     if yc.get("theo"):
         n = _tra(td, he, yc["theo"], sl)
-        can = int(n * yc.get("he_so", 1)) if isinstance(n, (int, float)) else 0
+        if isinstance(n, (int, float)) and not isinstance(n, bool) and n > 0:
+            can = int(n * yc.get("he_so", 1))
+        else:
+            # Không đọc được số thì không biết cần mấy ảnh, cho qua là bỏ trống cổng
+            loi.append("%s: '%s' phải là số lớn hơn 0, đang là %r" % (spec["id"], yc["theo"], n))
     if len(anh) < can:
         loi.append("%s: cần ít nhất %d ảnh bằng chứng, mới có %d" % (spec["id"], can, len(anh)))
     for a in anh:

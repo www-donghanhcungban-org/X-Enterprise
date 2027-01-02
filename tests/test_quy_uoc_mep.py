@@ -321,6 +321,16 @@ class CongKiemTests(unittest.TestCase):
         loi = "\n".join(q.ghi_buoc(self.f, "OG", "B2", sl, self.anhs(3)))
         self.assertIn("cần ít nhất 4 ảnh", loi)
 
+    def test_so_o_luoi_khong_phai_so_thi_khong_cho_qua(self) -> None:
+        self.b0()
+        b1 = {"chua_phan_loai": 0, "da_doi_layer": 1, "du_kien_doi_layer": 1}
+        self.assertEqual(q.ghi_buoc(self.f, "OG", "B1", b1, self.anhs(1)), [])
+        for sai in ("3x3", 0, -2, True):
+            sl = {"do_doi_x": 1, "so_o_luoi": sai, "n_goc": 9, "n_sao": 9}
+            self.assertIn(
+                "'so_o_luoi' phải là số lớn hơn 0", "\n".join(q.ghi_buoc(self.f, "OG", "B2", sl, []))
+            )
+
     def test_nhom_theo_thu_tu_va_dau_ban_ve(self) -> None:
         self.assertTrue(
             q.ghi_nhom(

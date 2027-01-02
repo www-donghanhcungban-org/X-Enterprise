@@ -29,6 +29,15 @@ class SetupWindowsTest(unittest.TestCase):
             text = (Path(folder) / "bin/ruff").read_bytes()
             self.assertEqual(text, b'#!/usr/bin/env bash\nexec .venv/Scripts/ruff.exe "$@"\n')
 
+    def test_vault_is_excluded_once_and_other_lines_stay(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            exclude = Path(folder) / "info" / "exclude"
+            exclude.parent.mkdir()
+            exclude.write_text("*.log", encoding="utf-8")
+            setup_windows.keep_vault_out_of_git(Path(folder))
+            setup_windows.keep_vault_out_of_git(Path(folder))
+            self.assertEqual(exclude.read_text("utf-8"), "*.log\n/x-workspaces/\n")
+
 
 if __name__ == "__main__":
     unittest.main()

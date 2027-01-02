@@ -86,7 +86,7 @@ python tools\quy-uoc-mep\quy_uoc_mep.py tien-do --du-an D:\DuAn\X\du-an.json --d
 
 # Ghi B0 (bước dùng chung, không cần --he)
 python tools\quy-uoc-mep\quy_uoc_mep.py xong --du-an D:\DuAn\X\du-an.json --buoc B0 `
-  --so-lieu don_vi=mm khung_mat_bang=T1 nguon_cao_do=AVIO-TA ban_sao_luu=ban-ve.bak --anh bang-chung\B0\khung.png
+  --so-lieu don_vi=mm khung_mat_bang=T1 nguon_cao_do=DA01 ban_sao_luu=ban-ve.bak --anh bang-chung\B0\khung.png
 
 # Ghi B2: số đối tượng gốc và sao bằng nhau, 9 ô lưới = 18 ảnh
 python tools\quy-uoc-mep\quy_uoc_mep.py xong --du-an D:\DuAn\X\du-an.json --he OG --buoc B2 `
@@ -109,11 +109,11 @@ Mã thoát: **0** đạt, **1** còn thiếu hoặc không đạt, **2** lỗi k
 
 ## 4. Bẫy đã gặp thật
 
-Mỗi bẫy dưới đây đã xảy ra khi bóc Tầng 1 Tháp B; cổng kiểm bắt chúng ở bước nào thì ghi bên cạnh.
+Mỗi bẫy dưới đây đã xảy ra khi bóc thật; cổng kiểm bắt chúng ở bước nào thì ghi bên cạnh.
 
 | Bẫy | Hậu quả | Bắt ở |
 |---|---|---|
-| Nội dung nằm trong block lồng (`A$C…`) | Bản sao thiếu: giá treo nước ngưng gốc 152, bản sao chỉ 73 | B2 (`n_goc` ≠ `n_sao`) |
+| Nội dung nằm trong block lồng (`A$C…`) | Bản sao thiếu hơn nửa số giá treo so với bản gốc | B2 (`n_goc` ≠ `n_sao`) |
 | Gót nối chân, số thứ tự, kích thước ở layer trung tính nằm sang khung hệ khác (ảnh tổng vẫn "đủ" vì khung kia chứa chúng) | Khung hệ thiếu phụ kiện, ống mềm hở | B3 (`audit_frames.py` trong skill `boc-ong-gio-3-giai-doan`, rồi so ảnh quanh từng quạt) |
 | Chọn khung chỉ hoạt động trên màn hình | Đối chiếu "đủ" nhưng sót phần ngoài màn hình | B3 (đối chiếu bằng dữ liệu) |
 | Hai mép của một ống lệch nhau 5 mm ở chỗ qua tường | Không ghép cặp, mất đoạn ống | B3 (`net_chua_ghep_con_lai`) |

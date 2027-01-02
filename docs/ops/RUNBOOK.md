@@ -21,7 +21,14 @@ Từ 0.7.0, trang Tệp, trợ lý tra hồ sơ và các phạm vi dự án ch�
 3. Mở X-Enterprise, chọn thư mục đó ở **Cài đặt → Mở x-workspaces**. Thư mục đã có `projects` hoặc `office` được dùng nguyên trạng.
 4. Kiểm lại bằng `python -m launcher.knowledge <mã> --search` với một câu hỏi đã biết đáp án. Giữ bản sao lưu tới khi đối chiếu xong.
 
-Kho nằm trong một clone Git thì hub từ chối công cụ đọc repo của clone đó ([ADR-0013](../adr/0013-x-workspaces.md)).
+Kho nằm trong một clone Git thì hub từ chối công cụ đọc repo của clone đó ([ADR-0013](../adr/0013-x-workspaces.md)). Khi đó thêm dòng `/x-workspaces/` vào `.git/info/exclude` của clone (`scripts/setup_windows.py` tự thêm). `.gitignore` đổi theo commit đang checkout, nên về commit cũ mà thiếu dòng này thì `git add -A` đưa hồ sơ vào git và `git clean -fd` xóa mất.
+
+Khi nâng cấp máy đã dùng bản trước:
+
+- Gỡ biến `XMCP_CAD_BRIDGE=dhcb` nếu có, vì hub từ chối khởi động với giá trị này.
+- Sau khi `git pull` trong clone, chuyển tay phần còn lại trong `workspaces/` sang `x-workspaces/`, không ghi đè.
+- Sao lưu `settings.json` trong thư mục dữ liệu của ứng dụng. Ghim và tab trỏ ra ngoài kho của bản 0.6.0 không còn được dùng. Ứng dụng giữ bản cũ ở `settings.truoc-x-workspaces.json` cạnh `settings.json` để tra lại.
+- Kho đang tên `X-Data` thì giữ nguyên tên. Đổi tên rồi **Kết nối lại** làm các phạm vi nhớ bị khóa, hiện chưa có lệnh chuyển.
 
 Kho ưu tiên `XMCP_HOME`, mặc định Windows ở `%LOCALAPPDATA%\xmcp`, Linux ở `$XDG_DATA_HOME/xmcp` hoặc `~/.local/share/xmcp`. Khi đổi lược đồ, chỉ `xmcp serve` nâng kho sau khi lưu `hub.db.v<số>.bak` bên cạnh. Lệnh khác yêu cầu khởi động hub mới.
 

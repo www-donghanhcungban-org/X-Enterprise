@@ -16,7 +16,7 @@
 
 ### Changed
 
-- Kho X-Data đổi tên thành `x-workspaces` và nhận được thư mục `x-workspaces` đang có `projects` hoặc `office`. Kho tên cũ, ghim và tab đã lưu vẫn dùng được. Thư mục `workspaces/` của repo đổi thành `x-workspaces/`. Xem [ADR-0013](docs/adr/0013-x-workspaces.md).
+- Kho X-Data đổi tên thành `x-workspaces` và nhận được thư mục `x-workspaces` đang có `projects` hoặc `office`. Kho tên cũ cùng ghim và tab trong kho vẫn dùng được. Ghim và tab trỏ ra ngoài kho của bản 0.6.0 bị bỏ, bản cũ được giữ ở `settings.truoc-x-workspaces.json`. Thư mục `workspaces/` của repo đổi thành `x-workspaces/`. Xem [ADR-0013](docs/adr/0013-x-workspaces.md).
 - Trang Tệp không còn giới hạn 50 tab. Ghim và tab trong kho vẫn hiện khi ổ chưa cắm.
 - Bộ cài chỉ đóng gói tệp có trong danh mục, dừng khi nguồn dựng khác HEAD, bỏ `site-packages/bin` và kèm `X-Enterprise-Files-<phiên bản>.json` để đối chiếu bản cài.
 - Khi duyệt bằng X-Data, mục ngoài kho không được mở, hiện trong trang Tệp hay xóa từ ứng dụng. Video Studio vẫn nằm trong thư mục Video.
