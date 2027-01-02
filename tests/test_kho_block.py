@@ -50,6 +50,18 @@ class KhoBlockDataTest(unittest.TestCase):
         rules = kho_block.load_rules()
         self.assertEqual(rules["mau_layer"]["OG"], 131)
 
+    def test_elbow_and_offset_writing_rules_are_published(self) -> None:
+        rules = kho_block.load_rules()["quy_tac_ghi_phu_kien_og"]
+        self.assertIn("mép ống gần nhất", rules["co"])
+        self.assertIn("E = chênh BOD", rules["luon"])
+        self.assertIn("đứng ở đầu lớn", rules["giam"])
+        self.assertIn("đầu bịt", rules["co_mieng_gio"])
+        self.assertEqual(len(kho_block.search(text="thuộc tính VITRI")), 6)
+        elbows = [i for i in kho_block.search(he="OG", nhom="co") if i["ma"].startswith("OG-PK-CO")]
+        self.assertEqual(len(elbows), 4)
+        self.assertTrue(all("thuộc tính R" in i["nhan_dien"] for i in elbows))
+        self.assertEqual([i["ma"] for i in kho_block.search(text="OG-PK-LUON")], ["OG-PK-LUON-W400"])
+
     def test_search_filters(self) -> None:
         og = kho_block.search(he="og")
         self.assertTrue(og)

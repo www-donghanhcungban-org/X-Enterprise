@@ -505,22 +505,29 @@ public static partial class Writes
         reference.ScaleFactors = new Scale3d(p.Scale);
         space.AppendEntity(reference);
         tr.AddNewlyCreatedDBObject(reference, true);
-        if (definition.HasAttributeDefinitions)
+        AppendDefaultAttributes(definition, reference, tr);
+        return DoneCreated("Đã đặt block " + where, [reference.Handle.ToString()], digest);
+    }
+
+    /// <summary>Gắn thuộc tính (giá trị mặc định) cho tham chiếu vừa tạo; không có bước này thì attribute_set không ghi được.</summary>
+    private static void AppendDefaultAttributes(BlockTableRecord definition, BlockReference reference, Transaction tr)
+    {
+        if (!definition.HasAttributeDefinitions)
         {
-            foreach (ObjectId id in definition)
-            {
-                if (tr.GetObject(id, OpenMode.ForRead) is AttributeDefinition { Constant: false } attribute)
-                {
-                    var value = new AttributeReference();
-                    value.SetAttributeFromBlock(attribute, reference.BlockTransform);
-                    value.TextString = attribute.TextString;
-                    reference.AttributeCollection.AppendAttribute(value);
-                    tr.AddNewlyCreatedDBObject(value, true);
-                }
-            }
+            return;
         }
 
-        return DoneCreated("Đã đặt block " + where, [reference.Handle.ToString()], digest);
+        foreach (ObjectId id in definition)
+        {
+            if (tr.GetObject(id, OpenMode.ForRead) is AttributeDefinition { Constant: false } attribute)
+            {
+                var value = new AttributeReference();
+                value.SetAttributeFromBlock(attribute, reference.BlockTransform);
+                value.TextString = attribute.TextString;
+                reference.AttributeCollection.AppendAttribute(value);
+                tr.AddNewlyCreatedDBObject(value, true);
+            }
+        }
     }
 
     // ---- DIM thẳng ----
