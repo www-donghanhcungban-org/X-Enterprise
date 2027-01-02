@@ -8,7 +8,7 @@ Lý do chọn ở [ADR-0005](../docs/adr/0005-ung-dung-desktop-avalonia.md), [AD
 
 ## Chạy
 
-Cần [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0). Mặc định Trò chuyện dùng LM Studio đã nạp một model và bật máy chủ cục bộ (cổng 1234), hoặc bấm **Khởi động Qwen 9B** nếu máy đã cài Qwen. Trang Tệp dùng được ngay.
+Cần [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0). Mặc định Trò chuyện dùng LM Studio đã nạp một model và bật máy chủ cục bộ (cổng 1234), hoặc bấm **Khởi động Qwen 9B** nếu máy đã cài Qwen. Trang Tệp cần chọn kho `x-workspaces` ở **Cài đặt** trước.
 
 ```powershell
 dotnet run --project desktop/XEnterprise
@@ -39,11 +39,12 @@ Khi báo đã kiểm tra bản mới, lưu công việc, đóng AutoCAD và các
 - **Tab và khung** lưu thư mục, lịch sử, sắp xếp và lọc riêng. Kéo tab để đổi chỗ, bấm giữa để đóng, lăn để cuộn. Kéo tệp tới mép để cuộn tự động. Ứng dụng khôi phục tab và hai khung khi mở lại. Đường dẫn, lọc, xem trước và phím tắt theo khung đang dùng. Cửa sổ hẹp chỉ hiện khung đó.
 - **Mở nhanh** một thư mục trong kho: bấm giữa, Ctrl+Enter hoặc **Mở trong tab mới** để có tab riêng, lặp lại bao nhiêu lần cũng được. Tab đó lấy thư mục làm gốc, nên nút Lên, thanh địa chỉ và tìm sâu không ra ngoài. Ctrl+D ghim thư mục vào thanh bên. Bấm mục đã ghim thì sang tab của nó, Ctrl+bấm hoặc bấm giữa thì mở thêm tab nền. Ctrl+T mở tab cho cả kho. Bỏ ghim không xóa gì trên đĩa.
 - **Tìm** bằng cách gõ không dấu (`tang 2` khớp `Tầng 2.dwg`). Tên xếp theo giá trị số. Thanh trạng thái hiện số khớp trên tổng. Tìm trong thư mục con trả dần tối đa 5.000 mục. Bấm phải để mở nơi chứa. Nhấn F5 nếu ổ mạng chưa cập nhật.
-- **Xem trước** ảnh, DWG, trang đầu PDF kèm khổ giấy, 60 dòng đầu trang Excel đang mở, video, văn bản và thông tin tệp. PDF và Excel không cần Acrobat hay Office. Loại khác phụ thuộc ảnh thu nhỏ Windows. Không tải tệp OneDrive chỉ để xem trước. Lưới đọc ảnh khi cuộn và rút giữa tên dài.
-- **Mở** tối đa 15 tệp cùng lúc, thư mục mở ở tab nền. Dán đường dẫn tệp lên thanh địa chỉ để chọn trong thư mục chứa. Nút **…** hiện các cấp bị ẩn.
-- **Kéo thả** giữa X-Enterprise, File Explorer, tab, thanh bên và thư mục. Cùng ổ mặc định chuyển, khác ổ chép. Ctrl ép chép, Shift ép chuyển. Giữ trên tab để mở. Khi tìm sâu chỉ thả vào thư mục. Hoàn tác chuyển chỉ khi đích chưa có tệp trùng tên.
-- **Đổi tên** bằng Enter hoặc bấm chỗ khác trong cửa sổ. Esc, chuyển trang, tab, thư mục, kiểu xem, lọc, kéo tiêu đề hoặc đổi ứng dụng giữ tên cũ. Ô nhập theo tệp và đóng nếu tệp bị chuyển hoặc xóa. Windows bỏ dấu chấm và khoảng trắng cuối tên nên ứng dụng chặn thao tác với tên có đuôi này.
-- **Xóa hẳn trên WSL, ổ mạng và USB** vì thiếu Thùng rác Windows. Với ổ hỗ trợ, Windows đưa tệp vào Thùng rác. Windows xử lý tiến độ, trùng tên và clipboard chung với File Explorer. Ứng dụng hỏi trước khi đóng nếu thao tác chưa xong.
+Từ bản 0.7.0 trang Tệp chỉ duyệt trong kho `x-workspaces`. Chọn kho ở **Cài đặt → Mở x-workspaces** trước khi dùng.
+
+- **Xem trước** chỉ với tệp văn bản `.txt`, `.md`, `.csv`. Ảnh, DWG, PDF, Excel và video chưa xem trước được, cũng không có ảnh thu nhỏ.
+- **Đổi tên** một tệp bằng F2. Thư mục chưa đổi tên được.
+- **Chép hoặc chuyển** từng tệp một giữa các thư mục trong kho. Trùng tên thì từ chối, không ghi đè.
+- **Chưa hỗ trợ** trong kho: mở tệp bằng chương trình ngoài, tạo thư mục, đưa vào Thùng rác, đo dung lượng thư mục và thao tác nhiều tệp cùng lúc. Làm các việc này trong File Explorer rồi nhấn F5.
 
 | Phím | Việc |
 |---|---|
@@ -54,10 +55,10 @@ Khi báo đã kiểm tra bản mới, lưu công việc, đóng AutoCAD và các
 | Ctrl+Shift+F, Alt+P | Tìm trong thư mục con, khung xem trước |
 | Ctrl+Shift+2, Ctrl+Shift+6 | Lưới ảnh, danh sách |
 | Ctrl+\, F6 | Hai khung cạnh nhau, sang khung kia |
-| Enter, Ctrl+Enter | Mở các mục đang chọn, mở thư mục trong tab mới |
+| Enter, Ctrl+Enter | Mở thư mục đang chọn, mở thư mục trong tab mới |
 | Ctrl+D | Ghim hoặc bỏ ghim thư mục đang chọn, chưa chọn gì thì lấy thư mục đang xem |
 | Bấm giữa vào thư mục, Ctrl+bấm ở thanh bên | Mở thêm một tab nền |
-| F2, Delete, Ctrl+Shift+N | Đổi tên, đưa vào Thùng rác, thư mục mới |
+| F2 | Đổi tên tệp |
 | Ctrl+Shift+E, A, G, L | Sang trang Tệp, Trò chuyện, Studio, X-Launch |
 
 ## Trang Trò chuyện
@@ -98,7 +99,7 @@ Cần WSL với Ubuntu. Danh sách dự án của bản X-Launch riêng trước
 
 - Bấm đúp vào dự án, hoặc bấm ▶ ở cuối dòng, để mở bằng cách mặc định của nó. Bấm một lần để xem mọi lệnh.
 - Thêm dự án bằng cách dán đường dẫn Windows (`C:\X-Enterprise`) hoặc Linux (`~/du-an`). Để trống tên thì lấy tên thư mục.
-- **Xem tệp** mở thư mục dự án ở một tab mới trong trang Tệp, kể cả thư mục nằm trong Linux.
+- **Xem tệp** mở thư mục dự án ở một tab mới trong trang Tệp khi thư mục nằm trong kho `x-workspaces`. Thư mục ngoài kho, kể cả trong Linux, bị báo ngoài kho.
 - Dán địa chỉ kho mã vào ô **Tải từ Git** thì ứng dụng tải về rồi mới thêm. Đường dẫn được điền sẵn theo kiểu hai thư mục cùng tên (`~/projects/kho/kho`). Chỉ nhận HTTPS và SSH, không chạy hook của kho vừa tải. Kho riêng tư cần đăng nhập Git trong Ubuntu trước. Tải chạy nền, vẫn dùng được các dự án khác trong lúc chờ.
 - **Kiểm tra** cho biết thư mục còn đó và lệnh nào chưa cài trong Linux, không chạy lệnh nào.
 - Nút lối tắt ở mỗi lệnh tạo biểu tượng trên màn hình nền, bấm vào là chạy thẳng lệnh đó. Giữ `X-Enterprise.exe` nguyên chỗ để lối tắt còn dùng được.

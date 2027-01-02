@@ -12,6 +12,17 @@ Sau 0.6.0, mỗi bản ổn định còn hỗ trợ máy cũ cần `X-Enterprise
 4. So `Get-FileHash .\XMCP-Setup-0.7.0.exe -Algorithm SHA256` với SHA-256 công bố cho đúng tệp trên trang phát hành đã duyệt. Dừng nếu thiếu mã đối chiếu hoặc mã không khớp. Cài đè bằng tài khoản thường, lỗi giữa chừng thì chạy lại cùng bộ cài. Tránh dùng trình gỡ 0.4.0 trên thư mục dữ liệu. Cài thử ở thư mục mới với `/SKIPSYSTEM=1` để bỏ qua dịch vụ và add-in.
 5. Khởi động hub mới. Kiểm `xmcp doctor --json`, `xmcp repo list` và quyền client chỉ đọc. So `drawing_info` với bản vẽ đang mở trước khi cho ghi. Bản nhúng dùng `.\python\python.exe -m xmcp` từ thư mục cài thay `xmcp`.
 
+## Chọn kho và chuyển hồ sơ cũ
+
+Từ 0.7.0, trang Tệp, trợ lý tra hồ sơ và các phạm vi dự án chỉ đọc trong kho `x-workspaces`. Chưa chọn kho thì `python -m launcher.knowledge` báo không truy cập được kho.
+
+1. Sao lưu thư mục hồ sơ cũ (`projects/`, `workspaces/projects/`, `workspaces/office/`).
+2. Tạo thư mục `x-workspaces` ngoài clone Git rồi chép vào `x-workspaces\projects\<mã>` và `x-workspaces\office`. Đối chiếu từng mã, không ghi đè mã trùng.
+3. Mở X-Enterprise, chọn thư mục đó ở **Cài đặt → Mở x-workspaces**. Thư mục đã có `projects` hoặc `office` được dùng nguyên trạng.
+4. Kiểm lại bằng `python -m launcher.knowledge <mã> --search` với một câu hỏi đã biết đáp án. Giữ bản sao lưu tới khi đối chiếu xong.
+
+Kho nằm trong một clone Git thì hub từ chối công cụ đọc repo của clone đó ([ADR-0013](../adr/0013-x-workspaces.md)).
+
 Kho ưu tiên `XMCP_HOME`, mặc định Windows ở `%LOCALAPPDATA%\xmcp`, Linux ở `$XDG_DATA_HOME/xmcp` hoặc `~/.local/share/xmcp`. Khi đổi lược đồ, chỉ `xmcp serve` nâng kho sau khi lưu `hub.db.v<số>.bak` bên cạnh. Lệnh khác yêu cầu khởi động hub mới.
 
 ## Chẩn đoán
