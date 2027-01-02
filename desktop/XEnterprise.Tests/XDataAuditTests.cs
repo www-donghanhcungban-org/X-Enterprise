@@ -72,6 +72,70 @@ public sealed class XDataAuditTests
         }
     }));
 
+    /// <summary>settings.json của 0.6.0: ghim và tab là đường dẫn thật, chưa có TabRoots.</summary>
+    static string OldSettings(string folder, string note) => new System.Text.Json.Nodes.JsonObject
+    {
+        ["Instructions"] = note,
+        ["Tabs"] = new System.Text.Json.Nodes.JsonArray(folder, ""),
+        ["Tab"] = 0,
+        ["Pins"] = new System.Text.Json.Nodes.JsonArray(folder),
+    }.ToJsonString();
+
+    [Fact]
+    public Task Old_pins_and_tabs_are_copied_once_before_they_are_dropped() => Host.Run(_ => Vault(async (store, root, temp) =>
+    {
+        string state = Directory.CreateDirectory(Path.Combine(temp, "state")).FullName;
+        string file = Path.Combine(state, "settings.json"), copy = Path.Combine(state, "settings.truoc-x-workspaces.json");
+        string first = OldSettings(temp, "lần đầu"), second = OldSettings(temp, "lần sau");
+        async Task Open()
+        {
+            var storage = new Storage(state);
+            var settings = storage.LoadSettings();
+            using var model = new FilesViewModel(new VaultBrowser(store), settings, () => Assert.True(storage.Save(settings)), (_, _, _) => { });
+            model.NewTab();
+            await Quiet(model);
+        }
+        File.WriteAllText(file, first);
+        await Open();
+        Assert.Empty(new Storage(state).LoadSettings().Pins);
+        Assert.True(File.Exists(copy), "Không có bản sao của cài đặt cũ");
+        Assert.Equal(first, File.ReadAllText(copy));
+        // Mở lại bình thường, rồi quay về bản cũ và nâng lần nữa: bản sao đầu tiên vẫn nguyên.
+        await Open();
+        File.WriteAllText(file, second);
+        await Open();
+        Assert.Equal(first, File.ReadAllText(copy));
+        Assert.Equal([file, copy], Directory.GetFiles(state).Order(StringComparer.Ordinal));
+    }));
+
+    [Fact]
+    public Task Settings_are_not_overwritten_while_the_old_pins_cannot_be_copied() => Vault((_, _, temp) =>
+    {
+        string state = Directory.CreateDirectory(Path.Combine(temp, "state")).FullName, file = Path.Combine(state, "settings.json");
+        string copy = Directory.CreateDirectory(Path.Combine(state, "settings.truoc-x-workspaces.json")).FullName, old = OldSettings(temp, "giữ");
+        File.WriteAllText(file, old);
+        var storage = new Storage(state);
+        var settings = storage.LoadSettings();
+        settings.Pins.Clear();
+        Assert.False(storage.Save(settings));
+        Assert.Equal(old, File.ReadAllText(file));
+        Directory.Delete(copy);
+        Assert.True(storage.Save(settings));
+        Assert.Equal(old, File.ReadAllText(copy));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Settings_with_only_vault_folders_leave_no_copy() => Vault((_, _, temp) =>
+    {
+        string state = Path.Combine(temp, "state");
+        Assert.True(new Storage(state).Save(new Settings { Tabs = ["", Projects], Pins = [@"X-Data\Office"] }));
+        var storage = new Storage(state);
+        Assert.True(storage.Save(storage.LoadSettings()));
+        Assert.Equal("settings.json", Path.GetFileName(Assert.Single(Directory.GetFileSystemEntries(state))));
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public Task The_open_tab_is_still_current_after_an_unreachable_one_before_it() => Host.Run(_ => Vault(async (store, root, temp) =>
     {
@@ -427,7 +491,7 @@ public sealed class XDataAuditTests
     }));
 
     [Fact]
-    public Task The_last_folder_clicked_wins_and_a_closed_box_stays_closed() => Host.Run(host => Vault((store, root, _) =>
+    public Task The_last_folder_clicked_wins_and_a_closed_box_stays_closed() => Host.Run(host => Vault(async (store, root, _) =>
     {
         Folder(root, "A", "trong A");
         Folder(root, "B", "trong B");
@@ -447,7 +511,8 @@ public sealed class XDataAuditTests
         Buttons(picker).Single(x => x.Content as string == "Lên một cấp").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         picker.Close();
         Assert.False(picker.IsReading);
-        Host.Settle();
-        return Task.CompletedTask;
+        // Đóng hộp chỉ bỏ kết quả. Lượt đọc nền vẫn giữ xdata-location.json tới khi xong.
+        await Host.Until(() => picker.Reads == 0);
+        Assert.False(picker.IsReading);
     }));
 }
