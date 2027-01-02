@@ -39,6 +39,7 @@ public sealed partial class RecordsViewModel : ObservableObject
     readonly RecordEngine asking, setup;
     readonly Action<string> showFile, copy;
     string folder = "";
+    internal bool VaultOnly { get; set; }
     bool shown;
 
     internal RecordsViewModel(IStudio studio, Action<string> showFile, Action<string> copy, Action<string, string?, Action?> toast)
@@ -57,7 +58,7 @@ public sealed partial class RecordsViewModel : ObservableObject
     /// <param name="root">Thư mục X-Enterprise có launcher và workspaces.</param>
     internal void Enter(string root)
     {
-        folder = Path.Combine(root, "workspaces", "projects");
+        folder = VaultOnly ? Path.Combine("X-Data", "Projects") : Path.Combine(root, "workspaces", "projects");
         if (shown) return;
         shown = true;
         if (IsMemory) Memory.Enter();
@@ -228,12 +229,25 @@ public sealed partial class RecordsViewModel : ObservableObject
     public bool IsAttached => Attached is not null;
 
     /// <summary>Thư mục để bắt đầu chọn tệp.</summary>
-    internal string? ProjectFolder => Project is null ? null : Path.Combine(folder, Project.Name);
+    internal string? ProjectFolder => Project is null ? null :
+        VaultOnly ? Path.Combine("X-Data", "Projects", Project.Name) : Path.Combine(folder, Project.Name);
+
+    internal void AttachSelected(XDataRoot.FileRef file)
+    {
+        if (Project is not { IsReady: true } project || ProjectFolder is not { } home ||
+            file.Parent.Parts is not ["Projects", var name, ..] || name != project.Name) return;
+        AttachPath(Path.Combine(home, Path.Combine(file.Parent.Parts[2..]), file.Name));
+    }
 
     /// <param name="path">Đường dẫn đầy đủ. Chỉ nhận tệp nằm trong dự án đang chọn.</param>
     internal void AttachPath(string path)
     {
         if (ProjectFolder is not { } home) return;
+        if (VaultOnly && (!VaultBrowser.IsVirtual(path) || !path.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+        {
+            Failure = "Chỉ chọn tệp trong dự án hiện tại.";
+            return;
+        }
         string relative = Path.GetRelativePath(home, path);
         if (Path.IsPathRooted(relative) || relative.Split('\\', '/')[0] == "..") Failure = "Chọn tệp nằm trong thư mục của dự án " + Project!.Name + ".";
         else if (!RecordAnswer.CanRead(relative)) Failure = "Chỉ đọc được ảnh PNG, JPG và tệp PDF, Word, Excel, PowerPoint.";
@@ -252,7 +266,7 @@ public sealed partial class RecordsViewModel : ObservableObject
     public void Read(RecordFile file)
     {
         if (ProjectFolder is not { } home) return;
-        AttachPath(Path.Combine(home, file.Path));
+        AttachPath(Path.Combine(home, file.Path.Replace('/', Path.DirectorySeparatorChar)));
         if (IsAttached) Question = "";
     }
 
@@ -310,6 +324,14 @@ public sealed partial class RecordsViewModel : ObservableObject
     public void OpenFile(string file)
     {
         if (ProjectFolder is not { } home) return;
+        if (VaultOnly)
+        {
+            var target = Path.Combine(home, file.Replace('/', Path.DirectorySeparatorChar));
+            if (VaultBrowser.IsVirtual(target) && target.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                showFile(target);
+            else Failure = "Tệp nằm ngoài dự án.";
+            return;
+        }
         string path = Path.GetFullPath(Path.Combine(home, file));
         if (path.StartsWith(Path.GetFullPath(home) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) showFile(path);
         else Failure = "Tệp này nằm ngoài thư mục của dự án nên không mở.";

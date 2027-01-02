@@ -41,7 +41,7 @@ internal sealed partial class XDataRoot
     {
         using var chain = new Chain();
         Hold(chain, folder);
-        return new(folder, name, chain.Pin(Child(chain, name), false));
+        return new(folder, name, chain.Identify(Child(chain, name)));
     }
 
     SafeFileHandle OpenChecked(Chain chain, FileRef file, uint access)
@@ -65,9 +65,10 @@ internal sealed partial class XDataRoot
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool SetFileInformationByHandle(SafeFileHandle file, int kind, byte[] data, uint length);
 
-    static void RemoveHandle(SafeFileHandle file)
+    // FILE_DISPOSITION_INFO: Windows xóa tệp khi handle cuối đóng.
+    static void MarkDelete(SafeFileHandle file, bool delete)
     {
-        if (!SetFileInformationByHandle(file, 4, [1, 0, 0, 0], 4)) throw Blocked();
+        if (!SetFileInformationByHandle(file, 4, [delete ? (byte)1 : (byte)0, 0, 0, 0], 4)) throw Blocked();
     }
 
     // FILE_RENAME_INFO with ReplaceIfExists = FALSE. Keep the destination parent pinned.
@@ -81,7 +82,8 @@ internal sealed partial class XDataRoot
         if (!SetFileInformationByHandle(file, 3, data, (uint)data.Length)) throw Blocked();
     }
 
-    void Publish(FolderRef folder, string name, Action<Stream> write)
+    // Trả định danh của tệp vừa tạo, lấy từ chính handle đã ghi.
+    string Publish(FolderRef folder, string name, Action<Stream> write)
     {
         using var chain = new Chain();
         Hold(chain, folder);
@@ -93,19 +95,57 @@ internal sealed partial class XDataRoot
         using var output = new FileStream(handle, FileAccess.Write);
         try
         {
+            // Ứng dụng bị tắt giữa chừng thì tệp dở tự mất.
+            MarkDelete(handle, true);
             write(output);
             output.Flush(true);
+            if (!GetFileInformationByHandle(handle, out var info)) throw Blocked();
+            MarkDelete(handle, false);
             RenameHandle(handle, target);
+            return Id(info);
         }
         catch
         {
-            RemoveHandle(handle);
+            MarkDelete(handle, true);
             throw;
         }
     }
 
     internal void CreateFile(FolderRef folder, string name, byte[] bytes) =>
         Publish(folder, name, output => output.Write(bytes));
+
+    // Chép tệp của ứng dụng vào kho, theo đúng thứ tự đưa vào. Không ghi đè: trả tên đã có.
+    // Lỗi giữa chừng thì bỏ những tệp vừa ghi.
+    internal string? Import(FolderRef folder, IReadOnlyList<string> sources, IReadOnlyList<string>? names = null)
+    {
+        names ??= [.. sources.Select(source => Path.GetFileName(source))];
+        var inputs = new List<FileStream>();
+        var made = new List<FileRef>();
+        try
+        {
+            foreach (string source in sources) inputs.Add(new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read));
+            using (var chain = new Chain())
+            {
+                Hold(chain, folder);
+                foreach (string name in names)
+                    if (Exists(Child(chain, name))) return name;
+            }
+            for (int i = 0; i < sources.Count; i++)
+            {
+                string name = names[i];
+                made.Add(new(folder, name, Publish(folder, name, output => inputs[i].CopyTo(output))));
+            }
+            return null;
+        }
+        catch
+        {
+            foreach (var file in made)
+                try { Delete(file); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+        finally { foreach (var input in inputs) input.Dispose(); }
+    }
 
     internal void Copy(FileRef file, FolderRef folder, string name)
     {
@@ -127,6 +167,6 @@ internal sealed partial class XDataRoot
     internal void Delete(FileRef file)
     {
         using var chain = new Chain();
-        RemoveHandle(OpenChecked(chain, file, 0x10000));
+        MarkDelete(OpenChecked(chain, file, 0x10000), true);
     }
 }

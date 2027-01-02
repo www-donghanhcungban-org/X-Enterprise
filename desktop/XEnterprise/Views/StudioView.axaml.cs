@@ -47,6 +47,32 @@ public sealed partial class StudioView : UserControl
         return found.Count == 1 ? found[0].TryGetLocalPath() : null;
     }
 
+    // Đóng hộp chọn hoặc bấm Hủy thì không ghi gì.
+    internal async Task SaveAsync(string[] sources, bool renameCompanions = true)
+    {
+        if (sources.Length == 0 || Model is not { } model || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var picker = new XDataWindow(Vault)
+        {
+            Title = "Lưu vào X-Data",
+            SaveName = Path.GetFileName(sources[^1]),
+            Companions = sources.Length - 1,
+        };
+        if (await picker.ShowDialog<XDataRoot.FolderRef?>(owner) is { } folder)
+            await model.SaveToVaultAsync(picker.Store, folder, sources, StudioViewModel.SaveNames(sources, picker.FileName, renameCompanions));
+    }
+
+    internal Task SaveOutputAsync(string path) => SaveAsync(StudioViewModel.OutputFiles(path));
+
+    async void OnSaveResult(object? sender, RoutedEventArgs e)
+    {
+        if (Model?.Result is { } made) await SaveOutputAsync(made.Path);
+    }
+
+    async void OnSaveLesson(object? sender, RoutedEventArgs e)
+    {
+        if (Model is not null) await SaveAsync(Model.LessonFiles(), renameCompanions: false);
+    }
+
     async void OnPickMusic(object? sender, RoutedEventArgs e)
     {
         if (await PickAsync("Chọn nhạc nền", new FilePickerFileType("Âm thanh") { Patterns = Sounds }) is { } path && Model is not null) Model.Music = path;

@@ -18,6 +18,11 @@ internal sealed class XDataWindow : Window
     XDataRoot.Location? location;
     internal string[]? Extensions { get; init; }
     internal string? SaveName { get; init; }
+    internal int Companions { get; init; }
+    /// <summary>Tên người dùng đặt. Chỉ có nghĩa khi hộp đóng bằng "Lưu tại đây".</summary>
+    internal string FileName { get; private set; } = "";
+    readonly TextBox nameBox = new() { IsVisible = false };
+    internal string? Project { get; init; }
     internal XDataRoot Store => store;
     bool Picking => Extensions != null || SaveName != null;
 
@@ -32,12 +37,32 @@ internal sealed class XDataWindow : Window
         MinWidth = 460;
         MinHeight = 320;
         var layout = new DockPanel { Margin = new Thickness(26) };
-        var top = new StackPanel { Spacing = 14, Children = { heading, status, actions }, Margin = new Thickness(0,0,0,16) };
+        var top = new StackPanel { Spacing = 14, Children = { heading, status, nameBox, actions }, Margin = new Thickness(0,0,0,16) };
+        Avalonia.Automation.AutomationProperties.SetName(nameBox, "Tên tệp");
         DockPanel.SetDock(top, Dock.Top);
         layout.Children.Add(top);
         layout.Children.Add(new ScrollViewer { Content = rows });
         Content = layout;
-        Opened += (_, _) => Start();
+        Opened += (_, _) =>
+        {
+            nameBox.Text = SaveName;
+            Start();
+        };
+    }
+
+    // Giữ phần mở rộng của tệp gốc, để kết quả vẫn mở được bằng đúng chương trình.
+    void SaveHere(XDataRoot.FolderRef folder)
+    {
+        string name = nameBox.Text?.Trim() ?? "";
+        string extension = Path.GetExtension(SaveName!);
+        if (name.Length > 0 && !name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) name += extension;
+        if (!XDataRoot.Valid(name) || Path.GetFileNameWithoutExtension(name).Trim().Length == 0)
+        {
+            status.Text = "Tên tệp không dùng được. Bỏ các ký tự \\ / : * ? \" < > | và tên dành riêng của Windows.";
+            return;
+        }
+        FileName = name;
+        Close(folder);
     }
 
     static Button ActionButton(string label, Action run)
@@ -57,7 +82,14 @@ internal sealed class XDataWindow : Window
         location = null;
         Run(() =>
         {
-            if (store.Configured) { location = store.Load(); parts.Clear(); Browse(); return; }
+            if (store.Configured)
+            {
+                location = store.Load();
+                parts.Clear();
+                if (Project != null) parts.AddRange(["Projects", Project]);
+                Browse();
+                return;
+            }
             if (Picking) { heading.Text = "Hãy chọn nơi lưu X-Data trong Cài đặt trước."; return; }
             heading.Text = "Chọn nơi lưu X-Data";
             status.Text = "Chọn thư mục trên ổ NTFS cục bộ. Bản thử cá nhân chỉ duyệt danh sách, chưa mở hoặc sửa tệp.";
@@ -126,14 +158,17 @@ internal sealed class XDataWindow : Window
         heading.Text = string.Join("  ›  ", new[] { "X-Data" }.Concat(parts));
         status.Text = items.Length == 0 ? "Thư mục trống" : $"{items.Length} mục · Chỉ xem danh sách";
         actions.Children.Clear();
-        if (parts.Count > 0) actions.Children.Add(ActionButton("Lên một cấp", () => Run(() => { parts.RemoveAt(parts.Count - 1); Browse(); })));
+        if (parts.Count > (Project == null ? 0 : 2))
+            actions.Children.Add(ActionButton("Lên một cấp", () => Run(() => { parts.RemoveAt(parts.Count - 1); Browse(); })));
         if (Picking)
         {
-            status.Text = SaveName == null ? "Chọn tệp trong X-Data" : "Lưu tệp mới · " + SaveName;
+            status.Text = SaveName == null ? "Chọn tệp trong X-Data"
+                : "Lưu tệp mới" + (Companions == 0 ? "" : " cùng " + Companions + " tệp kèm");
+            nameBox.IsVisible = SaveName != null;
             if (SaveName != null && parts.Count > 0)
             {
                 var destination = store.SelectFolder(location!, [.. parts]);
-                actions.Children.Add(ActionButton("Lưu tại đây", () => Close(destination)));
+                actions.Children.Add(ActionButton("Lưu tại đây", () => SaveHere(destination)));
             }
             actions.Children.Add(ActionButton("Hủy", Close));
         }

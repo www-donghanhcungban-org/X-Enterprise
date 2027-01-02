@@ -12,10 +12,12 @@
 
 ### Added
 
+- Studio có **Lưu vào X-Data** cho kết quả và bài hướng dẫn, chép vào thư mục con người dùng chọn trong kho, kèm các tệp đi cùng.
 - Đối chiếu mẫu FAD với đơn hàng Excel, giữ danh sách ứng viên khi mơ hồ và xuất JSON kèm nguồn từng dòng. Tính năng đang thử nghiệm trên dữ liệu giả.
 
 ### Changed
 
+- Khi duyệt bằng X-Data, mục ngoài kho không được mở, hiện trong trang Tệp hay xóa từ ứng dụng. Video Studio vẫn nằm trong thư mục Video.
 - Trình cập nhật nhận bộ cài X-Enterprise và tên XMCP tương thích, kiểm kích thước và SHA-256 trước khi lưu. Giữ bản 0.6.0 để quay lui.
 
 ## [0.6.0] - 2026-12-28

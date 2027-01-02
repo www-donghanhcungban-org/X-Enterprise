@@ -477,3 +477,31 @@
 - Chọn: Chủ máy chọn vị trí, một gốc X-Data có định danh, chỉ duyệt mục con được cấp quyền và kiểm khi thao tác ở từng thành phần
 - Lý do (tiêu chí chất lượng cuối): Đáp ứng lựa chọn của chủ dự án. Chỉ đổi giao diện vẫn còn đường mở, lưu và tra cứu ngoài gốc. ADR-0011 và PLAN-x-data quy định ca thử và thứ tự triển khai.
 - Đường lùi: Khóa tác vụ, giữ dữ liệu, phục hồi cấu hình và ánh xạ quyền đã kiểm của gốc trước. Nếu không xác minh được thì giữ khóa.
+
+### D-073 · 2027-01-01T16:32:27+00:00 · T-142: dinh kem trong Tro chuyen nghia la gi khi Tro chuyen chua co dinh kem
+
+- Phương án: (1) Giu Tro chuyen chi van ban, khoa bang test · (2) Them dinh kem tep chu tu cay X-Data, chi cho model tren may
+- Chọn: Giu Tro chuyen chi van ban, khoa bang test
+- Lý do (tiêu chí chất lượng cuối): Khong them duong lo du lieu; T-142 la gioi han duong vao, khong them tinh nang moi
+- Đường lùi: Them dinh kem tu cay X-Data o mot task rieng
+
+### D-074 · 2027-01-01T16:37:25+00:00 · T-143: bon diem ho - pham vi Library, danh tinh extract.py, records status liet ke ten du an, tu choi tep dang mo de ghi
+
+- Phương án: (1) Giu muc chat va hien trang: Library khoa, dung qwen-local, status cho chu may, tu choi tep dang ghi · (2) Noi: them pham vi library, token rieng tung AI, an du an chua cap, doc tep dang ghi
+- Chọn: Giu muc chat va hien trang: Library khoa, dung qwen-local, status cho chu may, tu choi tep dang ghi
+- Lý do (tiêu chí chất lượng cuối): Cach hieu chat hon, khong mo them quyen; doi status hoac danh tinh can task rieng co duong dang ky
+- Đường lùi: Mo task rieng cho tung diem
+
+### D-075 · 2027-01-01T16:56:10+00:00 · launcher.records ghi traceback kem duong dan that ra stderr
+
+- Phương án: (1) Giu de chu may do loi · (2) Ghi vao log rieng ngoai kho, stderr chi in ma tham chieu
+- Chọn: Ghi vao log rieng ngoai kho, stderr chi in ma tham chieu
+- Lý do (tiêu chí chất lượng cuối): Dung ADR-0011 va cach hieu chat hon; AI goi truc tiep khong thay vi tri kho
+- Đường lùi: Khoi phuc in traceback
+
+### D-076 · 2027-01-01T17:07:53+00:00 · Studio: mo video va bo Thung rac bi khoa vi app dung VaultBrowser
+
+- Phương án: (1) Giu khoa toi T-148, bao ro cho nguoi dung · (2) Cho mo va xoa rieng tep do Studio tao trong thu muc Video
+- Chọn: Giu khoa toi T-148, bao ro cho nguoi dung
+- Lý do (tiêu chí chất lượng cuối): Mo lai can co che ghim ngoai kho; cach chat hon. Mat chuc nang phai neu truoc khi phat hanh
+- Đường lùi: Task rieng cho phep thu muc Video cua Studio

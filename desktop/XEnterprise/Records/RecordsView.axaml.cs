@@ -2,7 +2,8 @@ using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
+using XEnterprise.Services;
+using XEnterprise.Views;
 using Avalonia.Threading;
 using XEnterprise.Typing;
 
@@ -66,16 +67,16 @@ public sealed partial class RecordsView : UserControl
 
     async void OnPick(object? sender, RoutedEventArgs e)
     {
-        if (model?.ProjectFolder is not { } folder || model.Project is not { } project || TopLevel.GetTopLevel(this)?.StorageProvider is not { } provider) return;
-        var found = await provider.OpenFilePickerAsync(new FilePickerOpenOptions
+        if (model?.Project is not { IsReady: true } project || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var picker = new XDataWindow
         {
             Title = "Chọn tệp trong dự án " + project.Name,
-            SuggestedStartLocation = await provider.TryGetFolderFromPathAsync(folder),
-            FileTypeFilter = [new FilePickerFileType("Tài liệu và ảnh") { Patterns = ["*.pdf", "*.docx", "*.xlsx", "*.xlsm", "*.pptx", "*.png", "*.jpg", "*.jpeg"] }],
-        });
+            Project = project.Name,
+            Extensions = [".pdf", ".docx", ".xlsx", ".xlsm", ".pptx", ".png", ".jpg", ".jpeg"],
+        };
         // Đổi dự án trong lúc hộp chọn còn mở thì tệp vừa chọn không thuộc dự án mới.
-        if (found.Count != 1 || found[0].TryGetLocalPath() is not { } path || model.Project != project) return;
-        model.AttachPath(path);
+        if (await picker.ShowDialog<XDataRoot.FileRef?>(owner) is not { } selected || model.Project != project) return;
+        model.AttachSelected(selected);
         QuestionBox.Focus();
     }
 }

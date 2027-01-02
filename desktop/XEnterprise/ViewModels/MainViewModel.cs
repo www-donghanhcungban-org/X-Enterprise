@@ -87,6 +87,8 @@ public sealed partial class MainViewModel : ObservableObject
         Studio.ShowInFiles += Reveal;
         void Reveal(string path)
         {
+            // Đang duyệt bằng X-Data thì mục ngoài kho không mở, cũng không thêm tab.
+            if (Files.VaultOnly && !VaultBrowser.IsVirtual(path)) { ShowToast("Mục này nằm ngoài X-Data nên không mở."); return; }
             if (!IsStandalone) { ShowInFiles(path); return; }
             var directory = files.FolderExists(path) ? path : Path.GetDirectoryName(path);
             if (directory is null || !files.FolderExists(directory)) { ShowToast("Không tìm thấy thư mục."); return; }
@@ -94,6 +96,7 @@ public sealed partial class MainViewModel : ObservableObject
             catch (FileProblem ex) { ShowToast(ex.Message); }
         }
         Launch = new LaunchViewModel(projects, launcher, studio, Reveal, ShowToast);
+        Launch.Records.VaultOnly = Files.VaultOnly;
         Launch.CopyRequested += text => CopyRequested?.Invoke(text);
         Launch.Cleanup.LetGo = Files.LetGo;
         if (SupportsChat)
