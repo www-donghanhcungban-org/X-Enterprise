@@ -1,0 +1,270 @@
+{
+  "_ghi_chu": "Từ vựng nhận diện rút từ một thư viện block HVAC của bên thứ ba (4 file DWG, 2021). Chỉ lấy TÊN block và chữ trong bảng chú giải; không sao chép file DWG vào repo (chưa rõ bản quyền, lại nặng ~36 MB). Độ tin cậy: theo tên, chưa kiểm hình từng block. mau là regex không phân biệt hoa thường, so với tên block (EffectiveName). loai null = chưa có mã loại trong loai-phu-kien.json.",
+  "nguon": {
+    "so_file": 4,
+    "so_ten_block_khac_nhau": 1490,
+    "ghi_chu": "Phần lớn là block giải thích/chú thích, block rác và cụm vô danh; chỉ giữ những tên có nghĩa nhận diện được."
+  },
+  "ten_block": [
+    {
+      "mau": "^upvc_\\d+-\\d+_t$",
+      "he": "NN",
+      "loai": "TE",
+      "nhom": "phu-kien",
+      "mo_ta": "Tê uPVC. Cỡ trong tên là inch: số đầu = nhánh chính, số sau = nhánh rẽ.",
+      "ghi_chu": "Đổi inch sang cỡ danh định khi dùng: 2\"=D60, 3\"=D90, 4\"=D110, 6\"=D160 (theo ống uPVC thoát nước); đối chiếu thuyết minh."
+    },
+    {
+      "mau": "^upvc_\\d+-\\d+_y$",
+      "he": "NN",
+      "loai": "TE-CHECH",
+      "nhom": "phu-kien",
+      "mo_ta": "Tê chếch 45° (chữ Y) uPVC."
+    },
+    {
+      "mau": "^upvc_\\d+-\\d+_e90$",
+      "he": "NN",
+      "loai": "CO90",
+      "nhom": "phu-kien",
+      "mo_ta": "Co 90° uPVC."
+    },
+    {
+      "mau": "^upvc_\\d+-\\d+_e45$",
+      "he": "NN",
+      "loai": "CO45",
+      "nhom": "phu-kien",
+      "mo_ta": "Co 45° uPVC."
+    },
+    {
+      "mau": "^upvc_\\d+_coupling$",
+      "he": "NN",
+      "loai": "NOI",
+      "nhom": "phu-kien",
+      "mo_ta": "Măng sông (rắc co) uPVC."
+    },
+    {
+      "mau": "^upvc_\\d+-\\d+_reducer$",
+      "he": "NN",
+      "loai": "GIAM",
+      "nhom": "phu-kien",
+      "mo_ta": "Côn thu uPVC."
+    },
+    {
+      "mau": "^upvc_\\d+_hu[bp](-p)?$",
+      "he": "NN",
+      "nhom": "phu-kien",
+      "mo_ta": "Đầu nối kiểu hub (đầu loe) uPVC.",
+      "ghi_chu": "Chưa có mã loại; chưa rõ cách đếm."
+    },
+    {
+      "mau": "(^|[\\s_.-])(m\\.?v\\.?d|vd|vd\\.s|volume damper|volume control damper)([\\s_.-]|\\d|$)",
+      "he": "OG",
+      "loai": "VAN-DIEUCHINH",
+      "nhom": "phu-kien",
+      "mo_ta": "Van điều chỉnh lưu lượng (VCD/MVD)."
+    },
+    {
+      "mau": "(^|[\\s_.-])(fsd|msd|fire damper|smoke damper|motori[sz]ed smoke damper)([\\s_.-]|\\d|$)",
+      "he": "OG",
+      "loai": "VAN-CHANKHOI",
+      "nhom": "phu-kien",
+      "mo_ta": "Van chặn lửa / chặn khói (FSD/MSD).",
+      "ghi_chu": "Nếu bản vẽ đã có van chặn lửa có motor thì dùng VAN-CHANLUA."
+    },
+    {
+      "mau": "^(eag|fag|rag|sag)[-\\s]?\\d+",
+      "he": "OG",
+      "loai": "MIENGGIO-GRILLE",
+      "nhom": "phu-kien",
+      "mo_ta": "Miệng gió dạng lưới EAG (thải), FAG (gió tươi), RAG (hồi), SAG (cấp); số là cỡ.",
+      "ghi_chu": "Mẫu của dự án đang có (EAG200x200, RAG/SAG1200x150) đã có layer riêng trong kho."
+    },
+    {
+      "mau": "(supply|return|exhaust|fresh)\\s*(air\\s*)?grill(e)?s?(\\s|\\d|$)|[sre]\\.grill",
+      "he": "OG",
+      "loai": "MIENGGIO-GRILLE",
+      "nhom": "phu-kien",
+      "mo_ta": "Miệng gió dạng lưới cấp/hồi/thải."
+    },
+    {
+      "mau": "(supply|return|exhaust|fresh)\\s*(round|square)?\\s*(air\\s*)?diffuser|^diff(\\W|\\d|$)|^diff[-\\s]",
+      "he": "OG",
+      "loai": "MIENGGIO-KHUECHTAN",
+      "nhom": "phu-kien",
+      "mo_ta": "Miệng khuếch tán cấp/hồi/thải, tròn hoặc vuông."
+    },
+    {
+      "mau": "(linear\\s*)?slot(\\W|\\d|$)|^(sld|rld|ald)(\\W|\\d|$)|linear slot",
+      "he": "OG",
+      "loai": "MIENGGIO-KHE",
+      "nhom": "phu-kien",
+      "mo_ta": "Miệng gió dạng khe (linear slot)."
+    },
+    {
+      "mau": "louver",
+      "he": "OG",
+      "loai": "MIENGGIO-LOUVER",
+      "nhom": "phu-kien",
+      "mo_ta": "Miệng/cửa louver."
+    },
+    {
+      "mau": "flex(ible)?(\\W|_|\\d|$)",
+      "he": "OG",
+      "loai": "NOIMEM",
+      "nhom": "phu-kien",
+      "mo_ta": "Ống/nối mềm.",
+      "ghi_chu": "Phân biệt ống gió mềm (flexible duct) và nối mềm canvas bằng hình; cả hai thường gọi chung là flex."
+    },
+    {
+      "mau": "(duct\\s*)?insulation",
+      "he": "OG",
+      "nhom": "phu-kien",
+      "mo_ta": "Bảo ôn ống gió (vật liệu, không phải phụ kiện).",
+      "ghi_chu": "Tính theo diện tích ống, không đếm cái."
+    },
+    {
+      "mau": "access\\.?\\s*d(oor|\\d|$)",
+      "he": "OG",
+      "loai": "CUATHAM",
+      "nhom": "phu-kien",
+      "mo_ta": "Cửa thăm."
+    },
+    {
+      "mau": "(support|hanger)",
+      "he": "OG",
+      "loai": "GIATREO",
+      "nhom": "phu-kien",
+      "mo_ta": "Giá treo / giá đỡ.",
+      "ghi_chu": "Có cả giá đỡ ống nước; xác định hệ theo ống gần nhất."
+    },
+    {
+      "mau": "elbow.*45",
+      "he": "OG",
+      "loai": "CO45",
+      "nhom": "phu-kien",
+      "mo_ta": "Co 45° ống gió (theo tên).",
+      "ghi_chu": "Góc đọc lại từ cung trong block."
+    },
+    {
+      "mau": "^(0-m-h-)?elbow|^f-elbow",
+      "he": "OG",
+      "loai": "CO90",
+      "nhom": "phu-kien",
+      "mo_ta": "Co ống gió (xem góc và cỡ trong block).",
+      "ghi_chu": "Góc đọc từ cung, không đọc từ tên."
+    },
+    {
+      "mau": "^0-m-h-reducer",
+      "he": "OG",
+      "loai": "GIAM",
+      "nhom": "phu-kien",
+      "mo_ta": "Côn thu ống gió."
+    },
+    {
+      "mau": "^tee(-|\\s|\\d|$)",
+      "he": "OG",
+      "loai": "TE",
+      "nhom": "phu-kien",
+      "mo_ta": "Tê (ống gió hoặc ống nước, xem hình)."
+    },
+    {
+      "mau": "valve",
+      "he": "NN",
+      "nhom": "phu-kien",
+      "mo_ta": "Van (gate/balance/control); van nước, ngoài phạm vi phụ kiện ống gió.",
+      "ghi_chu": "Chưa có mã loại van nước."
+    },
+    {
+      "mau": "(^|[\\s_-])(m-)?fcu\\W|^fcu|fan coil",
+      "nhom": "thiet-bi",
+      "mo_ta": "Dàn lạnh FCU."
+    },
+    {
+      "mau": "(^|[\\s_-])(m-)?ahu|fahu",
+      "nhom": "thiet-bi",
+      "mo_ta": "Máy xử lý không khí AHU."
+    },
+    {
+      "mau": "^(m-)?split|split\\W|schedule of split",
+      "nhom": "thiet-bi",
+      "mo_ta": "Dàn lạnh/nóng điều hoà tách (split)."
+    },
+    {
+      "mau": "vav",
+      "nhom": "thiet-bi",
+      "mo_ta": "Hộp VAV (lưu lượng gió thay đổi)."
+    },
+    {
+      "mau": "(^|[\\s_-])(m-|e|inl-|inline )?fan(\\W|\\d|$)|cetrifugal|centrifugal|tube fan|ceiling vent fan",
+      "nhom": "thiet-bi",
+      "mo_ta": "Quạt (hướng trục, ly tâm, inline…)."
+    },
+    {
+      "mau": "thermostat(e)?",
+      "nhom": "thiet-bi",
+      "mo_ta": "Bộ điều khiển nhiệt độ (thermostat)."
+    },
+    {
+      "mau": "duct heater",
+      "nhom": "thiet-bi",
+      "mo_ta": "Bộ sưởi ống gió."
+    }
+  ],
+  "tu_vung": {
+    "VOLUME DAMPER": "Van điều chỉnh lưu lượng gió",
+    "VOLUME CONTROL DAMPER": "Van điều chỉnh lưu lượng gió",
+    "FIRE DAMPER": "Van chặn lửa",
+    "SMOKE DAMPER": "Van chặn khói",
+    "MOTORISED SMOKE DAMPER": "Van chặn khói có motor",
+    "MOTOR CONTROL DAMPER": "Van điều chỉnh có motor",
+    "MOTORIZED VOLUME DAMPER": "Van điều chỉnh lưu lượng có motor",
+    "SUPPLY AIR DIFFUSER": "Miệng khuếch tán gió cấp",
+    "RETURN AIR DIFFUSER": "Miệng khuếch tán gió hồi",
+    "EXHAUST AIR DIFFUSER": "Miệng khuếch tán gió thải",
+    "SUPPLY AIR GRILLE": "Miệng gió lưới cấp",
+    "RETURN AIR GRILLE": "Miệng gió lưới hồi",
+    "EXHAUST AIR GRILLE": "Miệng gió lưới thải",
+    "SUPPLY LINEAR SLOT DIFFUSER": "Miệng gió khe cấp",
+    "RETURN LINEAR SLOT DIFFUSER": "Miệng gió khe hồi",
+    "JET DIFFUSER": "Miệng gió phun xa",
+    "DOOR GRILLE": "Lưới cửa",
+    "DOOR LOUVER": "Louver cửa",
+    "SAND TRAP LOUVER": "Louver chắn cát",
+    "FLEXIBLE DUCT": "Ống gió mềm",
+    "FLEXIBLE CONNECTION": "Nối mềm",
+    "FLEXIBLE PIPE CONNECTION": "Nối mềm ống nước",
+    "SQUARE TO ROUND TRANSITION": "Côn chuyển vuông – tròn",
+    "ROUND TO FLAT OVAL TRANSITION": "Côn chuyển tròn – dẹt",
+    "ELBOW WITH TURNING VANES": "Co có cánh dẫn hướng",
+    "DUCT LEVEL CHANGE": "Đổi cao độ ống gió (zét)",
+    "SUPPLY AIR DUCT": "Ống gió cấp",
+    "RETURN AIR DUCT": "Ống gió hồi",
+    "EXHAUST AIR DUCT": "Ống gió thải",
+    "FRESH AIR DUCT": "Ống gió tươi",
+    "TRANSFER AIR DUCT": "Ống gió chuyển",
+    "SMOKE DUCT": "Ống hút khói",
+    "FAN COIL UNIT": "Dàn lạnh FCU",
+    "AHU": "Máy xử lý không khí",
+    "COOLING COIL": "Dàn lạnh (coil lạnh)",
+    "HEATING COIL": "Dàn sưởi",
+    "EXHAUST FAN (INLINE)": "Quạt hút nối ống",
+    "INLINE SUPPLY FAN": "Quạt cấp nối ống",
+    "FRESH AIR FAN": "Quạt gió tươi",
+    "SMOKE EXHAUST FAN": "Quạt hút khói",
+    "REFRIGERATE PIPE": "Ống gas lạnh",
+    "SUPPLY PIPE": "Ống cấp",
+    "RETURN PIPE": "Ống hồi",
+    "SUPPLY CHILLED WATER PIPE": "Ống nước lạnh cấp",
+    "RETURN CHILLED WATER PIPE": "Ống nước lạnh hồi",
+    "GATE VALVE": "Van cổng",
+    "CHECK VALVE": "Van một chiều",
+    "BALANCE VALVE": "Van cân bằng",
+    "CONTROL VALVE": "Van điều khiển",
+    "SOLENOID VALVE": "Van điện từ",
+    "EXPANSION VALVE": "Van tiết lưu",
+    "PRESSURE REDUCING VALVE": "Van giảm áp",
+    "THERMOSTAT": "Bộ điều khiển nhiệt độ",
+    "INSULATION": "Bảo ôn",
+    "SUPPORT": "Giá đỡ"
+  }
+}
