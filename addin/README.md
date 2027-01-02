@@ -107,6 +107,7 @@ Bài thử chạy bằng `accoreconsole` (AutoCAD không giao diện), không c�
 dotnet build addin/tests/AcadConsole -c Release -o .build/acad-console
 python addin/tests/AcadConsole/chay.py                      # dữ liệu mẫu, mọi lệnh trừ drawing_save
 python addin/tests/AcadConsole/chay.py ban-sao.dwg 1A2B,3C  # phá các block thật theo handle
+python addin/tests/AcadConsole/chay.py --kho                # kho block MEP khớp danh-muc.json, thuộc tính ghi phụ kiện đều ẩn
 ```
 
 `drawing_save` cần AutoCAD có giao diện nên không nằm trong bài thử này.

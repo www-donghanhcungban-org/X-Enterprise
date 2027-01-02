@@ -39,8 +39,11 @@ class KhoBlockDataTest(unittest.TestCase):
 
     def test_catalog_entries_are_well_formed_and_unique(self) -> None:
         items = kho_block.load_catalog()["danh_muc"]
-        self.assertGreaterEqual(len(items), 50)  # 42 phụ kiện + 12 ống theo README nguồn
         codes = [i["ma"] for i in items]
+        pipes = sum("-ONG-" in code for code in codes)
+        self.assertGreater(pipes, 0)
+        readme = (kho_block.data_dir() / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{len(codes) - pipes} block phụ kiện và {pipes} block ống", readme)
         self.assertEqual(len(codes), len(set(codes)))
         for i in items:
             self.assertTrue(i["ma"].startswith(i["he_code"] + "-"), i["ma"])
