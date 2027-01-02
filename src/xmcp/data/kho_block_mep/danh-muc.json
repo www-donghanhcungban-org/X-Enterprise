@@ -86,7 +86,7 @@
    "ten": "Co 45° ống gió W200",
    "co": "W200",
    "dvt": "cái",
-   "nhan_dien": "Elbow: W = Rngoài − Rtrong; góc cung ≤67° → 45°",
+   "nhan_dien": "Elbow: W = Rngoài − Rtrong; góc cung ≤67° → 45°; thuộc tính R = từ tâm (giao 2 mặt bích) tới mép ống gần nhất",
    "nguon": "Rec_Elbow"
   },
   {
@@ -97,7 +97,7 @@
    "ten": "Co 90° ống gió W150",
    "co": "W150",
    "dvt": "cái",
-   "nhan_dien": "Elbow: W = Rngoài − Rtrong; góc cung >67° → 90°",
+   "nhan_dien": "Elbow: W = Rngoài − Rtrong; góc cung >67° → 90°; thuộc tính R = từ tâm (giao 2 mặt bích) tới mép ống gần nhất",
    "nguon": "Rec_Elbow"
   },
   {
@@ -108,7 +108,7 @@
    "ten": "Co 90° ống gió W400",
    "co": "W400",
    "dvt": "cái",
-   "nhan_dien": "Elbow: W = Rngoài − Rtrong; góc cung >67° → 90°",
+   "nhan_dien": "Elbow: W = Rngoài − Rtrong; góc cung >67° → 90°; thuộc tính R = từ tâm (giao 2 mặt bích) tới mép ống gần nhất",
    "nguon": "Rec_Elbow"
   },
   {
@@ -119,8 +119,19 @@
    "ten": "Co 90° ống gió W700",
    "co": "W700",
    "dvt": "cái",
-   "nhan_dien": "Elbow: W = Rngoài − Rtrong; góc cung >67° → 90°",
+   "nhan_dien": "Elbow: W = Rngoài − Rtrong; góc cung >67° → 90°; thuộc tính R = từ tâm (giao 2 mặt bích) tới mép ống gần nhất",
    "nguon": "Rec_Elbow"
+  },
+  {
+   "ma": "OG-PK-LUON-W400",
+   "he_code": "OG",
+   "he": "Ống gió",
+   "nhom": "Lượn",
+   "ten": "Lượn ống gió (mẫu vẽ W400)",
+   "co": "W400",
+   "dvt": "cái",
+   "nhan_dien": "thuộc tính HXW, E (chênh BOD sau − trước), L (giữa hai mặt bích)",
+   "nguon": "X-MCP"
   },
   {
    "ma": "OG-PK-GIAM",
@@ -152,7 +163,7 @@
    "ten": "Côn thu ống gió W200 → W150",
    "co": "W200-W150",
    "dvt": "cái",
-   "nhan_dien": "Transition: 2 cạnh vuông góc trục local → W1, W2",
+   "nhan_dien": "Transition: 2 cạnh vuông góc trục local → W1, W2; thuộc tính VITRI, E (vị trí bằng, lệch, đồng tâm)",
    "nguon": "Rec_Transition"
   },
   {
@@ -163,7 +174,7 @@
    "ten": "Côn thu ống gió W800 → W1000",
    "co": "W800-W1000",
    "dvt": "cái",
-   "nhan_dien": "Transition: 2 cạnh vuông góc trục local → W1, W2",
+   "nhan_dien": "Transition: 2 cạnh vuông góc trục local → W1, W2; thuộc tính VITRI, E (vị trí bằng, lệch, đồng tâm)",
    "nguon": "Rec_Transition"
   },
   {
@@ -306,7 +317,7 @@
    "ten": "Bịt đầu ống gió W200",
    "co": "W200",
    "dvt": "cái",
-   "nhan_dien": "Cap_End: cạnh dài nhất = W",
+   "nhan_dien": "Cap_End: cạnh dài nhất = W; thuộc tính VITRI, E (vị trí bằng, lệch, đồng tâm)",
    "nguon": "Rec_Cap_End"
   },
   {
@@ -317,7 +328,7 @@
    "ten": "Bịt đầu ống gió W250",
    "co": "W250",
    "dvt": "cái",
-   "nhan_dien": "Cap_End: cạnh dài nhất = W",
+   "nhan_dien": "Cap_End: cạnh dài nhất = W; thuộc tính VITRI, E (vị trí bằng, lệch, đồng tâm)",
    "nguon": "Rec_Cap_End"
   },
   {
@@ -328,7 +339,7 @@
    "ten": "Bịt đầu ống gió W800",
    "co": "W800",
    "dvt": "cái",
-   "nhan_dien": "Cap_End: cạnh dài nhất = W",
+   "nhan_dien": "Cap_End: cạnh dài nhất = W; thuộc tính VITRI, E (vị trí bằng, lệch, đồng tâm)",
    "nguon": "Rec_Cap_End"
   },
   {
@@ -603,7 +614,7 @@
    "ten": "Côn thu lệch ống gió",
    "co": "-",
    "dvt": "cái",
-   "nhan_dien": "theo tên block gốc chứa 'GIÃM LỆCH'",
+   "nhan_dien": "theo tên block gốc chứa 'GIÃM LỆCH'; thuộc tính VITRI, E (vị trí bằng, lệch, đồng tâm)",
    "nguon": "GIÃM LỆCH"
   },
   {

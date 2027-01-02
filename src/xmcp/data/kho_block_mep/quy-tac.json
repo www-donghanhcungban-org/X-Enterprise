@@ -13,6 +13,15 @@
   "ban_kinh_tim_ong": 800,
   "co_upvc_theo_ban_kinh_elip": {"11": 21, "14": 27, "15": 27, "18": 34, "19": 34},
   "goc_co_ong_gio_nguong": 67,
+  "quy_tac_ghi_phu_kien_og": {
+    "co": "Co vuông và co tròn: tâm co là giao điểm hai mặt bích; R = khoảng cách từ tâm tới mép ống gần nhất (cạnh co nhỏ), làm tròn 10 mm. Mặt bích lấy ở chỗ ống thẳng hai bên kết thúc. Ghi vào thuộc tính R của block co.",
+    "luon": "Lượn HxW E… L…: H là cạnh theo phương lượn (viết trước), E = chênh BOD sau và trước, L = chiều dài giữa hai mặt bích. Ghi vào thuộc tính HXW, E, L của block lượn.",
+    "giam": "Côn thu, giảm, vuông tròn: đứng ở đầu lớn nhìn về đầu nhỏ; cạnh phẳng ở tay nào thì ghi bằng trái hoặc bằng phải. Không suy theo chiều gió hay thứ tự tiết diện trong tên.",
+    "co_mieng_gio": "Cổ miệng gió trên đốt bịt đầu: đứng ở đầu nối nhìn về đầu bịt; tâm cổ lệch về tay nào thì ghi lệch tâm sang bên đó.",
+    "dung": "Bằng đáy: BOD hai đầu bằng nhau. Bằng đỉnh: BOD + cao hai đầu bằng nhau.",
+    "dong_tam": "Đồng tâm: tim hai đầu trùng nhau, không có E. Đều: các bên thu vào hoặc bố trí bằng nhau.",
+    "e": "E = khoảng cách trên mặt bằng từ tâm cổ hoặc tim đầu nhỏ tới tim ống. Ghi vào thuộc tính VITRI và E của block giảm, bịt đầu."
+  },
   "theo_hinh_hoc": [
     {"chua": "Dirit_uPVC TienPhong Elbow", "kieu": "co_upvc"},
     {"chua": "uPVC_Union", "layer": "NN-PK-NOI"},

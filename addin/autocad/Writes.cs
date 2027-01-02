@@ -635,6 +635,7 @@ public static partial class Writes
             };
             modelSpace.AppendEntity(reference);
             tr.AddNewlyCreatedDBObject(reference, true);
+            AppendDefaultAttributes((BlockTableRecord)tr.GetObject(definitionId, OpenMode.ForRead), reference, tr);
             if (FlatBlocks.Blocked(db, tr)) return Failure("E-FLAT-BLOCK: nested_block_audit");
             return Done($"Đã chèn block \"{name}\" tại {where}{tail}", 1, [reference.Handle.ToString()], digest);
         }
