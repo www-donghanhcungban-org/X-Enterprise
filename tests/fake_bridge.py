@@ -1,7 +1,7 @@
-"""Bridge giả của Dhcb-Tools cho test hợp đồng (T-030/T-031): cùng giao thức, chạy trên Linux và Windows.
+"""Bridge giả của add-in X-MCP cho test hợp đồng (T-030/T-031): cùng giao thức, chạy trên Linux và Windows.
 
-Dựng theo mã nguồn Dhcb-Tools (đọc 2026-12-18), KHÔNG phải ảnh chụp `/tools` thật: test với bridge giả không chứng minh
-add-in chạy đúng trong host (cần T-034/T-035 trên máy thật).
+KHÔNG phải ảnh chụp `/tools` thật: test với bridge giả không chứng minh add-in chạy đúng trong AutoCAD (cần T-034 trên
+máy thật).
 """
 
 from __future__ import annotations
@@ -45,12 +45,12 @@ class FakeBridge:
         self.query_handler: Any = lambda body: (200, {"rows": [], "echo": body})
         self.query_redirect: str | None = None
         self.fail_auth_after: int | None = None
-        # Mô phỏng BridgeCommitGuard: preview (dryRun) cấp token một lần; ghi thật cần token + documentId + cấu hình khớp.
+        # Mô phỏng cổng ghi của add-in: preview (dryRun) cấp token một lần; ghi thật cần token + documentId + cấu hình khớp.
         self.document_id = "doc-1"
         self.plans: dict[str, str] = {}  # token -> vân tay (lệnh, tài liệu, cấu hình không kể dryRun)
         self.committed: dict[str, dict[str, Any]] = {}
         self.writes_done: list[str] = []  # mỗi lần lệnh GHI thật chạy
-        self.commit_mode = "ok"  # "ok" | "timeout" (504 có id, lệnh ĐÃ chạy) | "fail" (lỗi nghiệp vụ)
+        self.commit_mode = "ok"  # "ok" | "timeout" (504, lệnh ĐÃ chạy) | "fail" (lỗi nghiệp vụ)
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -82,20 +82,6 @@ class FakeBridge:
                     return self._send(401, {"error": "unauthorized"})
                 if method == "GET" and self.path == "/tools":
                     return self._send(200, CATALOG)
-                if method == "GET" and self.path.startswith("/progress/"):
-                    job = self.path.rsplit("/", 1)[1]
-                    if job == "job-1":
-                        return self._send(
-                            200, {"id": job, "status": "running", "elapsedMs": 5, "canCancel": True}
-                        )
-                    return self._send(404, {"error": "không có job"})
-                if method == "POST" and self.path.startswith("/cancel/"):
-                    job = self.path.rsplit("/", 1)[1]
-                    if job == "job-1":  # việc đã nhận, đang chạy: bridge thật trả 409 và không huỷ cưỡng bức
-                        return self._send(
-                            409, {"id": job, "status": "running", "error": "Lệnh đã được nhận: KHÔNG gửi lại"}
-                        )
-                    return self._send(404, {"error": "không có job"})
                 if method == "POST" and self.path == "/execute":
                     status, payload = outer.execute(json.loads(raw or b"{}"))
                     return self._send(status, payload)
@@ -155,7 +141,7 @@ class FakeBridge:
         self.writes_done.append(token)
         del self.plans[token]
         if self.commit_mode == "timeout":
-            return 504, {"success": False, "summary": "chưa trả lời", "id": "job-1", "status": "running"}
+            return 504, {"error": "Timeout: kết quả ghi chưa rõ, đừng gửi lại; đọc lại mô hình để kiểm"}
         if self.commit_mode == "fail":
             return 500, {
                 "success": False,

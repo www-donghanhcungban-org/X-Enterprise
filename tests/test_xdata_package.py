@@ -272,7 +272,7 @@ class PackageTest(StageCase):
         for line in (
             r'Source: "C:\X-Data\*"; DestDir: "{app}"',
             r'Source: "{#Stage}\..\*"; DestDir: "{app}"',
-            r'Source: "{userappdata}\DHCB\bridge-token.txt"; DestDir: "{app}"; Flags: external',
+            r'Source: "{userappdata}\XMCP\autocad-bridge-token.txt"; DestDir: "{app}"; Flags: external',
             r'Source: "{#Stage}\khong-co\*"; DestDir: "{app}"',
             r'Source: "{#Stage}\chay_hub.pyw"; DestDir: "{app}"; Check: KhongBiet',
             '#include "them.iss"',

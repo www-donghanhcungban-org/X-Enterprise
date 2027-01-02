@@ -35,7 +35,7 @@ class LogicTest(unittest.TestCase):
 
     def test_status_running_and_down(self) -> None:
         text = cad_tools.status({"autocad": self.client})
-        self.assertIn("autocad: đang chạy (bridge Dhcb-Tools), phiên bản fake, có token", text)
+        self.assertIn("autocad: đang chạy (add-in X-MCP), phiên bản fake, có token", text)
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             free = int(sock.getsockname()[1])
@@ -159,15 +159,13 @@ class LogicTest(unittest.TestCase):
 
 
 class OverMcpTest(unittest.IsolatedAsyncioTestCase):
-    async def test_catalog_selects_read_and_write_bridges_by_default(self) -> None:
+    async def test_catalog_asks_the_one_bridge_by_default(self) -> None:
         self.server = build_cad_server(self.store, fixed_agent=self.agent)
         bridge = BridgeClient("autocad", port=self.bridge.port, token=TOKEN)
         with mock.patch("xmcp.cad_server.pick_bridge", return_value=bridge) as pick:
             result = await self._call("cad_catalog", {"app": "autocad"})
             self.assertIn("list_layers", _text(result))
-            self.assertEqual(
-                pick.call_args_list, [mock.call("autocad"), mock.call("autocad", write=True, command=None)]
-            )
+            pick.assert_called_once_with("autocad")
             pick.reset_mock()
             result = await self._call("cad_catalog", {"app": "dxf"})
             self.assertIn("drawing_info", _text(result))
@@ -199,7 +197,6 @@ class OverMcpTest(unittest.IsolatedAsyncioTestCase):
                 "cad_block_catalog",
                 "cad_catalog",
                 "cad_commit",
-                "cad_job",
                 "cad_preview",
                 "cad_query",
                 "cad_status",
@@ -238,24 +235,40 @@ class OverMcpTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.is_error)
         self.assertIn('"rows"', _text(result))
 
-    async def test_catalog_survives_a_dead_write_bridge(self) -> None:
-        """Chỉ có add-in riêng chạy: bridge ghi (Dhcb) không nối được, danh mục đọc vẫn phải trả."""
-        calls = {"n": 0}
+    async def test_revit_without_xmep_is_refused_clearly_and_never_sent(self) -> None:
+        writer, _ = issue_agent(self.store, "w", "codex", cad_write=True)
+        factory = mock.Mock()
+        server = build_cad_server(self.store, fixed_agent=writer, bridge_factory=factory)
+        async with Client(server) as client:
+            for tool, args in (
+                ("cad_status", {}),
+                ("cad_catalog", {}),
+                ("cad_catalog", {"search": "layer"}),
+                ("cad_query", {"query": "levels", "limit": 1}),
+                ("cad_preview", {"command": "delete_entities"}),
+            ):
+                result = await client.call_tool(tool, {"app": "revit", **args})
+                self.assertTrue(result.is_error, tool)
+                self.assertIn("không có bridge Revit chung", _text(result), tool)
+                self.assertIn("xmep:status", _text(result), tool)  # chỉ đường còn dùng được
+        factory.assert_not_called()
 
-        def factory(app: str) -> BridgeClient:
-            calls["n"] += 1
-            port = (
-                self.bridge.port if calls["n"] % 2 == 1 else 1
-            )  # lần lẻ = bridge đọc, lần chẵn = bridge ghi (chết)
-            return BridgeClient(app, port=port, token=TOKEN)
+    async def test_status_without_app_covers_autocad_and_dxf_only(self) -> None:
+        made: list[str] = []
+
+        def factory(app: str) -> BridgeClient | DxfBridge:
+            made.append(app)
+            return (
+                DxfBridge(Path("khong-co-thu-muc-nay"))
+                if app == "dxf"
+                else BridgeClient(app, port=self.bridge.port, token=TOKEN)
+            )
 
         server = build_cad_server(self.store, fixed_agent=self.agent, bridge_factory=factory)
         async with Client(server) as client:
-            result = await client.call_tool("cad_catalog", {"app": "autocad"})
-        self.assertFalse(result.is_error)
-        text = _text(result)
-        self.assertIn("list_layers", text)
-        self.assertIn("Không lấy được danh mục lệnh ghi", text)
+            text = _text(await client.call_tool("cad_status", {}))
+        self.assertEqual(made, ["autocad", "dxf"])
+        self.assertEqual([line.split(":")[0] for line in text.splitlines()], ["autocad", "dxf"])
 
     async def test_limit_is_mandatory_at_schema_level(self) -> None:
         result = await self._call("cad_query", {"app": "autocad", "query": "layers"})
@@ -273,12 +286,12 @@ class OverMcpTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn(expect, _text(result))
 
     async def test_bridge_failures_map_to_hints(self) -> None:
-        self.bridge.query_handler = lambda body: (504, {"error": "quá hạn", "id": "job-7"})
+        self.bridge.query_handler = lambda body: (504, {"error": "quá hạn"})
         result = await self._call("cad_query", {"app": "autocad", "query": "layers", "limit": 5})
         text = _text(result)
         self.assertTrue(result.is_error)
-        self.assertIn("job-7", text)
-        self.assertIn("KHÔNG gửi lại", text)
+        self.assertIn("quá hạn", text)
+        self.assertIn("chưa ghi gì", text)
         self.bridge.query_handler = lambda body: (401, {"error": "unauthorized"})
         self.assertIn(
             "token bridge",

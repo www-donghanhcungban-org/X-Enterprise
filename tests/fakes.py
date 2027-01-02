@@ -45,4 +45,4 @@ def make_env(
     )
 
 
-HEALTH = '{"status":"ok","app":"revit","version":"1.2.3"}'
+HEALTH = '{"status":"ok","app":"autocad","version":"1.2.3"}'

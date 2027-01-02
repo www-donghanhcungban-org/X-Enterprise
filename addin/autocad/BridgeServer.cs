@@ -8,8 +8,8 @@ namespace Xmcp;
 
 /// <summary>
 /// Bridge HTTP của X-MCP chạy trong AutoCAD. Chỉ nghe 127.0.0.1, bắt buộc token, từ chối yêu cầu giống trình duyệt
-/// (Origin/Sec-Fetch-Site) và Host lạ (chống DNS rebinding). Hợp đồng cùng dạng bridge hiện có: /health, /tools, /query.
-/// /execute chạy lệnh ghi có xem trước (xem Writes.cs); chưa có job/cancel.
+/// (Origin/Sec-Fetch-Site) và Host lạ (chống DNS rebinding). Hợp đồng: /health, /tools, /query.
+/// /execute chạy lệnh ghi có xem trước (xem Writes.cs); không có job nền hay huỷ.
 /// </summary>
 public sealed class BridgeServer(MainThread main) : IDisposable
 {

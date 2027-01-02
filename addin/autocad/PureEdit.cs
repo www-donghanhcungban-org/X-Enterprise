@@ -109,17 +109,9 @@ public static partial class Pure
             return unknown;
         }
 
-        if (GetString(config, "path", out var path) is { } pathError)
+        if (LocalPath(config, ".dwg", out var path) is { } pathError)
         {
             return pathError;
-        }
-
-        path = path?.Trim() ?? "";
-        // Chỉ nhận đường dẫn ổ đĩa (X:\...): UNC và đường thiết bị làm AutoCAD tự gửi danh tính Windows ra mạng.
-        if (path.Length < 4 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] is not ('\\' or '/')
-            || !path.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase))
-        {
-            return "E-ARGS: path phải là đường dẫn đầy đủ tới tệp .dwg trên ổ đĩa (C:\\...), không nhận UNC";
         }
 
         if (config["names"] is not JsonArray array || array.Count is 0 || array.Count > MaxImportNames)
@@ -135,6 +127,11 @@ public static partial class Pure
             if (name.Length is 0 or > 255 || name.StartsWith('*') || name.Contains('|'))
             {
                 return "E-BLOCK-NAME: tên block 1–255 ký tự, không phải block ẩn danh/layout ('*') hay của xref ('|')";
+            }
+
+            if (KhoNameError(name) is { } khoError)
+            {
+                return khoError;
             }
 
             if (seen.Add(name))

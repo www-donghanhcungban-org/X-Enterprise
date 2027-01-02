@@ -19,7 +19,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path, PureWindowsPath
 
-from .cad_bridge import APP_PORTS, XMCP_PORTS
+from .cad_bridge import APP_PORTS
 from .config import environ_subset
 
 MIN_PYTHON = (3, 13)
@@ -27,7 +27,10 @@ AI_CLIS = ("claude", "codex", "agy", "gemini", "hermes")
 WIN_SKIP_PROFILES = {"public", "default", "default user", "all users", "desktop.ini"}
 AUTODESK_NAME = re.compile(r"^(AutoCAD LT|AutoCAD|Revit) (\d{4})")
 _EXECUTABLE = {"AutoCAD": "acad.exe", "AutoCAD LT": "acadlt.exe", "Revit": "Revit.exe"}
-SUPPORTED_YEARS = frozenset(str(y) for y in range(2022, 2028))  # AutoCAD và Revit 2022–2027
+SUPPORTED_YEARS = {
+    "AutoCAD": ("add-in X-MCP", "2026"),
+    "Revit": ("X-MEP", "2024"),
+}  # đúng bản bộ cài mang theo
 OK, WARN, FAIL, INFO = "ok", "warn", "fail", "info"
 
 
@@ -289,39 +292,16 @@ def _check_autodesk(env: Env, rep: Report, host: str) -> dict[str, bool]:
             extra = " (LT không có đường plugin .NET; ngoài phạm vi)"
         else:
             have[key] = True
-        if product in ("Revit", "AutoCAD") and not SUPPORTED_YEARS & set(years):
-            status, extra = (
-                WARN,
-                f" (Dhcb-Tools hỗ trợ {product} {min(SUPPORTED_YEARS)}–{max(SUPPORTED_YEARS)})",
-            )
+        addin, year = SUPPORTED_YEARS.get(product, ("", ""))
+        if year and year not in years:
+            status, extra = WARN, f" ({addin} chỉ hỗ trợ {product} {year})"
         ident = "autocad-lt" if product == "AutoCAD LT" else key
         rep.add(f"autodesk-{ident}", status, f"{product}: {', '.join(sorted(years))}", extra.strip())
     if appdata:
-        _check_dhcb_install(env, rep, appdata)
+        own = env.exists(f"{appdata}/Autodesk/ApplicationPlugins/XmcpBridge.bundle")
+        title = "Add-in X-MCP cho AutoCAD: " + ("đã cài" if own else "chưa cài")
+        rep.add("xmcp-addin", OK if own else INFO, title)
     return have
-
-
-def _check_dhcb_install(env: Env, rep: Report, appdata: str) -> None:
-    bundle = f"{appdata}/Autodesk/ApplicationPlugins/DhcbTools.bundle"
-    acad_years = sorted(n for n in env.listdir(f"{bundle}/Contents") if n in SUPPORTED_YEARS)
-    revit_years = sorted(
-        y
-        for y in SUPPORTED_YEARS
-        if any("dhcb" in n.lower() for n in env.listdir(f"{appdata}/Autodesk/Revit/Addins/{y}"))
-    )
-    own = env.exists(f"{appdata}/Autodesk/ApplicationPlugins/XmcpBridge.bundle")
-    rep.add(
-        "xmcp-addin", OK if own else INFO, "Add-in X-MCP cho AutoCAD: " + ("đã cài" if own else "chưa cài")
-    )
-    parts = [
-        "AutoCAD bundle: "
-        + (", ".join(acad_years) if acad_years else "có" if env.exists(bundle) else "không"),
-        "Revit add-in: " + (", ".join(revit_years) if revit_years else "không"),
-    ]
-    token = f"{appdata}/DHCB/bridge-token.txt"
-    parts.append("file token bridge: " + ("có" if env.exists(token) else "chưa có"))
-    status = OK if env.exists(bundle) or revit_years else WARN
-    rep.add("dhcb-install", status, "Dhcb-Tools đã cài", "; ".join(parts))
 
 
 def _bridge_hosts(env: Env, host: str, timeout: float) -> list[str]:
@@ -351,11 +331,9 @@ def _check_bridges(env: Env, rep: Report, host: str, timeout: float) -> dict[str
     if host not in ("windows", "wsl"):
         rep.add("bridge", INFO, "Bridge CAD", "bỏ qua: không ở Windows hoặc WSL")
         return reached
-    for app, port in sorted(APP_PORTS.items(), reverse=True):
+    for app, port in APP_PORTS.items():
         outcomes = []
-        # Add-in riêng của X-MCP trước, Dhcb-Tools sau, đúng thứ tự hub chọn.
-        ports = [p for p in (XMCP_PORTS.get(app), port) if p]
-        for ip, port in ((ip, p) for p in ports for ip in _bridge_hosts(env, host, timeout)):
+        for ip in _bridge_hosts(env, host, timeout):
             res = env.http_get(f"http://{ip}:{port}/health", timeout)
             if res.status == 200:
                 reached[app] = ip

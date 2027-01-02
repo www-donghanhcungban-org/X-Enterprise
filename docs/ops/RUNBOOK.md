@@ -20,8 +20,8 @@ Kho ưu tiên `XMCP_HOME`, mặc định Windows ở `%LOCALAPPDATA%\xmcp`, Linu
 |---|---|
 | `doctor --json` | Xem bản hub của tác vụ Windows. `schema=1`, mã 0 đạt, 1 lỗi chẩn đoán, 2 thường do đối số hoặc lệnh không chạy. Lọc dữ liệu riêng trong stderr. |
 | Hub im lặng | Kiểm `schtasks /Query /TN XMCP-Hub` và loopback 8930. Nếu bridge `unreachable`, kiểm ứng dụng và add-in. |
-| Lỗi xác thực | Kiểm loại bridge và quyền đọc `%APPDATA%\XMCP\autocad-bridge-token.txt` hoặc `%APPDATA%\DHCB\bridge-token.txt`. Không in nội dung. Đổi token client lộ theo [hướng dẫn](../../SECURITY.md), cập nhật qua kênh riêng. |
-| Ghi CAD quá hạn | Giữ mã job, tra `cad_job`. Không gửi lại khi chưa biết kết quả. |
+| Lỗi xác thực | Kiểm quyền đọc `%APPDATA%\XMCP\autocad-bridge-token.txt`. Không in nội dung. Đổi token client lộ theo [hướng dẫn](../../SECURITY.md), cập nhật qua kênh riêng. |
+| Ghi CAD quá hạn | Lệnh có thể đã chạy. Đọc lại bản vẽ bằng `cad_query`, không gửi lại khi chưa biết kết quả. |
 | Phạm vi đăng ký từ trước X-Data hoặc trước khi đổi kho | Chưa có lệnh chuyển. Giữ nguyên kho, không xóa danh mục. Đọc nội dung từ kết quả `history` đã lưu ở bước 3 của phần nâng cấp, hoặc chạy bản cũ trên bản sao thư mục dữ liệu lấy trước khi nâng cấp. |
 | Sai thế hệ kho hoặc lỗi giải mã | Ngừng ghi, giữ nguyên tệp để chủ máy đối chiếu. |
 
