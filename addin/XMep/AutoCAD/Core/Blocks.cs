@@ -103,6 +103,13 @@ namespace XEnterprise.Mep.AutoCAD.Core
             return ((BlockTableRecord)tr.GetObject(id, OpenMode.ForRead)).Name;
         }
 
+        /// <summary>Số block một tham chiếu đại diện: MINSERT = hàng × cột, còn lại 1.</summary>
+        public static int SoLuong(BlockReference br)
+        {
+            var mi = br as MInsertBlock;
+            return mi == null ? 1 : Math.Max(1, (int)mi.Rows) * Math.Max(1, (int)mi.Columns);
+        }
+
         /// <summary>Đọc thuộc tính của block reference: TAG -> giá trị.</summary>
         public static Dictionary<string, string> ReadAttributes(Transaction tr, BlockReference br)
         {

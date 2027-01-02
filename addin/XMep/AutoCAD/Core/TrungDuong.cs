@@ -1,5 +1,8 @@
 #nullable disable
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 
 namespace XEnterprise.Mep.AutoCAD.Core
 {
@@ -16,6 +19,23 @@ namespace XEnterprise.Mep.AutoCAD.Core
     public static class TrungDuong
     {
         const double SaiSoBulge = 1e-4;
+
+        /// <summary>
+        /// Chuỗi so sánh của XData gắn trên đường. Bỏ handle (1005) vì mỗi bản gắn nhãn riêng. Hai đường trùng hình mà chuỗi khác nhau
+        /// (hệ, DN, độ dốc, đoạn hở) là hai đối tượng khác nhau.
+        /// </summary>
+        public static string DuLieu(IEnumerable<KeyValuePair<int, object>> xdata)
+        {
+            var sb = new StringBuilder();
+            foreach (var kv in xdata)
+            {
+                if (kv.Key == 1005) continue;
+                sb.Append(kv.Key).Append('=')
+                    .Append(kv.Value is double d ? d.ToString("G9", CultureInfo.InvariantCulture) : Convert.ToString(kv.Value, CultureInfo.InvariantCulture))
+                    .Append('\u0001');
+            }
+            return sb.ToString();
+        }
 
         static bool Gan(Dinh a, Dinh b, double tol) => Dai(a, b) <= tol && Math.Abs(a.Z - b.Z) <= tol;
 

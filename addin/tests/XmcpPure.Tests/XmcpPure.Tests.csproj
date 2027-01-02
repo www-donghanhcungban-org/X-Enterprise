@@ -21,6 +21,8 @@
     <Compile Include="..\..\XMep\AutoCAD\Core\ZoneNames.cs" Link="ZoneNames.cs" />
     <Compile Include="..\..\XMep\AutoCAD\Core\TrungDuong.cs" Link="TrungDuong.cs" />
     <Compile Include="..\..\XMep\AutoCAD\Core\KhoCaiDat.cs" Link="KhoCaiDat.cs" />
+    <Compile Include="..\..\XMep\AutoCAD\Core\TimThay.cs" Link="TimThay.cs" />
+    <Compile Include="..\..\XMep\AutoCAD\Core\DauTaoMenu.cs" Link="DauTaoMenu.cs" />
     <Compile Include="..\..\XMep\AutoCAD\Core\GopOng.cs" Link="GopOng.cs" />
     <Compile Include="..\..\XMep\AutoCAD\Core\VungKin.cs" Link="VungKin.cs" />
     <Compile Include="..\..\XMep\AutoCAD\Core\BlockCon.cs" Link="BlockCon.cs" />

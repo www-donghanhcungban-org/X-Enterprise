@@ -498,12 +498,6 @@ namespace XEnterprise.Mep.AutoCAD.Modules
 
         // ------------------------------------------------------------------ đếm block
 
-        static int InsertFactor(BlockReference br)
-        {
-            var mi = br as MInsertBlock;
-            return mi == null ? 1 : Math.Max(1, (int)mi.Rows) * Math.Max(1, (int)mi.Columns);
-        }
-
         /// <summary>
         /// Đếm 1 block (MINSERT = hàng × cột). Block vô danh không phải block động (mảng ARRAY liên kết...) được tách đếm
         /// các block bên trong (đệ quy tối đa 16 cấp); block con nằm layer 0 thì ăn theo layer của block cha.
@@ -512,7 +506,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
         {
             var btr = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
             if (btr.IsFromExternalReference || btr.IsFromOverlayReference) { if (depth == 0) xref++; return; }
-            int n = mult * InsertFactor(br);
+            int n = mult * Blocks.SoLuong(br);
             string layer = parentLayer != null && string.Equals(br.Layer, "0", StringComparison.OrdinalIgnoreCase) ? parentLayer : br.Layer;
             if (btr.IsAnonymous && !br.IsDynamicBlock && !btr.IsLayout && depth < 16)
             {

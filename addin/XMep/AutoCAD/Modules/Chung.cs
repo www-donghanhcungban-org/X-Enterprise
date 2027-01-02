@@ -64,7 +64,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                     if (br == null || br is Table) continue;
                     var btr = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
                     if (btr.IsFromExternalReference || btr.IsFromOverlayReference) { xref++; continue; }
-                    int n = InsertFactor(br);
+                    int n = Blocks.SoLuong(br);
                     if (IsAnonContainer(br, btr))
                     {
                         // mảng ARRAY liên kết / block vô danh: đếm các block bên trong (layer 0 ăn theo layer của mảng)
@@ -355,7 +355,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             string newS = AskOpt("Thay bằng", "chung.tc.moi");
             bool cs = Kw("Phân biệt chữ hoa/thường", "chung.tc.hoa", "Khong", "Co", "Khong") == "Co";
             if (cs && oldS == newS) { Cad.Msg("Chuỗi cũ và mới giống nhau - không có gì để thay."); return; }
-            var finder = new Finder(oldS, cs);
+            var finder = new TimThay(oldS, cs);
             var ids = Ask.SelectOrAll("Chọn chữ cần thay", Ask.TypeFilter("TEXT,MTEXT,INSERT"));
             if (ids.Length == 0) { Cad.Msg("Không có chữ nào."); return; }
 
@@ -371,8 +371,8 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                     int c;
                     if (e is MText m)
                     {
-                        string nc = rawMText ? finder.Replace(m.Contents, newS, out c) : ReplaceMText(m.Contents, finder, newS, out c);
-                        if (!rawMText && c < finder.Count(m.Text)) broken++;
+                        string nc = rawMText ? finder.Thay(m.Contents, newS, out c) : ReplaceMText(m.Contents, finder, newS, out c);
+                        if (!rawMText && c < finder.Dem(m.Text)) broken++;
                         if (c == 0) continue;
                         if (lockedLayers.Contains(m.Layer)) { locked++; continue; }
                         m.UpgradeOpen();
@@ -382,7 +382,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                     }
                     else if (e is DBText t)
                     {
-                        string nt = finder.Replace(t.TextString, newS, out c);
+                        string nt = finder.Thay(t.TextString, newS, out c);
                         if (c == 0) continue;
                         if (lockedLayers.Contains(t.Layer)) { locked++; continue; }
                         t.UpgradeOpen();
@@ -400,7 +400,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                         {
                             var ar = tr.GetObject(aid, OpenMode.ForRead) as AttributeReference;
                             if (ar == null) continue;
-                            string nt = finder.Replace(ar.TextString, newS, out c);
+                            string nt = finder.Thay(ar.TextString, newS, out c);
                             if (c == 0) continue;
                             if (lockedLayers.Contains(ar.Layer) || lockedLayers.Contains(br.Layer)) { locked++; continue; }
                             ar.UpgradeOpen();
@@ -526,13 +526,6 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             return string.Join(AttrSep.ToString(), vals);
         }
 
-        /// <summary>Số block 1 tham chiếu đại diện: MINSERT = hàng × cột, còn lại 1.</summary>
-        static int InsertFactor(BlockReference br)
-        {
-            var mi = br as MInsertBlock;
-            return mi == null ? 1 : Math.Max(1, (int)mi.Rows) * Math.Max(1, (int)mi.Columns);
-        }
-
         /// <summary>Block vô danh không phải block động (mảng ARRAY liên kết *U...) -> cần tách đếm các block bên trong.</summary>
         static bool IsAnonContainer(BlockReference br, BlockTableRecord btr)
             => btr.IsAnonymous && !br.IsDynamicBlock && !btr.IsLayout && !btr.IsFromExternalReference && !btr.IsFromOverlayReference;
@@ -557,7 +550,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                 if (br == null || br is Table) continue;
                 var cb = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
                 if (cb.IsFromExternalReference || cb.IsFromOverlayReference) continue;
-                int n = InsertFactor(br);
+                int n = Blocks.SoLuong(br);
                 string lay = string.Equals(br.Layer, "0", StringComparison.OrdinalIgnoreCase) ? null : br.Layer;
                 if (IsAnonContainer(br, cb))
                 {
@@ -846,94 +839,6 @@ namespace XEnterprise.Mep.AutoCAD.Modules
 
         // ------------------------------------------------------------------ thay chữ
 
-        static string ReplaceAll(string s, string oldS, string newS, StringComparison cmp, out int count)
-        {
-            count = 0;
-            if (string.IsNullOrEmpty(s) || string.IsNullOrEmpty(oldS)) return s ?? "";
-            int idx = s.IndexOf(oldS, 0, cmp);
-            if (idx < 0) return s;
-            var sb = new StringBuilder(s.Length + 16);
-            int start = 0;
-            while (idx >= 0)
-            {
-                sb.Append(s, start, idx - start).Append(newS);
-                count++;
-                start = idx + oldS.Length;
-                idx = start < s.Length ? s.IndexOf(oldS, start, cmp) : -1;
-            }
-            sb.Append(s, start, s.Length - start);
-            return sb.ToString();
-        }
-
-        static int CountOcc(string s, string oldS, StringComparison cmp)
-        {
-            int c;
-            ReplaceAll(s, oldS, "", cmp, out c);
-            return c;
-        }
-
-        /// <summary>
-        /// Bộ tìm chuỗi của XE_THAYCHU. Chuỗi thường: so khớp thẳng (Ordinal / OrdinalIgnoreCase).
-        /// Chuỗi có ký hiệu Ø ° ±: mỗi ký hiệu khớp cả ký tự Unicode lẫn mã AutoCAD (%%c %%d %%p, %%nnn, \U+XXXX)
-        /// để nhất quán với XE_XUATTEXT / XE_CONGSO (hai lệnh này hiện mã thành ký hiệu).
-        /// </summary>
-        sealed class Finder
-        {
-            readonly string _old;
-            readonly StringComparison _cmp;
-            readonly Regex _rx;
-
-            public Finder(string oldS, bool caseSensitive)
-            {
-                _old = oldS;
-                _cmp = caseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-                var sb = new StringBuilder();
-                bool sym = false;
-                foreach (char ch in oldS)
-                {
-                    string alt = SymbolPattern(ch);
-                    if (alt != null) { sym = true; sb.Append(alt); }
-                    else sb.Append(Regex.Escape(ch.ToString()));
-                }
-                if (sym) _rx = new Regex(sb.ToString(), RegexOptions.CultureInvariant | (caseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase));
-            }
-
-            public string Replace(string s, string newS, out int count)
-            {
-                if (_rx == null) return ReplaceAll(s, _old, newS, _cmp, out count);
-                count = 0;
-                if (string.IsNullOrEmpty(s)) return s ?? "";
-                int c = 0;
-                string r = _rx.Replace(s, mm => { c++; return newS; });
-                count = c;
-                return r;
-            }
-
-            public int Count(string s)
-            {
-                if (_rx == null) return CountOcc(s, _old, _cmp);
-                return string.IsNullOrEmpty(s) ? 0 : _rx.Matches(s).Count;
-            }
-        }
-
-        /// <summary>Mẫu regex cho ký hiệu Ø/°/± (khớp ký tự + mã AutoCAD, mã không phân biệt hoa thường); ký tự khác -> null.</summary>
-        static string SymbolPattern(char ch)
-        {
-            switch (ch)
-            {
-                case 'Ø': // Ø
-                case 'ø': // ø
-                case '∅': // ∅
-                case '⌀': // ⌀
-                    return "(?:[Øø∅⌀]|(?i:%%c|%%216|\\\\U\\+(?:00D8|00F8|2205|2300)))";
-                case '°': // °
-                    return "(?:°|(?i:%%d|%%176|\\\\U\\+00B0))";
-                case '±': // ±
-                    return "(?:±|(?i:%%p|%%177|\\\\U\\+00B1))";
-            }
-            return null;
-        }
-
         sealed class MtPart
         {
             public bool IsText;
@@ -1016,7 +921,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
         }
 
         /// <summary>Thay chuỗi chỉ trong các đoạn chữ của MText, giữ nguyên mã định dạng.</summary>
-        static string ReplaceMText(string contents, Finder finder, string newS, out int count)
+        static string ReplaceMText(string contents, TimThay finder, string newS, out int count)
         {
             count = 0;
             if (string.IsNullOrEmpty(contents)) return contents ?? "";
@@ -1025,7 +930,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             {
                 if (!p.IsText) { sb.Append(p.Raw); continue; }
                 int c;
-                var rep = finder.Replace(p.Plain.ToString(), newS, out c);
+                var rep = finder.Thay(p.Plain.ToString(), newS, out c);
                 if (c == 0) { sb.Append(p.Raw); continue; }
                 count += c;
                 sb.Append(rep.Replace("\\", "\\\\").Replace("{", "\\{").Replace("}", "\\}"));
