@@ -106,6 +106,30 @@ public static partial class Writes
             + "kích thước đi qua; thiếu rotationDeg thì đo dọc theo hai điểm; layer và DimStyle phải có sẵn, thiếu style thì dùng kiểu hiện hành",
             Schema(("dimensions", "objects"))),
         (
+            "block_dynamic_set",
+            "Đổi tham số block động: edits [{handle, name, value}] (tối đa 500; value là số hoặc chuỗi). Tra tên tham số bằng cad_query entity_geometry. "
+            + "Từ chối cả lệnh nếu có block tĩnh, tham số không có/chỉ đọc hoặc giá trị ngoài danh sách cho phép",
+            Schema(("edits", "objects"))),
+        (
+            "block_import",
+            "Nhập định nghĩa block (kể cả block động) từ tệp DWG khác: path (đường dẫn ổ đĩa tới .dwg), names (tối đa 50). "
+            + "Không ghi đè block đã có, không chèn; sau đó dùng block_place",
+            Schema(("path", "string"), ("names", "array"))),
+        (
+            "entity_create",
+            "Vẽ vào không gian mô hình (tối đa 500): entities [{type:line, layer, x1,y1,x2,y2} | {type:polyline, layer, points:[[x,y]…], closed?} "
+            + "| {type:text, layer, x,y, text, height, rotationDeg?}]; layer phải có sẵn",
+            Schema(("entities", "objects"))),
+        (
+            "entity_transform",
+            "Xoay hoặc lật tại chỗ (handles, tối đa 5000): đúng một trong rotate {x, y, angleDeg} hoặc mirror {x1, y1, x2, y2}. Không giữ bản gốc",
+            Schema(("handles", "array"), ("rotate", "object"), ("mirror", "object"))),
+        (
+            "entity_stretch",
+            "Kéo giãn như STRETCH: handles, window {x1,y1,x2,y2}, dx, dy. Chỉ điểm nằm trong window mới dời (đầu đoạn thẳng, đỉnh polyline, "
+            + "điểm DIM thẳng/nghiêng); block và chữ dời cả khi điểm chèn nằm trong window",
+            Schema(("handles", "array"), ("window", "object"), ("dx", "number"), ("dy", "number"))),
+        (
             "drawing_save",
             "Lưu bản vẽ về đúng tệp đang mở, giữ định dạng DWG của tệp. Không nhận tham số, không lưu sang tên khác. Không lùi được: sao lưu tệp trước",
             Schema()),
@@ -254,6 +278,11 @@ public static partial class Writes
                     "block_explode" => BlockExplode(config, db, tr, commit, expectedDigest),
                     "block_place" => BlockPlace(config, db, tr, commit, expectedDigest),
                     "dimension_create" => DimensionCreate(config, db, tr, commit, expectedDigest),
+                    "block_dynamic_set" => BlockDynamicSet(config, db, tr, commit, expectedDigest),
+                    "block_import" => BlockImport(config, db, tr, commit, expectedDigest),
+                    "entity_create" => EntityCreate(config, db, tr, commit, expectedDigest),
+                    "entity_transform" => EntityTransform(config, db, tr, commit, expectedDigest),
+                    "entity_stretch" => EntityStretch(config, db, tr, commit, expectedDigest),
                     _ => TextReplace(config, db, tr, commit, expectedDigest),
                 };
             }

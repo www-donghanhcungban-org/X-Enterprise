@@ -50,6 +50,14 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     Block của kho MEP dùng `block_insert`.
   - `dimension_create`: vẽ DIM thẳng, `dimensions` [{`x1`, `y1`, `x2`, `y2`, `px`, `py`, `layer`, `style`?, `rotationDeg`?, `text`?}] (tối đa 500).
     (`px`, `py`) là điểm đường kích thước đi qua; thiếu `rotationDeg` thì đo dọc theo hai điểm. Layer và DimStyle phải có sẵn.
+  - `block_dynamic_set`: đổi tham số block động, `edits` [{`handle`, `name`, `value`}] (tối đa 500). Tra tên tham số bằng `entity_geometry`. Ghi xong đọc
+    lại; AutoCAD không nhận đúng giá trị thì huỷ cả lệnh.
+  - `block_import`: nhập định nghĩa block từ tệp DWG khác (`path` trên ổ đĩa, không nhận UNC; `names` tối đa 50). Không ghi đè định nghĩa đã có, không
+    chèn; chèn bằng `block_place`. API không cho tạo tham số động: block động vẫn phải dựng trong Block Editor rồi nhập qua lệnh này.
+  - `entity_create`: vẽ đoạn thẳng, polyline, chữ (`entities`, tối đa 500), layer phải có sẵn.
+  - `entity_transform`: xoay (`rotate` {`x`, `y`, `angleDeg`}) hoặc lật (`mirror` {`x1`, `y1`, `x2`, `y2`}) tại chỗ.
+  - `entity_stretch`: kéo giãn theo `handles`, `window`, `dx`, `dy`. Đầu đoạn thẳng, đỉnh polyline, điểm DIM nằm trong `window` mới dời; block và chữ
+    dời cả khi điểm chèn nằm trong `window`.
   - `drawing_save`: lưu **trạng thái lúc ghi** (kể cả sửa đổi sau lần xem trước) về đúng tệp đang mở, giữ định dạng DWG; không nhận đường dẫn. Kiểm lại giờ ghi và định dạng của tệp sau khi lưu. Lệnh này
     KHÔNG lùi được và không tự sao lưu: sao lưu tệp trước. Tệp bị chương trình khác ghi sau lần xem trước thì từ chối.
   - Lệnh sinh phần tử mới trả `createdIds` theo đúng thứ tự yêu cầu (tối đa 2000); hub in tối đa 1000 handle ở kết quả `cad_commit`.
