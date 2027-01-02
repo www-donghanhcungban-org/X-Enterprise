@@ -6,10 +6,12 @@ import importlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from typing import Any
+from unittest import mock
 
 GOC = os.path.join(os.path.dirname(__file__), "..", "tools", "quy-uoc-mep")
 sys.path.insert(0, os.path.abspath(GOC))
@@ -165,6 +167,88 @@ class TaoDuAnTests(unittest.TestCase):
     def test_trong_repo_tren_thu_muc_ngoai(self) -> None:
         with tempfile.TemporaryDirectory() as t:
             self.assertFalse(q.trong_repo(t))
+
+
+class TaoTrongKhoTests(unittest.TestCase):
+    """ADR-0013: kho x-workspaces được nằm trong clone khi git bỏ qua nó."""
+
+    def setUp(self) -> None:
+        tam = tempfile.TemporaryDirectory()
+        self.addCleanup(tam.cleanup)
+        self.goc = os.path.join(os.path.realpath(tam.name), "clone")
+        self.du_an = os.path.join(self.goc, "x-workspaces", "projects", "DA01")
+        os.makedirs(os.path.dirname(self.du_an))
+        self.git("init", "-q")
+        self.che("/x-workspaces/*\n")
+
+    def git(self, *lenh: str) -> None:
+        moi_truong = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "-C", self.goc, *lenh], check=True, capture_output=True, env=moi_truong)
+
+    def che(self, noi_dung: str) -> None:
+        with open(os.path.join(self.goc, ".gitignore"), "w", encoding="utf-8") as f:
+            f.write(noi_dung)
+
+    def tu_choi(self, dich: str) -> None:
+        with self.assertRaisesRegex(ValueError, "kho git"):
+            q.tao_du_an("DA01", dich, "sao-chep")
+        self.assertFalse(os.path.exists(os.path.join(dich, "du-an.json")))
+
+    def test_cho_tao_khi_git_bo_qua(self) -> None:
+        q.tao_du_an("DA01", self.du_an, "sao-chep")
+        self.assertTrue(os.path.isfile(os.path.join(self.du_an, "DA01.md")))
+        self.assertEqual(q.kiem(os.path.join(self.du_an, "du-an.json")), [])
+
+    def test_tu_choi_khi_git_khong_bo_qua(self) -> None:
+        for noi_dung in ("", "du-an.json\n", "/x-workspaces/projects/DA01/*\n!DA01.md\n"):
+            with self.subTest(noi_dung):
+                self.che(noi_dung)
+                self.tu_choi(self.du_an)
+
+    def test_tu_choi_khi_tep_da_duoc_theo_doi(self) -> None:
+        """Git vẫn ghi nhận thay đổi của tệp đã theo dõi dù `.gitignore` có che."""
+        os.mkdir(self.du_an)
+        ho_so = os.path.join(self.du_an, "DA01.md")
+        with open(ho_so, "w", encoding="utf-8"):
+            pass
+        self.git("add", "-f", ho_so)
+        self.tu_choi(self.du_an)
+
+    def test_tu_choi_cho_khac_du_git_bo_qua(self) -> None:
+        self.che("*\n")
+        for phan in (
+            ("x-workspaces",),
+            ("x-workspaces", "projects"),
+            ("x-workspaces", "temp", "A"),
+            ("nhap", "A"),
+        ):
+            with self.subTest(phan):
+                self.tu_choi(os.path.join(self.goc, *phan))
+        self.tu_choi(os.path.join(self.du_an, "..", "..", "..", "src"))
+
+    def test_tu_choi_khi_khong_hoi_duoc_git(self) -> None:
+        with mock.patch.object(q.subprocess, "run", side_effect=FileNotFoundError):
+            self.tu_choi(self.du_an)
+
+    def test_tu_choi_kho_git_rieng_trong_du_an(self) -> None:
+        os.makedirs(os.path.join(self.du_an, ".git"))
+        self.tu_choi(self.du_an)
+
+    def test_tu_choi_lien_ket(self) -> None:
+        """Xét nơi tệp thật sự nằm: liên kết vào clone và liên kết từ kho ra chỗ khác đều bị từ chối."""
+        ngoai = os.path.join(os.path.dirname(self.goc), "ngoai")
+        os.mkdir(ngoai)
+        vao, ra = os.path.join(ngoai, "vao"), self.du_an
+        os.mkdir(os.path.join(self.goc, "src"))
+        for dich, lien_ket in ((os.path.join(self.goc, "src"), vao), (ngoai, ra)):
+            if sys.platform == "win32":  # mypy trên Linux bỏ qua nhánh này
+                import _winapi
+
+                _winapi.CreateJunction(dich, lien_ket)
+                self.addCleanup(os.rmdir, lien_ket)
+            else:
+                os.symlink(dich, lien_ket, target_is_directory=True)
+            self.tu_choi(lien_ket)
 
 
 class GoiYTenTests(unittest.TestCase):

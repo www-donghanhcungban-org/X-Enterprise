@@ -8,7 +8,9 @@ xuất từ Revit.
 | `KHO-BLOCK-MEP.dwg` | 52 block phụ kiện và 13 block ống, khớp `danh-muc.json`. Có bảng phân loại kèm hình ký hiệu (layer `KHO-BANG`). |
 | `danh-muc.json` | Danh mục cho từng block: mã, hệ, nhóm, tên, cỡ, đơn vị tính, quy tắc nhận diện, block gốc. |
 | `quy-tac.json` | Quy tắc mà script dùng để nhận diện. |
-| `nhan_dien_phu_kien.py` | Script nhận diện và chuyển phụ kiện lên layer chuẩn trong bản vẽ đang mở. |
+
+Script nhận diện và chuyển phụ kiện lên layer chuẩn trong bản vẽ đang mở nằm ở
+`tools/kho-block-mep/nhan_dien_phu_kien.py` của repo, không đi kèm gói cài.
 
 Thư mục này không chứa dữ liệu dự án. Khối lượng của dự án thật vẫn chỉ lưu trong `Bóc-Khối-Lượng/`, thư mục đã
 bị loại khỏi repo.

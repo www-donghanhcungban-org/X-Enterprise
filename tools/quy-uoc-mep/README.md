@@ -24,8 +24,9 @@ chung/ + kho_block_mep/quy-tac.json     (trong repo, dùng cho mọi dự án)
         └── sao chép ─► <thư mục dự án>/quy-uoc-chung-<mã phiên bản>/ + du-an.json
 ```
 
-Thư mục dự án **phải nằm ngoài repo**: repo là public, còn tên dự án, cao độ tầng và khối lượng là dữ liệu thật.
-Lệnh `tao` từ chối thư mục nằm trong một kho git.
+Dữ liệu dự án **không được vào git**: repo là public, còn tên dự án, cao độ tầng và khối lượng là dữ liệu thật.
+Lệnh `tao` từ chối thư mục nằm trong một kho git. Ngoại lệ duy nhất là `x-workspaces/projects/<mã>` của clone
+([ADR-0013](../../docs/adr/0013-x-workspaces.md)), khi thư mục thật nằm ở đó và git bỏ qua mọi tệp sắp tạo.
 
 ## Tạo quy ước cho dự án mới
 
