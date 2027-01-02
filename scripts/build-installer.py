@@ -67,7 +67,14 @@ REVIT_FILES = (
 REVIT_DEPS = "XMEP/XEnterprise.Mep.Layout.deps.json"  # dotnet build sinh cạnh DLL
 # Đầu vào của bước dựng. Tệp chưa commit trong các thư mục này có thể mang token vào bản biên dịch.
 INPUTS = ("src", "desktop", "addin", "launcher", "installer", "scripts", "requirements")
-ROOT_INPUTS = ("pyproject.toml", "VERSION", "LICENSE", ":(glob)*.props", ":(glob)*.targets", ":(glob)*.config")
+ROOT_INPUTS = (
+    "pyproject.toml",
+    "VERSION",
+    "LICENSE",
+    ":(glob)*.props",
+    ":(glob)*.targets",
+    ":(glob)*.config",
+)
 SOURCE_SUFFIXES = set(".cs .resx .axaml .xaml .props .targets .csproj .config .py .pyw .ps1 .scr".split())
 GENERATED = {"bin", "obj", "__pycache__", "node_modules"}
 HUB_METADATA = {"METADATA", "RECORD", "REQUESTED", "INSTALLER", "WHEEL", "entry_points.txt", "top_level.txt"}
@@ -381,7 +388,10 @@ def write_file_list(
         "version": version,
         "revision": revision,
         "files": {
-            name: {"sha256": hashlib.sha256((stage / item["source"]).read_bytes()).hexdigest(), "when": item["when"]}
+            name: {
+                "sha256": hashlib.sha256((stage / item["source"]).read_bytes()).hexdigest(),
+                "when": item["when"],
+            }
             for name, item in sorted(plan.items())
         },
     }
@@ -475,7 +485,10 @@ def main() -> None:
     if "--revit" in sys.argv and not preview and tuple(map(int, version.split("."))) < (0, 9, 0):
         raise SystemExit("Trước 0.9.0 chỉ dựng Revit trong gói thử --preview")
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    for name, dependencies in (("runtime", project["project"]["dependencies"]), ("build", project["build-system"]["requires"])):
+    for name, dependencies in (
+        ("runtime", project["project"]["dependencies"]),
+        ("build", project["build-system"]["requires"]),
+    ):
         locked = (ROOT / "requirements" / f"{name}.txt").read_text(encoding="utf-8")
         pins = {line.split()[0].lower() for line in locked.splitlines() if line and line[0].isalnum()}
         if not {dep.lower() for dep in dependencies}.issubset(pins):
@@ -498,16 +511,42 @@ def main() -> None:
     DL.mkdir(parents=True, exist_ok=True)
 
     # 1) add-in
-    run(["dotnet", "build", str(ROOT / "addin" / "autocad"), "-c", "Release", "-p:DebugType=none", "-o", str(ADDIN_OUT)])
+    run(
+        [
+            "dotnet",
+            "build",
+            str(ROOT / "addin" / "autocad"),
+            "-c",
+            "Release",
+            "-p:DebugType=none",
+            "-o",
+            str(ADDIN_OUT),
+        ]
+    )
     bundle = STAGE / "addin" / "XmcpBridge.bundle"
     contents = bundle / "Contents" / "2026"
     contents.mkdir(parents=True)
-    for name in ("XmcpBridge.AutoCAD.dll", "XmcpBridge.AutoCAD.deps.json", "XmcpBridge.AutoCAD.runtimeconfig.json"):
+    for name in (
+        "XmcpBridge.AutoCAD.dll",
+        "XmcpBridge.AutoCAD.deps.json",
+        "XmcpBridge.AutoCAD.runtimeconfig.json",
+    ):
         shutil.copy2(ADDIN_OUT / name, contents / name)
     mep = ROOT / "addin" / "XMep"
     if with_mep:
         mep_out = ADDIN_OUT / "mep"
-        run(["dotnet", "build", str(mep / "AutoCAD"), "-c", "Release", "-p:DebugType=none", "-o", str(mep_out)])
+        run(
+            [
+                "dotnet",
+                "build",
+                str(mep / "AutoCAD"),
+                "-c",
+                "Release",
+                "-p:DebugType=none",
+                "-o",
+                str(mep_out),
+            ]
+        )
         shutil.copy2(mep_out / "XEnterprise.Mep.AutoCAD.dll", contents)
         shutil.copy2(mep / "THIRD-PARTY.txt", bundle / "X-MEP-NOTICES.txt")
     write_manifest(bundle, with_mep=with_mep)
@@ -540,8 +579,11 @@ def main() -> None:
     site.mkdir(parents=True)
     pip = [sys.executable, "-m", "pip", "install", "--no-compile", "--disable-pip-version-check"]
     locks = ROOT / "requirements"
-    run([*pip, "--force-reinstall", "--only-binary=:all:", "--require-hashes", "-r", str(locks / "build.txt")])
-    run([*pip, "--target", str(site), "--only-binary=:all:", "--require-hashes", "-r", str(locks / "runtime.txt")])
+    run(
+        [*pip, "--force-reinstall", "--only-binary=:all:", "--require-hashes", "-r", str(locks / "build.txt")]
+    )
+    runtime = ["--only-binary=:all:", "--require-hashes", "-r", str(locks / "runtime.txt")]
+    run([*pip, "--target", str(site), *runtime])
     install_hub(site, pip)
     drop_build_machine_files(site)
 
@@ -596,7 +638,9 @@ def main() -> None:
 
 def revit_families() -> dict[Path, Path]:
     resources = ROOT / "addin/XMep/Revit/resources"
-    return {Path("XMEP") / p.relative_to(resources): p for p in resources.rglob("*.rfa", case_sensitive=False)}
+    return {
+        Path("XMEP") / p.relative_to(resources): p for p in resources.rglob("*.rfa", case_sensitive=False)
+    }
 
 
 def check_revit_families(revit: Path) -> None:
@@ -624,7 +668,13 @@ def compiler_args(version: str, stage: Path, iss: Path, *, require_revit: bool =
                 raise FileNotFoundError(f"Gói Revit chưa đủ thành phần: {name}")
         check_revit_families(revit)
         options.append("/DWithRevit")
-    return [*options, f"/DAppVersion={version}", f"/DStage={stage}", f"/DSetupBase={Path(setup).stem}", str(iss)]
+    return [
+        *options,
+        f"/DAppVersion={version}",
+        f"/DStage={stage}",
+        f"/DSetupBase={Path(setup).stem}",
+        str(iss),
+    ]
 
 
 if __name__ == "__main__":
