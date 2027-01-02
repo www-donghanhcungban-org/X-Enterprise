@@ -6,6 +6,8 @@ không đổi. Chỉ đọc: không có `execute`; mọi đường ghi bị từ
 An toàn:
 - Chỉ mở file `.dxf` nằm trực tiếp trong một thư mục do người vận hành đặt bằng `XMCP_DXF_DIR`; `document_id` là tên
   file, không nhận đường dẫn (không `/`, `\\`, `..`), không đi theo symlink ra ngoài thư mục.
+- Từ chối thư mục giao với kho X-Data (kể cả khi không đọc được cấu hình kho) và tệp là liên kết hoặc hardlink,
+  vì không biết chúng có trỏ vào kho hay không.
 - Trần kích thước file; phân tích dòng-theo-dòng, không chạy gì từ nội dung file.
 - DXF nhị phân không hỗ trợ (báo rõ). DWG không hỗ trợ: xuất sang DXF từ AutoCAD trước.
 """
@@ -24,6 +26,7 @@ from typing import Any, ClassVar
 
 from .cad_bridge import BridgeError
 from .config import env
+from .xdata import overlaps, plain
 
 ENV_DXF_DIR = "XMCP_DXF_DIR"
 MAX_FILE_BYTES = 100 * 1024 * 1024
@@ -233,6 +236,8 @@ class DxfBridge:
             raise BridgeError("unreachable", "thư mục bản vẽ DXF không tồn tại") from None
         if not root.is_dir():
             raise BridgeError("unreachable", "thư mục bản vẽ DXF không phải thư mục")
+        if overlaps(root):
+            raise BridgeError("forbidden", "thư mục bản vẽ DXF giao với kho X-Data; chọn thư mục khác")
         return root
 
     def _files(self) -> list[Path]:
@@ -272,8 +277,8 @@ class DxfBridge:
             raise BridgeError("bad_request", "document_id phải là tên file .dxf, không có đường dẫn")
         for path in files:
             if path.name.lower() == document_id.lower():
-                if path.resolve().parent != self._root():
-                    raise BridgeError("forbidden", "file nằm ngoài thư mục bản vẽ")
+                if not plain(path) or path.resolve().parent != self._root():
+                    raise BridgeError("forbidden", "file là liên kết, hardlink hoặc nằm ngoài thư mục bản vẽ")
                 if path.stat().st_size > MAX_FILE_BYTES:
                     raise BridgeError("too_large", "file DXF quá lớn")
                 return path
