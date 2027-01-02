@@ -86,7 +86,6 @@ TOOLS: dict[str, dict[str, Args]] = {
         },
         "cad_preview": {"app": "autocad", "command": "purge", "config": {"a": 1}, "document_id": "d.dwg"},
         "cad_commit": {"app": "autocad", "preview_token": "0" * 32},
-        "cad_job": {"app": "autocad", "job_id": "a-1", "cancel": False},
     },
     "xe": {
         "xe_task": {
@@ -188,7 +187,6 @@ BROKEN: dict[str, list[Args]] = {
         {"document_id": " "},
     ],
     "cad_commit": [{"preview_token": "0" * 32 + "\n"}, {"preview_token": "f" * 32}],
-    "cad_job": [{"job_id": "../x"}, {"job_id": "việc"}, {"job_id": "a\n"}],
     "xe_task": [
         {"project": "../A"},
         {"version": 7},
@@ -204,7 +202,6 @@ class StubBridge:
     """Bridge giả trong bộ nhớ: đủ để lời gọi hợp lệ đi trọn đường, không mở kết nối nào."""
 
     token: str | None = "t" * 40
-    flavor = "dhcb"
 
     def __init__(self, app: str) -> None:
         self.app = app
@@ -223,12 +220,6 @@ class StubBridge:
 
     def execute(self, command: str, config: Args, **options: Any) -> Args:
         return {"success": True, "previewToken": "0" * 32, "documentId": "d.dwg", "summary": "ok"}
-
-    def progress(self, job_id: str) -> Args:
-        return {"status": "running"}
-
-    def cancel(self, job_id: str) -> Args:
-        return {"status": "running"}
 
 
 def _accepts(schema: Args, kind: str) -> bool:
@@ -271,7 +262,7 @@ class Sandbox(unittest.IsolatedAsyncioTestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
-        kept = {k: v for k, v in os.environ.items() if not k.upper().startswith(("XMCP_", "DHCB_"))}
+        kept = {k: v for k, v in os.environ.items() if not k.upper().startswith("XMCP_")}
         places = ("XMCP_HOME", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME", "HOME", "USERPROFILE")
         patched = mock.patch.dict(os.environ, kept | dict.fromkeys(places, str(self.root)), clear=True)
         patched.start()

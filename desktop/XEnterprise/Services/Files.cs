@@ -17,7 +17,13 @@ public sealed record FileItem(string Name, string Path, FileKind Kind, string Ty
 public sealed record FolderSize(int Files, int Folders, long Bytes);
 
 /// <summary>Lỗi tệp đã viết thành câu cho người dùng.</summary>
-public sealed class FileProblem(string message) : Exception(message);
+public class FileProblem(string message) : Exception(message);
+
+/// <summary>Đã tìm xong, kết quả vẫn dùng được, nhưng có thư mục con không đọc được.</summary>
+public sealed class PartlySearched(int folders) : FileProblem("Bỏ qua " + folders + " thư mục không đọc được.")
+{
+    public int Folders => folders;
+}
 
 /// <summary>Mọi thao tác chạm ổ đĩa, tách riêng để bài test thay được phần của Windows.</summary>
 public interface IFiles

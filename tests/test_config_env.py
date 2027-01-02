@@ -25,12 +25,19 @@ class EnvironmentTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             validate_environment(
                 {
-                    "XMCP_CAD_BRIDGE": " DHCB ",
+                    "XMCP_CAD_BRIDGE": " XMCP ",
                     "XMCP_ALLOW_SNAPSHOTS": "1",
                     "XMCP_HOME": str(Path(folder) / "chua-tao"),
                     "XMCP_DXF_DIR": folder,
                 }
             )
+
+    def test_removed_bridge_choice_is_rejected_by_name(self) -> None:
+        for kept in ("auto", "xmcp"):  # máy đã đặt sẵn biến vẫn khởi động được
+            validate_environment({"XMCP_CAD_BRIDGE": kept})
+        with self.assertRaises(ConfigError) as caught:
+            validate_environment({"XMCP_CAD_BRIDGE": "dhcb"})
+        self.assertIn("XMCP_CAD_BRIDGE", str(caught.exception))
 
     def test_invalid_values_name_variables_but_never_print_values(self) -> None:
         with tempfile.NamedTemporaryFile() as handle:

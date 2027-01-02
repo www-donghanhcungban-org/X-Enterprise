@@ -49,6 +49,7 @@ public sealed class App : Application
     internal MainViewModel Compose(IChatClient client, Storage storage, ISystemTyping system, IFiles files, IStudio studio,
         ProjectBook projects, ILauncher launcher, AppPage? module = null)
     {
+        VaultPick.Sweep(VaultPick.StagingOf(storage.Folder));
         var settings = storage.LoadSettings();
         var typing = new TypingService(settings, system);
         TelexInput.Service = typing;

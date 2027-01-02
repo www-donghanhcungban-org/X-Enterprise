@@ -101,7 +101,6 @@ class E2ETest(unittest.IsolatedAsyncioTestCase):
                     "cad_block_catalog",
                     "cad_catalog",
                     "cad_commit",
-                    "cad_job",
                     "cad_preview",
                     "cad_query",
                     "cad_status",

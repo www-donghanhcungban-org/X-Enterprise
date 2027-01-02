@@ -193,7 +193,26 @@ public static partial class Writes
         }
 
         var w = p.Window;
-        var digest = Pure.PlanDigest([$"plot:{path.ToUpperInvariant()}:{Num(w.MinX)},{Num(w.MinY)},{Num(w.MaxX)},{Num(w.MaxY)}:{p.Media}:{p.Style}"]);
+        Matrix3d toView;
+        string looking;
+        using (var view = doc.Editor.GetCurrentView())
+        {
+            toView = WcsToDcs(view);
+            looking = $"{Num(view.ViewDirection.X)},{Num(view.ViewDirection.Y)},{Num(view.ViewDirection.Z)}:{Num(view.ViewTwist)}";
+        }
+
+        // Cửa sổ plot tính theo toạ độ khung nhìn: khung nhìn xoay hay nhìn nghiêng thì khác toạ độ mô hình.
+        var area = Pure.PlotArea(w, (x, y) =>
+        {
+            var q = new Point3d(x, y, 0).TransformBy(toView);
+            return (q.X, q.Y);
+        });
+        if (area is not { } shown)
+        {
+            return Failure("E-PLOT-VIEW: khung nhìn hiện hành nhìn ngang mặt bằng nên vùng in không có diện tích; view_zoom để về mặt bằng rồi thử lại");
+        }
+
+        var digest = Pure.PlanDigest([$"plot:{path.ToUpperInvariant()}:{Num(w.MinX)},{Num(w.MinY)},{Num(w.MaxX)},{Num(w.MaxY)}:{p.Media}:{p.Style}:{looking}"]);
         if (Changed(digest, expected) is { } changed)
         {
             return changed;
@@ -220,7 +239,7 @@ public static partial class Writes
             validator.RefreshLists(settings);
             var size = p.Media switch { "A0" => "841.00_x_1189.00", "A1" => "594.00_x_841.00", "A2" => "420.00_x_594.00", "A3" => "297.00_x_420.00", _ => "210.00_x_297.00" };
             var turned = string.Join("_x_", size.Split("_x_").Reverse());
-            var wide = w.MaxX - w.MinX >= w.MaxY - w.MinY;
+            var wide = shown.MaxX - shown.MinX >= shown.MaxY - shown.MinY;
             var media = validator.GetCanonicalMediaNameList(settings).Cast<string>()
                 .Where(m => m.Contains(wide ? turned : size, StringComparison.Ordinal))
                 .OrderByDescending(m => m.Contains("full_bleed", StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
@@ -230,11 +249,12 @@ public static partial class Writes
             }
 
             validator.SetCanonicalMediaName(settings, media);
-            validator.SetPlotWindowArea(settings, new Extents2d(w.MinX, w.MinY, w.MaxX, w.MaxY));
+            validator.SetPlotWindowArea(settings, new Extents2d(shown.MinX, shown.MinY, shown.MaxX, shown.MaxY));
             validator.SetPlotType(settings, Autodesk.AutoCAD.DatabaseServices.PlotType.Window);
             validator.SetUseStandardScale(settings, true);
             validator.SetStdScaleType(settings, StdScaleType.ScaleToFit);
             validator.SetPlotCentered(settings, true);
+            validator.SetPlotRotation(settings, PlotRotation.Degrees000); // khổ giấy đã chọn đúng chiều; bỏ góc xoay chép từ layout
             if (p.Style is not null)
             {
                 validator.SetCurrentStyleSheet(settings, p.Style);
@@ -264,4 +284,10 @@ public static partial class Writes
             ? Done("Đã plot " + summary, 1, [], digest)
             : Failure("E-PLOT: AutoCAD không báo lỗi nhưng không có tệp PDF");
     }
+
+    /// <summary>Cùng phép đổi với <c>HomeXuat.WcsToDcs</c> của X-MEP.</summary>
+    private static Matrix3d WcsToDcs(ViewTableRecord v) =>
+        (Matrix3d.Rotation(-v.ViewTwist, v.ViewDirection, v.Target)
+            * Matrix3d.Displacement(v.Target - Point3d.Origin)
+            * Matrix3d.PlaneToWorld(v.ViewDirection)).Inverse();
 }

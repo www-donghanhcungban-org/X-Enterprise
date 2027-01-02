@@ -122,34 +122,6 @@
     "name": "cad_commit"
   },
   {
-    "description": "Tiến độ hoặc huỷ một job nền của bridge (id lấy từ kết quả 'chưa rõ'). Đối soát sổ khi job đã xong.",
-    "inputSchema": {
-      "properties": {
-        "app": {
-          "enum": [
-            "autocad",
-            "revit",
-            "dxf"
-          ],
-          "type": "string"
-        },
-        "cancel": {
-          "default": false,
-          "type": "boolean"
-        },
-        "job_id": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "app",
-        "job_id"
-      ],
-      "type": "object"
-    },
-    "name": "cad_job"
-  },
-  {
     "description": "Xem trước (dry-run) một lệnh GHI; chưa ghi gì. Trả tóm tắt, số phần tử ảnh hưởng và previewToken. Cần quyền cad_write.",
     "inputSchema": {
       "properties": {
@@ -254,7 +226,7 @@
     "name": "cad_query"
   },
   {
-    "description": "Ứng dụng CAD nào đang mở (AutoCAD/Revit), phiên bản, bridge có sẵn sàng không.",
+    "description": "AutoCAD có đang mở không, phiên bản, add-in X-MCP có sẵn sàng không; kèm thư mục DXF. Revit: dùng cad_query xmep:status.",
     "inputSchema": {
       "properties": {
         "app": {
