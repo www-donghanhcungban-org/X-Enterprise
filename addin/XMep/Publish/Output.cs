@@ -128,6 +128,7 @@ public static class Output {
      File.WriteAllText(Path.Combine(tmp,key+".ready"),"OK");
      if(i==1){
       log("R7 · Gộp nền từ DWG đầu tiên");
+      DwgPack.DaBoXuat=false;
       worker=Task.Run((Action)Merge);
      }
      if(worker.IsFaulted)worker.GetAwaiter().GetResult();
@@ -140,6 +141,7 @@ public static class Output {
   Merge();return Task.CompletedTask;
   }catch{
    if(worker!=null&&!worker.IsCompleted){
+    DwgPack.DaBoXuat=true;
     try{File.WriteAllText(Path.Combine(tmp,"Abort.txt"),"STOP");}catch(IOException){}
     try{worker.GetAwaiter().GetResult();}catch(Exception ex){log("AutoCAD · "+ex.Message);}
    }
@@ -215,6 +217,8 @@ public static class Output {
   bool written=false;
   try{
    progress.Report=log;log("X-MEP Publish · "+typeof(Output).Module.ModuleVersionId);
+   int daDon=DonQA.Chay(Distribution.Home,DateTime.Now);
+   if(daDon>0)log("CLEAN "+daDon+" thư mục QA cũ hơn "+DonQA.SoNgayGiu+" ngày");
    log(d.Title+" | "+j.Date+" | "+j.Caption+" | "+j.PdfSetup+" | "+j.DwgSetup);
    log("MODE "+(j.Update?"WRITE_AND_VERIFY":"KEEP_EXISTING")+" count="+j.Items.Count+" PDF="+j.PDF+" DWG="+j.DWG+" prepare="+j.Prepare+" preview="+j.Preview);
    TraceFrames(j,"BEFORE",log);

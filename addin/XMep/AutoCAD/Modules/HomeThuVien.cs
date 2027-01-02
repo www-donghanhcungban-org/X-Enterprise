@@ -35,7 +35,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
         [MepMenu(Menus.CHUNG, 610, "TienIch", "Thư viện block của tôi",
             Help = "Nhập thư mục chứa các file DWG thư viện (nhớ cho lần sau, DoiThuMuc để đổi), chọn file theo số; "
                  + "ChonBlock = lấy 1 block trong file (Loc để lọc theo tên), CaFile = chèn cả file thành 1 block tên = tên file. "
-                 + "Bản vẽ đã có block cùng tên thì dùng cái có sẵn (không ghi đè); sau đó bấm điểm chèn liên tục (Enter = xong), mỗi lần hỏi tỷ lệ và góc xoay.")]
+                 + "Bản vẽ đã có block cùng tên thì dùng cái có sẵn (không ghi đè); block con trùng tên block của bản vẽ thì so nội dung: giống hệt thì nạp, khác thì dừng và nêu tên, không so hết được thì hỏi. Sau đó bấm điểm chèn liên tục (Enter = xong), mỗi lần hỏi tỷ lệ và góc xoay.")]
         public static void ThuVien() => Cad.Run("XE_THUVIEN", () =>
         {
             string dir = Settings.Get(KeyDir, "");
@@ -250,6 +250,60 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             }
         }
 
+        /// <summary>Tên mọi block mà định nghĩa <paramref name="root"/> chèn, kể cả lồng ở mọi cấp (cùng cách FlatBlocks.NestedNames của bridge).</summary>
+        static List<string> NestedNames(Database src, ObjectId root)
+        {
+            var names = new List<string>();
+            var seen = new HashSet<ObjectId> { root };
+            var defs = new Queue<ObjectId>();
+            defs.Enqueue(root);
+            using (var tr = src.TransactionManager.StartOpenCloseTransaction())
+            {
+                void Visit(ObjectId id)
+                {
+                    if (id.IsNull || !seen.Add(id)) return;
+                    names.Add(((BlockTableRecord)tr.GetObject(id, OpenMode.ForRead)).Name);
+                    defs.Enqueue(id);
+                }
+                while (defs.Count > 0)
+                    foreach (ObjectId id in (BlockTableRecord)tr.GetObject(defs.Dequeue(), OpenMode.ForRead))
+                    {
+                        var e = tr.GetObject(id, OpenMode.ForRead);
+                        if (e is BlockReference br)
+                        {
+                            Visit(br.BlockTableRecord);
+                            if (br.IsDynamicBlock) Visit(br.DynamicBlockTableRecord);
+                        }
+                        else if (e is MLeader ml && ml.ContentType == ContentType.BlockContent) Visit(ml.BlockContentId);
+                    }
+                tr.Commit();
+            }
+            return names;
+        }
+
+        /// <summary>
+        /// Block con trùng tên với bản vẽ (hoặc với chính tên sắp nạp) thì AutoCAD giữ định nghĩa của bản vẽ. Hai định nghĩa giống hệt
+        /// thì nạp tiếp, khác thì từ chối vì hình sẽ sai, không so hết được thì người dùng quyết định (mặc định Không).
+        /// </summary>
+        static void KiemTrungBlockCon(Database src, ObjectId root, Database db, string name)
+        {
+            var trung = BlockCon.TrungTen(NestedNames(src, root), n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase) || !Existing(db, n).IsNull);
+            if (trung.Count == 0) return;
+            string Ten(IEnumerable<string> ds) => string.Join(", ", ds.Select(n => "\"" + n + "\""));
+            var so = trung.ToLookup(n =>
+            {
+                var co = Existing(db, n);
+                return co.IsNull ? false : DauBlock.Giong(src, Existing(src, n), db, co);
+            });
+            if (so[false].Any())
+                throw new UserException("Không nạp block \"" + name + "\": bản vẽ đã có block con " + Ten(so[false])
+                    + " khác với file thư viện, định nghĩa trong file sẽ bị bỏ qua và hình sai. Đổi tên block con ở một bên rồi chạy lại.");
+            if (so[null].Any() && !Ask.YesNo("Bản vẽ đã có block con " + Ten(so[null])
+                    + ", không so hết được với file thư viện. Nạp \"" + name + "\" và dùng định nghĩa của bản vẽ", false))
+                throw new CancelException();
+            Cad.Msg("Block con " + Ten(trung) + " dùng định nghĩa có sẵn của bản vẽ.");
+        }
+
         /// <summary>ChonBlock: liệt kê block có tên trong file, chọn 1, sao định nghĩa sang bản vẽ hiện hành.</summary>
         static ObjectId ImportOneBlock(string file, out string name)
         {
@@ -297,6 +351,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                     Cad.Msg("Bản vẽ đã có block \"" + name + "\" - dùng định nghĩa có sẵn (không ghi đè).");
                     return have;
                 }
+                KiemTrungBlockCon(src, ids[pick], db, name);
                 var col = new ObjectIdCollection(new[] { ids[pick] });
                 var map = new IdMapping();
                 try
@@ -328,6 +383,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             using (var src = OpenSide(file))
             {
                 NoteUnits(src, db);
+                KiemTrungBlockCon(src, SymbolUtilityServices.GetBlockModelSpaceId(src), db, name);
                 ObjectId id;
                 try
                 {

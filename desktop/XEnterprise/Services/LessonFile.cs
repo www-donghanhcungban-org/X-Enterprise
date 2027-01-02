@@ -64,6 +64,23 @@ public static class LessonFile
     internal static string RevisionOf(string text) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
 
+    /// <summary>Nội dung tệp bài khi ảnh đổi tên. Mọi thứ khác trong tệp giữ nguyên.</summary>
+    internal static byte[] WithPictures(string path, IReadOnlyDictionary<string, string> renamed)
+    {
+        try
+        {
+            var lesson = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            foreach (var scene in lesson["scenes"]!.AsArray())
+                foreach (string field in new[] { "image", "after" })
+                    if ((string?)scene![field] is { } file && renamed.TryGetValue(Path.GetFileName(file), out var name)) scene[field] = name;
+            return System.Text.Encoding.UTF8.GetBytes(lesson.ToJsonString(Readable));
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or NullReferenceException or ArgumentException)
+        {
+            throw new InvalidDataException("Không đọc được bài " + Path.GetFileName(path) + ".", ex);
+        }
+    }
+
     static string Words(JsonNode? node) => (string?)node ?? throw new FormatException("Thiếu chữ.");
 
     /// <summary>Ảnh đã chép vào thư mục bài, để lần lưu sau dùng lại. Tệp gốc hay cỡ khung bài đổi thì phải chép lại.</summary>

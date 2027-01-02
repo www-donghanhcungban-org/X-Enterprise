@@ -11,6 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT / ".venv" / ("Scripts" if os.name == "nt" else "bin")
 PY = BIN / ("python.exe" if os.name == "nt" else "python")
+# Same paths as lint and format_check in xt.yaml and ci.yml (tests/test_baseline.py compares them).
+LINT_PATHS = ["src", "tests", "launcher", "office", "scripts", "installer", "addin/XMep"]
 
 
 def run(*args: str | Path, env: dict[str, str] | None = None) -> None:
@@ -76,17 +78,8 @@ def main() -> None:
         framework(args.framework, args.record)
         return
     if not args.extras_only:
-        paths = [
-            "src",
-            "tests",
-            "launcher",
-            "office",
-            "scripts/check_project.py",
-            "scripts/sync_xtyping.py",
-            "scripts/test_desktop.py",
-        ]
-        run(PY, "-m", "ruff", "format", "--check", *paths)
-        run(PY, "-m", "ruff", "check", *paths)
+        run(PY, "-m", "ruff", "format", "--check", *LINT_PATHS)
+        run(PY, "-m", "ruff", "check", *LINT_PATHS)
         run(PY, "-m", "mypy")
         run(PY, "-m", "compileall", "-q", "src")
     with tempfile.TemporaryDirectory() as folder:

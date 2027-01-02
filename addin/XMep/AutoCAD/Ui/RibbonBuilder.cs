@@ -77,7 +77,7 @@ namespace XEnterprise.Mep.AutoCAD.Ui
                 Panels = new[]
                 {
                     new PanelDef { Title = "HVAC", Color = C(23, 160, 200),
-                        Commands = new[] { "XE_SHOPOG", "XE_OGCN", "XE_OGTRON", "XE_GHIOG", "XE_MIENGGIO", "XE_TKMG", "XE_ONGDONG", "XE_NUOCNGUNG", "XE_CHONOG", "XE_DTONG" } },
+                        Commands = new[] { "XE_OGCN", "XE_OGTRON", "XE_GHIOG", "XE_MIENGGIO", "XE_TKMG", "XE_ONGDONG", "XE_NUOCNGUNG", "XE_CHONOG", "XE_DTONG" } },
                     new PanelDef { Title = "CTN", Color = C(45, 120, 230),
                         Commands = new[] { "XE_ONGCTN", "XE_GHIONG", "XE_CAODO", "XE_ONGDUNG", "XE_KYHIEUCTN", "XE_CHONONG", "XE_TKONGCTN", "XE_TKTBCTN" } },
                     new PanelDef { Title = "PCCC", Color = C(224, 69, 58),
@@ -138,7 +138,6 @@ namespace XEnterprise.Mep.AutoCAD.Ui
             { "XE_NAPMENU", T("Nạp lại giao diện", 0xE72C) },
             { "XE_TAB", T("Mở tab X-MEP", 0xE80F) },
             // HVAC
-            { "XE_SHOPOG", T("Shop ống gió", 0xE8A1) },          // bản vẽ shop drawing từ Revit
             { "XE_OGCN", T("Ống gió chữ nhật", 0xE799) },
             { "XE_OGTRON", T("Ống gió tròn", 0xE81D) },
             { "XE_GHIOG", T("Ghi cỡ ống gió", 0xE8AC) },

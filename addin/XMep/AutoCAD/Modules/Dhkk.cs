@@ -188,7 +188,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                         g = new MgGroup { Code = code, Kt = kt, Ll = ll, Area = SizeArea(kt) };
                         groups[key] = g;
                     }
-                    g.Count++;
+                    g.Count += Blocks.SoLuong(br);
                 }
                 tr.Commit();
             }

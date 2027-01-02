@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Xml.Linq;
 using Autodesk.Revit.DB;
+using XMEP.Core.Luat;
 
 namespace XMEP.Revit.Lenh
 {
@@ -24,7 +25,46 @@ namespace XMEP.Revit.Lenh
                 return Bam("cloud|"+cloud.GetProjectGUID()+"|"+cloud.GetModelGUID());
             }
             if (string.IsNullOrWhiteSpace(doc.PathName)) return null;
-            return Bam("file|"+doc.PathName.Trim().ToUpperInvariant()+"|"+doc.ProjectInformation?.UniqueId);
+            string Theo(string tep) => Bam("file|"+tep.Trim().ToUpperInvariant()+"|"+doc.ProjectInformation?.UniqueId);
+            string theoLocal=Theo(doc.PathName),goc=null;
+            if(doc.IsWorkshared)
+            {
+                var mp=doc.GetWorksharingCentralModelPath();
+                if(mp!=null)goc=ModelPathUtils.ConvertModelPathToUserVisiblePath(mp);
+            }
+            if(string.IsNullOrWhiteSpace(goc))return theoLocal;
+            var khoa=Theo(goc);
+            if(khoa!=theoLocal)ChuyenKhoa(theoLocal,khoa);
+            return khoa;
+        }
+
+        // Bản trước lưu theo đường dẫn tệp local. Gộp một lần sang khóa theo central để không mất quy cách đã chốt.
+        static void ChuyenKhoa(string cu,string moi)
+        {
+            if(!File.Exists(Tep(cu)))return;
+            TrongKhoa(moi,()=>
+            {
+                if(!File.Exists(Tep(cu)))return;
+                var x=Doc(moi);
+                if(KhoXml.Gop(x.Root,Doc(cu).Root)>0)KhoXml.Luu(x,Tep(moi));
+                File.Move(Tep(cu),Tep(cu)+"."+Guid.NewGuid().ToString("N")+".dachuyen");
+            });
+        }
+
+        static void TrongKhoa(string khoa,Action viec)
+        {
+            using(var m=new Mutex(false,@"Local\XMEP_QuyCach_"+khoa))
+            {
+                bool coKhoa=false;
+                try
+                {
+                    try{coKhoa=m.WaitOne(TimeSpan.FromSeconds(5));}
+                    catch(AbandonedMutexException){coKhoa=true;}
+                    if(!coKhoa)throw new IOException("Một phiên Revit khác đang lưu quy cách. Bấm Lưu lại.");
+                    viec();
+                }
+                finally{if(coKhoa)m.ReleaseMutex();}
+            }
         }
 
         static string Bam(string text)
@@ -38,10 +78,8 @@ namespace XMEP.Revit.Lenh
 
         static XDocument Doc(string khoa)
         {
-            if (khoa==null || !File.Exists(Tep(khoa))) return new XDocument(new XElement("QuyCach",new XAttribute("version",1)));
-            XDocument x;
-            using(var stream=File.Open(Tep(khoa),FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
-                x=XDocument.Load(stream);
+            var x=khoa==null?null:KhoXml.Doc(Tep(khoa));
+            if(x==null)return new XDocument(new XElement("QuyCach",new XAttribute("version",1)));
             if(x.Root?.Name!="QuyCach" || (string)x.Root.Attribute("version")!="1")
                 throw new InvalidDataException("Tệp quy cách đã chốt không đọc được.");
             return x;
@@ -84,32 +122,16 @@ namespace XMEP.Revit.Lenh
         {
             if(khoa==null)throw new InvalidOperationException("Lưu mô hình Revit trước khi chốt quy cách.");
             if(data!=null&&!data.HopLe(r,out var loi))throw new InvalidOperationException(loi);
-            using(var m=new Mutex(false,@"Local\XMEP_QuyCach_"+khoa))
+            TrongKhoa(khoa,()=>
             {
-                bool coKhoa=false;
-                try
-                {
-                    try{coKhoa=m.WaitOne(TimeSpan.FromSeconds(5));}
-                    catch(AbandonedMutexException){coKhoa=true;}
-                    if(!coKhoa)throw new IOException("Một phiên Revit khác đang lưu quy cách. Bấm Lưu lại.");
-                    var x=Doc(khoa);
-                    x.Root.Elements("PhuKien").Where(e=>(string)e.Attribute("uid")==r.UidRevit).Remove();
-                    if(data!=null)x.Root.Add(new XElement("PhuKien",new XAttribute("uid",r.UidRevit),new XAttribute("id",r.Id),
-                        new XElement("DauVet",r.DauVet),new XElement("DienGiai",data.DienGiai.Trim()),
-                        new XElement("VatLieu",data.VatLieu?.Trim()),new XElement("HoanThien",data.HoanThien?.Trim()),
-                        data.ChieuDay.HasValue?new XElement("ChieuDay",data.ChieuDay.Value):null));
-                    Directory.CreateDirectory(ThuMuc);
-                    string tep=Tep(khoa),tam=tep+"."+Guid.NewGuid().ToString("N")+".tmp";
-                    try
-                    {
-                        x.Save(tam);
-                        if(File.Exists(tep))File.Replace(tam,tep,null);
-                        else File.Move(tam,tep);
-                    }
-                    finally{if(File.Exists(tam))File.Delete(tam);}
-                }
-                finally{if(coKhoa)m.ReleaseMutex();}
-            }
+                var x=Doc(khoa);
+                x.Root.Elements("PhuKien").Where(e=>(string)e.Attribute("uid")==r.UidRevit).Remove();
+                if(data!=null)x.Root.Add(new XElement("PhuKien",new XAttribute("uid",r.UidRevit),new XAttribute("id",r.Id),
+                    new XElement("DauVet",r.DauVet),new XElement("DienGiai",data.DienGiai.Trim()),
+                    new XElement("VatLieu",data.VatLieu?.Trim()),new XElement("HoanThien",data.HoanThien?.Trim()),
+                    data.ChieuDay.HasValue?new XElement("ChieuDay",data.ChieuDay.Value):null));
+                KhoXml.Luu(x,Tep(khoa));
+            });
         }
 
         public void ApDung(DongOngMang r)

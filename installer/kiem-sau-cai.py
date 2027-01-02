@@ -35,6 +35,7 @@ OWNED = (
 
 def walk(name: str, folder: Path) -> list[str]:
     found = []
+
     def fail(error: OSError) -> None:
         if not isinstance(error, FileNotFoundError):
             raise error
@@ -85,10 +86,14 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("danh_sach", type=Path)
     parser.add_argument("--app", type=Path)
-    parser.add_argument("--appdata", type=Path, help="Thư mục Roaming của tài khoản thử, mặc định lấy từ APPDATA")
+    parser.add_argument(
+        "--appdata", type=Path, help="Thư mục Roaming của tài khoản thử, mặc định lấy từ APPDATA"
+    )
     parser.add_argument("--che-do", choices=("sach", "day-du", "da-go"), required=True)
     parser.add_argument("--ghi-bien-ban", type=Path, help="Ghi đường dẫn đã kiểm đạt, dùng cho lượt da-go")
-    parser.add_argument("--bien-ban", type=Path, help="Biên bản của lượt đạt trước khi gỡ, bắt buộc với da-go")
+    parser.add_argument(
+        "--bien-ban", type=Path, help="Biên bản của lượt đạt trước khi gỡ, bắt buộc với da-go"
+    )
     args = parser.parse_args()
     removed = args.che_do == "da-go"
     if removed and (args.bien_ban is None or args.app or args.appdata or args.ghi_bien_ban):
@@ -125,7 +130,9 @@ def main() -> int:
         return 2
     print(*problems, sep="\n", end="\n" if problems else "")
     total = len(record["files"])
-    print(f"{release['version']} {release['revision']}: {total} tệp trong danh sách, {len(problems)} điểm lệch")
+    print(
+        f"{release['version']} {release['revision']}: {total} tệp trong danh sách, {len(problems)} điểm lệch"
+    )
     return 1 if problems else 0
 
 

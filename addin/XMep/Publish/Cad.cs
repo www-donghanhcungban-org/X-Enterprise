@@ -60,9 +60,10 @@ public class LayoutBatch {
   if(!File.Exists(Path.Combine(dir,"Streaming.txt")))return;
   string ready=Path.Combine(dir,n.ToString("D3")+".ready");
   var time=System.Diagnostics.Stopwatch.StartNew();
+  using var revit=new XMEP.Issue.ChoRevit(Environment.GetEnvironmentVariable(XMEP.Issue.ChoRevit.Bien));
   while(!File.Exists(ready)){
    if(File.Exists(Path.Combine(dir,"Abort.txt")))throw new Ex("Revit dừng xuất trước Sheet "+n);
-   if(time.Elapsed.TotalMinutes>7)throw new Ex("Quá thời gian chờ Sheet "+n);
+   if(revit.Thoi(time.Elapsed))throw new Ex("Revit đã dừng trước Sheet "+n);
    System.Threading.Thread.Sleep(140);
   }
  }

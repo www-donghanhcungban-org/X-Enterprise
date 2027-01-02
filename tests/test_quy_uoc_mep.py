@@ -6,10 +6,12 @@ import importlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from typing import Any
+from unittest import mock
 
 GOC = os.path.join(os.path.dirname(__file__), "..", "tools", "quy-uoc-mep")
 sys.path.insert(0, os.path.abspath(GOC))
@@ -167,6 +169,88 @@ class TaoDuAnTests(unittest.TestCase):
             self.assertFalse(q.trong_repo(t))
 
 
+class TaoTrongKhoTests(unittest.TestCase):
+    """ADR-0013: kho x-workspaces được nằm trong clone khi git bỏ qua nó."""
+
+    def setUp(self) -> None:
+        tam = tempfile.TemporaryDirectory()
+        self.addCleanup(tam.cleanup)
+        self.goc = os.path.join(os.path.realpath(tam.name), "clone")
+        self.du_an = os.path.join(self.goc, "x-workspaces", "projects", "DA01")
+        os.makedirs(os.path.dirname(self.du_an))
+        self.git("init", "-q")
+        self.che("/x-workspaces/*\n")
+
+    def git(self, *lenh: str) -> None:
+        moi_truong = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "-C", self.goc, *lenh], check=True, capture_output=True, env=moi_truong)
+
+    def che(self, noi_dung: str) -> None:
+        with open(os.path.join(self.goc, ".gitignore"), "w", encoding="utf-8") as f:
+            f.write(noi_dung)
+
+    def tu_choi(self, dich: str) -> None:
+        with self.assertRaisesRegex(ValueError, "kho git"):
+            q.tao_du_an("DA01", dich, "sao-chep")
+        self.assertFalse(os.path.exists(os.path.join(dich, "du-an.json")))
+
+    def test_cho_tao_khi_git_bo_qua(self) -> None:
+        q.tao_du_an("DA01", self.du_an, "sao-chep")
+        self.assertTrue(os.path.isfile(os.path.join(self.du_an, "DA01.md")))
+        self.assertEqual(q.kiem(os.path.join(self.du_an, "du-an.json")), [])
+
+    def test_tu_choi_khi_git_khong_bo_qua(self) -> None:
+        for noi_dung in ("", "du-an.json\n", "/x-workspaces/projects/DA01/*\n!DA01.md\n"):
+            with self.subTest(noi_dung):
+                self.che(noi_dung)
+                self.tu_choi(self.du_an)
+
+    def test_tu_choi_khi_tep_da_duoc_theo_doi(self) -> None:
+        """Git vẫn ghi nhận thay đổi của tệp đã theo dõi dù `.gitignore` có che."""
+        os.mkdir(self.du_an)
+        ho_so = os.path.join(self.du_an, "DA01.md")
+        with open(ho_so, "w", encoding="utf-8"):
+            pass
+        self.git("add", "-f", ho_so)
+        self.tu_choi(self.du_an)
+
+    def test_tu_choi_cho_khac_du_git_bo_qua(self) -> None:
+        self.che("*\n")
+        for phan in (
+            ("x-workspaces",),
+            ("x-workspaces", "projects"),
+            ("x-workspaces", "temp", "A"),
+            ("nhap", "A"),
+        ):
+            with self.subTest(phan):
+                self.tu_choi(os.path.join(self.goc, *phan))
+        self.tu_choi(os.path.join(self.du_an, "..", "..", "..", "src"))
+
+    def test_tu_choi_khi_khong_hoi_duoc_git(self) -> None:
+        with mock.patch.object(q.subprocess, "run", side_effect=FileNotFoundError):
+            self.tu_choi(self.du_an)
+
+    def test_tu_choi_kho_git_rieng_trong_du_an(self) -> None:
+        os.makedirs(os.path.join(self.du_an, ".git"))
+        self.tu_choi(self.du_an)
+
+    def test_tu_choi_lien_ket(self) -> None:
+        """Xét nơi tệp thật sự nằm: liên kết vào clone và liên kết từ kho ra chỗ khác đều bị từ chối."""
+        ngoai = os.path.join(os.path.dirname(self.goc), "ngoai")
+        os.mkdir(ngoai)
+        vao, ra = os.path.join(ngoai, "vao"), self.du_an
+        os.mkdir(os.path.join(self.goc, "src"))
+        for dich, lien_ket in ((os.path.join(self.goc, "src"), vao), (ngoai, ra)):
+            if sys.platform == "win32":  # mypy trên Linux bỏ qua nhánh này
+                import _winapi
+
+                _winapi.CreateJunction(dich, lien_ket)
+                self.addCleanup(os.rmdir, lien_ket)
+            else:
+                os.symlink(dich, lien_ket, target_is_directory=True)
+            self.tu_choi(lien_ket)
+
+
 class GoiYTenTests(unittest.TestCase):
     def test_goi_y_theo_ten(self) -> None:
         mong_doi = {
@@ -320,6 +404,33 @@ class CongKiemTests(unittest.TestCase):
         sl["n_sao"] = 152
         loi = "\n".join(q.ghi_buoc(self.f, "OG", "B2", sl, self.anhs(3)))
         self.assertIn("cần ít nhất 4 ảnh", loi)
+
+    def test_so_o_luoi_khong_phai_so_thi_khong_cho_qua(self) -> None:
+        self.b0()
+        b1 = {"chua_phan_loai": 0, "da_doi_layer": 1, "du_kien_doi_layer": 1}
+        self.assertEqual(q.ghi_buoc(self.f, "OG", "B1", b1, self.anhs(1)), [])
+        for sai in ("3x3", 0, -2, True, 0.4, 2.5, "0,4"):
+            sl = {"do_doi_x": 1, "so_o_luoi": sai, "n_goc": 9, "n_sao": 9}
+            self.assertIn(
+                "'so_o_luoi' phải là số nguyên từ 1 trở lên",
+                "\n".join(q.ghi_buoc(self.f, "OG", "B2", sl, [])),
+            )
+
+    def test_so_lieu_vo_han_bao_loi_gon(self) -> None:
+        self.b0()
+        b1 = {"chua_phan_loai": 0, "da_doi_layer": 1, "du_kien_doi_layer": 1}
+        self.assertEqual(q.ghi_buoc(self.f, "OG", "B1", b1, self.anhs(1)), [])
+        for sai in ("nan", "inf", "-inf", "1e999", float("nan"), float("inf")):
+            sl = {"do_doi_x": 1, "so_o_luoi": 1, "n_goc": sai, "n_sao": sai}
+            loi = "\n".join(q.ghi_buoc(self.f, "OG", "B2", sl, self.anhs(2)))
+            self.assertIn("'n_goc' phải là số hữu hạn", loi)
+            loi = "\n".join(q.ghi_buoc(self.f, "OG", "B2", dict(sl, so_o_luoi=sai), []))
+            self.assertIn("'so_o_luoi' phải là số hữu hạn", loi)
+        err = io.StringIO()
+        with contextlib.redirect_stdout(err), contextlib.redirect_stderr(err):
+            lenh = ["xong", "--du-an", self.f, "--he", "OG", "--buoc", "B2", "--so-lieu"]
+            self.assertEqual(q.main([*lenh, "do_doi_x=1", "so_o_luoi=inf", "n_goc=nan", "n_sao=nan"]), 1)
+        self.assertIn("'so_o_luoi' phải là số hữu hạn", err.getvalue())
 
     def test_nhom_theo_thu_tu_va_dau_ban_ve(self) -> None:
         self.assertTrue(

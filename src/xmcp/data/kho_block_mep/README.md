@@ -5,10 +5,12 @@ xuất từ Revit.
 
 | File | Nội dung |
 |---|---|
-| `KHO-BLOCK-MEP.dwg` | 41 block phụ kiện và 12 block ống. Có bảng phân loại kèm hình ký hiệu (layer `KHO-BANG`). |
+| `KHO-BLOCK-MEP.dwg` | 52 block phụ kiện và 13 block ống, khớp `danh-muc.json`. Có bảng phân loại kèm hình ký hiệu (layer `KHO-BANG`). |
 | `danh-muc.json` | Danh mục cho từng block: mã, hệ, nhóm, tên, cỡ, đơn vị tính, quy tắc nhận diện, block gốc. |
 | `quy-tac.json` | Quy tắc mà script dùng để nhận diện. |
-| `nhan_dien_phu_kien.py` | Script nhận diện và chuyển phụ kiện lên layer chuẩn trong bản vẽ đang mở. |
+
+Script nhận diện và chuyển phụ kiện lên layer chuẩn trong bản vẽ đang mở nằm ở
+`tools/kho-block-mep/nhan_dien_phu_kien.py` của repo, không đi kèm gói cài.
 
 Thư mục này không chứa dữ liệu dự án. Khối lượng của dự án thật vẫn chỉ lưu trong `Bóc-Khối-Lượng/`, thư mục đã
 bị loại khỏi repo.
@@ -77,8 +79,7 @@ hoặc bảng Properties).
 - **Đồng tâm:** tim hai đầu trùng nhau, không có `E`. **Đều:** các bên thu vào hoặc bố trí bằng nhau.
 - `E` là khoảng cách trên mặt bằng từ tâm cổ hoặc tim đầu nhỏ tới tim ống.
 
-Một số mục có trong danh mục nhưng kho DWG chưa có hình (trong đó có `OG-PK-GIAM` và `OG-PK-VUONGTRON`), nên chưa
-chèn được và chưa có thuộc tính.
+Mọi mục trong danh mục đều có hình trong kho DWG. Riêng `OG-PK-GIAM` và `OG-PK-VUONGTRON` chưa có thuộc tính `VITRI`, `E`.
 
 Script nhận diện chưa tự tính `R`, `E`, `L`, `VITRI`.
 

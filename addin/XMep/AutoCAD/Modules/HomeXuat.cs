@@ -128,7 +128,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
         [CommandMethod("XE_XUATKL", CommandFlags.Modal)]
         [MepMenu(Menus.CHUNG, 810, "Xuat", "Xuất khối lượng sang Excel",
             Help = "Chọn vùng (Enter = cả bản vẽ) → 1 file Excel 5 sheet: Block (tên gốc block động, layer, số lượng), ChieuDai (Line/Polyline/Arc/Spline/MLine theo layer, m), "
-                 + "DienTich (polyline kín/hatch theo layer, m²), Dim (layer, loại, nội dung, số lượng, tổng), Chu (nội dung, layer, X, Y). "
+                 + "DienTich (polyline kín/hatch theo layer, m²; đường bao của hatch liên kết không cộng riêng), Dim (layer, loại, nội dung, số lượng, tổng), Chu (nội dung, layer, X, Y). "
                  + "File lưu cạnh bản vẽ (chưa lưu thì Documents\\X-MEP); đơn vị theo XE_CAIDAT.")]
         public static void XuatKhoiLuong() => Cad.Run("XE_XUATKL", () =>
         {
@@ -139,6 +139,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             var blocks = new Dictionary<string, Acc>(StringComparer.OrdinalIgnoreCase);
             var lens = new Dictionary<string, Acc>(StringComparer.OrdinalIgnoreCase);
             var areas = new Dictionary<string, Acc>(StringComparer.OrdinalIgnoreCase);
+            var vung = new List<VungKin<ObjectId>>();
             var texts = new List<TextItem>();
             var dimIds = new List<ObjectId>();
             int xref = 0;
@@ -160,18 +161,22 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                     if (e is DBText t) { AddText(texts, CleanDbText(t.TextString), t.Layer, TextPoint(t)); continue; }
                     if (e is Hatch h)
                     {
-                        double a;
-                        try { a = h.Area; } catch { continue; }
-                        if (IsNum(a)) AddAcc(areas, h.Layer, "Hatch", 1, a);
+                        double? a = null;
+                        try { if (IsNum(h.Area)) a = h.Area; } catch { }
+                        vung.Add(new VungKin<ObjectId> { Ma = id, Layer = h.Layer, Loai = "Hatch", DienTich = a, DuongBao = Chung.DuongBaoHatch(h) });
                         continue;
                     }
                     double len;
                     if (TryLength(e, out len)) AddAcc(lens, e.Layer, null, 1, len);
                     double ar;
-                    if (TryClosedArea(e, out ar) == 0) AddAcc(areas, e.Layer, "Polyline kín", 1, ar);
+                    if (TryClosedArea(e, out ar) == 0) vung.Add(new VungKin<ObjectId> { Ma = id, Layer = e.Layer, Loai = "Polyline kín", DienTich = ar });
                 }
                 tr.Commit();
             }
+            var tinh = CongVung.Loc(vung, out int soDuongBao, out int soHong);
+            foreach (var v in tinh) AddAcc(areas, v.Layer, v.Loai, 1, v.DienTich.Value);
+            if (soDuongBao > 0) Cad.Msg("Không cộng diện tích " + soDuongBao + " đường bao của hatch liên kết (đã tính qua hatch, có trừ lỗ); chiều dài vẫn tính.");
+            if (soHong > 0) Cad.Msg("Bỏ qua " + soHong + " hatch không tính được diện tích.");
             var dims = ReadDims(dimIds.ToArray());
             if (blocks.Count == 0 && lens.Count == 0 && areas.Count == 0 && dims.Count == 0 && texts.Count == 0)
             {
@@ -493,12 +498,6 @@ namespace XEnterprise.Mep.AutoCAD.Modules
 
         // ------------------------------------------------------------------ đếm block
 
-        static int InsertFactor(BlockReference br)
-        {
-            var mi = br as MInsertBlock;
-            return mi == null ? 1 : Math.Max(1, (int)mi.Rows) * Math.Max(1, (int)mi.Columns);
-        }
-
         /// <summary>
         /// Đếm 1 block (MINSERT = hàng × cột). Block vô danh không phải block động (mảng ARRAY liên kết...) được tách đếm
         /// các block bên trong (đệ quy tối đa 16 cấp); block con nằm layer 0 thì ăn theo layer của block cha.
@@ -507,7 +506,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
         {
             var btr = (BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead);
             if (btr.IsFromExternalReference || btr.IsFromOverlayReference) { if (depth == 0) xref++; return; }
-            int n = mult * InsertFactor(br);
+            int n = mult * Blocks.SoLuong(br);
             string layer = parentLayer != null && string.Equals(br.Layer, "0", StringComparison.OrdinalIgnoreCase) ? parentLayer : br.Layer;
             if (btr.IsAnonymous && !br.IsDynamicBlock && !btr.IsLayout && depth < 16)
             {

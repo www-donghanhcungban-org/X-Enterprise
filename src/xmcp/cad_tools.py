@@ -87,13 +87,24 @@ def catalog(
         )
         if not needle or needle in haystack.lower():
             matched.append(tool)
+    shown = matched[:limit]
     rows = [
-        f"- {t.get('name')}{' [GHI]' if t.get('writesModel') else ''}: {str(t.get('description', ''))[:160]}"
-        f" ({_params_summary(t.get('inputSchema'))})"
-        for t in matched[:limit]
+        f"- {t.get('name')}{' [GHI]' if t.get('writesModel') else ''}: "
+        f"{' '.join(str(t.get('description', '')).split())} ({_params_summary(t.get('inputSchema'))})"
+        for t in shown
     ]
     head = f"{client.app}: {len(matched)}/{len(tools)} mục khớp" + (f" «{search}»" if needle else "")
-    return fit("\n".join([head, *rows]), cap(max_chars))
+    budget = cap(max_chars)
+    # Cảnh báo thường nằm cuối mô tả, nên mục nào không vừa thì bỏ cả dòng và nêu tên, không cắt giữa chừng.
+    for named in (True, False):  # trần quá chật cho cả danh sách tên thì chỉ báo số mục
+        for count in range(len(rows), 0, -1):
+            text = "\n".join([head, *rows[:count]])
+            if count < len(rows):
+                text += f"\n… còn {len(rows) - count} mục chưa hiện, tìm theo tên để đọc đủ"
+                text += ": " + ", ".join(str(t.get("name")) for t in shown[count:]) if named else ""
+            if len(text) <= budget:
+                return text
+    return fit("\n".join([head, *rows]), budget)
 
 
 MAX_CLIP_DEPTH = 20  # sâu hơn nữa thì để trần ký tự chặn

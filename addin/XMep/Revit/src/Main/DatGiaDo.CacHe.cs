@@ -735,7 +735,7 @@ namespace XMEP.Revit.Lenh
         /// giá ghi XMEP_Ong trỏ một đoạn của tuyến, cách trạm &lt; nửa khoảng dọc trục, nằm đúng chỗ — trong hành lang tâm thanh (giá chung cũ, gốc
         /// <paramref name="goc"/>: ±100 ngang, ±60 cao) hoặc quanh chính ống (quang treo / giá V đơn cũ: lệch ngang theo trục ống ≤ hành lang hẹp,
         /// cao độ từ đáy − 60 tới trục + 60). Giá đúng hành lang ngang mà lệch cao độ (ống đổi cỡ / dời cao độ) → LechCao: không đặt chồng, báo Cần
-        /// kiểm. Ống đã dời NGANG xa giá cũ thì giá đó không tính.
+        /// kiểm. Ống đã dời NGANG xa giá cũ, hoặc giá lệch cao quá <see cref="KhopGiaCu.TranLechCaoMm"/> (chép sang tầng khác) thì giá đó không tính.
         /// </summary>
         static KetQuaKhopGia OngCoGia(List<GiaCo> daCo, KhungHe k, DoanHe dk, XYZ pTruc, XYZ goc, XYZ X, XYZ N, double nuaKhoang)
         {

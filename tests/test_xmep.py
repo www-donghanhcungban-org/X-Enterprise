@@ -100,7 +100,6 @@ class Package(unittest.TestCase):
             for file in (
                 "XEnterprise.Mep.Layout.dll",
                 "XMEP.Issue.R79.2024.dll",
-                "XMEP_DocCad.scr",
                 "THIRD-PARTY.txt",
             ):
                 (payload / file).write_bytes(b"payload")
@@ -203,7 +202,6 @@ class Revit(unittest.TestCase):
             ids.add(root.findtext("AddIn/AddInId"))
         self.assertEqual(len(ids), 2)
         self.assertNotIn(None, ids)
-        self.assertIn("XMEPCAD:", (folder / "resources/XMEP_DocCad.scr").read_text("utf8"))
 
     def test_missing_api_has_no_side_effects(self) -> None:
         with TemporaryDirectory() as tmp:

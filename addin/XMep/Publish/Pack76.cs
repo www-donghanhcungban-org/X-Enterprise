@@ -32,6 +32,7 @@ namespace XMEP.Issue {
    File.WriteAllText(At("Frame.scr"),"_.NETLOAD\n\""+DwgPack.Plugin.Replace('\\','/')+"\"\nXMEPPACK76\n_.QUIT\n_Yes\n",Encoding.ASCII);
    var si=new ProcessStartInfo(DwgPack.Cad,"/i \""+At("Start.dwg")+"\" /s \""+At("Frame.scr")+"\" /isolate XMEP_"+id+" \""+profile+"\""){
     RedirectStandardOutput=true,RedirectStandardError=true,RedirectStandardInput=true,WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden};
+   si.EnvironmentVariables[ChoRevit.Bien]=DwgPack.RevitPid;
    si.EnvironmentVariables["TEMP"]=si.EnvironmentVariables["TMP"]=root;
    cad=Process.Start(si);
    try{cad.PriorityClass=ProcessPriorityClass.Idle;}catch(InvalidOperationException){}
@@ -61,8 +62,14 @@ namespace XMEP.Issue {
    if(cad==null)return;
    progress.Stage("Kiểm tra logo trong DWG",count+" tệp");
    File.WriteAllText(At("End76.txt"),count.ToString());
-   if(!process.Wait(TimeSpan.FromMinutes(8)))throw new TimeoutException("Quá thời gian kiểm tra DWG.");
    var trace=At("Pack76.log");
+   // Nhật ký dài thêm ở mỗi bước của từng DWG. Hàng đợi dài vẫn được chờ, chỉ dừng khi một bước đứng yên.
+   var han=new HanTienDo(TimeSpan.FromMinutes(8));var luc=Stopwatch.StartNew();
+   while(!process.Wait(750)){
+    long moc=-1;
+    try{using(var f=new FileStream(trace,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))moc=f.Length;}catch(IOException){}
+    if(han.QuaHan(moc,luc.Elapsed))throw new TimeoutException("AutoCAD không phản hồi khi kiểm tra DWG.");
+   }
    if(process.Result!=0||!File.Exists(trace)||File.ReadLines(trace).LastOrDefault()!="SUCCESS "+count)
      throw new InvalidOperationException(Failure());
    final=true;

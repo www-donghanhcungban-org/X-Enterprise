@@ -25,6 +25,33 @@ def write_shims(folder: Path) -> None:
         shim.chmod(0o755)
 
 
+def git_common_dir(root: Path) -> Path | None:
+    """Thư mục git chung của clone, kể cả khi root là worktree. None khi root không nằm trong git."""
+    found = subprocess.run(  # noqa: S603 - đối số cố định
+        ["git", "rev-parse", "--git-common-dir"],  # noqa: S607 - git lấy theo PATH của máy dựng
+        cwd=root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",  # git in đường dẫn bằng UTF-8, mã mặc định của Windows đọc sai tên có dấu
+        check=False,
+    )
+    return (root / found.stdout.strip()).resolve() if found.returncode == 0 else None
+
+
+def keep_vault_out_of_git(git_dir: Path) -> None:
+    """`.gitignore` đổi theo commit đang checkout, `info/exclude` thì không. Commit cũ không còn che kho thì
+    `git add -A` đưa hồ sơ vào repo công khai và `git clean -fd` xoá mất. Tệp đã theo dõi không bị ảnh hưởng."""
+    if not (git_dir / "HEAD").is_file():
+        raise SystemExit(f"Không thấy thư mục git ở {git_dir}, chưa che được kho hồ sơ khỏi git.")
+    exclude = git_dir / "info" / "exclude"
+    old = exclude.read_text("utf-8") if exclude.is_file() else ""
+    if "/x-workspaces/" in old.splitlines():
+        return
+    exclude.parent.mkdir(exist_ok=True)
+    gap = "" if old == "" or old.endswith("\n") else "\n"
+    exclude.write_text(f"{old}{gap}/x-workspaces/\n", encoding="utf-8", newline="\n")
+
+
 def main() -> None:
     if sys.platform != "win32":
         raise SystemExit("Chỉ dành cho Windows. Nơi khác dùng khóa setup trong xt.yaml.")
@@ -41,6 +68,8 @@ def main() -> None:
     ):
         subprocess.run(command, cwd=ROOT, check=True)  # noqa: S603 - Python của venv, đối số cố định
     write_shims(folder)
+    if git_dir := git_common_dir(ROOT):
+        keep_vault_out_of_git(git_dir)
     print("Đã dựng", folder)
 
 

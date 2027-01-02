@@ -2,42 +2,49 @@
 
 ## [Unreleased]
 
-- Ảnh chụp bàn giao từ chối liên kết hoặc hard link vào kho, kể cả qua đường cũ của tệp đã đổi tên; `project_search` bỏ qua mục đang bận và báo còn thiếu; log che giá trị bí mật chặt hơn.
-
-- Bộ cài chỉ đóng gói tệp có trong danh mục, dừng khi nguồn dựng khác HEAD, bỏ `site-packages/bin` và kèm `X-Enterprise-Files-<phiên bản>.json` để đối chiếu bản cài (T-148).
-
-### Changed
-
-- Kho X-Data đổi tên thành `x-workspaces` và nhận được thư mục `x-workspaces` đang có `projects` hoặc `office`. Kho tên cũ, ghim và tab đã lưu vẫn dùng được. Thư mục `workspaces/` của repo đổi thành `x-workspaces/`. Xem [ADR-0013](docs/adr/0013-x-workspaces.md).
-- Trang Tệp không còn giới hạn 50 tab. Ghim và tab trong kho vẫn hiện khi ổ chưa cắm.
+## [0.7.0] - 2027-01-02
 
 ### Added
 
 - Tab mở từ một thư mục trong kho lấy thư mục đó làm gốc. Ctrl+D ghim thư mục, Ctrl+bấm ở thanh bên mở thêm tab.
 - Bộ quy ước MEP `tools/quy-uoc-mep`, nhận tên ống kéo giãn `OG-ONG-TDC-KEO`.
-
-### Removed
-
-- **Không tương thích ngược.** Bỏ bridge Dhcb-Tools (cổng 8765 và 8766, `DHCB_BRIDGE_TOKEN`) và tool `cad_job`. AutoCAD chỉ dùng add-in X-MCP, Revit chỉ dùng X-MEP. `XMCP_CAD_BRIDGE=dhcb` bị từ chối lúc khởi động. Xem [ADR-0012](docs/adr/0012-bo-dhcb-tools.md).
-
-## [0.7.0] - 2026-12-29
-
-### Ghi chú lịch sử từ PROGRESS
-
-- Lần chạy desktop đầu của T-106 phát hiện lỗi đổi tên thư mục khi đang tìm sâu. Trên `fix/files-rename-search`, bài `Late_search_results_cannot_restore_the_old_folder_name` giữ kết quả cũ đến khi tên đã đổi trên đĩa. Bài này thất bại trước sửa, đạt sau sửa. Chạy riêng `Found_files_follow_the_new_name_of_their_folder` từ 5/10 lên 10/10 lượt đạt.
-- [GO 0.6.0](docs/ops/GO-NO-GO-v0.6.0.md) đã ký cho nội dung cũ. Vòng công bố đang bị chặn ở bước tạo tag. Tạm dừng phân phối vì phát hiện mới. Giữ nguyên hồ sơ, hai gói và bản quay lui 0.5.0. Cần kiểm G7 và ký đúng nội dung nếu dựng lại.
-- D-049, D-050 · Nhánh `feat/chat-providers` thêm [chọn dịch vụ AI và lưu khóa theo tài khoản Windows](desktop/AI-PROVIDERS.md). Đạt 67 bài chat và 13 bài nhà cung cấp.
-
-### Added
-
+- 15 lệnh CAD cho bridge AutoCAD: block động, vẽ, sửa, tệp và plot (#244).
+- Thuộc tính co, lượn, giảm trong kho block MEP, block `OG-PK-LUON-W400` và quy tắc ghi phụ kiện ống gió (#252).
+- Skill `xuat-excel-pdf-anh` xuất Excel ra PDF và ảnh khổ A3, A4 (#254).
 - Hộp lưu của X-Data cho đổi tên tệp. Tệp đi kèm video đổi tên theo.
 - Studio có **Lưu vào X-Data** cho kết quả và bài hướng dẫn, chép vào thư mục con người dùng chọn trong kho, kèm các tệp đi cùng.
 - Đối chiếu mẫu FAD với đơn hàng Excel, giữ danh sách ứng viên khi mơ hồ và xuất JSON kèm nguồn từng dòng. Tính năng đang thử nghiệm trên dữ liệu giả.
 
 ### Changed
 
+- Kho X-Data đổi tên thành `x-workspaces` và nhận được thư mục `x-workspaces` đang có `projects` hoặc `office`. Kho tên cũ cùng ghim và tab trong kho vẫn dùng được. Ghim và tab trỏ ra ngoài kho của bản 0.6.0 bị bỏ, bản cũ được giữ ở `settings.truoc-x-workspaces.json`. Thư mục `workspaces/` của repo đổi thành `x-workspaces/`. Xem [ADR-0013](docs/adr/0013-x-workspaces.md).
+- Trang Tệp không còn giới hạn 50 tab. Ghim và tab trong kho vẫn hiện khi ổ chưa cắm.
+- Bộ cài chỉ đóng gói tệp có trong danh mục, dừng khi nguồn dựng khác HEAD, bỏ `site-packages/bin` và kèm `X-Enterprise-Files-<phiên bản>.json` để đối chiếu bản cài.
 - Khi duyệt bằng X-Data, mục ngoài kho không được mở, hiện trong trang Tệp hay xóa từ ứng dụng. Video Studio vẫn nằm trong thư mục Video.
 - Trình cập nhật nhận bộ cài X-Enterprise và tên XMCP tương thích, kiểm kích thước và SHA-256 trước khi lưu. Giữ bản 0.6.0 để quay lui.
+
+### Removed
+
+- **Không tương thích ngược.** Bỏ bridge Dhcb-Tools (cổng 8765 và 8766, `DHCB_BRIDGE_TOKEN`) và tool `cad_job`. AutoCAD chỉ dùng add-in X-MCP, Revit chỉ dùng X-MEP. `XMCP_CAD_BRIDGE=dhcb` bị từ chối lúc khởi động. Xem [ADR-0012](docs/adr/0012-bo-dhcb-tools.md).
+
+### Fixed
+
+- `plot_pdf` theo đúng khung nhìn và góc giấy; lệnh tệp CAD không chạm kho hồ sơ; chặn lồng và trùng tên block MEP (#248).
+- Giữ ghim và tab khi kho tạm vắng, giữ ảnh bài nháp, đọc đường dẫn dài, tìm sâu bỏ dấu (#249).
+- Ảnh chụp bàn giao từ chối liên kết hoặc hard link vào kho, kể cả qua đường cũ của tệp đã đổi tên; `project_search` bỏ qua mục đang bận và báo còn thiếu; log che giá trị bí mật chặt hơn (#250).
+- X-MEP: chặn xoá nhầm đường khác cao độ, mất cài đặt và đặt chồng giá, ống (#251). X-MEP chưa nằm trong bộ cài 0.7.0.
+- Lưu được bài Studio thứ hai vào cùng thư mục kho; lệnh sai cú pháp, `throw` hoặc `$ErrorActionPreference = 'Stop'` không còn đóng cửa sổ X-Launch; báo một lần khi giữ bản sao ghim và tab cũ.
+- 9 thuộc tính mới của block MEP được ẩn; `block_insert` trả mã đối tượng vừa tạo và nhắc khi bản vẽ còn định nghĩa block cũ.
+- Log che trọn giá trị bí mật ở nhiều cách viết hơn; `cad_catalog` không cắt mô tả lệnh; kho tạm vắng không còn bị báo là cần chuyển phạm vi.
+- Dời đường dài 0 rồi thì bản xem trước cũ hết hiệu lực. Kho block MEP không còn mang tên người dùng và đường dẫn máy.
+- Cổng bóc khối lượng không cho qua khi số ô lưới không phải số nguyên từ 1, hoặc khi số liệu là `nan`, `inf`; `setup_windows.py` che kho hồ sơ khỏi git trong clone.
+- X-MEP: sửa thêm các lỗi đếm, xuất khối lượng, nhập thư viện, dựng tuyến từ CAD, kích thước tuyến và xuất bản vẽ. `XE_THUVIEN` nạp được nhiều block dùng chung block con giống hệt; dọn hồ sơ tạm không xóa thư mục còn tệp mới sửa.
+
+### Ghi chú lịch sử từ PROGRESS
+
+- Lần chạy desktop đầu của T-106 phát hiện lỗi đổi tên thư mục khi đang tìm sâu. Trên `fix/files-rename-search`, bài `Late_search_results_cannot_restore_the_old_folder_name` giữ kết quả cũ đến khi tên đã đổi trên đĩa. Bài này thất bại trước sửa, đạt sau sửa. Chạy riêng `Found_files_follow_the_new_name_of_their_folder` từ 5/10 lên 10/10 lượt đạt.
+- [GO 0.6.0](docs/ops/GO-NO-GO-v0.6.0.md) đã ký cho nội dung cũ. Vòng công bố đang bị chặn ở bước tạo tag. Tạm dừng phân phối vì phát hiện mới. Giữ nguyên hồ sơ, hai gói và bản quay lui 0.5.0. Cần kiểm G7 và ký đúng nội dung nếu dựng lại.
+- D-049, D-050 · Nhánh `feat/chat-providers` thêm [chọn dịch vụ AI và lưu khóa theo tài khoản Windows](desktop/AI-PROVIDERS.md). Đạt 67 bài chat và 13 bài nhà cung cấp.
 
 ## [0.6.0] - 2026-12-28
 

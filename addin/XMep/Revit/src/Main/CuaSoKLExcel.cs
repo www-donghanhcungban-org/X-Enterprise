@@ -3695,6 +3695,15 @@ namespace XMEP.Revit.Lenh
         void BoTatCa()
         {
             if (_dangDoiPhamVi || _dangXuat || _bangTheoHe.Values.Any(bang => bang.DangBan)) return;
+            var hoi = new Autodesk.Revit.UI.TaskDialog("Bốc KL MEP")
+            {
+                TitleAutoPrefix = false,
+                MainInstruction = "Xóa khối lượng đã bốc của cả bảy hệ?",
+                MainContent = "Phạm vi đã quét, dòng đã loại, mã, số lượng và ghi chú nhập tay sẽ mất, không hoàn lại được. Mô hình Revit giữ nguyên.",
+                CommonButtons = Autodesk.Revit.UI.TaskDialogCommonButtons.Yes | Autodesk.Revit.UI.TaskDialogCommonButtons.No,
+                DefaultButton = Autodesk.Revit.UI.TaskDialogResult.No
+            };
+            if (hoi.Show() != Autodesk.Revit.UI.TaskDialogResult.Yes) return;
             foreach (var bang in _bangTheoHe.Values) bang.LamTrong();
             _khoaBoKL.Clear();
             _ghiChuTayKL.Clear();

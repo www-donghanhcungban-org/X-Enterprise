@@ -49,13 +49,13 @@ public static partial class Writes
         path = Path.GetFullPath(path);
         var documents = Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager;
         var opened = documents.Cast<Document>().FirstOrDefault(d => string.Equals(d.Name, path, StringComparison.OrdinalIgnoreCase));
-        var digest = Pure.PlanDigest([$"open:{path.ToUpperInvariant()}:{readOnly}:{opened is not null}"]);
+        var digest = Pure.PlanDigest([$"open:{path.ToUpperInvariant()}:{readOnly}:{opened?.IsReadOnly.ToString() ?? "new"}"]);
         if (Changed(digest, expected) is { } changed)
         {
             return changed;
         }
 
-        var what = (opened is null ? "mở " : "chuyển sang tab đang mở ") + $"\"{path}\"" + (readOnly == true ? " (chỉ đọc)" : "");
+        var what = (opened is null ? "mở " : "chuyển sang tab đang mở ") + $"\"{path}\"" + Pure.OpenNote(readOnly == true, opened?.IsReadOnly);
         if (!commit)
         {
             return Done("Sẽ " + what, 1, [], digest);

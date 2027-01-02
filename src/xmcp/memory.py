@@ -15,7 +15,7 @@ from uuid import uuid4
 
 from .inputs import check_text
 from .protection import protect
-from .xdata import binding, pin, plain
+from .xdata import binding, moved, pin, plain
 
 CATALOG = """
 CREATE TABLE IF NOT EXISTS scopes(name TEXT PRIMARY KEY COLLATE NOCASE, uid TEXT UNIQUE, folder TEXT, marker TEXT);
@@ -94,6 +94,14 @@ class Memory:
             "Phạm vi đã đăng ký từ trước khi có kho x-workspaces hoặc trước khi đổi kho nên không mở được. Cần chuyển phạm vi, xem docs/ops/RUNBOOK.md."
         )
 
+    def _away(self) -> ValueError:
+        """Kho đã gắn nhưng lúc này không mở được: bị dời, đổi tên, ngắt ổ hoặc thư mục đang bận."""
+        if self.agent is not None:
+            return self._unavailable()
+        return ValueError(
+            "Kho x-workspaces tạm thời không mở được. Dữ liệu nhớ vẫn còn. Đưa kho về đúng chỗ đã kết nối rồi thử lại."
+        )
+
     def register(self, scope: str, folder: Path | None = None) -> None:
         self.owner()
         if not _SCOPE.fullmatch(scope):
@@ -119,7 +127,8 @@ class Memory:
                     ).fetchone()
                 ):
                     raise self._unbound()
-                if location and old[0] != location:
+                # So bằng Path: trên Windows `projects\A` và `Projects\A` là một thư mục.
+                if location and (not old[0] or Path(old[0]) != Path(location)):
                     raise ValueError("Phạm vi đã gắn với nơi khác.")
                 return
             uid = uuid4().hex
@@ -169,20 +178,26 @@ class Memory:
                 if not self.restrict_xdata or (scope == "global" and not row["folder"]):
                     return
                 try:
+                    bound = db.execute(
+                        "SELECT stamp FROM xdata_bindings WHERE uid=?", (row["uid"],)
+                    ).fetchone()
+                except sqlite3.OperationalError:  # danh mục có từ trước khi có bảng này
+                    bound = None
+                if not bound:
+                    raise self._unbound()
+                try:
                     stamp = binding(scope, Path(row["folder"]) if row["folder"] else None)
-                    if not db.execute(
-                        "SELECT 1 FROM xdata_bindings WHERE uid=? AND stamp=?", (row["uid"], stamp)
-                    ).fetchone():
-                        raise self._unbound()
-                except (ValueError, sqlite3.OperationalError):
-                    raise self._unbound() from None
+                except ValueError:
+                    raise (self._unbound() if moved(bound[0]) else self._away()) from None
+                if stamp != bound[0]:
+                    raise self._unbound()
 
             verify_binding()
             if self.restrict_xdata and row["folder"]:
                 try:
                     handles.enter_context(pin(Path(row["folder"]), directory=True))
                 except ValueError:
-                    raise self._unavailable() from None
+                    raise self._away() from None
                 verify_binding()
             file = self.root / (row["uid"] + ".sqlite")
             if not file.is_file() or file.is_symlink():

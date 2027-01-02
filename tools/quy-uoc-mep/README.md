@@ -24,19 +24,20 @@ chung/ + kho_block_mep/quy-tac.json     (trong repo, dùng cho mọi dự án)
         └── sao chép ─► <thư mục dự án>/quy-uoc-chung-<mã phiên bản>/ + du-an.json
 ```
 
-Thư mục dự án **phải nằm ngoài repo**: repo là public, còn tên dự án, cao độ tầng và khối lượng là dữ liệu thật.
-Lệnh `tao` từ chối thư mục nằm trong một kho git.
+Dữ liệu dự án **không được vào git**: repo là public, còn tên dự án, cao độ tầng và khối lượng là dữ liệu thật.
+Lệnh `tao` từ chối thư mục nằm trong một kho git. Ngoại lệ duy nhất là `x-workspaces/projects/<mã>` của clone
+([ADR-0013](../../docs/adr/0013-x-workspaces.md)), khi thư mục thật nằm ở đó và git bỏ qua mọi tệp sắp tạo.
 
 ## Tạo quy ước cho dự án mới
 
 ```powershell
-python tools\quy-uoc-mep\quy_uoc_mep.py tao --ma AVIO-TB --dich D:\DuAn\AVIO-TB
+python tools\quy-uoc-mep\quy_uoc_mep.py tao --ma DA01 --dich D:\DuAn\DA01
 ```
 
 Tạo ra trong thư mục dự án:
 
 - `du-an.json`: phần máy đọc (mã hệ dùng, cao độ tầng, quy ước riêng, `ghi_de`).
-- `AVIO-TB.md`: phần người đọc, theo mẫu (cao độ tầng, thư mục, layer nguồn, quy ước bóc đã chốt).
+- `DA01.md`: phần người đọc, theo mẫu (cao độ tầng, thư mục, layer nguồn, quy ước bóc đã chốt).
 
 Hai chế độ:
 
@@ -62,8 +63,8 @@ Ví dụ hay gặp: dự án có tên layer ống đồng khác thì thêm vào 
 Xem kết quả sau khi gộp và kiểm tên:
 
 ```powershell
-python tools\quy-uoc-mep\quy_uoc_mep.py gop --du-an D:\DuAn\AVIO-TB\du-an.json
-python tools\quy-uoc-mep\quy_uoc_mep.py kiem --du-an D:\DuAn\AVIO-TB\du-an.json
+python tools\quy-uoc-mep\quy_uoc_mep.py gop --du-an D:\DuAn\DA01\du-an.json
+python tools\quy-uoc-mep\quy_uoc_mep.py kiem --du-an D:\DuAn\DA01\du-an.json
 ```
 
 `kiem` báo: khóa lạ, thiếu `ma_du_an`/`ke_thua`, hệ không có trong `he-thong.json`, tên layer sai quy ước, thư mục
@@ -72,7 +73,7 @@ chung không tồn tại. Không có `--du-an` thì kiểm chính bản chung (t
 ## Dùng khi nhận diện phụ kiện
 
 ```powershell
-python tools\kho-block-mep\nhan_dien_phu_kien.py --du-an D:\DuAn\AVIO-TB\du-an.json
+python tools\kho-block-mep\nhan_dien_phu_kien.py --du-an D:\DuAn\DA01\du-an.json
 ```
 
 Script đọc quy tắc đã gộp. Lệnh chạy thử là mặc định; thêm `--apply` mới đổi layer (xem README của kho block).
@@ -87,8 +88,8 @@ Chưa bóc khối lượng khi chưa qua đủ các bước (layer, nhân bản 
 ảnh bằng chứng:
 
 ```powershell
-python tools\quy-uoc-mep\quy_uoc_mep.py tien-do --du-an D:\DuAn\AVIO-TB\du-an.json --dwg "D:\DuAn\AVIO-TB\ban-ve.dwg"
-python tools\quy-uoc-mep\quy_uoc_mep.py cong --du-an D:\DuAn\AVIO-TB\du-an.json --he OG --buoc B4
+python tools\quy-uoc-mep\quy_uoc_mep.py tien-do --du-an D:\DuAn\DA01\du-an.json --dwg "D:\DuAn\DA01\ban-ve.dwg"
+python tools\quy-uoc-mep\quy_uoc_mep.py cong --du-an D:\DuAn\DA01\du-an.json --he OG --buoc B4
 ```
 
 Quy trình đầy đủ, các lệnh `xong`, `xong-nhom` và danh sách bẫy: `chung/QUY-TRINH-BOC-KL.md`.

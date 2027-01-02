@@ -21,7 +21,7 @@ from uuid import uuid4
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, NameObject, TextStringObject
 
-from xmcp import repo_reader, xdata
+from xmcp import memory, repo_reader, xdata
 from xmcp import snapshot as snapshots
 from xmcp.cad_bridge import BridgeError
 from xmcp.dxf_bridge import DxfBridge
@@ -890,6 +890,51 @@ class EnrolmentTest(VaultTest):
         with self.assertRaisesRegex(ValueError, "đổi kho"):
             self.owner.history("projects/A")
 
+    def test_owner_is_told_when_the_vault_is_only_away(self) -> None:
+        """Kho tạm vắng thì mở lại được khi kho về, nên không được khuyên chuyển phạm vi."""
+        away = self.root.with_name("tạm vắng")
+        agent = Memory(self.owner.root, READER, restrict_xdata=True)
+
+        def refused() -> None:
+            for scope in ("office", "projects/A"):
+                with self.assertRaisesRegex(ValueError, "tạm thời") as caught:
+                    self.owner.history(scope)
+                self.assertNotIn("chuyển phạm vi", str(caught.exception))
+                self.assertNotIn(self.base.name, str(caught.exception))
+                with self.assertRaisesRegex(ValueError, "chưa đăng ký hoặc bạn không có quyền"):
+                    agent.check_read(scope)
+
+        self.root.rename(away)
+        refused()
+        self.root.mkdir()  # thư mục khác đứng vào chỗ của kho
+        refused()
+        self.root.rmdir()
+        away.rename(self.root)
+        self.config.rename(self.config.with_suffix(".cũ"))
+        refused()
+        self.config.with_suffix(".cũ").rename(self.config)
+        self.assertEqual(self.owner.history("projects/A"), [])
+        agent.check_read("projects/A")
+
+    def test_owner_is_not_told_to_register_again_when_the_folder_is_busy(self) -> None:
+        with (
+            patch.object(memory, "pin", side_effect=ValueError("bận")),
+            self.assertRaisesRegex(ValueError, "tạm thời"),
+        ):
+            self.owner.history("projects/A")
+
+    @unittest.skipUnless(sys.platform == "win32", "chỉ Windows coi hai cách viết hoa thường là một thư mục")
+    def test_register_again_with_another_case_is_the_same_folder(self) -> None:
+        other = self.root / "projects" / "a"
+        self.owner.register("projects/A", other)
+        plain = Memory(self.base / "khác" / "memory")
+        plain.register("projects/A", self.project)
+        plain.register("projects/A", other)
+        with self.assertRaisesRegex(ValueError, "nơi khác"):
+            elsewhere = self.base / "nơi khác" / "A"
+            elsewhere.mkdir(parents=True)
+            plain.register("projects/A", elsewhere)
+
     def test_one_bad_scope_grants_nothing(self) -> None:
         self.register(True)
         with self.assertRaises(ValueError):
@@ -1065,6 +1110,26 @@ class RepositoryTest(VaultTest):
         (self.repo / "cứng.md").unlink()
         (self.repo / "thường.md").write_text("việc", encoding="utf-8")
         self.assertTrue(snapshots.create(self.repo, 1)[1])
+
+    def test_hardlink_hidden_by_an_index_flag_is_not_captured(self) -> None:
+        """`git status` thường bỏ qua tệp mang hai cờ này, nhưng `git add -A` trên chỉ mục tạm vẫn đọc nó."""
+        self.repo = self.base / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q")
+        file = self.repo / "sổ.md"
+        file.write_text("gốc", encoding="utf-8")
+        self.git("add", ".")
+        self.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "goc")
+        file.unlink()
+        file.hardlink_to(self.notes)
+        for number, flag in enumerate(("assume-unchanged", "skip-worktree"), 1):
+            with self.subTest(flag):
+                self.git("update-index", f"--{flag}", "sổ.md")
+                self.assertEqual(snapshot(self.repo).git.dirty, ())
+                with self.assertRaisesRegex(snapshots.SnapshotError, "hard link"):
+                    snapshots.create(self.repo, number)
+                self.assertFalse(snapshots.exists(self.repo, snapshots.ref_for(number)))
+                self.git("update-index", f"--no-{flag}", "sổ.md")
 
     def test_snapshot_stops_when_the_work_tree_is_unknown(self) -> None:
         self.repo = self.base / "repo"

@@ -1178,7 +1178,8 @@ namespace XMEP.Revit.Lenh
         /// <summary>
         /// Giá đã có của TUYẾN (soát 23/11 #1): giá ghi XMEP_Ong trỏ một đoạn của tuyến → hành lang ±100; giá không rõ ống (v1, XMEP_Ong trống / trỏ ống đã
         /// xoá) hoặc của ống khác → hành lang <paramref name="hepMm"/> (các hệ: hẹp, giá của ống / máng nằm cạnh không lọt; ống gió: ±100 như cũ).
-        /// Giá của chính tuyến lệch cao độ ≥ 60 mm vẫn trả vị trí với <paramref name="lechCao"/> = true để không đặt chồng. Null = không có.
+        /// Giá của chính tuyến lệch cao độ từ 60 đến <see cref="KhopGiaCu.TranLechCaoMm"/> mm vẫn trả vị trí với <paramref name="lechCao"/> = true để
+        /// không đặt chồng; lệch hơn là giá chép sang tầng khác, không tính. Null = không có.
         /// </summary>
         static XYZ DaCoGanTuyen(List<GiaCo> daCo, HashSet<string> uidTuyen, XYZ goc, XYZ dau, XYZ ngangH, XYZ n, double daiMm, double nuaKhoang, double hepMm,
             out bool lechCao)

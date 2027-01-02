@@ -71,6 +71,35 @@ class LogicTest(unittest.TestCase):
         )
         self.assertEqual(len(cad_tools.catalog(self.client, limit=1).splitlines()), 2)
 
+    def test_catalog_keeps_the_whole_description(self) -> None:
+        """Cảnh báo thường nằm cuối mô tả: cắt giữa chừng là AI gọi lệnh mà không biết."""
+        long = "Mô tả " * 50 + "\nCHÚ Ý: không hoàn tác được."
+        tools = [{"name": f"lenh_{i}", "description": long, "writesModel": True} for i in range(20)]
+        with mock.patch.object(BridgeClient, "tools", return_value={"tools": tools}):
+            one = cad_tools.catalog(self.client, search="lenh_7")
+            some = cad_tools.catalog(self.client)
+            tight = cad_tools.catalog(self.client, max_chars=500)
+            short = cad_tools.catalog(self.client, search="lenh_7", max_chars=1)
+        self.assertEqual(one.count("\n"), 1)
+        self.assertIn("CHÚ Ý: không hoàn tác được. ()", one)
+        rows = [row for row in some.splitlines() if row.startswith("- ")]
+        self.assertTrue(0 < len(rows) < 20)
+        self.assertTrue(all("không hoàn tác được" in row for row in rows))
+        self.assertIn(f"còn {20 - len(rows)} mục", some.splitlines()[-1])
+        self.assertIn("lenh_19", some.splitlines()[-1])
+        self.assertLessEqual(len(some), cad_tools.DEFAULT_MAX_CHARS)
+        self.assertLessEqual(len(tight), 500)
+        self.assertIn("CHÚ Ý: không hoàn tác được. ()", tight)
+        self.assertTrue(tight.endswith("còn 19 mục chưa hiện, tìm theo tên để đọc đủ"), tight)
+        self.assertLessEqual(len(short), 500)
+
+    def test_catalog_marks_a_description_longer_than_the_limit(self) -> None:
+        tools = [{"name": "dai", "description": "x" * 900}]
+        with mock.patch.object(BridgeClient, "tools", return_value={"tools": tools}):
+            text = cad_tools.catalog(self.client, max_chars=500)
+        self.assertIn("- dai: xxx", text)
+        self.assertIn("đã cắt theo trần ký tự", text)
+
     def test_catalog_rejects_malformed_reply(self) -> None:
         with mock.patch.object(BridgeClient, "tools", return_value={"tools": "không phải list"}):
             with self.assertRaises(CadToolError):

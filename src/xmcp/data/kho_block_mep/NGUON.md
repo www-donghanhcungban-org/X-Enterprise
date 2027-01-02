@@ -14,3 +14,5 @@ dùng.
 
 Ngày 2027-01-02 thêm thuộc tính `R` cho 4 block co ống gió, thêm block `OG-PK-LUON-W400` (`HXW`, `E`, `L`) và quy tắc
 ghi co, lượn; thêm `VITRI`, `E` cho 3 block giảm và 3 block bịt đầu cùng quy tắc trái, phải, đáy, đỉnh.
+Cùng ngày xóa tên người lưu và đường dẫn máy khỏi DWG, hình vẽ giữ nguyên. AutoCAD ghi lại hai thông tin này mỗi lần lưu,
+nên sửa kho xong phải dọn trước khi commit (`LastSavedBy` và `ACAD_LAST_SAVED_VERSION_INFO`).

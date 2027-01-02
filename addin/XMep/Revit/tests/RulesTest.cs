@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using XMEP.Core.HinhHoc;
 using XMEP.Core.KhoiLuong;
 using XMEP.Core.Luat;
 
@@ -85,6 +86,18 @@ internal static class RulesTest
         Require(sheets.Count == 2 && sheets.All(sheet => sheet[0].LaTieuDe) &&
             sheets.SelectMany(sheet => sheet).Where(r => !r.LaTieuDe).Select(r => r.Dong)
                 .SequenceEqual(section.Dong), "397 groups lost or duplicated rows");
+        var pipe = new NutKL { Id = 1, UniqueId = "a", TenHe = "SAD", Loai = LoaiNutKL.Ong, RongMm = 500, CaoMm = 300 };
+        foreach (var x in new[] { 0, 1000 })
+            pipe.Them(new CongKL { Goc = new Diem3(x, 0, 0), Huong = new Diem3(x == 0 ? -1 : 1, 0, 0), TrucRong = new Diem3(0, 1, 0), RongMm = 500, CaoMm = 300 });
+        NutKL Loose(long id, LoaiNutKL kind, bool outside = false) =>
+            new NutKL { Id = id, UniqueId = "u" + id, TenHe = "SAD", Loai = kind, Ho = "VCD", Kieu = "500x300", NgoaiPhamViVatTu = outside };
+        var loose = XepKL.Chay(new[] { pipe, Loose(2, LoaiNutKL.PhuKienOng), Loose(3, LoaiNutKL.Cut), Loose(4, LoaiNutKL.Bich),
+            Loose(5, LoaiNutKL.PhuKienOng, true), Loose(6, LoaiNutKL.ThietBi) });
+        Require(loose.Muc.Count == 2 && loose.Muc[0].Dong.Single().Ids.Single() == 1 && loose.Muc[0].Dong[0].CanKiem == null,
+            "Loose fitting changed the duct section");
+        Require(loose.Muc[1].Dong.SelectMany(d => d.Ids).SequenceEqual(new long[] { 2, 3 }) && loose.Muc[1].Dong.All(d => d.CanKiem != null && d.Ma == "?"),
+            "Accessory without connector dropped");
+        Require(XepKL.Chay(new[] { Loose(2, LoaiNutKL.PhuKienOng) }).SoCanKiem == 1, "Only a loose accessory");
         Console.WriteLine("PASS duct types, " + cases + " length cases, supports, systems and 396/397 groups");
     }
 }

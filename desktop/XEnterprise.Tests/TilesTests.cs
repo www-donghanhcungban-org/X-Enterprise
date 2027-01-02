@@ -226,7 +226,7 @@ public class TilesTests(ITestOutputHelper output)
     [Fact]
     public Task Long_names_keep_their_end_because_that_is_where_drawings_differ() => Run(async (host, root) =>
     {
-        string[] names = ["SDG.MEP.MVAC.006.R1 BVTC ĐHKK & Thông gió căn hộ Tầng 5-29 - Tháp A.dwg", "SDG.MEP.MVAC.006.R1 BVTC ĐHKK & Thông gió căn hộ Tầng 5-29 - Tháp B.dwg", "ngắn.txt"];
+        string[] names = ["DA01.MEP.MAU.001.R0 Bản vẽ mẫu để thử tên tệp dài & có dấu - Khối A.dwg", "DA01.MEP.MAU.001.R0 Bản vẽ mẫu để thử tên tệp dài & có dấu - Khối B.dwg", "ngắn.txt"];
         foreach (string name in names) File.WriteAllText(Path.Combine(root, name), "");
         await host.Model.Files.RefreshAsync();
         string[] Shown() => [.. host.Window.GetVisualDescendants().OfType<TileName>().Where(tile => tile.IsEffectivelyVisible && names.Contains(tile.Text)).Select(tile => tile.Shown).Order(StringComparer.Ordinal)];
@@ -235,8 +235,8 @@ public class TilesTests(ITestOutputHelper output)
         Assert.Contains("ngắn.txt", Shown());
         Assert.All(Shown().Where(name => name != "ngắn.txt"), name =>
         {
-            Assert.StartsWith("SDG.MEP.MVAC", name, StringComparison.Ordinal);
-            Assert.Matches("….*Tháp [AB]\\.dwg$", name);
+            Assert.StartsWith("DA01.MEP.MAU", name, StringComparison.Ordinal);
+            Assert.Matches("….*Khối [AB]\\.dwg$", name);
         });
         Assert.Equal("ngắn.txt", Avalonia.Automation.AutomationProperties.GetName(List(host).ContainerFromItem(Item(host, "ngắn.txt"))!));
         host.Shot("tep-luoi-ten-dai");

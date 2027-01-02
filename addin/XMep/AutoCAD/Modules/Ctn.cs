@@ -1613,7 +1613,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                     int thuTu, dnSx; string nhomSx;
                     string ten = TenThietBi(tr, br, name, out thuTu, out nhomSx, out dnSx);
                     int n;
-                    dem[ten] = dem.TryGetValue(ten, out n) ? n + 1 : 1;
+                    dem[ten] = (dem.TryGetValue(ten, out n) ? n : 0) + Blocks.SoLuong(br);
                     khoaSx[ten] = Tuple.Create(thuTu, nhomSx, dnSx);
                 }
                 tr.Commit();

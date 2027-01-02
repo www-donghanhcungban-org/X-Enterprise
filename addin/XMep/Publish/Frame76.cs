@@ -246,13 +246,14 @@ public class Frame76 {
   using var log=new StreamWriter(Path.Combine(root,"Pack76.log")){AutoFlush=true};
   try{
    var timer=System.Diagnostics.Stopwatch.StartNew();
+   using var revit=new XMEP.Issue.ChoRevit(Environment.GetEnvironmentVariable(XMEP.Issue.ChoRevit.Bien));
    int count=0;
    for(;;){
     string path=Path.Combine(root,(count+1)+".job");
     if(File.Exists(Path.Combine(root,"Abort76.txt")))throw new Ex("Đã dừng xuất.");
     if(!File.Exists(path)){
      if(File.Exists(Path.Combine(root,"End76.txt"))&&File.ReadAllText(Path.Combine(root,"End76.txt")).Trim()==count.ToString())break;
-     if(timer.Elapsed.TotalMinutes>8)throw new Ex("Quá thời gian chờ Sheet.");
+     if(revit.Thoi(timer.Elapsed))throw new Ex("Revit đã dừng trước khi gửi đủ Sheet.");
      System.Threading.Thread.Sleep(110);continue;
     }
     var fields=File.ReadAllLines(path);
