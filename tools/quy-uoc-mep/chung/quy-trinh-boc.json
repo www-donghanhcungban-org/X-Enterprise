@@ -1,0 +1,104 @@
+{
+  "_ghi_chu": "Quy trình bóc khối lượng MEP theo cổng kiểm. Mỗi bước phải có số liệu và bằng chứng (ảnh) được ghi bằng `quy_uoc_mep.py xong`; không có thì bước không được tính là xong và các bước sau bị chặn. Ngưỡng ghi ở đây là mặc định, dự án đổi bằng cách ghi nguong_* trong số liệu của bước. Xem QUY-TRINH-BOC-KL.md.",
+  "doi_chieu_toan_tu": ["==", "<=", ">=", "<", ">"],
+  "buoc": [
+    {
+      "id": "B0",
+      "ten": "Chốt phạm vi và nguồn số liệu",
+      "pham_vi": "chung",
+      "viec": [
+        "Xác nhận đơn vị bản vẽ là mm; ghi tên file bản vẽ.",
+        "Khoanh khung mặt bằng cần bóc; loại mặt cắt, chi tiết lắp đặt, bảng ký hiệu và xref để không cộng trùng. Chụp ảnh khung.",
+        "Chốt nguồn cao độ tầng của dự án nếu có ống đứng; không tự đọc cao độ từ mặt bằng.",
+        "Sao lưu bản vẽ trước khi sửa."
+      ],
+      "so_lieu": ["don_vi", "khung_mat_bang", "nguon_cao_do", "ban_sao_luu"],
+      "doi_chieu": [{"a": "don_vi", "op": "==", "b": "mm"}],
+      "anh": {"toi_thieu": 1}
+    },
+    {
+      "id": "B1",
+      "ten": "Phân chia và tối ưu layer",
+      "pham_vi": "he",
+      "viec": [
+        "Chạy nhận diện phụ kiện ở chế độ chạy thử, kèm --long để quét cả block lồng (nội dung trong cụm A$C… dễ bị bỏ sót).",
+        "Với mỗi tên block lạ: xem hình rồi quyết định (thêm quy tắc riêng của dự án hoặc bỏ qua kèm lý do).",
+        "Áp dụng --apply, giữ file nhật ký để hoàn tác.",
+        "Đếm theo layer trước và sau; tổng block đã đổi phải bằng tổng dự kiến.",
+        "Bật riêng từng layer chuẩn của hệ và chụp ảnh kiểm."
+      ],
+      "so_lieu": ["chua_phan_loai", "da_doi_layer", "du_kien_doi_layer"],
+      "doi_chieu": [
+        {"a": "chua_phan_loai", "op": "==", "b": 0, "hoac_ghi_chu": true},
+        {"a": "da_doi_layer", "op": "==", "b": "du_kien_doi_layer"}
+      ],
+      "anh": {"toi_thieu": 1}
+    },
+    {
+      "id": "B2",
+      "ten": "Phân chia bản vẽ: nhân bản từng hệ sang bên phải",
+      "pham_vi": "he",
+      "viec": [
+        "Nhân bản riêng từng hệ sang phải với độ dời cố định (ghi độ dời) kèm khung; bản gốc không đụng tới.",
+        "Bản nhân bản phải lấy cả đối tượng nằm trong block lồng (bản gốc giữ nguyên block).",
+        "Chia khung thành lưới ô (ví dụ 3x3 hoặc mịn hơn ở chỗ dày đặc). Mỗi ô chụp một ảnh bản gốc và một ảnh bản nhân bản cùng tỉ lệ. Ngóc ngách là từng ô lưới, ô nào chưa có ảnh là chưa kiểm.",
+        "Số đối tượng của hệ ở bản gốc (cả trong block lồng) phải bằng ở bản nhân bản; không bằng là đã sót."
+      ],
+      "so_lieu": ["do_doi_x", "so_o_luoi", "n_goc", "n_sao"],
+      "doi_chieu": [{"a": "n_goc", "op": "==", "b": "n_sao"}],
+      "anh": {"theo": "so_o_luoi", "he_so": 2}
+    },
+    {
+      "id": "B3",
+      "ten": "Vẽ lại bản nhân bản và đối chiếu với bản gốc",
+      "pham_vi": "he",
+      "viec": [
+        "Nối nét đứt, ghép cặp nét ống song song thành ống (đo theo tim), bù khe ở tường, xử lý các nét chưa ghép cặp từng cái một.",
+        "Dim bù kích thước còn thiếu trên bản nhân bản; không sửa bản gốc.",
+        "Chuẩn hoá layer theo quy ước của dự án.",
+        "Đối chiếu từng ô lưới bằng ảnh cạnh nhau hoặc chồng nhau (gốc và bản vẽ lại).",
+        "Đối chiếu bằng dữ liệu (dump hình học, không dùng chọn khung trên màn hình): mọi nét của hệ ở bản gốc có nét tương ứng ở bản vẽ lại."
+      ],
+      "so_lieu": ["khoang_ho_con_lai", "net_chua_ghep_con_lai", "o_luoi_da_doi_chieu", "so_o_luoi", "dim_bo_sung"],
+      "doi_chieu": [
+        {"a": "khoang_ho_con_lai", "op": "==", "b": 0},
+        {"a": "net_chua_ghep_con_lai", "op": "==", "b": 0, "hoac_ghi_chu": true},
+        {"a": "o_luoi_da_doi_chieu", "op": "==", "b": "so_o_luoi"}
+      ],
+      "anh": {"theo": "so_o_luoi", "he_so": 1}
+    },
+    {
+      "id": "B4",
+      "ten": "Bóc khối lượng theo từng hệ, từng nhóm",
+      "pham_vi": "he",
+      "theo_nhom": true,
+      "viec": [
+        "Thứ tự nhóm khai trong du-an.json (nhom_boc); bóc trọn một nhóm từ trái sang phải rồi mới sang nhóm sau.",
+        "Mỗi đối tượng bóc xong đổi sang layer hoặc màu 'đã bóc'; phần còn nguyên màu là còn sót.",
+        "Ghi bảng: STT, vị trí x, cỡ, chiều dài hoặc số lượng, handle nguồn.",
+        "Sau nhóm cuối: số đối tượng của hệ chưa đánh dấu phải bằng 0."
+      ],
+      "so_lieu": ["so_sot_chua_danh_dau"],
+      "doi_chieu": [{"a": "so_sot_chua_danh_dau", "op": "==", "b": 0, "hoac_ghi_chu": true}],
+      "anh": {"toi_thieu": 1}
+    },
+    {
+      "id": "B5",
+      "ten": "Đối chiếu và xác nhận khối lượng",
+      "pham_vi": "he",
+      "viec": [
+        "Hai phương pháp độc lập: A đo từ hình học, B cộng từ dim, tag hoặc bảng thiết bị. Lệch phải nằm trong ngưỡng.",
+        "Tổng theo layer phải bằng tổng trong bảng khối lượng.",
+        "Chụp từng ô lưới của bản vẽ tô màu 'đã bóc' để soi sót.",
+        "Người xác nhận ghi tên; sau đó đóng dấu bản vẽ (SHA-256) để biết bản vẽ có đổi sau khi giao."
+      ],
+      "so_lieu": ["tong_phuong_phap_a", "tong_phuong_phap_b", "lech_phan_tram", "nguong_phan_tram", "tong_theo_layer", "tong_trong_bang", "so_o_luoi"],
+      "doi_chieu": [
+        {"a": "lech_phan_tram", "op": "<=", "b": "nguong_phan_tram"},
+        {"a": "tong_theo_layer", "op": "==", "b": "tong_trong_bang"}
+      ],
+      "anh": {"theo": "so_o_luoi", "he_so": 1},
+      "chu_ky": true
+    }
+  ]
+}

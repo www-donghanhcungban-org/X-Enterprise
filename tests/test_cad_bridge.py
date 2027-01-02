@@ -1,4 +1,4 @@
-"""Kiểm bộ nối bridge Dhcb-Tools bằng bridge giả (T-030)."""
+"""Kiểm bộ nối bridge CAD bằng bridge giả (T-030)."""
 
 from __future__ import annotations
 
@@ -46,10 +46,10 @@ class TokenTest(unittest.TestCase):
 
     def test_default_token_file_location(self) -> None:
         with mock.patch.dict(os.environ, {"APPDATA": "C:/Roaming"}):
-            self.assertEqual(token_file(), Path("C:/Roaming") / "DHCB" / "bridge-token.txt")
+            self.assertEqual(token_file(), Path("C:/Roaming") / "XMCP" / "autocad-bridge-token.txt")
         clean = {k: v for k, v in os.environ.items() if k != "APPDATA"}
         with mock.patch.dict(os.environ, clean, clear=True):
-            self.assertEqual(token_file().name, "bridge-token.txt")
+            self.assertEqual(token_file().name, "autocad-bridge-token.txt")
 
 
 class ClientTest(unittest.TestCase):
@@ -60,10 +60,15 @@ class ClientTest(unittest.TestCase):
         self.client = BridgeClient("autocad", port=self.bridge.port, token=TOKEN)
 
     def test_ports_and_validation(self) -> None:
-        self.assertEqual(APP_PORTS, {"autocad": 8766, "revit": 8765})
-        self.assertEqual(BridgeClient("revit").base_url, "http://127.0.0.1:8765")
+        self.assertEqual(APP_PORTS, {"autocad": 8776})
+        self.assertEqual(BridgeClient("autocad").base_url, "http://127.0.0.1:8776")
+        own = BridgeClient("revit", port=8775, token=TOKEN)  # X-MEP đưa cổng và khoá phiên vào
+        self.assertEqual(own.base_url, "http://127.0.0.1:8775")
+        for lacking in ({}, {"port": 8775}, {"token": TOKEN}, {"port": 8775, "token": ""}):
+            with self.assertRaises(ValueError, msg=str(lacking)):  # không bao giờ mượn token của AutoCAD
+                BridgeClient("revit", **lacking)
         with self.assertRaises(ValueError):
-            BridgeClient("excel")
+            BridgeClient("excel", port=1, token=TOKEN)
         with self.assertRaises(ValueError):
             BridgeClient("autocad", host="10.0.0.5")  # không bao giờ ra khỏi loopback
         with self.assertRaises(ValueError):
@@ -106,17 +111,16 @@ class ClientTest(unittest.TestCase):
         self.assertEqual((ctx.exception.kind, ctx.exception.status), ("unauthorized", 401))
         self.assertNotIn("x" * 40, str(ctx.exception))
 
-    def test_error_kinds_and_job_id(self) -> None:
+    def test_error_kinds(self) -> None:
         cases = {
             400: "bad_request", 403: "forbidden", 404: "not_found", 413: "too_large", 429: "locked_or_busy",
             500: "server", 503: "busy", 504: "timeout",
         }  # fmt: skip
         for status, kind in cases.items():
-            self.bridge.query_handler = lambda body, s=status: (s, {"error": f"lỗi {s}", "id": "job-9"})
+            self.bridge.query_handler = lambda body, s=status: (s, {"error": f"lỗi {s}"})
             with self.assertRaises(BridgeError) as ctx:
                 self.client.query("layers")
             self.assertEqual((ctx.exception.kind, ctx.exception.status), (kind, status))
-            self.assertEqual(ctx.exception.job_id, "job-9")  # 504 mang id để hỏi /progress, không gửi lại
 
     def test_error_message_scrubs_token_and_is_capped(self) -> None:
         self.bridge.query_handler = lambda body: (500, {"error": f"lộ {TOKEN} " + "y" * 2000})
@@ -137,15 +141,6 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(BridgeError) as ctx:
             self.client.query("layers")
         self.assertEqual((ctx.exception.kind, ctx.exception.message), ("server", "HTTP 500"))
-
-    def test_progress(self) -> None:
-        self.assertEqual(self.client.progress("job-1")["status"], "running")
-        with self.assertRaises(BridgeError) as ctx:
-            self.client.progress("job-404")
-        self.assertEqual(ctx.exception.kind, "not_found")
-        for bad in ("", "../tools", "a/b", "a b"):
-            with self.assertRaises(ValueError, msg=bad):
-                self.client.progress(bad)
 
     def test_execute_sends_command_config_document_and_token(self) -> None:
         out = self.client.execute("delete_entities", {"handles": ["A"], "dryRun": True})
@@ -179,22 +174,13 @@ class ClientTest(unittest.TestCase):
                 document_id="doc-1",
                 preview_token=token,
             )
-        self.assertEqual((ctx.exception.kind, ctx.exception.job_id), ("timeout", "job-1"))
+        self.assertEqual((ctx.exception.kind, ctx.exception.status), ("timeout", 504))
 
     def test_execute_plain_server_error_still_raises(self) -> None:
         self.bridge.execute = lambda body: (500, {"error": "Lỗi nội bộ Bridge"})  # type: ignore[method-assign]  # gán giả lập trong test
         with self.assertRaises(BridgeError) as ctx:
             self.client.execute("delete_entities", {})
         self.assertEqual(ctx.exception.kind, "server")
-
-    def test_cancel(self) -> None:
-        running = self.client.cancel("job-1")  # 409: việc đã nhận, trả chi tiết thay vì ném
-        self.assertEqual(running["status"], "running")
-        with self.assertRaises(BridgeError) as ctx:
-            self.client.cancel("job-404")
-        self.assertEqual(ctx.exception.kind, "not_found")
-        with self.assertRaises(ValueError):
-            self.client.cancel("../x")
 
     def test_does_not_follow_redirects(self) -> None:
         self.bridge.query_redirect = "/health"

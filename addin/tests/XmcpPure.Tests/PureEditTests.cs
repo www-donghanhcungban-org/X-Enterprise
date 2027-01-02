@@ -30,6 +30,7 @@ public class PureEditTests
     [InlineData("""\\\\?\\C:\\a.dwg""")]
     [InlineData("a.dwg")]
     [InlineData("""C:\\a.dxf""")]
+    [InlineData("""C:\\a.dwg:luong.dwg""")]
     public void Import_rejects_paths_outside_a_local_drive(string path) =>
         Assert.StartsWith("E-ARGS", Pure.ParseImport(Json($$"""{"path":"{{path}}","names":["X"]}"""), out _));
 
@@ -98,5 +99,61 @@ public class PureEditTests
         Assert.True(s!.Holds(0, 10));
         Assert.False(s.Holds(11, 0));
         Assert.NotNull(Pure.ParseStretch(Json("""{"handles":["1"],"window":{"x1":0,"y1":0,"x2":1,"y2":1},"dx":0,"dy":0}"""), out _));
+    }
+
+    [Theory]
+    [InlineData("OG-PK-CO-400")]
+    [InlineData("og-ong-w150")] // AutoCAD so tên block không phân biệt hoa thường
+    [InlineData("NN-PK-TE-D27")]
+    public void Kho_names_only_come_from_block_insert(string name)
+    {
+        Assert.StartsWith("E-BLOCK-KHO", Pure.ParseImport(Json($$"""{"path":"C:\\a.dwg","names":["Co","{{name}}"]}"""), out _));
+        Assert.StartsWith("E-BLOCK-KHO", Pure.ParseBlockDefine(Json($$"""{"name":" {{name}} ","handles":["1"],"x":0,"y":0}"""), out _));
+    }
+
+    [Fact]
+    public void Dynamic_block_names_outside_the_kho_still_import()
+    {
+        Assert.Null(Pure.ParseImport(Json("""{"path":"C:\\a.dwg","names":["OG-CO-DONG"]}"""), out _));
+        Assert.Null(Pure.ParseBlockDefine(Json("""{"name":"XT_MOI","handles":["1"],"x":0,"y":0}"""), out _));
+    }
+
+    [Theory]
+    [InlineData("FCU-01")]
+    [InlineData("M-PUMP")]
+    public void Block_define_rejects_mep_names(string name) =>
+        Assert.StartsWith("E-FLAT-BLOCK", Pure.ParseBlockDefine(Json($$"""{"name":"{{name}}","handles":["1"],"x":0,"y":0}"""), out _));
+
+    [Fact]
+    public void Nested_names_already_in_the_drawing_are_listed_once()
+    {
+        var drawing = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Van", "Tay", "*U1" };
+        Assert.Equal(["tay", "VAN"], Pure.NestedClashes(["VAN", "van", "*U1", "Moi", "tay"], drawing.Contains));
+        Assert.Empty(Pure.NestedClashes([], drawing.Contains));
+    }
+
+    [Fact]
+    public void Plot_area_is_the_box_of_all_four_mapped_corners()
+    {
+        var w = new Pure.Window(100, 200, 300, 250);
+        Assert.Equal(w, Pure.PlotArea(w, (x, y) => (x, y)));
+        // Khung nhìn xoay 90°: vùng nằm ngang thành vùng đứng, toạ độ đổi chỗ.
+        Assert.Equal(new Pure.Window(-250, 100, -200, 300), Pure.PlotArea(w, (x, y) => (-y, x)));
+        // Khung nhìn dời đích.
+        Assert.Equal(new Pure.Window(0, 0, 200, 50), Pure.PlotArea(w, (x, y) => (x - 100, y - 200)));
+        // Xoay 45°: hai góc đối không đủ, phải xét cả bốn góc.
+        var h = Math.Sqrt(0.5);
+        var turned = Pure.PlotArea(new(0, 0, 10, 10), (x, y) => (h * (x - y), h * (x + y)))!.Value;
+        Assert.Equal(-10 * h, turned.MinX, 9);
+        Assert.Equal(10 * h, turned.MaxX, 9);
+        Assert.Equal(20 * h, turned.MaxY, 9);
+    }
+
+    [Fact]
+    public void Plot_area_seen_edge_on_or_not_finite_is_refused()
+    {
+        var w = new Pure.Window(0, 0, 10, 10);
+        Assert.Null(Pure.PlotArea(w, (x, _) => (x, 0)));
+        Assert.Null(Pure.PlotArea(w, (x, y) => (x, double.NaN)));
     }
 }

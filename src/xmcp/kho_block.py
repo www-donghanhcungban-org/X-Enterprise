@@ -1,4 +1,4 @@
-"""Kho block MEP (chép từ Dhcb-Tools, xem `data/kho_block_mep/NGUON.md`): danh mục và quy tắc nhận diện, CHỈ ĐỌC.
+"""Kho block MEP (nguồn và giấy phép: `data/kho_block_mep/NGUON.md`): danh mục và quy tắc nhận diện, CHỈ ĐỌC.
 
 Hub không ghi vào bản vẽ ở đây. File DWG của kho (`dwg_path`) dành cho việc chèn block bằng add-in về sau.
 """

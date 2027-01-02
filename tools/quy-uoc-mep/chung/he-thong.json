@@ -1,0 +1,34 @@
+{
+  "_ghi_chu": "Mã hệ MEP dùng chung. 'dang-dung' = đã có block và quy tắc; 'du-phong' = giữ chỗ để dự án không đặt trùng mã.",
+  "he_thong": {
+    "OG": {
+      "ten": "Ống gió",
+      "trang_thai": "dang-dung",
+      "kieu_co": "W",
+      "mau": 131,
+      "layer_nguon_thuong_gap": ["M-HVAC-DUCT-1", "M-HVAC-DUCT-2", "M-HVAC-DUCT-3", "M-HVAC-DUCT-4"],
+      "ghi_chu": "Cỡ W là cạnh vẽ trên mặt bằng (mm). Ống tròn ghi D."
+    },
+    "NN": {
+      "ten": "Nước ngưng uPVC",
+      "trang_thai": "dang-dung",
+      "kieu_co": "D",
+      "mau": 130,
+      "layer_nguon_thuong_gap": ["P-PIPE-2"],
+      "ghi_chu": "Cỡ D danh định 21, 27, 34. Co 90° được vẽ thành 2 co 45°."
+    },
+    "OD": {
+      "ten": "Ống đồng gas lạnh",
+      "trang_thai": "dang-dung",
+      "kieu_co": "D",
+      "mau": 1,
+      "layer_nguon_thuong_gap": ["P-PIPE-1"],
+      "ghi_chu": "Ống vẽ kèm bảo ôn nên bề rộng nét lớn hơn đường kính ống; ánh xạ bề rộng sang cỡ ghi ở phần riêng của dự án."
+    },
+    "CN": {"ten": "Cấp nước", "trang_thai": "du-phong"},
+    "TN": {"ten": "Thoát nước", "trang_thai": "du-phong"},
+    "CC": {"ten": "Chữa cháy", "trang_thai": "du-phong"},
+    "DI": {"ten": "Điện", "trang_thai": "du-phong"}
+  },
+  "mau_giatreo": 50
+}

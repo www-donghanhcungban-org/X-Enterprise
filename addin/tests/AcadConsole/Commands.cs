@@ -323,6 +323,8 @@ public sealed class Commands
         var pdf = Path.Combine(folder, "in.pdf").Replace('\\', '/');
         Write("plot_pdf", $$"""{"path":"{{pdf}}","window":{"x1":7800,"y1":-200,"x2":9200,"y2":1000},"style":"monochrome.ctb"}""");
         Check("plot ra PDF", File.Exists(pdf) && new FileInfo(pdf).Length > 500);
+        TwistedPlot(folder);
+        FlatAndNestedCases(dwg, round[2]);
         Directory.Delete(folder, true);
 
         // Block động thật: chỉ chạy khi máy có tệp chứa block "OG-CO-DONG" (tham số R, W); tệp không nằm trong repo.
@@ -341,6 +343,77 @@ public sealed class Commands
         Write("block_dynamic_set", $$"""{"edits":[{"handle":"{{elbow}}","name":"R","value":100},{"handle":"{{elbow}}","name":"W","value":550}]}""");
         var box = Read(tr => Open(tr, elbow).GeometricExtents);
         Check("đổi R, W thì hình đổi theo", Near(box.MinPoint, 9450, -550) && Near(box.MaxPoint, 10100, 100), box);
+    }
+
+    /// <summary>Khung nhìn xoay 90°: bản xem trước cũ hết hiệu lực, in lại vẫn ra tệp. Chiều trang phải nhìn bằng mắt trong PDF.</summary>
+    private void TwistedPlot(string folder)
+    {
+        var pdf = Path.Combine(folder, "xoay.pdf").Replace('\\', '/');
+        var config = $$"""{"path":"{{pdf}}","window":{"x1":7800,"y1":-200,"x2":9200,"y2":1000},"style":"monochrome.ctb"}""";
+        var stale = Call("plot_pdf", config, null)["previewToken"]!.GetValue<string>();
+        using var original = _doc.Editor.GetCurrentView();
+        using (var view = _doc.Editor.GetCurrentView())
+        {
+            view.ViewTwist = Math.PI / 2;
+            _doc.Editor.SetCurrentView(view);
+        }
+
+        try
+        {
+            var refused = Call("plot_pdf", config, stale);
+            Check("xoay khung nhìn: xem trước cũ bị từ chối", Error(refused).StartsWith("E-PREVIEW-CHANGED", StringComparison.Ordinal), Error(refused));
+            Write("plot_pdf", config);
+            Check("plot với khung nhìn xoay 90°", File.Exists(pdf) && new FileInfo(pdf).Length > 500);
+        }
+        finally
+        {
+            _doc.Editor.SetCurrentView(original);
+        }
+    }
+
+    private void FlatAndNestedCases(string copyOfDrawing, string plainText)
+    {
+        // Block thường lồng block thường: được. Lồng block nằm trên layer MEP: từ chối ngay lúc xem trước.
+        var good = Created(Write("block_place", """{"name":"XT_TRONG","x":12000,"y":0,"layer":"XT-ONG"}"""))[0];
+        Write("block_define", $$"""{"name":"XT_LONG","handles":["{{good}}"],"x":12000,"y":0}""");
+        Write("layer_create", """{"name":"MEP-THU"}""");
+        var mep = Created(Write("block_place", """{"name":"XT_TRONG","x":12500,"y":0,"layer":"MEP-THU"}"""))[0];
+        var nested = Call("block_define", $$"""{"name":"XT_LONG_MEP","handles":["{{mep}}"],"x":12500,"y":0}""", null);
+        Check("block_define lồng block MEP bị từ chối", Error(nested).StartsWith("E-FLAT-BLOCK", StringComparison.Ordinal), Error(nested));
+
+        var indirect = Call("block_define", $$"""{"name":"XT_LONG_HAI","handles":["{{good}}"],"x":12000,"y":0}""", null);
+        Check("block con thành MEP vì bản chèn khác: cũng từ chối", Error(indirect).StartsWith("E-FLAT-BLOCK", StringComparison.Ordinal), Error(indirect));
+
+        // Bản chép có XT_NGOAI chứa XT_TRONG. Đổi tên XT_NGOAI ở đây để nhập lại: block con XT_TRONG trùng tên.
+        Rename("XT_NGOAI", "XT_NGOAI_CU");
+        var clash = Call("block_import", $$"""{"path":"{{copyOfDrawing}}","names":["XT_NGOAI"]}""", null);
+        Check("block_import nêu block con trùng tên", Error(clash).StartsWith("E-IMPORT-NESTED", StringComparison.Ordinal) && Error(clash).Contains("XT_TRONG"), Error(clash));
+        Rename("XT_NGOAI_CU", "XT_NGOAI");
+
+        string mtext;
+        using (var tr = _doc.Database.TransactionManager.StartTransaction())
+        {
+            var space = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(_doc.Database), OpenMode.ForWrite);
+            var m = new MText { Contents = "cu", Location = new Point3d(13000, 0, 0), Layer = "XT-DIM" };
+            space.AppendEntity(m);
+            tr.AddNewlyCreatedDBObject(m, true);
+            mtext = m.Handle.ToString();
+            tr.Commit();
+        }
+
+        const string coded = """a\\P{b}""";
+        var format = Call("text_set", $$"""{"edits":[{"handle":"{{mtext}}","text":"{{coded}}"}]}""", null);
+        Check("text_set không nhận mã định dạng cho MTEXT", Error(format).StartsWith("E-TEXT-REJECTED", StringComparison.Ordinal), Error(format));
+        Write("text_set", $$"""{"edits":[{"handle":"{{plainText}}","text":"{{coded}}"},{"handle":"{{mtext}}","text":"moi"}]}""");
+        Check("TEXT vẫn nhận \\ { }", Read(tr => ((DBText)Open(tr, plainText)).TextString == "a\\P{b}" && ((MText)Open(tr, mtext)).Contents == "moi"));
+    }
+
+    private void Rename(string from, string to)
+    {
+        using var tr = _doc.Database.TransactionManager.StartTransaction();
+        var blocks = (BlockTable)tr.GetObject(_doc.Database.BlockTableId, OpenMode.ForRead);
+        ((BlockTableRecord)tr.GetObject(blocks[from], OpenMode.ForWrite)).Name = to;
+        tr.Commit();
     }
 
     private void RealBlockCases()

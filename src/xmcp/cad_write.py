@@ -1,12 +1,12 @@
 """Ghi CAD có kiểm soát (T-050/T-051): xem trước → `previewToken` → ghi, kèm sổ kiểm toán `cad_op`.
 
 Nguyên tắc (K-07):
-- Hub KHÔNG tự tạo đường ghi mới: mọi lệnh ghi đi qua `/execute` của bridge Dhcb-Tools, nơi `BridgeCommitGuard` đã bắt buộc
-  xem trước, khoá theo tài liệu, token một lần và claim bền vững. Hub thêm ba lớp: quyền `cad_write` theo AI, chỉ nhận lệnh
+- Hub KHÔNG tự tạo đường ghi mới: mọi lệnh ghi đi qua `/execute` của bridge, nơi đã bắt buộc xem trước,
+  khớp lệnh + cấu hình + tài liệu và token một lần. Hub thêm ba lớp: quyền `cad_write` theo AI, chỉ nhận lệnh
   bridge khai là `writesModel`, và sổ ghi mọi lần xem trước/ghi.
 - AI chỉ đưa `previewToken` khi ghi; lệnh, cấu hình, tài liệu lấy từ lần xem trước của chính AI đó (không thể đổi giữa chừng).
 - Mỗi token chỉ gửi tới bridge MỘT lần. Dòng `commit` được ghi vào sổ TRƯỚC khi gửi (result NULL = chưa rõ kết quả); gặp
-  timeout/504/mất kết nối thì kết quả là "chưa rõ" và phải hỏi `cad_job`/đọc lại mô hình, không gửi lại.
+  timeout/504/mất kết nối thì kết quả là "chưa rõ" và phải đọc lại mô hình bằng `cad_query`, không gửi lại.
 
 Hàm chia theo luồng chạy: `prepare_*`/`record_*` đụng kho SQLite (chạy ở luồng của máy chủ), `run_*` gọi bridge (chạy trong
 `asyncio.to_thread`).
@@ -16,23 +16,28 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from . import kho_block
 from .auth import Agent
-from .cad_bridge import Bridge, BridgeError, as_list, check_job_id
+from .cad_bridge import Bridge, BridgeError, as_list
 from .store import Store
+from .xdata import overlaps, plain
 
-PREVIEW_TTL = timedelta(minutes=10)  # khớp BridgeCommitGuard.Lifetime; bridge vẫn là bên quyết định cuối
+PREVIEW_TTL = timedelta(minutes=10)  # khớp hạn token của add-in; bridge vẫn là bên quyết định cuối
 MAX_CONFIG_BYTES = 64 * 1024
 MAX_RESULT_CHARS = 1500
 MAX_CREATED_SHOWN = 1000  # handle của phần tử mới trả cho AI trong một lần ghi
 _COMMAND = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 _TOKEN = re.compile(r"[0-9a-f]{32}")  # định dạng "N" của GUID mà bridge cấp
 _UNKNOWN = "chưa rõ"
+# Lệnh nhận đường dẫn tệp: True = đọc tệp đã có, False = tạo tệp mới.
+_PATH_COMMANDS = {"drawing_open": True, "block_import": True, "drawing_save_copy": False, "plot_pdf": False}
 
 
 class CadWriteError(ValueError):
@@ -111,12 +116,48 @@ def require_writing_command(client: Bridge, command: str) -> str:
     raise CadWriteError(f"bridge không có lệnh '{command}' (tra bằng cad_catalog)")
 
 
+def check_path(command: str, config: dict[str, Any]) -> None:
+    """Từ chối đường dẫn chạm kho X-Data hoặc không xác minh được (ADR-0011): add-in không biết kho nằm ở đâu.
+
+    Đụng đĩa nên chỉ gọi trong luồng riêng. Chưa cấu hình kho thì mọi đường dẫn cục bộ xác minh được đều dùng được.
+    """
+    reads = _PATH_COMMANDS.get(command)
+    if reads is None:
+        return
+    given = [v for k, v in config.items() if k.lower() == "path"]
+    text = given[0].strip() if len(given) == 1 and isinstance(given[0], str) else ""
+    path = Path(text)
+    # UNC phải bị chặn TRƯỚC khi chạm đĩa: chỉ hỏi thuộc tính cũng gửi danh tính Windows ra mạng.
+    if (
+        text.replace("/", "\\").startswith("\\\\")
+        or ":" in text[2:]
+        or any(ord(c) < 32 for c in text)
+        or not path.is_absolute()
+    ):
+        raise CadWriteError("path phải là đường dẫn đầy đủ tới một tệp trên ổ đĩa, không nhận UNC")
+    try:
+        path = path.parent.resolve(strict=True) / path.name
+        closed = overlaps(path)
+    except (OSError, ValueError, RuntimeError):
+        closed = True
+    if closed:
+        raise CadWriteError(
+            "path nằm trong kho X-Data hoặc không xác minh được (thư mục chưa có, không đọc được); chọn thư mục khác"
+        )
+    if reads and not plain(path):
+        raise CadWriteError("path không có, hoặc là liên kết/hardlink nên không xác minh được tệp thật")
+    if not reads and os.path.lexists(path):
+        raise CadWriteError("path đã có; lệnh không ghi đè, chọn tên khác")
+
+
 def run_preview(
     client: Bridge, command: str, config: dict[str, Any], document_id: str | None
 ) -> dict[str, Any]:
     if document_id is not None and not document_id.strip():
         raise CadWriteError("document_id trống; bỏ hẳn nếu muốn dùng bản vẽ đang mở")
-    return client.execute(require_writing_command(client, command), config, document_id=document_id)
+    name = require_writing_command(client, command)
+    check_path(name, config)
+    return client.execute(name, config, document_id=document_id)
 
 
 def record_preview(
@@ -176,11 +217,11 @@ def prepare_commit(
     digest = _hash(preview_token)
     with store.transaction():
         done = store.conn.execute(
-            "SELECT id, result, job_id FROM cad_op WHERE preview_token_hash = ? AND phase = 'commit'",
+            "SELECT id, result FROM cad_op WHERE preview_token_hash = ? AND phase = 'commit'",
             (digest,),
         ).fetchone()
         if done is not None:
-            raise CadWriteError(_already_used(done["result"], done["job_id"]))
+            raise CadWriteError(_already_used(done["result"]))
         row = store.conn.execute(
             "SELECT id, app, command, document_id, config, at FROM cad_op"
             " WHERE preview_token_hash = ? AND phase = 'preview' AND agent_id = ?",
@@ -205,12 +246,11 @@ def prepare_commit(
     )
 
 
-def _already_used(result: str | None, job_id: str | None) -> str:
+def _already_used(result: str | None) -> str:
     if result is None or result.startswith(_UNKNOWN):
-        hint = f" (job {job_id}: hỏi cad_job)" if job_id else ""
         return (
-            "token này ĐÃ được gửi tới bridge và kết quả chưa rõ" + hint + ". KHÔNG gửi lại; dùng cad_job "
-            "hoặc đọc lại mô hình bằng cad_query để biết lệnh đã chạy chưa."
+            "token này ĐÃ được gửi tới bridge và kết quả chưa rõ. KHÔNG gửi lại; đọc lại mô hình bằng cad_query "
+            "để biết lệnh đã chạy chưa."
         )
     return (
         f"token này đã được dùng để ghi rồi (kết quả: {result[:300]}). Muốn ghi lại thì gọi cad_preview mới."
@@ -218,6 +258,13 @@ def _already_used(result: str | None, job_id: str | None) -> str:
 
 
 def run_commit(client: Bridge, pending: PendingCommit, preview_token: str) -> dict[str, Any]:
+    try:
+        check_path(pending.command, pending.config)  # kho hoặc thư mục có thể đã đổi từ lúc xem trước
+    except CadWriteError as exc:
+        return {
+            "success": False,
+            "errors": [str(exc)],
+        }  # chưa gửi gì tới bridge: kết quả rõ, không phải "chưa rõ"
     return client.execute(
         pending.command, pending.config, document_id=pending.document_id, preview_token=preview_token
     )
@@ -229,23 +276,19 @@ def record_commit(
 ) -> str:  # fmt: skip
     """Hoàn tất dòng đã claim. `error` (timeout, mất kết nối…) → "chưa rõ": giữ token, cấm gửi lại."""
     now = now or datetime.now(UTC)
-    job_id = error.job_id if error else None
     if error is not None:
         # Kể cả lỗi "không nối được" cũng coi là chưa rõ: yêu cầu có thể đã tới bridge trước khi đứt.
         text = f"{_UNKNOWN}: {error.kind}: {error.message}"[:MAX_RESULT_CHARS]
     else:
         text = _short(result or {})
     with store.transaction():
-        store.conn.execute(
-            "UPDATE cad_op SET result = ?, job_id = ? WHERE id = ?", (text, job_id, pending.op_id)
-        )
+        store.conn.execute("UPDATE cad_op SET result = ? WHERE id = ?", (text, pending.op_id))
         store.append_event(agent.name, "cad.commit.end", f"{app}:{pending.command}", _stamp(now), text[:200])
     where = f"\n{_drawing(pending.document_id)}" if pending.document_id else ""
     if error is not None:
-        job = f" (job {job_id}: hỏi cad_job)" if job_id else ""
         return (
-            f"KẾT QUẢ CHƯA RÕ cho {app}:{pending.command}: {error.kind}{job}. Lệnh có thể đã chạy. "
-            "KHÔNG gọi lại cad_commit với token này; kiểm bằng cad_job hoặc cad_query rồi xem trước lại nếu cần."
+            f"KẾT QUẢ CHƯA RÕ cho {app}:{pending.command}: {error.kind}. Lệnh có thể đã chạy. "
+            "KHÔNG gọi lại cad_commit với token này; đọc lại mô hình bằng cad_query rồi xem trước lại nếu cần."
             + where
         )
     result = result or {}
@@ -289,62 +332,3 @@ def _created(result: dict[str, Any]) -> str:
     rest = max(len(ids), count if isinstance(count, int) else 0) - len(shown)
     more = f" … còn {rest} handle chưa hiện (tra bằng cad_query entity_geometry)" if rest > 0 else ""
     return "\nhandle mới: " + ",".join(shown) + more
-
-
-# --------------------------------------------------------------------------------------------------------- job
-
-
-def run_job(client: Bridge, job_id: str, cancel: bool) -> dict[str, Any]:
-    check_job_id(job_id)
-    return client.cancel(job_id) if cancel else client.progress(job_id)
-
-
-def record_job(
-    store: Store, agent: Agent, app: str, job_id: str, info: dict[str, Any], *, cancelled: bool, now: datetime | None = None
-) -> str:  # fmt: skip
-    """Đối soát: nếu job đã kết thúc thì cập nhật dòng `commit` còn "chưa rõ" của job đó trong sổ. Trả văn bản cho AI."""
-    status = str(info.get("status") or "?")
-    final = status in ("done", "error", "abandoned")
-    # Tiến độ chưa kết thúc có thể chỉ có status. Đối soát phải có mã khớp.
-    if (final or "id" in info or info.get("cancelled")) and info.get("id") != job_id:
-        raise CadWriteError("Bridge trả thiếu hoặc sai mã job. Kết quả chưa rõ, KHÔNG gửi lại lệnh.")
-    now = now or datetime.now(UTC)
-    lines = [f"job {job_id} ({app}): {status}" + (f", lệnh {info['command']}" if info.get("command") else "")]
-    if info.get("elapsedMs") is not None:
-        lines.append(f"đã chạy {info['elapsedMs']} ms")
-    if cancelled:
-        lines.append(
-            "đã huỷ khi còn xếp hàng (lệnh KHÔNG chạy)" if info.get("cancelled")
-            else str(info.get("error") or "bridge không huỷ cưỡng bức việc đã nhận; hỏi lại tiến độ, đừng gửi lại lệnh")
-        )  # fmt: skip
-    if info.get("progress") is not None:
-        lines.append(f"tiến độ: {json.dumps(info['progress'], ensure_ascii=False)[:300]}")
-    if final:
-        raw = info.get("result")
-        body: dict[str, Any] = (
-            raw if isinstance(raw, dict) else {"success": False, "summary": info.get("error")}
-        )
-        text = _short(body, job_status=status)
-        with store.transaction():
-            cur = store.conn.execute(
-                "UPDATE cad_op SET result = ? WHERE app = ? AND job_id = ? AND phase = 'commit' "
-                "AND agent_id = ? AND result LIKE ?",
-                (text, app, job_id, agent.id, f"{_UNKNOWN}%"),
-            )
-            if cur.rowcount:
-                store.append_event(
-                    agent.name, "cad.commit.reconciled", f"{app}:{job_id}", _stamp(now), status
-                )
-        lines.append(
-            "KẾT QUẢ: "
-            + (
-                str(body.get("summary") or "")
-                if body.get("success")
-                else f"thất bại: {body.get('errors') or body.get('summary')}"
-            )
-        )
-        if cur.rowcount:
-            lines.append("đã cập nhật sổ: lần ghi này không còn ở trạng thái 'chưa rõ'")
-    else:
-        lines.append("chưa xong: hỏi lại sau, KHÔNG gửi lại lệnh")
-    return "\n".join(lines)

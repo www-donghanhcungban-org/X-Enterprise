@@ -116,7 +116,7 @@ class AuthTest(unittest.TestCase):
             self.assertFalse(is_loopback(bad), bad)
 
     def test_check_request_accepts_local(self) -> None:
-        for host in ("127.0.0.1:8765", "localhost", "LOCALHOST:80", "[::1]:8765", "[::1]"):
+        for host in ("127.0.0.1:8930", "localhost", "LOCALHOST:80", "[::1]:8930", "[::1]"):
             check_request({"Host": host}, "127.0.0.1")
         check_request({"Host": "localhost:1", "Origin": "http://localhost:3000"}, "::1")
 

@@ -1,0 +1,54 @@
+{
+  "_ghi_chu": "Mẫu quy ước riêng của dự án. Chỉ ghi phần KHÁC bản chung. Lệnh `quy_uoc_mep.py tao` sao file này ra thư mục dự án.",
+  "ma_du_an": "",
+  "ten": "",
+  "ke_thua": {},
+  "he_thong_dung": [
+    "OG",
+    "NN",
+    "OD"
+  ],
+  "dwg": "",
+  "nhom_boc": {
+    "_ghi_chu": "Thứ tự bóc các nhóm trong từng hệ; bóc trọn một nhóm từ trái sang phải rồi mới sang nhóm sau. Tên nhóm theo bản vẽ của dự án.",
+    "OG": [
+      "NHOM-1",
+      "NHOM-2"
+    ],
+    "NN": [
+      "D34",
+      "D27",
+      "D21"
+    ],
+    "OD": [
+      "D15.9",
+      "D9.5"
+    ]
+  },
+  "cao_do_tang": {
+    "_ghi_chu": "Bảng cao độ tầng chuẩn của dự án (m). Điền khi có; mọi tính chiều dài ống đứng và mặt cắt dùng bảng này.",
+    "nguon": "",
+    "ffl": {}
+  },
+  "quy_uoc_rieng": [
+    "Ghi ở đây các quy ước đã chốt riêng cho dự án này, mỗi dòng một ý."
+  ],
+  "ghi_de": {
+    "quy_tac": {
+      "_vi_du": {
+        "lop_ong": {
+          "TEN-LAYER-ONG-DONG": "OD"
+        },
+        "+bo_qua": [
+          "TEN BLOCK CẦN BỎ QUA"
+        ],
+        "-theo_ten": [
+          "TEN BLOCK KHÔNG DÙNG"
+        ],
+        "theo_ten": {
+          "TEN BLOCK GỐC": "OG-PK-LOAI-CO"
+        }
+      }
+    }
+  }
+}

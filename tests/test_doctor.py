@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import unittest
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 from unittest import mock
@@ -115,8 +116,8 @@ class WslTest(unittest.TestCase):
         rep = run_doctor(env)
         self.assertEqual(rep.host, "wsl")
         self.assertTrue(rep.suggestion["option"].startswith("A"))
-        self.assertEqual(status(rep, "bridge-revit"), WARN)
-        self.assertIn("172.20.0.1:8765", detail(rep, "bridge-revit"))
+        self.assertEqual(status(rep, "bridge-autocad"), WARN)
+        self.assertIn("172.20.0.1:8776", detail(rep, "bridge-autocad"))
         self.assertIn(
             "python.exe của Windows: Python 3.13.1", [c.title for c in rep.checks if c.id == "win-python"]
         )
@@ -125,12 +126,12 @@ class WslTest(unittest.TestCase):
         env = wsl_env(
             which={**GIT, "python.exe": "x"},
             runs={**GIT_RUN, "wslinfo --networking-mode": RunResult(0, "mirrored")},
-            http={"http://127.0.0.1:8765/health": HttpResult(200, HEALTH)},
+            http={"http://127.0.0.1:8776/health": HttpResult(200, HEALTH)},
         )
         rep = run_doctor(env)
         self.assertTrue(rep.suggestion["option"].startswith("B"))
-        self.assertEqual(status(rep, "bridge-revit"), OK)
-        self.assertIn("app=revit version=1.2.3", detail(rep, "bridge-revit"))
+        self.assertEqual(status(rep, "bridge-autocad"), OK)
+        self.assertIn("app=autocad version=1.2.3", detail(rep, "bridge-autocad"))
 
     def test_undecided_without_python_exe_or_mirrored(self) -> None:
         rep = run_doctor(wsl_env())
@@ -149,12 +150,13 @@ class WslTest(unittest.TestCase):
     def test_unsupported_revit_only_warns(self) -> None:
         rep = run_doctor(wsl_env(dirs={WIN_PF: ["Revit 2021"]}))
         self.assertEqual(status(rep, "autodesk-revit"), WARN)
-        self.assertIn("2022–2027", detail(rep, "autodesk-revit"))
+        self.assertIn("X-MEP chỉ hỗ trợ Revit 2024", detail(rep, "autodesk-revit"))
 
-    def test_unsupported_autocad_only_warns_and_2022_is_supported(self) -> None:
-        rep = run_doctor(wsl_env(dirs={WIN_PF: ["AutoCAD 2021"]}))
-        self.assertEqual(status(rep, "autodesk-autocad"), WARN)
+    def test_only_autocad_2026_is_supported(self) -> None:
         rep = run_doctor(wsl_env(dirs={WIN_PF: ["AutoCAD 2022"]}))
+        self.assertEqual(status(rep, "autodesk-autocad"), WARN)
+        self.assertIn("add-in X-MCP chỉ hỗ trợ AutoCAD 2026", detail(rep, "autodesk-autocad"))
+        rep = run_doctor(wsl_env(dirs={WIN_PF: ["AutoCAD 2022", "AutoCAD 2026"]}))
         self.assertEqual(status(rep, "autodesk-autocad"), "info")
 
     def test_leftover_folder_without_executable_is_not_installed(self) -> None:
@@ -189,26 +191,16 @@ class WslTest(unittest.TestCase):
         rep = run_doctor(make_env(environ=WSL_ENV, which=GIT, runs=GIT_RUN))
         self.assertIn("ổ C:", detail(rep, "win-profile"))
 
-    def test_dhcb_install_detected_without_reading_token(self) -> None:
+    def test_addin_check_never_reads_the_token(self) -> None:
         base = "/mnt/c/Users/an/AppData/Roaming"
         env = wsl_env(
-            dirs={
-                f"{base}/Autodesk/ApplicationPlugins/DhcbTools.bundle": [],
-                f"{base}/Autodesk/Revit/Addins/2027": ["DhcbTools.addin"],
-            },
-            files={f"{base}/DHCB/bridge-token.txt": "SECRET"},
+            dirs={f"{base}/Autodesk/ApplicationPlugins/XmcpBridge.bundle": []},
+            files={f"{base}/XMCP/autocad-bridge-token.txt": "SECRET"},
         )
         rep = run_doctor(env)
-        text = rep.to_text() + rep.to_json()
-        self.assertEqual(status(rep, "dhcb-install"), OK)
-        self.assertIn("AutoCAD bundle: có", detail(rep, "dhcb-install"))
-        self.assertIn("Revit add-in: 2027", detail(rep, "dhcb-install"))
-        self.assertNotIn("SECRET", text)
-
-    def test_dhcb_install_lists_bundle_years(self) -> None:
-        bundle = "/mnt/c/Users/an/AppData/Roaming/Autodesk/ApplicationPlugins/DhcbTools.bundle"
-        env = wsl_env(dirs={bundle: [], f"{bundle}/Contents": ["2026", "2022", "backup-2026-x"]})
-        self.assertIn("AutoCAD bundle: 2022, 2026;", detail(run_doctor(env), "dhcb-install"))
+        self.assertEqual(status(rep, "xmcp-addin"), OK)
+        self.assertNotIn("SECRET", rep.to_text() + rep.to_json())
+        self.assertEqual(status(run_doctor(wsl_env()), "xmcp-addin"), "info")
 
 
 class WindowsTest(unittest.TestCase):
@@ -233,17 +225,18 @@ class WindowsTest(unittest.TestCase):
             runs=GIT_RUN,
             dirs={adsk: ["Revit 2027"]},
             files={f"{appdata}/AI-Launch/config.json": "{bad json", f"{adsk}/Revit 2027/Revit.exe": ""},
-            http={
-                "http://127.0.0.1:8766/health": HttpResult(200, "not json"),
-                "http://127.0.0.1:8765/health": HttpResult(500, error="HTTP 500"),
-            },
+            http={"http://127.0.0.1:8776/health": HttpResult(200, "not json")},
         )
         rep = run_doctor(env)
         self.assertEqual(rep.host, "windows")
         self.assertTrue(rep.suggestion["option"].startswith("C"))
         self.assertEqual(status(rep, "ai-launch"), WARN)
         self.assertIn("không phải JSON", detail(rep, "bridge-autocad"))
-        self.assertIn("HTTP 500", detail(rep, "bridge-revit"))
+        self.assertNotIn(
+            "bridge-revit", [c.id for c in rep.checks]
+        )  # Revit chỉ có X-MEP, không có /health mở
+        broken = replace(env, http_get=lambda url, timeout: HttpResult(500, error="HTTP 500"))
+        self.assertIn("HTTP 500", detail(run_doctor(broken), "bridge-autocad"))
 
     def test_hub_task_tells_which_copy_is_running(self) -> None:
         query = "schtasks /Query /TN XMCP-Hub /XML"
@@ -324,9 +317,9 @@ class WindowsTest(unittest.TestCase):
             environ={"APPDATA": "A", "ProgramFiles": "P"},
             which=GIT,
             runs=GIT_RUN,
-            http={"http://127.0.0.1:8765/health": HttpResult(200, "[1]")},
+            http={"http://127.0.0.1:8776/health": HttpResult(200, "[1]")},
         )
-        self.assertIn("không đúng dạng", detail(run_doctor(env), "bridge-revit"))
+        self.assertIn("không đúng dạng", detail(run_doctor(env), "bridge-autocad"))
 
 
 class SuggestTest(unittest.TestCase):
@@ -374,7 +367,7 @@ class RealHttpTest(unittest.TestCase):
         self.addCleanup(srv.shutdown)
         base = f"http://127.0.0.1:{srv.server_port}"
         ok = _http_get(f"{base}/health", 2)
-        self.assertEqual((ok.status, json.loads(ok.body)["app"]), (200, "revit"))
+        self.assertEqual((ok.status, json.loads(ok.body)["app"]), (200, "autocad"))
         self.assertEqual(_http_get(f"{base}/nope", 2).error, "HTTP 404")
         redirected = _http_get(f"{base}/redir", 2)
         self.assertNotEqual(redirected.status, 200)

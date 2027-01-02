@@ -6,8 +6,8 @@ thư mục này giữ giấy phép đó, phần còn lại của X-MCP theo `LIC
 
 Không chép `KHO-BLOCK-MEP.bak` (bản sao lưu của AutoCAD, bị `.gitignore` ở nguồn). Script `nhan_dien_phu_kien.py` nằm ở
 `tools/kho-block-mep/` (ngoài `src/`, giữ nguyên mã gốc). Thư mục không chứa dữ liệu dự án.
-Sửa kho: sửa ở một nơi rồi chép sang nơi kia; hub chỉ đọc `danh-muc.json` và `quy-tac.json` (module `xmcp.kho_block`),
+Từ ngày 02/01/2027, bản trong repo này là bản duy nhất được duy trì. Hub chỉ đọc `danh-muc.json` và `quy-tac.json` (module `xmcp.kho_block`),
 file DWG dành cho việc chèn block vào bản vẽ.
 
 Ngày 2026-12-22 bổ sung tại đây 10 block ống gió (9 phụ kiện và `OG-ONG-TDC-KEO`), lấy hình từ bản vẽ DWG đang
-dùng; chưa chép ngược sang Dhcb-Tools.
+dùng.
