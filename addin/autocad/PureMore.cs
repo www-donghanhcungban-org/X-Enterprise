@@ -201,6 +201,16 @@ public static partial class Pure
             return "E-BLOCK-NAME: name bắt buộc, tối đa 255 ký tự, không chứa ký tự AutoCAD cấm";
         }
 
+        if (KhoNameError(name) is { } khoError)
+        {
+            return khoError;
+        }
+
+        if (IsMep(name))
+        {
+            return $"E-FLAT-BLOCK: \"{name}\" là tên block MEP; block MEP lấy từ kho (block_insert) hoặc nhập từ DWG (block_import)";
+        }
+
         if (ParseHandles(config["handles"], "handles", MaxHandles, out var handles) is { } handleError)
         {
             return handleError;
@@ -215,7 +225,10 @@ public static partial class Pure
         return null;
     }
 
-    /// <summary>Đường dẫn đầy đủ trên ổ đĩa, đúng đuôi; UNC và đường thiết bị bị từ chối.</summary>
+    /// <summary>
+    /// Đường dẫn đầy đủ trên ổ đĩa, đúng đuôi. UNC và đường thiết bị bị từ chối vì AutoCAD sẽ tự gửi danh tính Windows ra mạng;
+    /// việc đường dẫn có chạm kho X-Data hay không do hub kiểm (<c>cad_write.check_path</c>).
+    /// </summary>
     public static string? LocalPath(JsonObject config, string extension, out string path)
     {
         var error = GetString(config, "path", out var raw);
@@ -254,6 +267,35 @@ public static partial class Pure
         window = new(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
         return null;
     }
+
+    /// <summary>
+    /// Khung bao của bốn góc vùng in sau khi đổi sang toạ độ khung nhìn (cửa sổ plot của AutoCAD dùng hệ này, không dùng hệ mô hình).
+    /// Null khi vùng suy biến: khung nhìn nằm ngang mặt phẳng vẽ hoặc phép đổi không ra số hữu hạn.
+    /// </summary>
+    public static Window? PlotArea(Window w, Func<double, double, (double X, double Y)> toView)
+    {
+        (double X, double Y)[] c = [toView(w.MinX, w.MinY), toView(w.MaxX, w.MinY), toView(w.MaxX, w.MaxY), toView(w.MinX, w.MaxY)];
+        if (!c.All(p => double.IsFinite(p.X) && double.IsFinite(p.Y)))
+        {
+            return null;
+        }
+
+        var area = new Window(c.Min(p => p.X), c.Min(p => p.Y), c.Max(p => p.X), c.Max(p => p.Y));
+        return area.MaxX - area.MinX < 1e-9 || area.MaxY - area.MinY < 1e-9 ? null : area;
+    }
+
+    /// <summary>
+    /// Tên block con đã có trong bản vẽ đích: nhập kiểu Ignore sẽ lặng lẽ dùng định nghĩa ở đích thay cho của tệp nguồn.
+    /// Block ẩn danh ('*') bỏ qua vì AutoCAD tự đặt tên mới.
+    /// </summary>
+    public static List<string> NestedClashes(IEnumerable<string> nested, Func<string, bool> inDrawing) =>
+        nested.Where(n => !n.StartsWith('*') && inDrawing(n)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Mã kho MEP chỉ được định nghĩa từ KHO-BLOCK-MEP.dwg: có sẵn tên này là block_insert dùng luôn. AutoCAD so tên không phân biệt hoa thường.</summary>
+    private static string? KhoNameError(string name) =>
+        IsKhoBlockName(name.ToUpperInvariant())
+            ? $"E-BLOCK-KHO: \"{name}\" là mã của kho MEP; chỉ block_insert được đưa định nghĩa này vào bản vẽ"
+            : null;
 
     public static string? ParsePlot(JsonObject config, out PlotPlan? plot)
     {

@@ -45,6 +45,12 @@ public static partial class Writes
                 continue;
             }
 
+            if (target.Id.ObjectClass.DxfName == "MTEXT" && Pure.HasFormatChars(edit.Text))
+            {
+                problems.Add($"{target.Handle}: chữ cho MTEXT không chứa \\ {{ }} vì AutoCAD hiểu là mã định dạng");
+                continue;
+            }
+
             plan.Add((target, old, edit.Text));
         }
 
@@ -280,6 +286,11 @@ public static partial class Writes
             return Failure("E-BLOCK-REJECTED: các phần tử phải cùng một không gian mô hình/layout");
         }
 
+        if (FlatBlocks.Around(db, tr, p.Name, targets.Select(t => t.Id).ToList(), created: false) is { Count: > 0 } invalid)
+        {
+            return NotFlat(invalid);
+        }
+
         var digest = Pure.PlanDigest(targets.Select(t => $"def:{p.Name}:{Num(p.X)},{Num(p.Y)}:{t.Handle}:{t.Shape}"));
         if (Changed(digest, expected) is { } changed)
         {
@@ -304,6 +315,14 @@ public static partial class Writes
             ((Entity)tr.GetObject(id, OpenMode.ForWrite)).TransformBy(back);
         }
 
-        return Done("Đã tạo " + summary, targets.Count, [], digest);
+        // Kiểm lại trên định nghĩa thật; lỗi thì giao dịch huỷ, không để lại block làm block_insert bị khoá.
+        return FlatBlocks.Around(db, tr, p.Name, record.Cast<ObjectId>().ToList(), created: true) is { Count: > 0 } broken
+            ? NotFlat(broken)
+            : Done("Đã tạo " + summary, targets.Count, [], digest);
     }
+
+    private static JsonObject NotFlat(IEnumerable<JsonNode> violations) =>
+        Rejected("E-FLAT-BLOCK", violations.Select(v => v["reason"]!.GetValue<string>() == "MEP_NESTED"
+            ? $"{v["handle"]}: lồng \"{v["child"]}\" trong \"{v["parent"]}\", block MEP không được lồng"
+            : $"{v["handle"]}: proxy chưa xác minh trong \"{v["parent"]}\"").ToList());
 }

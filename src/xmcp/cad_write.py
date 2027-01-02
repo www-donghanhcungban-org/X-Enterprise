@@ -16,15 +16,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from . import kho_block
 from .auth import Agent
 from .cad_bridge import Bridge, BridgeError, as_list, check_job_id
 from .store import Store
+from .xdata import overlaps, plain
 
 PREVIEW_TTL = timedelta(minutes=10)  # khớp BridgeCommitGuard.Lifetime; bridge vẫn là bên quyết định cuối
 MAX_CONFIG_BYTES = 64 * 1024
@@ -33,6 +36,8 @@ MAX_CREATED_SHOWN = 1000  # handle của phần tử mới trả cho AI trong m�
 _COMMAND = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 _TOKEN = re.compile(r"[0-9a-f]{32}")  # định dạng "N" của GUID mà bridge cấp
 _UNKNOWN = "chưa rõ"
+# Lệnh nhận đường dẫn tệp: True = đọc tệp đã có, False = tạo tệp mới.
+_PATH_COMMANDS = {"drawing_open": True, "block_import": True, "drawing_save_copy": False, "plot_pdf": False}
 
 
 class CadWriteError(ValueError):
@@ -111,12 +116,48 @@ def require_writing_command(client: Bridge, command: str) -> str:
     raise CadWriteError(f"bridge không có lệnh '{command}' (tra bằng cad_catalog)")
 
 
+def check_path(command: str, config: dict[str, Any]) -> None:
+    """Từ chối đường dẫn chạm kho X-Data hoặc không xác minh được (ADR-0011): add-in không biết kho nằm ở đâu.
+
+    Đụng đĩa nên chỉ gọi trong luồng riêng. Chưa cấu hình kho thì mọi đường dẫn cục bộ xác minh được đều dùng được.
+    """
+    reads = _PATH_COMMANDS.get(command)
+    if reads is None:
+        return
+    given = [v for k, v in config.items() if k.lower() == "path"]
+    text = given[0].strip() if len(given) == 1 and isinstance(given[0], str) else ""
+    path = Path(text)
+    # UNC phải bị chặn TRƯỚC khi chạm đĩa: chỉ hỏi thuộc tính cũng gửi danh tính Windows ra mạng.
+    if (
+        text.replace("/", "\\").startswith("\\\\")
+        or ":" in text[2:]
+        or any(ord(c) < 32 for c in text)
+        or not path.is_absolute()
+    ):
+        raise CadWriteError("path phải là đường dẫn đầy đủ tới một tệp trên ổ đĩa, không nhận UNC")
+    try:
+        path = path.parent.resolve(strict=True) / path.name
+        closed = overlaps(path)
+    except (OSError, ValueError, RuntimeError):
+        closed = True
+    if closed:
+        raise CadWriteError(
+            "path nằm trong kho X-Data hoặc không xác minh được (thư mục chưa có, không đọc được); chọn thư mục khác"
+        )
+    if reads and not plain(path):
+        raise CadWriteError("path không có, hoặc là liên kết/hardlink nên không xác minh được tệp thật")
+    if not reads and os.path.lexists(path):
+        raise CadWriteError("path đã có; lệnh không ghi đè, chọn tên khác")
+
+
 def run_preview(
     client: Bridge, command: str, config: dict[str, Any], document_id: str | None
 ) -> dict[str, Any]:
     if document_id is not None and not document_id.strip():
         raise CadWriteError("document_id trống; bỏ hẳn nếu muốn dùng bản vẽ đang mở")
-    return client.execute(require_writing_command(client, command), config, document_id=document_id)
+    name = require_writing_command(client, command)
+    check_path(name, config)
+    return client.execute(name, config, document_id=document_id)
 
 
 def record_preview(
@@ -218,6 +259,13 @@ def _already_used(result: str | None, job_id: str | None) -> str:
 
 
 def run_commit(client: Bridge, pending: PendingCommit, preview_token: str) -> dict[str, Any]:
+    try:
+        check_path(pending.command, pending.config)  # kho hoặc thư mục có thể đã đổi từ lúc xem trước
+    except CadWriteError as exc:
+        return {
+            "success": False,
+            "errors": [str(exc)],
+        }  # chưa gửi gì tới bridge: kết quả rõ, không phải "chưa rõ"
     return client.execute(
         pending.command, pending.config, document_id=pending.document_id, preview_token=preview_token
     )
