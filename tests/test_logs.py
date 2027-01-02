@@ -67,6 +67,31 @@ class LogTest(unittest.TestCase):
             self.assertNotIn(token, text)
             self.assertNotIn("abcdef1234567890", text)
 
+    def test_quoted_secret_is_masked_up_to_the_closing_quote(self) -> None:
+        for text in (
+            'password="mot hai, BA" sau',
+            "password = 'mot hai; BA' sau",
+            '{"secret_key": "mot) hai BA", "ok": "sau"}',
+            'token="mot \\" hai BA" sau',
+            r'"{\"api_key\": \"mot hai BA\", \"ok\": \"sau\"}"',
+            r'"{\"api_key\": \"mot \\\" hai BA\", \"ok\": \"sau\"}"',
+            "token='mot\nhai BA' sau",
+            "mật khẩu: 'mot hai BA' sau",
+            "secret_key=BA sau",
+            "SECRET-KEY: BA sau",
+            "aws_secret_access_key=BA sau",
+        ):
+            with self.subTest(text):
+                masked = logs.mask(text)
+                self.assertNotRegex(masked, "mot|hai|BA")
+                self.assertIn(logs.REDACTED, masked)
+                self.assertIn("sau", masked)
+
+    def test_secret_with_no_closing_quote_is_masked_to_the_end_of_the_line(self) -> None:
+        self.assertEqual(logs.mask('token="mot hai\ndòng sau'), 'token="[REDACTED]\ndòng sau')
+        self.assertEqual(logs.mask("khoá 'a b' còn nguyên"), "khoá 'a b' còn nguyên")
+        self.assertEqual(logs.mask(""), "")
+
     def test_log_injection_is_one_json_line(self) -> None:
         record = logging.LogRecord(
             "xmcp", logging.ERROR, __file__, 1, "vào\n[ERROR] fake\r\x1b[31m", (), None

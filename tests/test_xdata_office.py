@@ -201,6 +201,74 @@ class PinTest(VaultTest):
                 self.assertEqual(["van" in line for line in reader.recall("projects/A")], [True])
 
 
+class BusySearchTest(VaultTest):
+    """Một mục đang bận chỉ làm thiếu chính nó, và kết quả nói rõ là còn thiếu."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reader = Memory(self.owner.root, READER, restrict_xdata=True)
+        (self.project / "Hồ sơ" / "trong.pdf").touch()
+        (self.project / "ngoài.pdf").touch()
+
+    def find(self) -> dict[str, Any]:
+        # Không hỏi D21: có mã thì chỉ nhận tệp mang đúng mã đó.
+        found: dict[str, Any] = json.loads(search(self.reader, "A", "pdf dài"))
+        return found
+
+    def busy(self, target: Path) -> Any:
+        real = xdata.pin
+
+        def pin(path: Path, *, directory: bool = False) -> Any:
+            if path == target:
+                raise ValueError("Không thể giữ phạm vi X-Data.")
+            return real(path, directory=directory)
+
+        return pin
+
+    def test_note_being_written_does_not_hide_the_files(self) -> None:
+        with patch("xmcp.project_search.pin", self.busy(self.notes)):
+            found = self.find()
+        self.assertEqual((found["notes"], len(found["files"]), found["more"]), ([], 2, True))
+        if WINDOWS:
+            with self.notes.open("a", encoding="utf-8"):
+                found = self.find()
+            self.assertEqual((found["notes"], len(found["files"]), found["more"]), ([], 2, True))
+        found = self.find()
+        self.assertEqual((len(found["notes"]), found["more"]), (2, False))
+
+    def test_busy_folder_is_skipped_and_reported(self) -> None:
+        with patch.object(xdata, "pin", self.busy(self.project / "Hồ sơ")):
+            found = self.find()
+        self.assertEqual((found["files"], len(found["notes"]), found["more"]), (["ngoài.pdf"], 2, True))
+
+    def test_unreadable_folder_is_skipped_and_reported(self) -> None:
+        real = Path.iterdir
+
+        def listing(path: Path) -> Any:
+            if path.name == "Hồ sơ":
+                raise PermissionError
+            return real(path)
+
+        with patch.object(Path, "iterdir", listing):
+            found = self.find()
+        self.assertEqual((found["files"], found["more"]), (["ngoài.pdf"], True))
+
+    def test_busy_project_folder_still_stops(self) -> None:
+        with patch.object(xdata, "pin", self.busy(self.project)), self.assertRaises(ValueError):
+            self.find()
+
+    def test_vault_moved_while_a_folder_is_busy_still_stops(self) -> None:
+        pin = self.busy(self.project / "Hồ sơ")
+
+        def late(path: Path, *, directory: bool = False) -> Any:
+            if path.name == "Hồ sơ":
+                self.move_root()
+            return pin(path, directory=directory)
+
+        with patch.object(xdata, "pin", late), self.assertRaises(ValueError):
+            self.find()
+
+
 class NameTest(VaultTest):
     def test_shared_cases_never_resolve_to_a_granted_scope(self) -> None:
         for name in CASES["deny"]:
@@ -774,6 +842,42 @@ class EnrolmentTest(VaultTest):
         self.store.restrict_xdata = False
         self.denied("projects/A")
 
+    def test_owner_is_told_when_a_scope_predates_the_vault(self) -> None:
+        old = self.base / "cũ" / "A"
+        old.mkdir(parents=True)
+        mem = self.store.memory()
+        mem.register("office", self.root / "Office")
+        mem.register("projects/A", old)
+        for scope in ("office", "projects/A"):
+            mem.grant(scope, READER, "propose")
+        self.store.restrict_xdata = True
+        owner, agent = self.store.memory(), self.store.memory(READER)
+        calls: list[Callable[[], object]] = [
+            lambda: owner.history("projects/A"),
+            lambda: owner.history("office"),
+            lambda: owner.recall("office"),
+            lambda: owner.register("projects/A", self.project),
+            lambda: owner.register("office", self.root / "Office"),
+        ]
+        for number, call in enumerate(calls):
+            with self.subTest(number), self.assertRaisesRegex(ValueError, "trước X-Data") as caught:
+                call()
+            self.assertNotIn(self.base.name, str(caught.exception))
+        answers = set()
+        for scope in ("office", "projects/A", "projects/Z"):  # AI vẫn chỉ nhận một câu chung.
+            with self.assertRaises(ValueError) as refused:
+                agent.check_read(scope)
+            answers.add(str(refused.exception))
+        self.assertEqual(answers, {"Phạm vi chưa đăng ký hoặc bạn không có quyền."})
+        with self.assertRaisesRegex(ValueError, "Chưa đăng ký"):
+            owner.history("projects/Z")
+
+    def test_owner_is_told_when_the_vault_changed(self) -> None:
+        self.owner.history("projects/A")
+        self.move_root()
+        with self.assertRaisesRegex(ValueError, "đổi kho"):
+            self.owner.history("projects/A")
+
     def test_one_bad_scope_grants_nothing(self) -> None:
         self.register(True)
         with self.assertRaises(ValueError):
@@ -867,6 +971,53 @@ class RepositoryTest(VaultTest):
                 take()
             self.assertNotIn("bi-mat", str(caught.exception))
         self.assertFalse(snapshots.exists(self.repo, snapshots.ref_for(1)))
+
+    def test_link_is_found_when_the_repository_is_registered_at_a_subfolder(self) -> None:
+        """`git status` ghi đường dẫn từ gốc cây làm việc, không phải từ thư mục đã đăng ký."""
+        self.repo = self.base / "repo"
+        folder = self.repo / "phần" / "sâu"
+        folder.mkdir(parents=True)
+        self.git("init", "-q")
+        (folder / "a.txt").write_text("gốc", encoding="utf-8")
+        self.git("add", ".")
+        self.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "goc")
+        (folder / "a.txt").write_text("đã sửa", encoding="utf-8")
+        self.assertEqual(snapshot(folder).git.dirty, ("phần/sâu/a.txt",))
+        self.assertTrue(snapshots.create(folder, 1)[1])
+        (self.project / "bi-mat.dwg").write_text("kín", encoding="utf-8")
+        link = folder / "link"
+        if sys.platform == "win32":  # mypy trên Linux bỏ qua nhánh này
+            import _winapi
+
+            _winapi.CreateJunction(str(self.project), str(link))
+            self.addCleanup(os.rmdir, link)  # Gỡ junction trước, để dọn thư mục tạm không đi xuyên vào kho.
+        else:
+            link.symlink_to(self.project, target_is_directory=True)
+        with self.subTest("đọc"), self.assertRaises(RepoError):
+            snapshot(folder)
+        with self.subTest("chụp"), self.assertRaises(snapshots.SnapshotError):
+            snapshots.create(folder, 2)
+        self.assertFalse(snapshots.exists(folder, snapshots.ref_for(2)))
+
+    def test_hardlink_in_a_repository_is_not_captured(self) -> None:
+        self.repo = self.base / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q")
+        (self.repo / "cứng.md").hardlink_to(self.notes)
+        with self.assertRaises(snapshots.SnapshotError) as caught:
+            snapshots.create(self.repo, 1)
+        self.assertNotIn("cứng", str(caught.exception))
+        self.assertFalse(snapshots.exists(self.repo, snapshots.ref_for(1)))
+        (self.repo / "cứng.md").unlink()
+        (self.repo / "thường.md").write_text("việc", encoding="utf-8")
+        self.assertTrue(snapshots.create(self.repo, 1)[1])
+
+    def test_snapshot_stops_when_the_work_tree_is_unknown(self) -> None:
+        self.repo = self.base / "repo"
+        self.repo.mkdir()
+        self.git("init", "-q")
+        with patch.object(repo_reader, "_git", return_value=None), self.assertRaises(snapshots.SnapshotError):
+            snapshots.create(self.repo, 1)
 
     def test_work_tree_inside_wsl_is_compared_as_a_windows_path(self) -> None:
         root = Path(r"\\wsl.localhost\Ubuntu\home\u\x")

@@ -12,11 +12,14 @@ dùng với repo bạn đã đăng ký vào sổ của hub.
 
 from __future__ import annotations
 
+import stat
 import subprocess
 import tempfile
 from pathlib import Path
 
 from .config import child_environ
+from .repo_reader import refuse_vault, status_paths
+from .repos import RepoError
 from .xdata import overlaps
 
 REF_PREFIX = "refs/xmcp/handoff/"
@@ -55,22 +58,41 @@ def exists(root: Path, ref: str) -> bool:
     return bool(_git(root, "rev-parse", "--verify", "--quiet", ref, check=False).strip())
 
 
+def _hard_linked(path: Path) -> bool:
+    """Tệp có tên thứ hai ở nơi khác, có thể trong kho X-Data (ADR-0011, quy tắc 3)."""
+    try:
+        info = path.lstat()
+    except (FileNotFoundError, NotADirectoryError):  # thay đổi là xoá tệp
+        return False
+    except OSError:
+        return True  # không xem được thì không đoán
+    return stat.S_ISREG(info.st_mode) and info.st_nlink > 1
+
+
 def create(root: Path, handoff_id: int, *, label: str = "") -> tuple[str, str]:
     """Chụp trạng thái làm việc hiện tại. Trả `(ref, sha)`. Không đổi cây làm việc, index, nhánh."""
     ref = ref_for(handoff_id)
     if _git(root, "rev-parse", "--git-dir", check=False).strip() == "":
         raise SnapshotError("không phải git repo")
-    status = _git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all")
-    changed = [e for e in status.split("\0") if e]
+    try:
+        top = refuse_vault(root)
+    except RepoError as exc:
+        raise SnapshotError(str(exc)) from exc
+    if top is None:
+        raise SnapshotError("Không xác minh được cây làm việc của repo. Thử lại.")
+    changed = status_paths(_git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all"))
     if len(changed) > MAX_PATHS:
         raise SnapshotError(
             f"quá nhiều file thay đổi ({len(changed)} > {MAX_PATHS}); hãy commit hoặc dọn bớt"
         )
     # Liên kết trong repo trỏ vào kho X-Data thì `git add -A` chép nội dung hồ sơ vào `.git`.
-    for entry in changed:
-        path = entry[3:] if entry[2:3] == " " else entry  # mục không có mã là nguồn của rename
-        if overlaps(root / path):
+    for path in changed:
+        if overlaps(top / path):
             raise SnapshotError("Có liên kết trong repo trỏ vào kho X-Data nên không chụp.")
+        if _hard_linked(top / path):
+            raise SnapshotError(
+                "Có tệp thay đổi mang nhiều hard link nên không chụp. Chép thành tệp riêng rồi thử lại."
+            )
     head = _git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False).strip()
     with tempfile.TemporaryDirectory(prefix="xmcp-snap-") as tmp:
         env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}

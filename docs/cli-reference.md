@@ -113,7 +113,7 @@ Quản lý bộ nhớ trên máy
 | Tham số | Mô tả |
 |---|---|
 | `--no-color` | tắt màu trong trợ giúp |
-| `scope` | global, office hoặc projects/<mã> |
+| `scope` | chỉ nhận global |
 | `path` |  |
 
 ## `xmcp memory restore`
@@ -123,7 +123,7 @@ Quản lý bộ nhớ trên máy
 | Tham số | Mô tả |
 |---|---|
 | `--no-color` | tắt màu trong trợ giúp |
-| `scope` | global, office hoặc projects/<mã> |
+| `scope` | chỉ nhận global |
 | `path` |  |
 | `--dry-run` | chỉ nêu sẽ làm gì, không đổi gì |
 | `--yes` | xác nhận sẵn (bắt buộc khi chạy trong script) |

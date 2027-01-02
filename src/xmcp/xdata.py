@@ -101,8 +101,10 @@ def pin(path: Path, *, directory: bool = False) -> Iterator[None]:
         yield
 
 
-def walk(root: Path, depth: int = 0) -> Iterator[tuple[Path, list[str], list[str]]]:
-    """Keep parents pinned across descent and never enumerate a redirected child."""
+def walk(root: Path, missed: list[Path], depth: int = 0) -> Iterator[tuple[Path, list[str], list[str]]]:
+    """Keep parents pinned across descent and never enumerate a redirected child.
+
+    A child that cannot be pinned or listed goes to `missed`. The first folder still raises."""
     with pin(root, directory=True):
         folders, files = [], []
         for child in root.iterdir():
@@ -114,7 +116,10 @@ def walk(root: Path, depth: int = 0) -> Iterator[tuple[Path, list[str], list[str
                 files.append(child.name)
         yield root, folders, files
         for name in folders:
-            yield from walk(root / name, depth + 1)
+            try:
+                yield from walk(root / name, missed, depth + 1)
+            except (OSError, ValueError):
+                missed.append(root / name)
 
 
 def configured_root() -> tuple[Path, str, str]:

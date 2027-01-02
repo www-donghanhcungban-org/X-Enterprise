@@ -86,6 +86,14 @@ class Memory:
             return ScopeUnavailable("Phạm vi chưa đăng ký hoặc bạn không có quyền.")
         return ScopeUnavailable("Chưa đăng ký phạm vi.")
 
+    def _unbound(self) -> ValueError:
+        """Phạm vi có thật nhưng không gắn với kho hiện tại. Chỉ chủ máy được biết điều đó."""
+        if self.agent is not None:
+            return self._unavailable()
+        return ValueError(
+            "Phạm vi đã đăng ký từ trước X-Data hoặc trước khi đổi kho nên không mở được. Cần chuyển phạm vi, xem docs/ops/RUNBOOK.md."
+        )
+
     def register(self, scope: str, folder: Path | None = None) -> None:
         self.owner()
         if not _SCOPE.fullmatch(scope):
@@ -110,7 +118,7 @@ class Memory:
                         "SELECT 1 FROM xdata_bindings WHERE uid=? AND stamp=?", (old[1], stamp)
                     ).fetchone()
                 ):
-                    raise self._unavailable()
+                    raise self._unbound()
                 if location and old[0] != location:
                     raise ValueError("Phạm vi đã gắn với nơi khác.")
                 return
@@ -165,9 +173,9 @@ class Memory:
                     if not db.execute(
                         "SELECT 1 FROM xdata_bindings WHERE uid=? AND stamp=?", (row["uid"], stamp)
                     ).fetchone():
-                        raise self._unavailable()
+                        raise self._unbound()
                 except (ValueError, sqlite3.OperationalError):
-                    raise self._unavailable() from None
+                    raise self._unbound() from None
 
             verify_binding()
             if self.restrict_xdata and row["folder"]:
