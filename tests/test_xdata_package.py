@@ -336,12 +336,16 @@ class PackageTest(StageCase):
         repo = self.base / "kho"
         put(repo, ".gitignore", b"*.rieng.cs\nobj/\n")
         put(repo, "src/xmcp/__init__.py", b"")
+        put(repo, "VERSION", b"0.7.0\n")
         run = [git, "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@invalid"]
         for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "goc", "--no-gpg-sign"]):
             subprocess.run([*run, *args], check=True, capture_output=True)
         put(repo, "desktop/XEnterprise/obj/sinh.cs")
         put(repo, "desktop/ghi-chu.txt")
         self.assertEqual(self.build.unclean_sources(git, repo), [])
+        put(repo, "VERSION", b"0.7.1\n")  # Số phiên bản đi vào gói và tên bộ cài.
+        self.assertEqual(self.build.unclean_sources(git, repo), ["VERSION"])
+        put(repo, "VERSION", b"0.7.0\n")
         put(repo, "src/xmcp/__init__.py", b"TOKEN = 1")
         put(repo, "desktop/XEnterprise/Khoa.cs")
         put(repo, "addin/khoa.rieng.cs")

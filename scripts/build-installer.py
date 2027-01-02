@@ -67,7 +67,7 @@ REVIT_FILES = (
 REVIT_DEPS = "XMEP/XEnterprise.Mep.Layout.deps.json"  # dotnet build sinh cạnh DLL
 # Đầu vào của bước dựng. Tệp chưa commit trong các thư mục này có thể mang token vào bản biên dịch.
 INPUTS = ("src", "desktop", "addin", "launcher", "installer", "scripts", "requirements")
-ROOT_INPUTS = ("pyproject.toml", "LICENSE", ":(glob)*.props", ":(glob)*.targets", ":(glob)*.config")
+ROOT_INPUTS = ("pyproject.toml", "VERSION", "LICENSE", ":(glob)*.props", ":(glob)*.targets", ":(glob)*.config")
 SOURCE_SUFFIXES = set(".cs .resx .axaml .xaml .props .targets .csproj .config .py .pyw .ps1 .scr".split())
 GENERATED = {"bin", "obj", "__pycache__", "node_modules"}
 HUB_METADATA = {"METADATA", "RECORD", "REQUESTED", "INSTALLER", "WHEEL", "entry_points.txt", "top_level.txt"}
