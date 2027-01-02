@@ -32,8 +32,8 @@
 | AUD-CODE-039 | 🟢 | đã sửa | MTEXT có khung bị coi là giống MTEXT không khung | đo được: reviewer-alt tại 554dfa5 | `python addin/tests/AcadConsole/thu_vien.py .build/xmep/XEnterprise.Mep.AutoCAD.dll` | #256, nợ-review: #255 |
 | AUD-CODE-040 | 🟢 | đã sửa | X-Launch cần bấm Enter hai lần sau throw, và Ctrl+C bị báo là lệnh lỗi | đo được: reviewer-alt tại 554dfa5 | `python scripts/test_desktop.py` | #256, nợ-review: #255 |
 | AUD-CODE-041 | 🟢 | đã sửa | setup_windows im lặng khi git từ chối repo nên kho không được che | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_setup_windows` | #256, nợ-review: #255 |
-| AUD-SEC-024 | 🟢 | mở | Phần bridge của việc chặn lệnh tệp chạm kho còn chờ T-144 (tách từ AUD-SEC-018) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_cad_write` | nợ-review: #255 |
-| AUD-DATA-041 | 🟢 | mở | Chưa có lệnh chuyển phạm vi nhớ có từ trước, chờ T-145 (tách từ AUD-DATA-025) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_xdata_office` | nợ-review: #255 |
+| AUD-SEC-024 | 🟢 | chấp nhận | Phần bridge của việc chặn lệnh tệp chạm kho còn chờ T-144 (tách từ AUD-SEC-018) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_cad_write` | nợ-review: #255, D-080, chủ: X-MCP, hạn: 2027-01-31 |
+| AUD-DATA-041 | 🟢 | chấp nhận | Chưa có lệnh chuyển phạm vi nhớ có từ trước, chờ T-145 (tách từ AUD-DATA-025) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_xdata_office` | nợ-review: #255, D-080, chủ: X-MCP, hạn: 2027-01-31 |
 | AUD-DATA-023 | 🟠 | đã sửa | Mất ghim và tab khi kho tạm vắng | đo được: lượt rà 6224110..2a0959c ngày 2027-01-02 | `python scripts/test_desktop.py` | #249 |
 | AUD-DATA-024 | 🟠 | đã sửa | Ảnh bài nháp bị dọn sau 24 giờ | đo được: lượt rà 6224110..2a0959c ngày 2027-01-02 | `python scripts/test_desktop.py` | #249 |
 | AUD-CODE-020 | 🟠 | đã sửa | Bản .exe ẩn đường dẫn từ 260 ký tự | đo được: lượt rà 6224110..2a0959c ngày 2027-01-02 | `python scripts/test_desktop.py` | #249 |
