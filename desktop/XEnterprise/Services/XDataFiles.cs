@@ -62,6 +62,16 @@ internal sealed partial class XDataRoot
         return bytes;
     }
 
+    /// <summary>Phần đầu của tệp. Cut là tệp còn dài hơn phần đã đọc.</summary>
+    internal (byte[] Head, bool Cut) ReadHead(FileRef file, int most)
+    {
+        using var chain = new Chain();
+        using var input = new FileStream(OpenChecked(chain, file, 0x80000000), FileAccess.Read);
+        var head = new byte[Math.Min(input.Length, most)];
+        input.ReadExactly(head);
+        return (head, input.Length > most);
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool SetFileInformationByHandle(SafeFileHandle file, int kind, byte[] data, uint length);
 
@@ -71,15 +81,20 @@ internal sealed partial class XDataRoot
         if (!SetFileInformationByHandle(file, 4, [delete ? (byte)1 : (byte)0, 0, 0, 0], 4)) throw Blocked();
     }
 
+    internal static bool IsTaken(Exception e) => e is IOException && (e.HResult & 0xFFFF) is 80 or 183;
+
     // FILE_RENAME_INFO with ReplaceIfExists = FALSE. Keep the destination parent pinned.
     static void RenameHandle(SafeFileHandle file, string target)
     {
-        var name = Encoding.Unicode.GetBytes(target);
+        var name = Encoding.Unicode.GetBytes(Long(target));
         int lengthOffset = 2 * IntPtr.Size;
         var data = new byte[lengthOffset + 4 + name.Length + 2];
         BitConverter.GetBytes(name.Length).CopyTo(data, lengthOffset);
         name.CopyTo(data, lengthOffset + 4);
-        if (!SetFileInformationByHandle(file, 3, data, (uint)data.Length)) throw Blocked();
+        if (SetFileInformationByHandle(file, 3, data, (uint)data.Length)) return;
+        // ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS
+        int error = Marshal.GetLastPInvokeError();
+        throw error is 80 or 183 ? new IOException("Đã có mục trùng tên.", unchecked((int)0x80070000) | error) : Blocked();
     }
 
     // Trả định danh của tệp vừa tạo, lấy từ chính handle đã ghi.
@@ -90,7 +105,7 @@ internal sealed partial class XDataRoot
         string target = Child(chain, name);
         LocalFiles.Writable(target);
         var temp = Path.Combine(chain.Current, "." + Guid.NewGuid().ToString("N"));
-        using var handle = CreateFileW(temp, 0x40010000, FileShare.None, 0, 1, 0x00200000, 0);
+        using var handle = CreateFileW(Long(temp), 0x40010000, FileShare.None, 0, 1, 0x00200000, 0);
         if (handle.IsInvalid) throw Blocked();
         using var output = new FileStream(handle, FileAccess.Write);
         try
