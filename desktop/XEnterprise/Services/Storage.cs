@@ -111,6 +111,8 @@ public sealed class Storage(string folder)
     string Chats => Path.Combine(Folder, "chats");
     string SettingsFile => Path.Combine(Folder, "settings.json");
     string DraftFile => Path.Combine(Folder, "bai-dang-soan.json");
+    /// <summary>Bản nháp, tệp tạm của nó và các bản hỏng đã cất.</summary>
+    internal const string Drafts = "bai-dang-soan.*";
     /// <summary>Ảnh dán từ clipboard, nằm đây tới khi bài được lưu.</summary>
     public string Pasted => Path.Combine(Folder, "anh-dan");
     string ChatFile(Guid id) => Path.Combine(Chats, id.ToString("N") + ".json");

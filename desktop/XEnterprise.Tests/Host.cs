@@ -132,6 +132,14 @@ sealed class Host : IDisposable
         }
     }
 
+    /// <summary>Chờ hộp X-Data đọc xong thư mục. Nó đọc ngoài luồng giao diện.</summary>
+    public static void Listed(Window window)
+    {
+        for (int i = 0; i < 1000 && window is XDataWindow { IsReading: true }; i++) { Thread.Sleep(5); Settle(); }
+        Assert.False(window is XDataWindow { IsReading: true }, "Hộp X-Data đọc quá lâu");
+        Settle();
+    }
+
     /// <summary>Chờ việc bất đồng bộ của giao diện, có giới hạn.</summary>
     /// <param name="seconds">Chỉ nới cho việc nặng thật, như nén nhiều ảnh lớn trên máy CI chậm.</param>
     public static async Task Until(Func<bool> done, int seconds = 3)

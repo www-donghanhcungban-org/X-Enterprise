@@ -25,6 +25,8 @@ internal sealed class VaultBrowser(XDataRoot store) : IFiles
             if (current != store.Load()) throw Unavailable();
             return result;
         }
+        catch (IOException ex) when (XDataRoot.IsTaken(ex))
+        { throw new FileProblem("Đã có mục trùng tên trong thư mục này. Hãy chọn tên khác."); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         { throw Unavailable(); }
     }
@@ -65,34 +67,34 @@ internal sealed class VaultBrowser(XDataRoot store) : IFiles
     {
         var queue = new Queue<string>();
         queue.Enqueue(folder);
-        int count = 0;
+        string wanted = Vietnamese.Fold(name);
+        int count = 0, unread = 0;
         while (queue.TryDequeue(out var path))
         {
-            var items = await ListAsync(path, cancel);
+            IReadOnlyList<FileItem> items;
+            try { items = await ListAsync(path, cancel); }
+            catch (FileProblem) when (path != folder)
+            {
+                // Chỉ thư mục này không đọc được thì bỏ qua. Kho đổi hoặc mất thì lượt đọc gốc này ném lỗi và dừng hẳn.
+                await ListAsync("", cancel);
+                unread++;
+                continue;
+            }
             cancel.ThrowIfCancellationRequested();
             foreach (var child in items.Where(i => i.IsFolder)) queue.Enqueue(child.Path);
-            var batch = items.Where(i => i.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
+            var batch = items.Where(i => Vietnamese.Fold(i.Name).Contains(wanted, StringComparison.Ordinal))
                 .Take(IFiles.MostFound - count).Select(i => i with { Place = path }).ToArray();
             if (batch.Length > 0) yield return batch;
             count += batch.Length;
             if (count >= IFiles.MostFound) yield break;
         }
+        if (unread > 0) throw new PartlySearched(unread);
     }
 
     bool Exists(string path, bool directory)
     {
         if (path == "") return directory;
-        try
-        {
-            return Guard(root =>
-            {
-                var parts = Parts(path);
-                for (int n = 0; n < parts.Length; n++)
-                    if (!store.List(root, parts[..n]).Any(i => i.Name == parts[n] &&
-                        i.Folder == (n < parts.Length - 1 || directory))) return false;
-                return true;
-            });
-        }
+        try { return Guard(root => store.Contains(root, Parts(path), directory)); }
         catch (FileProblem) { return false; }
     }
 
@@ -105,9 +107,14 @@ internal sealed class VaultBrowser(XDataRoot store) : IFiles
                 return new Preview(Note: "Chưa hỗ trợ xem trước định dạng này trong X-Data.");
             var parent = Path.GetDirectoryName(item.Path) ?? throw Unavailable();
             var file = store.SelectFile(store.SelectFolder(root, Parts(parent)), item.Name);
-            var bytes = store.Read(file, 256 * 1024);
+            var (head, cut) = store.ReadHead(file, PreviewText.MostBytes);
             cancel.ThrowIfCancellationRequested();
-            return new Preview(Text: System.Text.Encoding.UTF8.GetString(bytes));
+            return PreviewText.Read(head, cut) switch
+            {
+                null => new Preview(Note: "Nội dung tệp này không phải văn bản."),
+                "" => new Preview(Note: "Tệp này trống."),
+                var text => new Preview(Text: text),
+            };
         }), cancel);
     public Task<Bitmap?> ThumbAsync(FileItem item, CancellationToken cancel) => Task.FromResult<Bitmap?>(null);
     public Task<FolderSize> MeasureAsync(string folder, CancellationToken cancel) => Task.FromException<FolderSize>(Unsupported());

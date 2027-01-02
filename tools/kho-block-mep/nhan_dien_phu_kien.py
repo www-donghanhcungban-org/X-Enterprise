@@ -8,7 +8,7 @@ Chạy trên Windows, AutoCAD đang mở bản vẽ cần xử lý (pywin32):
     python nhan_dien_phu_kien.py --undo nhat-ky.json
     python nhan_dien_phu_kien.py --du-an D:/DuAn/X/du-an.json   # quy tắc chung + phần riêng của dự án
 
-Quy tắc đọc từ quy-tac.json cùng thư mục; giải thích quy tắc ở README.md.
+Quy tắc đọc từ src/xmcp/data/kho_block_mep/quy-tac.json; giải thích quy tắc ở README.md.
 """
 import argparse
 import collections
@@ -217,7 +217,7 @@ def main(argv=None):
     ap.add_argument("--long", action="store_true", help="xử lý cả block lồng")
     ap.add_argument("--undo", metavar="NHAT_KY", help="trả layer cũ theo nhật ký")
     ap.add_argument("--nhat-ky", default="nhat-ky-phu-kien.json", help="file nhật ký khi --apply")
-    ap.add_argument("--quy-tac", default=os.path.join(HERE, "quy-tac.json"))
+    ap.add_argument("--quy-tac", default=os.path.join(HERE, "..", "..", "src", "xmcp", "data", "kho_block_mep", "quy-tac.json"))
     ap.add_argument("--du-an", help="du-an.json của dự án (xem tools/quy-uoc-mep); thắng --quy-tac")
     a = ap.parse_args(argv)
     _, client = _com()

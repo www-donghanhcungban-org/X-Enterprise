@@ -1,4 +1,4 @@
-"""Kho block MEP: dữ liệu chép từ Dhcb-Tools đủ, danh mục tra được, tool `cad_block_catalog` chỉ đọc."""
+"""Kho block MEP: dữ liệu kho đủ, danh mục tra được, tool `cad_block_catalog` chỉ đọc."""
 
 from __future__ import annotations
 

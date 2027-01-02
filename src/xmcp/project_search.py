@@ -51,12 +51,18 @@ def search(mem: Memory, project: str, query: str) -> str:
             raise ValueError("Thư mục chưa sẵn sàng.")
         notes: list[tuple[int, str, str]] = []
         files: list[tuple[bool, int, str]] = []
+        missed: list[Path] = []  # Mục đang bận: bỏ qua riêng nó và báo là kết quả còn thiếu.
         path = root / "DU-AN.md"
-        if plain(path) and path.resolve() == path and path.stat().st_size <= 2_000_000:
+        content = b""
+        try:
+            if plain(path) and path.resolve() == path and path.stat().st_size <= 2_000_000:
+                with pin(path) if mem.restrict_xdata else nullcontext():
+                    content = path.read_bytes()
+        except (OSError, ValueError):
+            missed.append(path)
+        if content:
             archived = False
-            with pin(path) if mem.restrict_xdata else nullcontext():
-                content = path.read_text(encoding="utf-8-sig")
-            for i, line in enumerate(content.splitlines(), 1):
+            for i, line in enumerate(content.decode("utf-8-sig").splitlines(), 1):
                 if line.startswith(("# ", "## ")):
                     archived = "ho so cu" in normalize(line)
                 if archived or line.startswith(("#", "|")) or len(line) > 1600:
@@ -66,7 +72,7 @@ def search(mem: Memory, project: str, query: str) -> str:
                     insort(notes, (-score, f"DU-AN.md:{i}", line))
                     del notes[6:]
         scanned = 0
-        for base, dirs, names in walk(root) if mem.restrict_xdata else root.walk():
+        for base, dirs, names in walk(root, missed) if mem.restrict_xdata else root.walk():
             dirs[:] = sorted(d for d in dirs if not d.startswith(".") and plain(base / d, directory=True))
             if base.resolve() != base:
                 dirs.clear()
@@ -101,7 +107,7 @@ def search(mem: Memory, project: str, query: str) -> str:
             {
                 "notes": [[ref, line] for _, ref, line in notes[:5]],
                 "files": [rel for _, _, rel in files[:15]],
-                "more": scanned > 5000 or len(files) > 15 or len(notes) > 5,
+                "more": bool(missed) or scanned > 5000 or len(files) > 15 or len(notes) > 5,
             },
             ensure_ascii=False,
         )

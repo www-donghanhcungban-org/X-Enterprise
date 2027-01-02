@@ -10,10 +10,11 @@ internal sealed class XDataWindow : Window
 {
     // The desktop test profile can be redirected. The vault binding must stay per Windows user.
     readonly XDataRoot store;
-    readonly List<string> parts = [];
+    string[] parts = [];
     readonly TextBlock heading = new() { FontSize = 22, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     readonly TextBlock status = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-    readonly StackPanel rows = new() { Spacing = 6 };
+    // Chỉ dựng những dòng đang thấy: thư mục vài nghìn tệp không làm đứng cửa sổ.
+    readonly ItemsControl rows = new() { ItemsPanel = new Avalonia.Controls.Templates.FuncTemplate<Panel?>(() => new VirtualizingStackPanel()) };
     readonly StackPanel actions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     XDataRoot.Location? location;
     internal string[]? Extensions { get; init; }
@@ -24,6 +25,10 @@ internal sealed class XDataWindow : Window
     readonly TextBox nameBox = new() { IsVisible = false };
     internal string? Project { get; init; }
     internal XDataRoot Store => store;
+    /// <summary>Tăng mỗi khi màn hình chuyển sang việc khác, để danh sách đọc xong muộn không đè lên.</summary>
+    int turn;
+    /// <summary>Đang đọc thư mục ngoài luồng giao diện.</summary>
+    internal bool IsReading { get; private set; }
     bool Picking => Extensions != null || SaveName != null;
 
     internal XDataWindow() : this(XDataRoot.ForUser()) { }
@@ -48,6 +53,13 @@ internal sealed class XDataWindow : Window
             nameBox.Text = SaveName;
             Start();
         };
+        Closed += (_, _) => Leave();
+    }
+
+    void Leave()
+    {
+        turn++;
+        IsReading = false;
     }
 
     // Giữ phần mở rộng của tệp gốc, để kết quả vẫn mở được bằng đúng chương trình.
@@ -80,14 +92,13 @@ internal sealed class XDataWindow : Window
             return;
         }
         location = null;
+        Leave();
         Run(() =>
         {
             if (store.Configured)
             {
                 location = store.Load();
-                parts.Clear();
-                if (Project != null) parts.AddRange(["Projects", Project]);
-                Browse();
+                _ = BrowseAsync(Project == null ? [] : ["Projects", Project]);
                 return;
             }
             if (Picking) { heading.Text = "Hãy chọn nơi lưu X-Data trong Cài đặt trước."; return; }
@@ -117,6 +128,7 @@ internal sealed class XDataWindow : Window
 
     internal void Preview(string path) => Run(() =>
     {
+        Leave();
         var selected = store.Preview(path, location);
         heading.Text = location == null ? "Xác nhận nơi lưu" : "Kết nối lại đúng kho";
         var summary = location == null ? "Tạo 8 thư mục trống. Cần quyền tạo thư mục." : "Giữ nguyên tệp và quyền của kho cũ.";
@@ -125,8 +137,7 @@ internal sealed class XDataWindow : Window
         actions.Children.Add(ActionButton("Xác nhận", () => Run(() =>
         {
             location = store.Confirm(selected);
-            parts.Clear();
-            Browse();
+            _ = BrowseAsync([]);
         })));
         actions.Children.Add(ActionButton("Hủy", Start));
     });
@@ -134,13 +145,15 @@ internal sealed class XDataWindow : Window
     void Run(Action run)
     {
         try { run(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
-            or NotSupportedException or System.Text.Json.JsonException) { Error(); }
+        catch (Exception e) when (Expected(e)) { Error(); }
     }
+
+    static bool Expected(Exception e) => e is IOException or UnauthorizedAccessException or ArgumentException
+        or NotSupportedException or System.Text.Json.JsonException;
 
     void Error()
     {
-        rows.Children.Clear();
+        rows.ItemsSource = null;
         actions.Children.Clear();
         heading.Text = "Không thể truy cập X-Data";
         status.Text = "Kiểm tra đúng ổ, quyền truy cập và vị trí đã chọn. Kho mới cần thư mục trống.";
@@ -152,43 +165,70 @@ internal sealed class XDataWindow : Window
         }
     }
 
-    void Browse()
+    // Danh sách cũ còn trên màn hình tới khi đọc xong. Bấm tiếp trong lúc đó thì lần bấm sau thắng.
+    async Task BrowseAsync(string[] target)
     {
-        var items = store.List(location!, parts);
+        Leave();
+        int mine = turn;
+        var root = location!;
+        IsReading = true;
+        status.Text = "Đang đọc thư mục…";
+        try
+        {
+            var (folder, items) = await Task.Run(() => store.Browse(root, target));
+            if (mine != turn) return;
+            IsReading = false;
+            parts = target;
+            Show(folder, items);
+        }
+        catch (Exception e) when (Expected(e))
+        {
+            if (mine != turn) return;
+            IsReading = false;
+            Error();
+        }
+    }
+
+    // Định danh lấy lúc liệt kê. Tệp bị tráo trước khi bấm thì không nhận.
+    void Choose(XDataRoot.FolderRef folder, XDataRoot.Entry item)
+    {
+        try
+        {
+            var file = store.SelectFile(folder, item.Name);
+            if (file.Identity == item.Identity) { Close(file); return; }
+        }
+        catch (Exception e) when (Expected(e)) { }
+        status.Text = "Chưa chọn được tệp này. Tệp đã đổi từ lúc hiện danh sách hoặc không còn quyền. Bấm Làm mới rồi chọn lại.";
+    }
+
+    void Show(XDataRoot.FolderRef? here, XDataRoot.Entry[] items)
+    {
         heading.Text = string.Join("  ›  ", new[] { "X-Data" }.Concat(parts));
         status.Text = items.Length == 0 ? "Thư mục trống" : $"{items.Length} mục · Chỉ xem danh sách";
         actions.Children.Clear();
-        if (parts.Count > (Project == null ? 0 : 2))
-            actions.Children.Add(ActionButton("Lên một cấp", () => Run(() => { parts.RemoveAt(parts.Count - 1); Browse(); })));
+        if (parts.Length > (Project == null ? 0 : 2))
+            actions.Children.Add(ActionButton("Lên một cấp", () => _ = BrowseAsync(parts[..^1])));
         if (Picking)
         {
             status.Text = SaveName == null ? "Chọn tệp trong X-Data"
                 : "Lưu tệp mới" + (Companions == 0 ? "" : " cùng " + Companions + " tệp kèm");
             nameBox.IsVisible = SaveName != null;
-            if (SaveName != null && parts.Count > 0)
-            {
-                var destination = store.SelectFolder(location!, [.. parts]);
-                actions.Children.Add(ActionButton("Lưu tại đây", () => SaveHere(destination)));
-            }
+            if (SaveName != null && here != null) actions.Children.Add(ActionButton("Lưu tại đây", () => SaveHere(here)));
             actions.Children.Add(ActionButton("Hủy", Close));
         }
-        actions.Children.Add(ActionButton("Làm mới", () => Run(Browse)));
-        rows.Children.Clear();
-        foreach (var item in items)
-        {
-            if (Picking && !item.Folder)
-            {
-                if (Extensions?.Contains(Path.GetExtension(item.Name), StringComparer.OrdinalIgnoreCase) == true)
-                {
-                    var file = store.SelectFile(store.SelectFolder(location!, [.. parts]), item.Name);
-                    rows.Children.Add(ActionButton(item.Name, () => Close(file)));
-                }
-                continue;
-            }
-            if (!item.Folder) { rows.Children.Add(new TextBlock { Text = item.Name, Margin = new Thickness(12,6) }); continue; }
-            var folder = ActionButton(item.Name + "   ›", () => Run(() => { parts.Add(item.Name); Browse(); }));
-            folder.HorizontalAlignment = HorizontalAlignment.Stretch;
-            rows.Children.Add(folder);
-        }
+        actions.Children.Add(ActionButton("Làm mới", () => _ = BrowseAsync(parts)));
+        rows.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<XDataRoot.Entry>((item, _) => item == null ? null : Row(here, item));
+        rows.ItemsSource = items.Where(item => item.Folder || !Picking
+            || here != null && Extensions?.Contains(Path.GetExtension(item.Name), StringComparer.OrdinalIgnoreCase) == true).ToArray();
+    }
+
+    Control Row(XDataRoot.FolderRef? here, XDataRoot.Entry item)
+    {
+        if (!item.Folder && !Picking) return new TextBlock { Text = item.Name, Margin = new Thickness(12, 6, 12, 12) };
+        var button = item.Folder ? ActionButton(item.Name + "   ›", () => _ = BrowseAsync([.. parts, item.Name]))
+            : ActionButton(item.Name, () => Choose(here!, item));
+        button.Margin = new Thickness(0, 0, 0, 6);
+        if (item.Folder) button.HorizontalAlignment = HorizontalAlignment.Stretch;
+        return button;
     }
 }

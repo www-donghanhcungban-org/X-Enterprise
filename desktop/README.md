@@ -156,6 +156,10 @@ Cần [cài giọng đọc](../launcher/README.md#giọng-đọc-và-video-hư�
 
 Khi duyệt bằng X-Data, ứng dụng không mở, hiện hay xóa mục nằm ngoài kho: video Studio không mở bằng chương trình ngoài, không đưa được vào Thùng rác, và **Xem trong trang Tệp** chỉ báo mục đó ngoài kho. Tệp vẫn ở thư mục Video của Studio.
 
+Ảnh, nhạc và mẫu giọng chọn từ kho được chép vào `xdata-imports` trong thư mục dữ liệu của ứng dụng. Lúc khởi động và mỗi lần chọn thêm tệp, ứng dụng xóa bản sao cũ hơn một ngày, trừ bản phiên đang mở đã nhận và bản mà bài nháp còn nhắc tới.
+
+Khi kho tạm mất, ví dụ chưa cắm ổ, ghim và tab trong kho không hiện nhưng vẫn được giữ cho lần mở sau. **Tìm cả thư mục con** bỏ qua thư mục không đọc được và ghi số thư mục bị bỏ qua ở dòng trạng thái.
+
 Thanh bên liệt kê tệp đã tạo, mới nhất trước. Bấm **Dừng** ở việc đang chạy thì phần dở dang được xoá. Mỗi lúc chạy một việc, để không tranh GPU với nhau.
 
 | Phím | Việc |

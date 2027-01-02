@@ -84,6 +84,13 @@ jobs:
           .venv\Scripts\python.exe -m pip install --no-index --no-build-isolation -e .[dev]
       - name: test desktop
         run: python scripts/test_desktop.py
+      # Khoá chia sẻ tệp, junction và DPAPI của X-Data chỉ có trên Windows, job `gate` bỏ qua các nhánh đó.
+      # TEMP mặc định của runner là tên ngắn 8.3 (RUNNER~1), khác đường dẫn thật nên phạm vi từ chối đăng ký.
+      - name: test X-Data
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: .venv\Scripts\python.exe -m unittest tests.test_xdata_office tests.test_xdata_scope tests.test_xdata_contract tests.test_memory launcher.test_knowledge office.test_extract
 
   # Python mới nhất (máy dev chạy 3.15; `gate` ở trên giữ sàn 3.13). Job riêng để không đổi tên check bắt buộc `gate`.
   test-py-latest:

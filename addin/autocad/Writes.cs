@@ -106,6 +106,70 @@ public static partial class Writes
             + "kích thước đi qua; thiếu rotationDeg thì đo dọc theo hai điểm; layer và DimStyle phải có sẵn, thiếu style thì dùng kiểu hiện hành",
             Schema(("dimensions", "objects"))),
         (
+            "block_dynamic_set",
+            "Đổi tham số block động: edits [{handle, name, value}] (tối đa 500; value là số hoặc chuỗi). Tra tên tham số bằng cad_query entity_geometry. "
+            + "Từ chối cả lệnh nếu có block tĩnh, tham số không có/chỉ đọc hoặc giá trị ngoài danh sách cho phép",
+            Schema(("edits", "objects"))),
+        (
+            "block_import",
+            "Nhập định nghĩa block (kể cả block động) từ tệp DWG khác: path (đường dẫn ổ đĩa tới .dwg), names (tối đa 50). "
+            + "Không ghi đè block đã có, không chèn; sau đó dùng block_place. Từ chối mã kho MEP (dùng block_insert) và khi block con trùng tên block đã có",
+            Schema(("path", "string"), ("names", "array"))),
+        (
+            "entity_create",
+            "Vẽ vào không gian mô hình (tối đa 500): entities [{type:line, layer, x1,y1,x2,y2} | {type:polyline, layer, points:[[x,y]…], closed?} "
+            + "| {type:text, layer, x,y, text, height, rotationDeg?} | {type:circle, layer, x,y, radius} | {type:arc, layer, x,y, radius, startDeg, endDeg}]; layer phải có sẵn",
+            Schema(("entities", "objects"))),
+        (
+            "entity_transform",
+            "Xoay hoặc lật tại chỗ (handles, tối đa 5000): đúng một trong rotate {x, y, angleDeg} hoặc mirror {x1, y1, x2, y2}. Không giữ bản gốc",
+            Schema(("handles", "array"), ("rotate", "object"), ("mirror", "object"))),
+        (
+            "entity_stretch",
+            "Kéo giãn như STRETCH: handles, window {x1,y1,x2,y2}, dx, dy. Chỉ điểm nằm trong window mới dời (đầu đoạn thẳng, đỉnh polyline, "
+            + "điểm DIM thẳng/nghiêng); block và chữ dời cả khi điểm chèn nằm trong window",
+            Schema(("handles", "array"), ("window", "object"), ("dx", "number"), ("dy", "number"))),
+        (
+            "text_set",
+            "Sửa nội dung theo handle: edits [{handle, text}] (tối đa 1000) cho TEXT, MTEXT hoặc chữ ghi đè của DIM (text rỗng = trả DIM về số đo). Chữ cho MTEXT không chứa \\ { }",
+            Schema(("edits", "objects"))),
+        (
+            "entity_offset",
+            "Offset đường (line, polyline, cung, tròn): handles, distance (đổi dấu để sang phía kia). Bản mới giữ layer và thuộc tính bản gốc",
+            Schema(("handles", "array"), ("distance", "number"))),
+        (
+            "entity_appearance",
+            "Đặt colorIndex (0 ByBlock, 256 ByLayer), linetype đã nạp, linetypeScale cho các handle",
+            Schema(("handles", "array"), ("colorIndex", "integer"), ("linetype", "string"), ("linetypeScale", "number"))),
+        (
+            "hatch_create",
+            "Tô hatch theo đường khép kín: boundaries (handles), layer có sẵn, pattern (mặc định SOLID, ANSI31…), scale, angleDeg",
+            Schema(("boundaries", "array"), ("layer", "string"), ("pattern", "string"), ("scale", "number"), ("angleDeg", "number"))),
+        (
+            "block_define",
+            "Tạo định nghĩa block THƯỜNG từ phần tử có sẵn: name (chưa có), handles, x, y là điểm gốc. Giữ nguyên bản gốc; đặt bằng block_place. Từ chối tên MEP và phần tử lồng block MEP",
+            Schema(("name", "string"), ("handles", "array"), ("x", "number"), ("y", "number"))),
+        (
+            "drawing_open",
+            "Mở tệp .dwg trên ổ đĩa (path, readOnly?) hoặc chuyển sang tab nếu đã mở",
+            Schema(("path", "string"), ("readOnly", "boolean"))),
+        (
+            "drawing_close",
+            "Đóng tài liệu đích. Từ chối nếu còn thay đổi chưa lưu: không bao giờ bỏ thay đổi",
+            Schema()),
+        (
+            "drawing_save_copy",
+            "Chép bản đang mở ra tệp .dwg MỚI (path); không ghi đè, không đổi tên bản đang mở. Dùng để sao lưu trước khi sửa",
+            Schema(("path", "string"))),
+        (
+            "view_zoom",
+            "Đưa khung nhìn về mặt bằng và zoom tới window {x1,y1,x2,y2}",
+            Schema(("window", "object"))),
+        (
+            "plot_pdf",
+            "Plot vùng window {x1,y1,x2,y2} (toạ độ mô hình) của Model ra PDF mới (path), theo hướng khung nhìn hiện hành, vừa khổ media A0–A4 (mặc định A3), style .ctb tuỳ chọn. Không ghi đè",
+            Schema(("path", "string"), ("window", "object"), ("media", "string"), ("style", "string"))),
+        (
             "drawing_save",
             "Lưu bản vẽ về đúng tệp đang mở, giữ định dạng DWG của tệp. Không nhận tham số, không lưu sang tên khác. Không lùi được: sao lưu tệp trước",
             Schema()),
@@ -127,6 +191,8 @@ public static partial class Writes
         return new JsonObject { ["type"] = "object", ["properties"] = props };
     }
 
+    private const string NoDocument = "(Start)";
+
     public static JsonNode Run(JsonObject input)
     {
         var command = input["command"] is JsonValue c && c.TryGetValue<string>(out var s) ? s : null;
@@ -142,8 +208,12 @@ public static partial class Writes
 
         var config = body ?? new JsonObject();
         var dryRun = !(config["dryRun"] is JsonValue d && d.TryGetValue<bool>(out var flag) && !flag);
-        var doc = Queries.FindDocument(documentId);
-        if (!doc.Editor.IsQuiescent)
+        // Ở tab Start chưa có tài liệu nào: chỉ drawing_open chạy được, dưới mã tài liệu giả NoDocument.
+        var opening = command == "drawing_open"
+            && Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument is null
+            && documentId is null or NoDocument;
+        var doc = opening ? null : Queries.FindDocument(documentId);
+        if (doc is not null && !doc.Editor.IsQuiescent)
         {
             // Idle vẫn nổ khi người dùng đang giữa một lệnh: không xen vào, không tiêu thụ token.
             return Failure("E-BUSY: AutoCAD đang chạy lệnh khác; hoàn tất hoặc huỷ lệnh rồi thử lại");
@@ -153,9 +223,9 @@ public static partial class Writes
     }
 
     /// <summary>Phần sau khi đã chắc AutoCAD đang rảnh; tách riêng để bài thử trong accoreconsole gọi được từ một lệnh.</summary>
-    internal static JsonNode RunOn(string command, JsonObject config, Document doc, string? documentId, bool dryRun, JsonObject input)
+    internal static JsonNode RunOn(string command, JsonObject config, Document? doc, string? documentId, bool dryRun, JsonObject input)
     {
-        var fingerprint = Pure.Fingerprint(command, config, doc.Name);
+        var fingerprint = Pure.Fingerprint(command, config, doc?.Name ?? NoDocument);
 
         if (dryRun)
         {
@@ -220,14 +290,25 @@ public static partial class Writes
         ["errors"] = new JsonArray(error),
     };
 
-    private static JsonObject Execute(string command, JsonObject config, Document doc, bool commit, string? expectedDigest)
+    private static JsonObject Execute(string command, JsonObject config, Document? opened, bool commit, string? expectedDigest)
     {
+        // opened == null chỉ xảy ra với drawing_open (xem Run); lệnh này không dùng doc.
+        var doc = opened!;
         if (command == "drawing_save")
         {
             var saved = DrawingSave(config, doc, commit, expectedDigest);
             saved["documentId"] = doc.Name;
             saved["dryRun"] = !commit;
             return saved;
+        }
+
+        if (SessionCommands.Contains(command))
+        {
+            var name = opened?.Name ?? NoDocument; // đọc trước: sau drawing_close tài liệu không còn
+            var done = Session(command, config, doc, commit, expectedDigest);
+            done["documentId"] = name;
+            done["dryRun"] = !commit;
+            return done;
         }
 
         using (commit ? doc.LockDocument() : null)
@@ -254,6 +335,16 @@ public static partial class Writes
                     "block_explode" => BlockExplode(config, db, tr, commit, expectedDigest),
                     "block_place" => BlockPlace(config, db, tr, commit, expectedDigest),
                     "dimension_create" => DimensionCreate(config, db, tr, commit, expectedDigest),
+                    "block_dynamic_set" => BlockDynamicSet(config, db, tr, commit, expectedDigest),
+                    "block_import" => BlockImport(config, db, tr, commit, expectedDigest),
+                    "entity_create" => EntityCreate(config, db, tr, commit, expectedDigest),
+                    "entity_transform" => EntityTransform(config, db, tr, commit, expectedDigest),
+                    "entity_stretch" => EntityStretch(config, db, tr, commit, expectedDigest),
+                    "text_set" => TextSet(config, db, tr, commit, expectedDigest),
+                    "entity_offset" => EntityOffset(config, db, tr, commit, expectedDigest),
+                    "entity_appearance" => EntityAppearance(config, db, tr, commit, expectedDigest),
+                    "hatch_create" => HatchCreate(config, db, tr, commit, expectedDigest),
+                    "block_define" => BlockDefine(config, db, tr, commit, expectedDigest),
                     _ => TextReplace(config, db, tr, commit, expectedDigest),
                 };
             }

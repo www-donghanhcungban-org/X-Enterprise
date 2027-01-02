@@ -174,7 +174,10 @@ def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
         "restore",
     ):
         command = mem.add_parser(action)
-        command.add_argument("scope", help="global, office hoặc projects/<mã>")
+        only_global = action in ("backup", "restore")
+        command.add_argument(
+            "scope", help="chỉ nhận global" if only_global else "global, office hoặc projects/<mã>"
+        )
         if action == "init":
             command.add_argument("--folder", type=Path)
         elif action == "grant":

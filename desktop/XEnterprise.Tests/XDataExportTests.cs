@@ -13,9 +13,11 @@ public sealed class XDataExportTests
 {
     static void Click(Window window, string text)
     {
+        Host.Listed(window);
         window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == text)
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Host.Settle();
+        Host.Listed(window);
     }
 
     [Fact]

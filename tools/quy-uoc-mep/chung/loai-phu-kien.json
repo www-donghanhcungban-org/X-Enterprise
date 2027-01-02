@@ -1,0 +1,188 @@
+{
+  "_ghi_chu": "Mã loại dùng trong tên Hệ-PK-Loại-Cỡ. kieu_co: W (cạnh), D (đường kính), W-W (hai đầu), WxW (hai chiều), L (chiều dài), - (không có cỡ).",
+  "loai": {
+    "CO45": {
+      "ten": "Co 45°",
+      "nhom": "Co",
+      "dvt": "cái",
+      "kieu_co": "W|D"
+    },
+    "CO90": {
+      "ten": "Co 90°",
+      "nhom": "Co",
+      "dvt": "cái",
+      "kieu_co": "W|D"
+    },
+    "GIAM": {
+      "ten": "Côn thu",
+      "nhom": "Côn",
+      "dvt": "cái",
+      "kieu_co": "W-W|-"
+    },
+    "GIAMLECH": {
+      "ten": "Côn thu lệch",
+      "nhom": "Côn",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "VUONGTRON": {
+      "ten": "Côn vuông – tròn",
+      "nhom": "Côn",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "CHANRE": {
+      "ten": "Chân rẽ (tap)",
+      "nhom": "Chân rẽ",
+      "dvt": "cái",
+      "kieu_co": "W"
+    },
+    "CHANRE-TRON": {
+      "ten": "Chân rẽ tròn",
+      "nhom": "Chân rẽ",
+      "dvt": "cái",
+      "kieu_co": "D"
+    },
+    "NOI": {
+      "ten": "Mối nối / rắc co",
+      "nhom": "Nối",
+      "dvt": "cái",
+      "kieu_co": "W|-"
+    },
+    "BIT": {
+      "ten": "Bịt đầu",
+      "nhom": "Bịt",
+      "dvt": "cái",
+      "kieu_co": "W"
+    },
+    "NOIMEM": {
+      "ten": "Nối mềm canvas",
+      "nhom": "Nối mềm",
+      "dvt": "cái",
+      "kieu_co": "L"
+    },
+    "VAN-TRON": {
+      "ten": "Van gió tròn",
+      "nhom": "Van gió",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "VAN-XAAP": {
+      "ten": "Van xả áp",
+      "nhom": "Van gió",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "VAN-CHANLUA": {
+      "ten": "Van chặn lửa có motor",
+      "nhom": "Van gió",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "MIENGGIO-LOUVER": {
+      "ten": "Miệng gió louver",
+      "nhom": "Miệng gió",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "MIENGGIO-SAG": {
+      "ten": "Miệng gió cấp dạng khe",
+      "nhom": "Miệng gió",
+      "dvt": "cái",
+      "kieu_co": "WxW"
+    },
+    "MIENGGIO-RAG": {
+      "ten": "Miệng gió hồi dạng khe",
+      "nhom": "Miệng gió",
+      "dvt": "cái",
+      "kieu_co": "WxW"
+    },
+    "MIENGGIO-EAG": {
+      "ten": "Miệng gió thải",
+      "nhom": "Miệng gió",
+      "dvt": "cái",
+      "kieu_co": "WxW"
+    },
+    "MIENGGIO-SOTTRUNG": {
+      "ten": "Miệng gió sọt trứng",
+      "nhom": "Miệng gió",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "MIENGGIO-AD": {
+      "ten": "Miệng gió AD",
+      "nhom": "Miệng gió",
+      "dvt": "cái",
+      "kieu_co": "-",
+      "ghi_chu": "Chưa chắc, cần kiểm lại."
+    },
+    "HOPGIO-CAP": {
+      "ten": "Hộp gió cấp",
+      "nhom": "Hộp gió",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "HOPGIO-HOI": {
+      "ten": "Hộp gió hồi",
+      "nhom": "Hộp gió",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "GIATREO": {
+      "ten": "Giá treo",
+      "nhom": "Giá đỡ",
+      "dvt": "bộ",
+      "kieu_co": "-"
+    },
+    "TE": {
+      "ten": "Tê",
+      "nhom": "Tê",
+      "dvt": "cái",
+      "kieu_co": "D-D|W-W",
+      "ghi_chu": "Cỡ ghi nhánh chính trước, nhánh rẽ sau."
+    },
+    "TE-CHECH": {
+      "ten": "Tê chếch 45° (chữ Y)",
+      "nhom": "Tê",
+      "dvt": "cái",
+      "kieu_co": "D-D",
+      "ghi_chu": "Cỡ ghi nhánh chính trước, nhánh rẽ sau."
+    },
+    "VAN-DIEUCHINH": {
+      "ten": "Van điều chỉnh lưu lượng",
+      "nhom": "Van gió",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "VAN-CHANKHOI": {
+      "ten": "Van chặn khói",
+      "nhom": "Van gió",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "MIENGGIO-KHUECHTAN": {
+      "ten": "Miệng khuếch tán (diffuser)",
+      "nhom": "Miệng gió",
+      "dvt": "cái",
+      "kieu_co": "-"
+    },
+    "MIENGGIO-KHE": {
+      "ten": "Miệng gió dạng khe (linear slot)",
+      "nhom": "Miệng gió",
+      "dvt": "cái",
+      "kieu_co": "WxW"
+    },
+    "MIENGGIO-GRILLE": {
+      "ten": "Miệng gió dạng lưới (grille)",
+      "nhom": "Miệng gió",
+      "dvt": "cái",
+      "kieu_co": "WxW"
+    },
+    "CUATHAM": {
+      "ten": "Cửa thăm",
+      "nhom": "Cửa thăm",
+      "dvt": "cái",
+      "kieu_co": "WxW"
+    }
+  }
+}

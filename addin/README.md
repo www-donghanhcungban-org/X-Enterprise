@@ -1,7 +1,7 @@
-# Add-in riêng của X-MCP (độc lập Dhcb-Tools)
+# Add-in X-MCP cho AutoCAD
 
-Bridge HTTP chạy **trong** tiến trình AutoCAD (không COM, không cần Dhcb-Tools). Hub X-MCP tự dùng nó khi nó đang chạy,
-nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=auto|xmcp|dhcb` để ép).
+Bridge HTTP chạy **trong** tiến trình AutoCAD (không COM). Đây là đường duy nhất từ hub tới AutoCAD. Add-in chưa chạy thì
+hub báo `unreachable`, không chuyển sang bridge khác ([ADR-0012](../docs/adr/0012-bo-dhcb-tools.md)).
 
 ## Trạng thái (bản 0.5.1)
 
@@ -30,7 +30,7 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     tiền tố kết thúc bằng `*`; tên chính xác thắng tiền tố, tiền tố chồng nhau mà khác đích là lỗi; layer `0` và Defpoints không là nguồn.
     Tạo layer đích chưa có; không xoá layer nguồn; từ chối nếu layer nguồn hoặc đích khoá/đóng băng. Đã chạy thật: `docs/bang-chung/giai-doan-4/layer-translate-that.md`.
   - `attribute_set`: đặt giá trị thuộc tính của tham chiếu block, `edits` [{`handle`, `tag`, `value`}] (tối đa 500; tag không phân biệt hoa
-    thường). Thay cho nhập/tăng/đánh số thuộc tính của Dhcb-Tools: AI tự tính dãy giá trị (vị trí từ `block_attributes`) rồi gửi. Từ chối cả
+    thường). Muốn nhập, tăng hay đánh số thuộc tính thì AI tự tính dãy giá trị (vị trí từ `block_attributes`) rồi gửi. Từ chối cả
     lệnh nếu handle không phải tham chiếu block ở không gian mô hình/layout, thẻ thiếu hoặc trùng, layer của block hoặc thuộc tính khoá,
     một (handle, tag) hai giá trị. Đã chạy thật (DXF thử có thuộc tính): `docs/bang-chung/giai-doan-4/attribute-set-that.md`.
   - `drawing_purge`: dọn đối tượng không dùng bằng chính API `Database.Purge` của AutoCAD; bật từng loại `layers`, `blocks`, `linetypes`,
@@ -50,6 +50,27 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     Block của kho MEP dùng `block_insert`.
   - `dimension_create`: vẽ DIM thẳng, `dimensions` [{`x1`, `y1`, `x2`, `y2`, `px`, `py`, `layer`, `style`?, `rotationDeg`?, `text`?}] (tối đa 500).
     (`px`, `py`) là điểm đường kích thước đi qua; thiếu `rotationDeg` thì đo dọc theo hai điểm. Layer và DimStyle phải có sẵn.
+  - `block_dynamic_set`: đổi tham số block động, `edits` [{`handle`, `name`, `value`}] (tối đa 500). Tra tên tham số bằng `entity_geometry`. Ghi xong đọc
+    lại; AutoCAD không nhận đúng giá trị thì huỷ cả lệnh.
+  - `block_import`: nhập định nghĩa block từ tệp DWG khác (`path` trên ổ đĩa, không nhận UNC; `names` tối đa 50). Không ghi đè định nghĩa đã có, không
+    chèn; chèn bằng `block_place`. Từ chối mã của kho MEP (`OG-PK-…`, dùng `block_insert`) và block có block con trùng tên block đã có trong bản vẽ
+    (`E-IMPORT-NESTED`, nêu tên): nhập các block dùng chung block con trong cùng một lệnh. API không cho tạo tham số động:
+    block động vẫn phải dựng trong Block Editor rồi nhập qua lệnh này.
+  - `entity_create`: vẽ đoạn thẳng, polyline, chữ (`entities`, tối đa 500), layer phải có sẵn.
+  - `entity_transform`: xoay (`rotate` {`x`, `y`, `angleDeg`}) hoặc lật (`mirror` {`x1`, `y1`, `x2`, `y2`}) tại chỗ.
+  - `entity_stretch`: kéo giãn theo `handles`, `window`, `dx`, `dy`. Đầu đoạn thẳng, đỉnh polyline, điểm DIM nằm trong `window` mới dời; block và chữ
+    dời cả khi điểm chèn nằm trong `window`.
+  - `entity_create` vẽ thêm `circle` và `arc`. `entity_offset` (`handles`, `distance`), `hatch_create` (`boundaries` là đường khép kín, `pattern`),
+    `entity_appearance` (`colorIndex`, `linetype`, `linetypeScale`).
+  - `text_set`: sửa TEXT, MTEXT, chữ ghi đè DIM theo `edits` [{`handle`, `text`}]. Chữ cho MTEXT không được chứa `\`, `{`, `}` (mã định dạng).
+  - `block_define`: tạo định nghĩa block thường từ phần tử có sẵn; giữ nguyên bản gốc. Từ chối tên MEP, mã kho và phần tử lồng block MEP
+    (`E-FLAT-BLOCK`), vì block lồng như vậy khoá mọi `block_insert` sau đó.
+  - `drawing_open`, `drawing_close` (từ chối khi còn thay đổi chưa lưu), `drawing_save_copy` (tệp mới, không ghi đè), `view_zoom`, `plot_pdf`
+    (vùng của Model theo toạ độ mô hình, in theo hướng khung nhìn hiện hành, khổ A0–A4, không ghi đè). Đường dẫn phải trên ổ đĩa, không nhận UNC.
+    Hub từ chối đường dẫn chạm kho X-Data hoặc không xác minh được (thư mục chưa có, liên kết, hardlink) cho `drawing_open`, `drawing_save_copy`,
+    `plot_pdf`, `block_import`, ở cả xem trước lẫn lúc ghi; gọi thẳng bridge thì không có lớp này. `drawing_open`, `drawing_close`, `view_zoom` cần AutoCAD có
+    giao diện nên không nằm trong bài thử accoreconsole. Đổi vùng in theo khung nhìn, kiểm block lồng của `block_define`, `block_import` và chặn mã
+    định dạng MTEXT đã có ca trong `addin/tests/AcadConsole` nhưng chưa chạy trên AutoCAD.
   - `drawing_save`: lưu **trạng thái lúc ghi** (kể cả sửa đổi sau lần xem trước) về đúng tệp đang mở, giữ định dạng DWG; không nhận đường dẫn. Kiểm lại giờ ghi và định dạng của tệp sau khi lưu. Lệnh này
     KHÔNG lùi được và không tự sao lưu: sao lưu tệp trước. Tệp bị chương trình khác ghi sau lần xem trước thì từ chối.
   - Lệnh sinh phần tử mới trả `createdIds` theo đúng thứ tự yêu cầu (tối đa 2000); hub in tối đa 1000 handle ở kết quả `cad_commit`.
@@ -58,7 +79,7 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     cắt danh sách đỉnh: so với `vertexCount` để biết đã đủ chưa.
   Mặc định `dryRun`: chỉ tính và cấp `previewToken`. Ghi thật cần token còn hạn 10 phút, dùng **một lần** (tiêu thụ trước khi
   ghi), khớp lệnh + cấu hình + tài liệu của lần xem trước; ghi trong một giao dịch, lỗi thì huỷ cả giao dịch.
-  Chưa có job dài/`/cancel`; chưa gộp thành một bước UNDO riêng.
+  Không có job nền hay lệnh huỷ; chưa gộp thành một bước UNDO riêng.
 - **Giao diện (0.2.0)**: tab ribbon **X-MCP** với nút *Trạng thái* (lệnh `XMCPSTATUS`: bridge đang nghe ở đâu, hub 8930 có sống không)
   và *Log hub* (lệnh `XMCPLOG`: mở `%LOCALAPPDATA%\xmcp\hub.log`). Chỉ đọc, không đổi bản vẽ. Tab dựng lại khi đổi workspace.
 - Chỉ AutoCAD 2026 (.NET 10), đã chạy thử thật trên AutoCAD 2026. Chưa có Revit, chưa có các năm AutoCAD khác.
