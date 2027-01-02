@@ -22,6 +22,8 @@ namespace XMEP.Issue {
    throw new InvalidOperationException(r.Sheet.SheetNumber+" · Chưa ghép được khổ DWG "+w.ToString("0.##")+" × "+h.ToString("0.##")+" mm với giấy ISO. Kiểm tra khung tên.");
   }
   internal static readonly string RevitPid=Pid();
+  // Báo dừng trong tiến trình, vì ghi Abort.txt có thể hỏng (đĩa đầy, tệp bị giữ).
+  internal static volatile bool DaBoXuat;
   static string Pid(){using(var p=Process.GetCurrentProcess())return p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);}
   static void Folder(string path){
    if(Directory.Exists(path))return;
@@ -57,7 +59,7 @@ namespace XMEP.Issue {
     while(!proc.WaitForExit(750)){
      int count=Directory.GetFiles(tmp,"*.ready").Length;
      // Còn chờ Revit xuất Sheet thì chưa tính hạn. Revit đã báo dừng thì AutoCAD phải tự thoát trong hạn.
-     bool dangCho=HanTienDo.ChoSheet(stream,count,names.Length,File.Exists(Path.Combine(tmp,"Abort.txt")));
+     bool dangCho=HanTienDo.ChoSheet(stream,count,names.Length,DaBoXuat||File.Exists(Path.Combine(tmp,"Abort.txt")));
      if(han.QuaHan(dangCho?-(++nhip):count,luc.Elapsed)){proc.Kill();throw new TimeoutException("AutoCAD không phản hồi");}
     }
     oa.Wait();ea.Wait();}

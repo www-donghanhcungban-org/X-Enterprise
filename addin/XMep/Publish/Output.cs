@@ -128,6 +128,7 @@ public static class Output {
      File.WriteAllText(Path.Combine(tmp,key+".ready"),"OK");
      if(i==1){
       log("R7 · Gộp nền từ DWG đầu tiên");
+      DwgPack.DaBoXuat=false;
       worker=Task.Run((Action)Merge);
      }
      if(worker.IsFaulted)worker.GetAwaiter().GetResult();
@@ -140,6 +141,7 @@ public static class Output {
   Merge();return Task.CompletedTask;
   }catch{
    if(worker!=null&&!worker.IsCompleted){
+    DwgPack.DaBoXuat=true;
     try{File.WriteAllText(Path.Combine(tmp,"Abort.txt"),"STOP");}catch(IOException){}
     try{worker.GetAwaiter().GetResult();}catch(Exception ex){log("AutoCAD · "+ex.Message);}
    }
