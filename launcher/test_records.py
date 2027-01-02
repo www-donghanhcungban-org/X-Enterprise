@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -34,6 +35,7 @@ class RecordsTests(unittest.TestCase):
         self.notes = self.folder / "DU-AN.md"
         self.notes.write_text("## Ống\nD21 âm dài 10 m\nD21 nổi dài 13 m", encoding="utf-8")
         self.home = base / "home"
+        self.log = self.home / "logs" / "records.log"
         env = patch.dict(os.environ, {"XMCP_HOME": str(self.home)})
         env.start()
         self.addCleanup(env.stop)
@@ -448,7 +450,62 @@ class RecordsTests(unittest.TestCase):
                 with self.assertRaises(SystemExit) as stop:
                     records.main(["open", "Demo"], self.root)
             self.assertEqual(stop.exception.code, message)
-            self.assertIn(type(problem).__name__, log.getvalue())
+            said = log.getvalue()
+            for secret in ("Traceback", type(problem).__name__, self.root.parent.name):
+                self.assertNotIn(secret, said)
+            refs = re.findall(r"Mã tham chiếu: ([0-9a-f]{12})", said)
+            self.assertEqual(len(refs), 2)
+            lines = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()][-2:]
+            self.assertEqual([line["trace_id"] for line in lines], refs)
+            self.assertIn(type(problem).__name__, lines[0]["exception.stacktrace"])
+
+    def note(self, problem):
+        with redirect_stderr(io.StringIO()) as said:
+            records.explain(problem)
+        self.assertNotIn("Traceback", said.getvalue())
+        self.assertIn("Mã tham chiếu", said.getvalue())
+        return said.getvalue()
+
+    def test_log_keeps_the_hidden_cause_but_no_credentials(self):
+        token = "xmcp_" + "a1" * 20
+        problem = ValueError("Không đọc được bảng tra.")
+        problem.__cause__ = RuntimeError(f"gốc {token} Authorization: Bearer {'b2' * 12} password=abc123xyz")
+        self.note(problem)
+        text = self.log.read_text(encoding="utf-8")
+        self.assertIn("gốc", text)
+        for secret in (token, "b2b2b2", "abc123xyz"):
+            self.assertNotIn(secret, text)
+
+    def test_log_has_a_size_limit(self):
+        with patch.object(records, "MOST_LOG", 20_000):
+            for _ in range(12):
+                self.note(OSError("x" * 500_000))
+        kept = list(self.log.parent.iterdir())
+        self.assertEqual(len(kept), 2)
+        self.assertLessEqual(sum(path.stat().st_size for path in kept), 40_000)
+        for path in kept:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                json.loads(line)
+
+    def test_log_is_never_written_inside_the_vault_or_repository(self):
+        def refused(folder):
+            with patch.object(records, "data_dir", return_value=folder):
+                self.assertIn("Không ghi được log", self.note(OSError("x")))
+            self.assertFalse((folder / "logs").exists())
+
+        refused(REPO / "khong-co-thu-muc-nay")
+        with patch.object(records.xdata, "overlaps", return_value=True):
+            refused(self.home)
+        self.home.write_text("không phải thư mục")
+        with patch.object(records, "data_dir", return_value=self.home):
+            self.assertIn("Không ghi được log", self.note(OSError("x")))
+
+    def test_log_does_not_follow_a_link(self):
+        self.log.parent.mkdir(parents=True)
+        self.log.hardlink_to(self.notes)
+        before = self.notes.read_bytes()
+        self.assertIn("Không ghi được log", self.note(OSError("x")))
+        self.assertEqual(self.notes.read_bytes(), before)
 
     def test_bad_arguments_answer_in_json(self):
         self.one("open", "Demo")

@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -194,7 +195,10 @@ class WorkbookTests(unittest.TestCase):
                 "import runpy,sys,json,uuid; from pathlib import Path; from xmcp import xdata; "
                 "sys.argv.pop(0); root=Path(sys.argv.pop(1)); cfg=root.parent/'location.json'; "
                 "cfg.write_text(json.dumps(dict(Path=str(root),Identity=xdata.identity(root),"
-                "Generation=1,Id=str(uuid.uuid4())))); xdata.location_file=lambda:cfg; "
+                "Generation=1,Id=str(uuid.UUID(int=1))))); xdata.location_file=lambda:cfg; "
+                "from xmcp.memory import Memory; (root/'Projects').mkdir(exist_ok=True); "
+                "mem=Memory(root.parent/'home'/'memory',restrict_xdata=True); "
+                "mem.register('office',root/'Office'); mem.grant('office','qwen-local','read'); "
                 "runpy.run_path(sys.argv[0],run_name='__main__')",
                 module.__file__,
                 self.path.parents[1],
@@ -204,6 +208,7 @@ class WorkbookTests(unittest.TestCase):
             capture_output=True,
             encoding="utf-8",
             timeout=60,
+            env={**os.environ, "XMCP_HOME": str(self.path.parents[2] / "home")},
         )
 
     def test_cli_refuses_external_and_hardlinked_files(self):

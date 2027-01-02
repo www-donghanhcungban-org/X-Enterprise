@@ -9,6 +9,7 @@ from pathlib import Path
 
 from launcher.answers import Answer
 from launcher.delegate import ROOT, local_nine, use_nine
+from src.xmcp import xdata
 
 # Độ dài một trích đoạn và phần lặp lại giữa hai trích đoạn liền nhau.
 PIECE = 700
@@ -19,16 +20,11 @@ SHOWN = 4
 def attachment(root, project, name):
     if not re.fullmatch(r"[\w-]{1,64}", project):
         raise ValueError("Sai dự án.")
-    rel = Path(name)
-    if (
-        not rel.parts
-        or rel.anchor
-        or ":" in name
-        or any(p.startswith((".", "~$")) or p.endswith((".", " ")) for p in rel.parts)
-    ):
-        raise ValueError("Cần đường dẫn tương đối trong dự án.")
-    folder = root.absolute() / project
-    item = folder / rel
+    try:
+        names = xdata.parts(name)
+    except ValueError:
+        raise ValueError("Cần đường dẫn tương đối trong dự án.") from None
+    item = root.absolute().joinpath(project, *names)
     if (
         item.resolve() != item
         or not item.is_file()

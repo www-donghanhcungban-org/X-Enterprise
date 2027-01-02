@@ -5,9 +5,11 @@ import hashlib
 import json
 import posixpath
 import re
+import sqlite3
 import sys
 import zipfile
 import zlib
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -34,16 +36,20 @@ MOST_ROWS = 1_048_576
 MOST_ITEMS = 1_000_000
 
 
+class Unreadable(ValueError):
+    """Words written here. Text from a library may carry the real path, so it is never printed."""
+
+
 def xml_part(archive, name):
     try:
         info = archive.getinfo(name)
     except KeyError as exc:
-        raise ValueError("Tài liệu thiếu phần XML.") from exc
+        raise Unreadable("Tài liệu thiếu phần XML.") from exc
     if info.file_size > 10_000_000:
-        raise ValueError(f"Phần XML quá lớn: {name}")
+        raise Unreadable(f"Phần XML quá lớn: {name}")
     data = archive.read(info)
     if b"\x00" in data or b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
-        raise ValueError(f"Không hỗ trợ khai báo DTD/entity: {name}")
+        raise Unreadable(f"Không hỗ trợ khai báo DTD/entity: {name}")
     return ElementTree.fromstring(data)  # noqa: S314 - DTD/entity bị từ chối ở trên
 
 
@@ -65,11 +71,11 @@ def slides(archive):
             if rel.get("TargetMode", "Internal") != "Internal" or not re.fullmatch(
                 r"ppt/slides/slide\d+\.xml", target
             ):
-                raise ValueError("Liên kết slide không hợp lệ.")
+                raise Unreadable("Liên kết slide không hợp lệ.")
             targets[rel.attrib["Id"]] = target
         return [targets[next(v for k, v in item.items() if k.endswith("}id"))] for item in order]
     except (KeyError, StopIteration) as exc:
-        raise ValueError("Thiếu liên kết slide.") from exc
+        raise Unreadable("Thiếu liên kết slide.") from exc
 
 
 def walk(node, closed=None):
@@ -111,7 +117,7 @@ def extract(path, limit):
                 rows.append({"page": index + 1, "text": reader.pages[index].extract_text() or ""})
             more = len(reader.pages) > limit
         except PyPdfError as exc:
-            raise ValueError("Không đọc được nội dung PDF.") from exc
+            raise Unreadable("Không đọc được nội dung PDF.") from exc
     elif suffix in {".xlsx", ".xlsm"}:
         from openpyxl import load_workbook
 
@@ -119,8 +125,14 @@ def extract(path, limit):
             for part in archive.infolist():
                 streamed = part.filename.startswith("xl/worksheets/") or not part.filename.endswith(".xml")
                 if part.file_size > MOST_PART and not streamed:
-                    raise ValueError(f"Phần XML quá lớn: {part.filename}")
-        book = load_workbook(path, read_only=True, data_only=False, keep_links=False)
+                    raise Unreadable(f"Phần XML quá lớn: {part.filename}")
+        # openpyxl để tệp mở khi sổ hỏng, nên tự giữ và tự đóng.
+        raw = path.open("rb")
+        try:
+            book = load_workbook(raw, read_only=True, data_only=False, keep_links=False)
+        except BaseException:
+            raw.close()
+            raise
         more = False
         seen = 0
         try:
@@ -146,6 +158,7 @@ def extract(path, limit):
                     break
         finally:
             book.close()
+            raw.close()
     elif suffix in {".docx", ".pptx"}:
         with zipfile.ZipFile(path) as archive:
             names = ["word/document.xml"] if suffix == ".docx" else slides(archive)
@@ -168,64 +181,92 @@ def extract(path, limit):
         more = len(rows) > limit or len(names) > limit
         rows = rows[:limit]
     else:
-        raise ValueError("Chỉ hỗ trợ PDF, DOCX, XLSX, XLSM và PPTX")
+        raise Unreadable("Chỉ hỗ trợ PDF, DOCX, XLSX, XLSM và PPTX")
     return rows, more
+
+
+class Refused(Exception):
+    """One answer for a missing file, a foreign path and a missing grant."""
+
+
+@contextmanager
+def permitted(name):
+    """Yield the pinned file, its name inside X-Data and a check to repeat before publishing anything."""
+    from xmcp import xdata
+    from xmcp.config import data_dir
+    from xmcp.memory import Memory
+
+    def check():
+        try:
+            reader.check_read(scope)
+            if xdata.configured_root() != vault or xdata.identity(root) != vault[2]:
+                raise Refused
+        except (OSError, ValueError, sqlite3.Error):
+            raise Refused from None
+
+    with ExitStack() as held:
+        try:
+            vault = xdata.configured_root()
+            root = vault[0]
+            if Path(name).is_absolute():
+                name = str(Path(name).relative_to(root))
+            names = xdata.parts(name)
+            scope = xdata.scope_of(names)
+            # Cùng danh tính chỉ đọc với trợ lý cục bộ, nên thu hồi một lần là đóng cả hai đường.
+            reader = Memory(data_dir() / "memory", "qwen-local", restrict_xdata=True)
+            check()
+            path = root.joinpath(*names)
+            held.enter_context(xdata.pin(path))
+            if path.resolve(strict=True) != path:
+                raise Refused
+        except (OSError, ValueError, sqlite3.Error):
+            raise Refused from None
+        yield path, "/".join(names), check
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("file", type=Path)
+    parser.add_argument("file", help="đường dẫn trong X-Data, ví dụ Projects/DA01/bảng.xlsx")
     parser.add_argument("--limit", type=int, default=20)
     args = parser.parse_args()
     if not 1 <= args.limit <= MOST_ITEMS:
         parser.error(f"--limit phải từ 1 đến {MOST_ITEMS}")
     try:
-        from xmcp import xdata
-
-        with xdata.pin(xdata.location_file()):
-            root, _, expected = xdata.configured_root()
-            relative = args.file.relative_to(root)
-            if (
-                len(relative.parts) < 2
-                or relative.parts[0] not in {"Projects", "Office", "Library", "Exports"}
-                or any(
-                    p.startswith((".", "~$")) or p.endswith((" ", ".")) or ":" in p for p in relative.parts
-                )
-            ):
-                raise ValueError("Tệp phải nằm trong X-Data.")
-            with xdata.pin(args.file):
-                if xdata.identity(root) != expected or args.file.resolve(strict=True) != args.file:
-                    raise ValueError("Không xác minh được tệp X-Data.")
-                with args.file.open("rb") as stream:
-                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
-                rows, more = extract(args.file, args.limit)
-                with args.file.open("rb") as stream:
-                    if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                        raise ValueError("Nguồn thay đổi khi trích xuất")
-        print(
-            json.dumps(
-                {"file": str(args.file), "sha256": digest, "truncated": more, "items": rows},
+        with permitted(args.file) as (path, name, check):
+            with path.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            rows, more = extract(path, args.limit)
+            with path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                    raise Unreadable("Nguồn thay đổi khi trích xuất.")
+            found = json.dumps(
+                {"file": name, "sha256": digest, "truncated": more, "items": rows},
                 ensure_ascii=False,
                 default=str,
             )
-        )
-    except (OSError, ValueError, ImportError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
-        print(f"Không thể trích xuất: {exc}", file=sys.stderr)
-        return 1
-    except KeyError as exc:
-        print(f"Không thể trích xuất: tệp Office thiếu phần bắt buộc. {exc}", file=sys.stderr)
-        return 1
-    except zlib.error as exc:
-        print(f"Không thể trích xuất: dữ liệu nén bị hỏng. {exc}", file=sys.stderr)
-        return 1
-    except RuntimeError as exc:
-        # zipfile báo tệp có mật khẩu và kiểu nén lạ bằng RuntimeError.
-        print(
-            f"Không thể trích xuất: tệp có mật khẩu hoặc kiểu nén chưa hỗ trợ. {exc}",
-            file=sys.stderr,
-        )
-        return 1
-    return 0
+            check()
+        print(found)
+        return 0
+    except Refused:
+        why = "tệp không có trong X-Data hoặc chưa được cấp quyền đọc."
+    except Unreadable as exc:
+        why = str(exc)
+    except ImportError as exc:
+        why = f"thiếu thư viện {exc.name}."
+    except OSError:
+        why = "không đọc được tệp."
+    except KeyError:
+        why = "tệp Office thiếu phần bắt buộc."
+    except zlib.error:
+        why = "dữ liệu nén bị hỏng."
+    except RecursionError:
+        why = "không đọc được nội dung tệp."
+    except RuntimeError:  # zipfile báo tệp có mật khẩu và kiểu nén lạ bằng RuntimeError.
+        why = "tệp có mật khẩu hoặc kiểu nén chưa hỗ trợ."
+    except Exception:  # Thư viện ném đủ loại lỗi với tệp hỏng; traceback cũng có đường dẫn thật.
+        why = "không đọc được nội dung tệp."
+    print(f"Không thể trích xuất: {why}", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

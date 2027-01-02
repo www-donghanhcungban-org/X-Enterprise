@@ -19,7 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import child_environ, env
-from .repos import Repo, RepoError, windows_to_wsl
+from .repos import Repo, RepoError, windows_to_wsl, wsl_to_windows
+from .xdata import overlaps, plain
 
 SECTIONS = ("Đang làm", "Tiếp theo", "Quyết định", "Bàn giao phiên")
 MAX_SECTION_CHARS = 4000
@@ -78,6 +79,8 @@ def local_path(repo: Repo, *, windows: bool | None = None) -> Path:
 
 def read_progress(root: Path) -> ProgressInfo:
     target = root / "PROGRESS.md"
+    if not plain(target):  # liên kết hoặc hard link có thể dẫn tới hồ sơ trong X-Data
+        return ProgressInfo(exists=False)
     try:
         raw = target.read_bytes()
     except OSError:
@@ -197,11 +200,38 @@ def commits_between(root: Path, old: str, new: str, limit: int = 20) -> list[str
     return None if out is None else [line for line in out.splitlines() if line]
 
 
+def refuse_vault(root: Path) -> bool:
+    """Từ chối repo giao với kho X-Data. Trả False khi git không cho biết cây làm việc nằm ở đâu.
+
+    `core.worktree` đặt được cây làm việc ở nơi khác, nên hỏi chính git chứ không chỉ xét `root`."""
+    refused = RepoError("Thư mục repo giao với kho X-Data nên không đọc qua công cụ mã nguồn.")
+    if overlaps(root):
+        raise refused
+    top = (_git(root, "rev-parse", "--show-toplevel") or "").rstrip("\r\n")
+    if not top:
+        return False
+    try:
+        distro = windows_to_wsl(str(root))[1]
+    except RepoError:  # đường dẫn POSIX
+        distro = None
+    if distro:  # git trong distro trả đường dẫn Linux
+        try:
+            top = wsl_to_windows(top, distro) or ""
+        except RepoError:
+            raise refused from None
+    if overlaps(Path(top)):
+        raise refused
+    return True
+
+
 def snapshot(root: Path, since: str | None = None) -> RepoSnapshot:
     """Chụp PROGRESS.md và git. `since` là HEAD của bản bàn giao sắp so: tính luôn các commit chen giữa.
 
     Không chạm SQLite. Hub gọi ở luồng phụ rồi truyền kết quả đi, vì git chậm không được chặn vòng lặp sự kiện."""
+    known = refuse_vault(root)  # `git status` và PROGRESS.md ở đó sẽ lộ hồ sơ mà không hỏi quyền dự án
     git = read_git(root)
+    if git.dirty and not known:
+        raise RepoError("Không xác minh được cây làm việc của repo. Thử lại.")
     commits = {}
     if since and git.head_sha and since != git.head_sha:
         commits[since] = commits_between(root, since, git.head_sha)

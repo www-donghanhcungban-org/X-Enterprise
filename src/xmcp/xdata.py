@@ -11,6 +11,29 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from uuid import UUID
 
+# Cùng quy tắc tên với XDataRoot.Valid của desktop: tên thiết bị, luồng phụ, lối tắt và ký tự cấm.
+_REFUSED = re.compile(
+    r"""[\x00-\x1f<>:"|?*]|^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]) *(?:\.|$)|\.(?:lnk|url)$""", re.I
+)
+
+
+def parts(name: str) -> list[str]:
+    """Split a relative name without letting Path fold `.`, `//` or a drive away first."""
+    found = re.split(r"[\\/]", name)
+    if any(not p or p.startswith((".", "~$")) or p.endswith((" ", ".")) or _REFUSED.search(p) for p in found):
+        raise ValueError("Tên tệp không hợp lệ.")
+    return found
+
+
+def scope_of(names: list[str]) -> str:
+    """The memory scope whose grant covers a file. Other areas have no grant yet, so they stay closed."""
+    match names:
+        case ["Projects" | "Exports", project, _, *_] if re.fullmatch(r"[\w-]{1,64}", project):
+            return f"projects/{project}"
+        case ["Office", _, *_]:
+            return "office"
+    raise ValueError("Vùng này chưa có quyền đọc.")
+
 
 def location_file() -> Path:
     if sys.platform != "win32":
@@ -48,7 +71,10 @@ def plain(path: Path, *, directory: bool = False) -> bool:
 
 @contextmanager
 def pin(path: Path, *, directory: bool = False) -> Iterator[None]:
-    """Hold each component without sharing write/delete while consuming it."""
+    """Hold each component so nothing can rename, replace or write it while consuming it.
+
+    Windows only applies sharing to handles with data access, so attributes alone would lock nothing.
+    Folders still share writing: people keep saving other documents in the project being read."""
     with ExitStack() as stack:
         for component in [*reversed(path.parents), path]:
             if sys.platform == "win32":
@@ -64,8 +90,9 @@ def pin(path: Path, *, directory: bool = False) -> Iterator[None]:
                     ctypes.c_void_p,
                 ]
                 create.restype = ctypes.c_void_p
-                # FILE_READ_ATTRIBUTES, FILE_SHARE_READ, OPEN_EXISTING, no reparse traversal.
-                handle = create(str(component), 0x80, 1, None, 3, 0x02200000, None)
+                # FILE_READ_ATTRIBUTES | FILE_READ_DATA, OPEN_EXISTING, no reparse traversal.
+                share = 3 if directory or component != path else 1  # FILE_SHARE_READ, FILE_SHARE_WRITE
+                handle = create(str(component), 0x81, share, None, 3, 0x02200000, None)
                 if handle == ctypes.c_void_p(-1).value:
                     raise ValueError("Không thể giữ phạm vi X-Data.")
                 stack.callback(kernel.CloseHandle, ctypes.c_void_p(handle))
@@ -129,15 +156,31 @@ def configured_root() -> tuple[Path, str, str]:
 
 @contextmanager
 def project_root() -> Iterator[Path]:
-    with pin(location_file()):
-        root, stamp, expected = configured_root()
-        projects = root / "Projects"
-        with pin(projects, directory=True):
-            if identity(root) != expected or projects.resolve(strict=True) != projects:
-                raise ValueError("Kho X-Data không khớp.")
-            yield projects
-            if configured_root() != (root, stamp, expected):
-                raise ValueError("Kho X-Data đã thay đổi.")
+    """Does not lock the configuration: the owner may move the vault, which ends this session."""
+    root, stamp, expected = configured_root()
+    projects = root / "Projects"
+    with pin(projects, directory=True):
+        if identity(root) != expected or projects.resolve(strict=True) != projects:
+            raise ValueError("Kho X-Data không khớp.")
+        yield projects
+        if configured_root() != (root, stamp, expected):
+            raise ValueError("Kho X-Data đã thay đổi.")
+
+
+def overlaps(path: Path) -> bool:
+    """Whether a folder that is not a vault scope could expose vault names. Unknown location counts as yes."""
+    try:
+        config = location_file()
+    except ValueError:
+        return False
+    try:
+        root = Path(json.loads(config.read_text(encoding="utf8"))["Path"])
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return True
+    path = path.resolve()
+    return not root.is_absolute() or path.is_relative_to(root) or root.is_relative_to(path)
 
 
 def binding(scope: str, folder: Path | None) -> str:

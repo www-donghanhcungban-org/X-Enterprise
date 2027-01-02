@@ -11,16 +11,20 @@ python -m launcher.records memory approve projects/DA01 1 --digest <giá trị t
 import argparse
 import hashlib
 import json
+import logging
 import sqlite3
 import subprocess
 import sys
-import traceback
 from contextlib import contextmanager
 from pathlib import Path
+from uuid import uuid4
 from zipfile import BadZipFile
 
 from launcher import knowledge
 from launcher.delegate import NO_QWEN, use_nine
+from src.xmcp import xdata
+from src.xmcp.config import data_dir
+from src.xmcp.logs import JsonFormatter
 from src.xmcp.memory import ScopeUnavailable
 
 PICTURES = {".png", ".jpg", ".jpeg"}
@@ -29,12 +33,54 @@ MOST_INPUT = 64 * 1024
 PROBLEMS = (OSError, ValueError, ImportError, BadZipFile, sqlite3.Error, subprocess.TimeoutExpired)
 
 
+# Tệp log đang ghi và một tệp cũ, mỗi tệp tối đa chừng này byte.
+MOST_LOG = 1_000_000
+MOST_TEXT = 4_000
+
+
+def write_log(problem, ref):
+    """Append one masked JSON line in the owner's data folder, never in the vault or this repository."""
+    folder = (data_dir() / "logs").resolve()
+    if folder.is_relative_to(Path(__file__).resolve().parents[1]) or xdata.overlaps(folder):
+        raise ValueError
+    record = logging.LogRecord("launcher.records", logging.ERROR, "", 0, "lỗi khi tra hồ sơ", None, None)
+    record.exc_info = (type(problem), problem, problem.__traceback__)
+    record.trace_id = ref
+    body = json.loads(JsonFormatter().format(record))
+    del body["exception.causes"]  # Đã nằm trong stacktrace.
+    # Phần cuối của stacktrace là lỗi gần người dùng nhất.
+    body = {key: value[-MOST_TEXT:] if isinstance(value, str) else value for key, value in body.items()}
+    line = (json.dumps(body, ensure_ascii=False) + "\n").encode("utf-8", "backslashreplace")
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "records.log"
+    if path.exists():
+        if not xdata.plain(path):
+            raise ValueError
+        if path.stat().st_size + len(line) > MOST_LOG:
+            path.replace(folder / "records.1.log")
+    with path.open("ab") as file:
+        file.write(line)
+
+
+def note(problem):
+    """Technical text carries real paths, so stderr only gets a reference to the log."""
+    ref = uuid4().hex[:12]
+    try:
+        write_log(problem, ref)
+        said = "Chi tiết kỹ thuật đã ghi vào log."
+    except Exception:  # Không ghi được log thì vẫn phải trả lời người dùng.
+        said = "Không ghi được log."
+    print(f"{said} Mã tham chiếu: {ref}", file=sys.stderr)
+
+
 def explain(problem):
-    """One Vietnamese sentence. Text written by a library goes to stderr, never to the person."""
+    """One Vietnamese sentence. Text written by a library goes to the log, never to the person."""
     # UnicodeError và JSONDecodeError cũng là ValueError, nhưng chữ của chúng là của thư viện.
-    if problem.__cause__:  # Câu cho người dùng che mất nguyên nhân, nên ghi nó ra stderr.
-        traceback.print_exception(problem.__cause__, file=sys.stderr)
-    if isinstance(problem, ValueError) and not isinstance(problem, (UnicodeError, json.JSONDecodeError)):
+    told = isinstance(problem, (ValueError, subprocess.TimeoutExpired, ImportError, BadZipFile))
+    library = isinstance(problem, (UnicodeError, json.JSONDecodeError))
+    if problem.__cause__ or library or not told:  # Câu cho người dùng che mất nguyên nhân.
+        note(problem)
+    if isinstance(problem, ValueError) and not library:
         return str(problem)
     if isinstance(problem, subprocess.TimeoutExpired):
         return "Qwen trả lời quá lâu. Thử lại sau."
@@ -42,7 +88,6 @@ def explain(problem):
         return f"Môi trường Python của dự án thiếu thư viện {problem.name}."
     if isinstance(problem, BadZipFile):
         return "Tệp Office hỏng hoặc đang được ghi."
-    traceback.print_exception(problem, file=sys.stderr)
     if isinstance(problem, (OSError, sqlite3.Error)):
         return "Không đọc được dữ liệu trên máy. Kiểm tra tệp, quyền truy cập rồi thử lại."
     return "Không làm được việc này vì lỗi chưa lường trước. Thử lại, nếu vẫn lỗi thì báo người phụ trách."

@@ -17,6 +17,9 @@ _SECRET_KEY = re.compile(r"password|passwd|token|authorization|cookie|secret|key
 _SECRET_TEXT = re.compile(r"(?i)(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
 # Không đòi ranh giới từ: qua `repr` hay JSON, xuống dòng thành chữ `\\n` dính liền ngay trước token.
 _TOKEN_TEXT = re.compile(r"xmcp_[A-Za-z0-9_-]{20,}")  # token của hub đứng riêng, không có chữ Bearer
+_SECRET_PAIR = re.compile(
+    r"""(?i)((?:password|passwd|token|secret|api[_-]?key|mật khẩu)["']?\s*[:=]\s*["']?)[^\s"',;)}\]]+"""
+)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 _STANDARD = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {"message", "asctime", "taskName"}
 
@@ -28,7 +31,8 @@ def clean(text: str) -> str:
 
 def mask(text: str) -> str:
     """Che token trong chữ tự do."""
-    return _TOKEN_TEXT.sub(REDACTED, _SECRET_TEXT.sub(lambda m: f"{m.group(1)} {REDACTED}", text))
+    text = _SECRET_TEXT.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
+    return _SECRET_PAIR.sub(lambda m: m.group(1) + REDACTED, _TOKEN_TEXT.sub(REDACTED, text))
 
 
 def redact(value: Any, key: str = "") -> Any:
