@@ -52,6 +52,8 @@ dotnet restore addin/tests/XmcpPure.Tests --locked-mode
 dotnet test addin/tests/XmcpPure.Tests --no-restore --nologo
 ```
 
+Trên Windows, `python scripts/setup_windows.py` thay bốn lệnh cài đầu tiên và tạo thêm `.venv/bin` cho cổng commit. Chạy một lần trong mỗi clone hoặc worktree mới.
+
 Chạy `python -m xmcp serve` trong môi trường ảo. Xem ví dụ bằng `xmcp --help`, bỏ màu với `--no-color` hoặc `NO_COLOR=1`. `xmcp --version` kèm commit và ngày nếu có dữ liệu Git, bản cài nhúng ghi ngày dựng UTC.
 
 ## X-Launch trên Windows
