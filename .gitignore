@@ -41,3 +41,5 @@ desktop/**/obj/
 
 # Video hướng dẫn đã dựng (trang Studio), không đưa vào git
 /[Vv]ideo/
+# Log lỗi AutoCAD tự sinh ở thư mục đang mở
+acad.err

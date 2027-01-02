@@ -2,7 +2,9 @@
 
 ## Đang làm
 
-- 02/01/2027 · #242, #243 đã merge; bản sửa sau rà của T-148 ở nhánh `fix/xdata-package-review`. T-143 đã tick (Gate 79 bài, CI Linux của #242 xanh). T-148 chưa tick: còn dựng lại bộ cài đầy đủ và thử cài, nâng cấp, gỡ trên Windows cô lập ([bằng chứng](docs/bang-chung/x-data/package.md)). Việc còn lại của X-Data chờ T-142 (thử cửa sổ thật) và T-144 (máy Autodesk cô lập).
+- 02/01/2027 · Worktree mới trên Windows chạy `python scripts/setup_windows.py` một lần (AUD-HAR-009).
+
+- 02/01/2027 · #242, #243, #245 đã merge. T-143 đã tick (Gate 79 bài, CI Linux của #242 xanh). T-148 chưa tick: còn dựng lại bộ cài đầy đủ và thử cài, nâng cấp, gỡ trên Windows cô lập ([bằng chứng](docs/bang-chung/x-data/package.md)). Việc còn lại của X-Data chờ T-142 (thử cửa sổ thật) và T-144 (máy Autodesk cô lập).
 
 - 02/01/2027 · Đã merge #233, #235–#240 (T-142, T-143, AUD-SEC-013/014); đóng #234, giữ ProtectedData 10.x. Chủ dự án: PR báo `MERGE` và CI xanh thì merge, không hỏi. T-142 chưa tick: còn thử cửa sổ thật. T-143 chưa tick: đối chiếu đủ đề bài và chạy Linux qua CI. T-144 cần máy Autodesk cô lập. Studio khóa mở/xóa video (D-076), nêu trước phát hành. Treo: lỗi gõ trên Facebook (chưa tái hiện), hồ sơ GO 0.7.0. Worktree cần `.venv` riêng kèm shim `.venv/bin`.
 
