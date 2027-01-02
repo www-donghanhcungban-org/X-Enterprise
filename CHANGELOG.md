@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Ảnh chụp bàn giao từ chối liên kết hoặc hard link vào kho, kể cả qua đường cũ của tệp đã đổi tên; `project_search` bỏ qua mục đang bận và báo còn thiếu; log che giá trị bí mật chặt hơn.
+
 - Bộ cài chỉ đóng gói tệp có trong danh mục, dừng khi nguồn dựng khác HEAD, bỏ `site-packages/bin` và kèm `X-Enterprise-Files-<phiên bản>.json` để đối chiếu bản cài (T-148).
 
 ### Added

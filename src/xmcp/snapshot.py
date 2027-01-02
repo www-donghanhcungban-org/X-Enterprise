@@ -80,24 +80,27 @@ def create(root: Path, handoff_id: int, *, label: str = "") -> tuple[str, str]:
         raise SnapshotError(str(exc)) from exc
     if top is None:
         raise SnapshotError("Không xác minh được cây làm việc của repo. Thử lại.")
-    changed = status_paths(_git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all"))
-    if len(changed) > MAX_PATHS:
-        raise SnapshotError(
-            f"quá nhiều file thay đổi ({len(changed)} > {MAX_PATHS}); hãy commit hoặc dọn bớt"
-        )
-    # Liên kết trong repo trỏ vào kho X-Data thì `git add -A` chép nội dung hồ sơ vào `.git`.
-    for path in changed:
-        if overlaps(top / path):
-            raise SnapshotError("Có liên kết trong repo trỏ vào kho X-Data nên không chụp.")
-        if _hard_linked(top / path):
-            raise SnapshotError(
-                "Có tệp thay đổi mang nhiều hard link nên không chụp. Chép thành tệp riêng rồi thử lại."
-            )
     head = _git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False).strip()
     with tempfile.TemporaryDirectory(prefix="xmcp-snap-") as tmp:
         env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
         if head:
             _git(root, "read-tree", head, env=env)
+        # Hỏi trạng thái trên chính chỉ mục tạm, không gộp rename: danh sách này đúng bằng thứ `git add -A` sẽ
+        # đọc, kể cả đường cũ của tệp đã đổi tên và tệp mang cờ assume-unchanged ở chỉ mục thật.
+        query = ("status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all")
+        changed = status_paths(_git(root, *query, env=env))
+        if len(changed) > MAX_PATHS:
+            raise SnapshotError(
+                f"quá nhiều file thay đổi ({len(changed)} > {MAX_PATHS}); hãy commit hoặc dọn bớt"
+            )
+        # Liên kết trong repo trỏ vào kho X-Data thì `git add -A` chép nội dung hồ sơ vào `.git`.
+        for path in changed:
+            if overlaps(top / path):
+                raise SnapshotError("Có liên kết trong repo trỏ vào kho X-Data nên không chụp.")
+            if _hard_linked(top / path):
+                raise SnapshotError(
+                    "Có tệp thay đổi mang nhiều hard link nên không chụp. Chép thành tệp riêng rồi thử lại."
+                )
         _git(root, "add", "-A", "--", ".", env=env)
         tree = _git(root, "write-tree", env=env).strip()
         identity = {

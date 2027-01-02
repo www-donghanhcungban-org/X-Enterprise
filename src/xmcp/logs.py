@@ -19,13 +19,17 @@ _SECRET_TEXT = re.compile(r"(?i)(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
 _TOKEN_TEXT = re.compile(r"xmcp_[A-Za-z0-9_-]{20,}")  # token của hub đứng riêng, không có chữ Bearer
 # Giá trị trong nháy che tới nháy đóng, kể cả khoảng trắng và xuống dòng. Thiếu nháy đóng thì che hết dòng.
 # Nháy có `\\` đứng trước là JSON nằm trong chuỗi khác: nháy đóng phải có cùng số `\\`.
+# Thân trong nháy không được đi qua một khoá bí mật khác, kẻo nháy mở của nó bị coi là nháy đóng và lộ giá trị.
+_KEY = (
+    r"""(?:password|passwd|token|secret(?:[_-]?(?:access[_-]?)?key)?|api[_-]?key|mật[ ]khẩu)"""
+    r"""(?:\\*["'])?\s*[:=]"""
+)
 _SECRET_PAIR = re.compile(
-    r"""(?isx)
-    ((?:password|passwd|token|secret(?:[_-]?(?:access[_-]?)?key)?|api[_-]?key|mật[ ]khẩu)
-        (?:\\*["'])?\s*[:=]\s*)
-    (?: (?P<bare>["'])      (?: (?:\\.|(?!(?P=bare))[^\\])*+ (?P=bare) | [^\r\n]* )
-      | (?P<nested>\\+["']) (?: (?:(?!(?<!\\)(?P=nested)).)*+ (?P=nested) | [^\r\n]* )
-      | [^\s"',;)}\]]+ )"""
+    rf"""(?isx)
+    ({_KEY}\s*)
+    (?: (?P<bare>["'])      (?: (?:(?!{_KEY})(?:\\.|(?!(?P=bare))[^\\]))*+ (?P=bare) | [^\r\n]* )
+      | (?P<nested>\\+["']) (?: (?:(?!{_KEY})(?!(?<!\\)(?P=nested)).)*+ (?P=nested) | [^\r\n]* )
+      | [^\s"',;)}}\]]+ )"""
 )
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 _STANDARD = set(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {"message", "asctime", "taskName"}

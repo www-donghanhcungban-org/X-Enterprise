@@ -999,6 +999,30 @@ class RepositoryTest(VaultTest):
             snapshots.create(folder, 2)
         self.assertFalse(snapshots.exists(folder, snapshots.ref_for(2)))
 
+    def test_renamed_file_cannot_smuggle_vault_content_through_its_old_name(self) -> None:
+        self.repo = self.base / "repo"
+        folder = self.repo / "hs"
+        folder.mkdir(parents=True)
+        self.git("init", "-q")
+        (folder / "bi-mat.dwg").write_text("cũ", encoding="utf-8")
+        self.git("add", ".")
+        (self.repo / ".gitignore").write_text("hs/\n", encoding="utf-8")
+        self.git("add", ".gitignore")
+        self.git("-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "goc")
+        self.git("mv", "hs/bi-mat.dwg", "moi.dwg")
+        folder.rmdir()
+        (self.project / "bi-mat.dwg").write_text("kín", encoding="utf-8")
+        if sys.platform == "win32":  # mypy trên Linux bỏ qua nhánh này
+            import _winapi
+
+            _winapi.CreateJunction(str(self.project), str(folder))
+            self.addCleanup(os.rmdir, folder)
+        else:
+            folder.symlink_to(self.project, target_is_directory=True)
+        with self.assertRaises(snapshots.SnapshotError):
+            snapshots.create(self.repo, 1)
+        self.assertFalse(snapshots.exists(self.repo, snapshots.ref_for(1)))
+
     def test_hardlink_in_a_repository_is_not_captured(self) -> None:
         self.repo = self.base / "repo"
         self.repo.mkdir()

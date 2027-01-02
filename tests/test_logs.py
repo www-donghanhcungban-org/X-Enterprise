@@ -92,6 +92,16 @@ class LogTest(unittest.TestCase):
         self.assertEqual(logs.mask("khoá 'a b' còn nguyên"), "khoá 'a b' còn nguyên")
         self.assertEqual(logs.mask(""), "")
 
+    def test_unclosed_quote_does_not_borrow_the_next_secret(self) -> None:
+        """Nháy mở của bí mật sau không được coi là nháy đóng của khoá trước."""
+        for text in (
+            'token="abc\npassword="SECRETVALUE123"',
+            'password="abc\\" token="SECRETVALUE123"',
+            'raise ValueError("Sai token: " + json.dumps(v))\nValueError: Sai token: "SECRETVALUE123"',
+        ):
+            with self.subTest(text):
+                self.assertNotIn("SECRETVALUE123", logs.mask(text))
+
     def test_log_injection_is_one_json_line(self) -> None:
         record = logging.LogRecord(
             "xmcp", logging.ERROR, __file__, 1, "vào\n[ERROR] fake\r\x1b[31m", (), None
