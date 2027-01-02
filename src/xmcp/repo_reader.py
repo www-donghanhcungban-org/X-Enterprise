@@ -149,6 +149,17 @@ def _git(root: Path, *args: str) -> str | None:
     return _run(root, *args)[0]
 
 
+def status_paths(status: str) -> list[str]:
+    """Đường dẫn trong `git status --porcelain=v1 -z`, tính từ gốc cây làm việc chứ không từ thư mục đang đứng."""
+    paths: list[str] = []
+    parts = iter(e for e in status.split("\0") if e)
+    for entry in parts:
+        paths.append(entry[3:])
+        if entry[:1] in "RC" or entry[1:2] in "RC":
+            next(parts, None)  # đường dẫn gốc của rename/copy nằm ở mục kế tiếp
+    return paths
+
+
 def read_git(root: Path) -> GitState:
     head = _git(root, "rev-parse", "HEAD")
     if head is None or not _SHA.match(head.strip()):
@@ -165,12 +176,7 @@ def read_git(root: Path) -> GitState:
             break
     missing = (_git(root, "rev-list", "--count", f"{head}..{main_sha}") or "").strip() if main_sha else ""
     status, why = _run(root, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
-    paths: list[str] = []
-    parts = iter(e for e in (status or "").split("\0") if e)
-    for entry in parts:
-        paths.append(entry[3:])
-        if entry[:1] in "RC" or entry[1:2] in "RC":
-            next(parts, None)  # đường dẫn gốc của rename/copy nằm ở mục kế tiếp
+    paths = status_paths(status or "")
     return GitState(
         True,
         branch,
@@ -200,8 +206,8 @@ def commits_between(root: Path, old: str, new: str, limit: int = 20) -> list[str
     return None if out is None else [line for line in out.splitlines() if line]
 
 
-def refuse_vault(root: Path) -> bool:
-    """Từ chối repo giao với kho X-Data. Trả False khi git không cho biết cây làm việc nằm ở đâu.
+def refuse_vault(root: Path) -> Path | None:
+    """Từ chối repo giao với kho X-Data. Trả gốc cây làm việc, None khi git không cho biết nó nằm ở đâu.
 
     `core.worktree` đặt được cây làm việc ở nơi khác, nên hỏi chính git chứ không chỉ xét `root`."""
     refused = RepoError("Thư mục repo giao với kho X-Data nên không đọc qua công cụ mã nguồn.")
@@ -209,7 +215,7 @@ def refuse_vault(root: Path) -> bool:
         raise refused
     top = (_git(root, "rev-parse", "--show-toplevel") or "").rstrip("\r\n")
     if not top:
-        return False
+        return None
     try:
         distro = windows_to_wsl(str(root))[1]
     except RepoError:  # đường dẫn POSIX
@@ -221,18 +227,20 @@ def refuse_vault(root: Path) -> bool:
             raise refused from None
     if overlaps(Path(top)):
         raise refused
-    return True
+    return Path(top)
 
 
 def snapshot(root: Path, since: str | None = None) -> RepoSnapshot:
     """Chụp PROGRESS.md và git. `since` là HEAD của bản bàn giao sắp so: tính luôn các commit chen giữa.
 
     Không chạm SQLite. Hub gọi ở luồng phụ rồi truyền kết quả đi, vì git chậm không được chặn vòng lặp sự kiện."""
-    known = refuse_vault(root)  # `git status` và PROGRESS.md ở đó sẽ lộ hồ sơ mà không hỏi quyền dự án
+    top = refuse_vault(root)  # `git status` và PROGRESS.md ở đó sẽ lộ hồ sơ mà không hỏi quyền dự án
     git = read_git(root)
-    if git.dirty and not known:
+    if git.dirty and top is None:
         raise RepoError("Không xác minh được cây làm việc của repo. Thử lại.")
-    if any(overlaps(root / path) for path in git.dirty):  # junction trong repo dẫn tới tên tệp trong kho
+    if top and any(
+        overlaps(top / path) for path in git.dirty
+    ):  # junction trong repo dẫn tới tên tệp trong kho
         raise RepoError("Có liên kết trong repo trỏ vào kho X-Data nên không đọc qua công cụ mã nguồn.")
     commits = {}
     if since and git.head_sha and since != git.head_sha:

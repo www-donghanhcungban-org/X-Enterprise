@@ -8,8 +8,9 @@ Sau 0.6.0, mỗi bản ổn định còn hỗ trợ máy cũ cần `X-Enterprise
 
 1. Ghi `xmcp --version`. Đóng AutoCAD, X-Enterprise, các mô-đun chạy riêng, client AI và stdio. Nếu tác vụ đang chạy, dùng `schtasks /End /TN XMCP-Hub`. Lưu ý tác vụ có thể tự bật lại sau 5 phút. Kiểm kho đã ngừng ghi.
 2. Sao lưu toàn bộ thư mục dữ liệu, gồm `hub.db`, nhật ký SQLite, danh mục và kho con. Giữ riêng hồ sơ ngoài kho và cấu hình client. Chỉ tài khoản hiện tại được đọc bản sao. Thử đọc trên cùng máy và tài khoản Windows.
-3. So `Get-FileHash .\XMCP-Setup-0.7.0.exe -Algorithm SHA256` với SHA-256 công bố cho đúng tệp trên trang phát hành đã duyệt. Dừng nếu thiếu mã đối chiếu hoặc mã không khớp. Cài đè bằng tài khoản thường, lỗi giữa chừng thì chạy lại cùng bộ cài. Tránh dùng trình gỡ 0.4.0 trên thư mục dữ liệu. Cài thử ở thư mục mới với `/SKIPSYSTEM=1` để bỏ qua dịch vụ và add-in.
-4. Khởi động hub mới. Kiểm `xmcp doctor --json`, `xmcp repo list` và quyền client chỉ đọc. So `drawing_info` với bản vẽ đang mở trước khi cho ghi. Bản nhúng dùng `.\python\python.exe -m xmcp` từ thư mục cài thay `xmcp`.
+3. Nâng từ 0.5.0 hoặc 0.6.0 thì làm thêm bước này bằng **bản cũ, trước khi cài bản mới**, cho `office` và từng `projects/<mã>`: `xmcp memory history <phạm vi>` rồi lưu kết quả JSON, sau đó `xmcp memory backup <phạm vi> <thư mục>`. Bản mới chỉ sao lưu và phục hồi `global`, còn phạm vi có từ trước X-Data thì từ chối mở. Kết quả `history` là chữ không mã hóa nên chỉ tài khoản hiện tại được đọc. Bản sao chỉ phục hồi được bằng bản cũ, trên đúng kho, máy và tài khoản Windows đã tạo ra nó, khi kho chưa ghi thêm.
+4. So `Get-FileHash .\XMCP-Setup-0.7.0.exe -Algorithm SHA256` với SHA-256 công bố cho đúng tệp trên trang phát hành đã duyệt. Dừng nếu thiếu mã đối chiếu hoặc mã không khớp. Cài đè bằng tài khoản thường, lỗi giữa chừng thì chạy lại cùng bộ cài. Tránh dùng trình gỡ 0.4.0 trên thư mục dữ liệu. Cài thử ở thư mục mới với `/SKIPSYSTEM=1` để bỏ qua dịch vụ và add-in.
+5. Khởi động hub mới. Kiểm `xmcp doctor --json`, `xmcp repo list` và quyền client chỉ đọc. So `drawing_info` với bản vẽ đang mở trước khi cho ghi. Bản nhúng dùng `.\python\python.exe -m xmcp` từ thư mục cài thay `xmcp`.
 
 Kho ưu tiên `XMCP_HOME`, mặc định Windows ở `%LOCALAPPDATA%\xmcp`, Linux ở `$XDG_DATA_HOME/xmcp` hoặc `~/.local/share/xmcp`. Khi đổi lược đồ, chỉ `xmcp serve` nâng kho sau khi lưu `hub.db.v<số>.bak` bên cạnh. Lệnh khác yêu cầu khởi động hub mới.
 
@@ -21,6 +22,7 @@ Kho ưu tiên `XMCP_HOME`, mặc định Windows ở `%LOCALAPPDATA%\xmcp`, Linu
 | Hub im lặng | Kiểm `schtasks /Query /TN XMCP-Hub` và loopback 8930. Nếu bridge `unreachable`, kiểm ứng dụng và add-in. |
 | Lỗi xác thực | Kiểm quyền đọc `%APPDATA%\XMCP\autocad-bridge-token.txt`. Không in nội dung. Đổi token client lộ theo [hướng dẫn](../../SECURITY.md), cập nhật qua kênh riêng. |
 | Ghi CAD quá hạn | Lệnh có thể đã chạy. Đọc lại bản vẽ bằng `cad_query`, không gửi lại khi chưa biết kết quả. |
+| Phạm vi đăng ký từ trước X-Data hoặc trước khi đổi kho | Chưa có lệnh chuyển. Giữ nguyên kho, không xóa danh mục. Đọc nội dung từ kết quả `history` đã lưu ở bước 3 của phần nâng cấp, hoặc chạy bản cũ trên bản sao thư mục dữ liệu lấy trước khi nâng cấp. |
 | Sai thế hệ kho hoặc lỗi giải mã | Ngừng ghi, giữ nguyên tệp để chủ máy đối chiếu. |
 
 ## Quay lui
