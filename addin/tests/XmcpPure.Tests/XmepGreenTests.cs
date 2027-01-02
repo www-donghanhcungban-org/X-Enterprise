@@ -1,6 +1,7 @@
 using XEnterprise.Mep.AutoCAD.Core;
 using XMEP.Core.KhoiLuong;
 using XMEP.Core.Luat;
+using XMEP.DimTuyen;
 
 public sealed class XmepGreenTests
 {
@@ -134,5 +135,29 @@ public sealed class XmepGreenTests
         Assert.False(TimSauNoi.GiaoTaiNut((0, 0, 0), (60, 0, 0), (900, 0, 0), (-60, 0, 0), (-900, 0, 0))); // thẳng hàng: không xác định nút
         Assert.False(TimSauNoi.GiaoTaiNut((0, 0, 0), (60, 60, 0), (900, 900, 0), (-60, 70, 0), (-900, 910, 0)));
         Assert.False(TimSauNoi.GiaoTaiNut((0, 0, 0), (0, 0, 0), (0, 0, 0), (-60, 60, 0), (-900, 900, 0)));
+    }
+
+    [Fact]
+    public void Dim_cu_trung_mot_doan_thi_chi_dien_khoang_con_thieu()
+    {
+        string[] chuoi = ["m0", "u12", "u23", "u34", "m4"];
+        Assert.Equal(1, PhuDoan.ViTri(chuoi, ["u34", "u23", "u12"]));
+        Assert.Equal(0, PhuDoan.ViTri(chuoi, chuoi));
+        Assert.Equal([(0, 1), (3, 1)], PhuDoan.Trong([false, true, true, false]));
+        Assert.Empty(PhuDoan.Trong([true, true]));
+        Assert.Equal([(0, 2)], PhuDoan.Trong([false, false]));
+    }
+
+    [Fact]
+    public void Noi_them_dot_lam_moc_cuoi_cu_bien_mat_thi_bao_chong()
+    {
+        // tuyến 3 đốt có mốc cuối m3. Nối đốt 4: m3 thành tâm bích u34
+        string[] chuoi = ["m0", "u12", "u23", "u34", "m4"];
+        Assert.Equal(-1, PhuDoan.ViTri(chuoi, ["m0", "u12", "u23", "m3"]));
+        Assert.Equal(-1, PhuDoan.ViTri(chuoi, ["m0", "u23"])); // bỏ cách mốc
+        Assert.Equal(-1, PhuDoan.ViTri(chuoi, ["m0"]));
+        Assert.True(PhuDoan.Chong(0, 4440, 3330, 0, 1));
+        Assert.False(PhuDoan.Chong(0, 4440, 4440, 5550, 1)); // nối đuôi, chung mốc
+        Assert.False(PhuDoan.Chong(0, 4440, 5000, 5550, 1));
     }
 }

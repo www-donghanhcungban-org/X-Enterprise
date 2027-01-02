@@ -30,6 +30,7 @@
     <Compile Include="..\..\XMep\Revit\src\Core\TimOngTrung.cs" Link="TimOngTrung.cs" />
     <Compile Include="..\..\XMep\Revit\src\Core\TimSauNoi.cs" Link="TimSauNoi.cs" />
     <Compile Include="..\..\XMep\Revit\src\Core\GiuDongBo.cs" Link="GiuDongBo.cs" />
+    <Compile Include="..\..\XMep\Revit\src\Dim\PhuDoan.cs" Link="PhuDoan.cs" />
     <Compile Include="..\..\XMep\Revit\src\Level\KetQuaDoiLevel.cs" Link="KetQuaDoiLevel.cs" />
     <Compile Include="..\..\XMep\Revit\src\Route\TrapSettings.cs" Link="TrapSettings.cs" />
     <Compile Include="..\..\XMep\Revit\src\Main\ExcelAnToan.cs" Link="ExcelAnToan.cs" />
