@@ -113,7 +113,7 @@ public static partial class Writes
         (
             "block_import",
             "Nhập định nghĩa block (kể cả block động) từ tệp DWG khác: path (đường dẫn ổ đĩa tới .dwg), names (tối đa 50). "
-            + "Không ghi đè block đã có, không chèn; sau đó dùng block_place",
+            + "Không ghi đè block đã có, không chèn; sau đó dùng block_place. Từ chối mã kho MEP (dùng block_insert) và khi block con trùng tên block đã có",
             Schema(("path", "string"), ("names", "array"))),
         (
             "entity_create",
@@ -131,7 +131,7 @@ public static partial class Writes
             Schema(("handles", "array"), ("window", "object"), ("dx", "number"), ("dy", "number"))),
         (
             "text_set",
-            "Sửa nội dung theo handle: edits [{handle, text}] (tối đa 1000) cho TEXT, MTEXT hoặc chữ ghi đè của DIM (text rỗng = trả DIM về số đo)",
+            "Sửa nội dung theo handle: edits [{handle, text}] (tối đa 1000) cho TEXT, MTEXT hoặc chữ ghi đè của DIM (text rỗng = trả DIM về số đo). Chữ cho MTEXT không chứa \\ { }",
             Schema(("edits", "objects"))),
         (
             "entity_offset",
@@ -147,7 +147,7 @@ public static partial class Writes
             Schema(("boundaries", "array"), ("layer", "string"), ("pattern", "string"), ("scale", "number"), ("angleDeg", "number"))),
         (
             "block_define",
-            "Tạo định nghĩa block THƯỜNG từ phần tử có sẵn: name (chưa có), handles, x, y là điểm gốc. Giữ nguyên bản gốc; đặt bằng block_place",
+            "Tạo định nghĩa block THƯỜNG từ phần tử có sẵn: name (chưa có), handles, x, y là điểm gốc. Giữ nguyên bản gốc; đặt bằng block_place. Từ chối tên MEP và phần tử lồng block MEP",
             Schema(("name", "string"), ("handles", "array"), ("x", "number"), ("y", "number"))),
         (
             "drawing_open",
@@ -167,7 +167,7 @@ public static partial class Writes
             Schema(("window", "object"))),
         (
             "plot_pdf",
-            "Plot vùng window {x1,y1,x2,y2} của Model ra PDF mới (path), vừa khổ media A0–A4 (mặc định A3), style .ctb tuỳ chọn. Không ghi đè",
+            "Plot vùng window {x1,y1,x2,y2} (toạ độ mô hình) của Model ra PDF mới (path), theo hướng khung nhìn hiện hành, vừa khổ media A0–A4 (mặc định A3), style .ctb tuỳ chọn. Không ghi đè",
             Schema(("path", "string"), ("window", "object"), ("media", "string"), ("style", "string"))),
         (
             "drawing_save",

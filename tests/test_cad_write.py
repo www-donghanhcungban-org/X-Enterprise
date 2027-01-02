@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import socket
+import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
 from mcp import Client
 
 from tests.fake_bridge import TOKEN, FakeBridge
-from xmcp import cad_write
+from xmcp import cad_write, xdata
 from xmcp.auth import Agent, issue_agent
 from xmcp.cad_bridge import BridgeClient, BridgeError
 from xmcp.cad_server import build_cad_server
@@ -449,6 +452,129 @@ class OddBridgeAnswerTest(unittest.IsolatedAsyncioTestCase):
             BridgeClient._parse(200, b'{"a":' + b"[" * 200_000, "")
         self.assertEqual(caught.exception.kind, "protocol")
         self.assertEqual(BridgeClient._http_error(500, b"[" * 200_000, "").kind, "server")
+
+
+class VaultPathTest(unittest.IsolatedAsyncioTestCase):
+    """Lệnh nhận đường dẫn không được mở, chép hay in vào kho X-Data (ADR-0011), ở cả xem trước lẫn lúc ghi."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        base = Path(folder.name).resolve()
+        self.vault, self.outside = base / "X-Data", base / "ngoài kho"
+        for where in (self.vault, self.outside):
+            where.mkdir()
+            (where / "a.dwg").write_bytes(b"AC1032")
+        self.config = base / "xdata-location.json"
+        self.config.write_text(json.dumps({"Path": str(self.vault)}), encoding="utf-8")
+        patcher = mock.patch.object(xdata, "location_file", return_value=self.config)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.bridge = mock.Mock(app="autocad", token="t" * 40, flavor="xmcp")  # noqa: S106 - token giả
+        self.bridge.tools.return_value = {
+            "tools": [{"name": n, "writesModel": True} for n in (*self.cases(self.outside), "layer_create")]
+        }
+        self.bridge.execute.return_value = {"success": True, "previewToken": "a" * 32, "documentId": "d.dwg"}
+
+    @staticmethod
+    def cases(folder: Path) -> dict[str, Path]:
+        return {
+            "drawing_open": folder / "a.dwg",
+            "block_import": folder / "a.dwg",
+            "drawing_save_copy": folder / "moi.dwg",
+            "plot_pdf": folder / "moi.pdf",
+        }
+
+    def preview(self, command: str, path: object) -> None:
+        cad_write.run_preview(self.bridge, command, {"path": path, "dryRun": True}, None)
+
+    def refused(self, command: str, path: object) -> str:
+        self.bridge.execute.reset_mock()
+        with self.assertRaises(cad_write.CadWriteError) as caught:
+            self.preview(command, path)
+        self.bridge.execute.assert_not_called()
+        return str(caught.exception)
+
+    def test_paths_outside_the_vault_still_work(self) -> None:
+        for command, path in self.cases(self.outside).items():
+            with self.subTest(command):
+                self.preview(command, str(path))
+                self.preview(command, f" {path.as_posix()} ")  # add-in cũng cắt khoảng trắng
+        self.assertEqual(self.bridge.execute.call_count, 8)
+
+    def test_vault_paths_are_refused_without_naming_what_is_there(self) -> None:
+        for command, path in self.cases(self.vault).items():
+            with self.subTest(command):
+                message = self.refused(command, str(path))
+                self.assertEqual(
+                    message, self.refused(command, str(path.with_name("khong-co" + path.suffix)))
+                )
+                self.assertNotIn(str(self.vault), message)
+                self.refused(command, str(self.outside / ".." / "X-Data" / path.name))
+
+    def test_no_vault_configured_works_and_unreadable_config_is_refused(self) -> None:
+        for command, path in self.cases(self.outside).items():
+            for text in ("{", "{}", '{"Path": "X-Data"}'):
+                self.config.write_text(text, encoding="utf-8")
+                with self.subTest(command, text=text):
+                    self.refused(command, str(path))
+        self.config.unlink()
+        for command, path in self.cases(self.outside).items():
+            self.preview(command, str(path))
+        self.assertEqual(self.bridge.execute.call_count, 4)
+
+    def test_unverifiable_paths_are_refused(self) -> None:
+        bad = (None, 5, "", "a.dwg", "//may/chia-se/a.dwg", r"\\may\chia-se\a.dwg", r"\\?\C:\a.dwg")
+        for command, path in self.cases(self.outside).items():
+            for value in (*bad, f"{path}:luong{path.suffix}", f"{path.parent}/\0{path.name}"):
+                with self.subTest(command, value=value):
+                    self.refused(command, value)
+            self.refused(command, str(path.parent / "chua-co" / path.name))
+            with mock.patch.object(Path, "lstat", side_effect=PermissionError):
+                self.refused(command, str(path))
+
+    def test_hard_link_is_refused(self) -> None:
+        os.link(self.vault / "a.dwg", self.outside / "b.dwg")
+        for command in ("drawing_open", "block_import"):
+            self.refused(command, str(self.outside / "b.dwg"))
+
+    def test_symlinks_are_refused(self) -> None:
+        try:
+            (self.outside / "loi-tat").symlink_to(self.vault, target_is_directory=True)
+            (self.outside / "treo.pdf").symlink_to(self.vault / "moi.pdf")
+        except OSError:
+            self.skipTest("tài khoản này không tạo được symlink")
+        self.refused("drawing_open", str(self.outside / "loi-tat" / "a.dwg"))
+        self.refused("drawing_save_copy", str(self.outside / "loi-tat" / "moi.dwg"))
+        self.refused("plot_pdf", str(self.outside / "treo.pdf"))
+
+    def test_new_file_commands_never_target_an_existing_file(self) -> None:
+        self.assertIn("đã có", self.refused("drawing_save_copy", str(self.outside / "a.dwg")))
+
+    def test_other_commands_are_untouched(self) -> None:
+        cad_write.run_preview(self.bridge, "layer_create", {"name": "A", "dryRun": True}, None)
+        self.bridge.execute.assert_called_once()
+
+    async def test_commit_checks_again_and_sends_nothing(self) -> None:
+        store = Store.open(":memory:")
+        self.addCleanup(store.close)
+        agent, _ = issue_agent(store, "writer", "claude-code", cad_write=True)
+        server = build_cad_server(store, fixed_agent=agent, bridge_factory=lambda app: self.bridge)
+        path = str(self.outside / "moi.dwg")
+        async with Client(server) as client:
+            shown = await client.call_tool(
+                "cad_preview", {"app": "autocad", "command": "drawing_save_copy", "config": {"path": path}}
+            )
+            self.assertFalse(shown.is_error, shown.content)
+            self.bridge.execute.reset_mock()
+            # Chủ máy chuyển kho về đúng thư mục này sau khi xem trước.
+            self.config.write_text(json.dumps({"Path": str(self.outside)}), encoding="utf-8")
+            done = await client.call_tool("cad_commit", {"app": "autocad", "preview_token": "a" * 32})
+        self.bridge.execute.assert_not_called()
+        self.assertIn("KHÔNG ghi được", str(done.content))
+        self.assertIn("X-Data", str(done.content))
+        row = store.conn.execute("SELECT result FROM cad_op WHERE phase = 'commit'").fetchone()
+        self.assertIn('"success": false', row["result"])
 
 
 if __name__ == "__main__":

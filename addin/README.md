@@ -53,18 +53,24 @@ hub báo `unreachable`, không chuyển sang bridge khác ([ADR-0012](../docs/ad
   - `block_dynamic_set`: đổi tham số block động, `edits` [{`handle`, `name`, `value`}] (tối đa 500). Tra tên tham số bằng `entity_geometry`. Ghi xong đọc
     lại; AutoCAD không nhận đúng giá trị thì huỷ cả lệnh.
   - `block_import`: nhập định nghĩa block từ tệp DWG khác (`path` trên ổ đĩa, không nhận UNC; `names` tối đa 50). Không ghi đè định nghĩa đã có, không
-    chèn; chèn bằng `block_place`. API không cho tạo tham số động: block động vẫn phải dựng trong Block Editor rồi nhập qua lệnh này.
+    chèn; chèn bằng `block_place`. Từ chối mã của kho MEP (`OG-PK-…`, dùng `block_insert`) và block có block con trùng tên block đã có trong bản vẽ
+    (`E-IMPORT-NESTED`, nêu tên): nhập các block dùng chung block con trong cùng một lệnh. API không cho tạo tham số động:
+    block động vẫn phải dựng trong Block Editor rồi nhập qua lệnh này.
   - `entity_create`: vẽ đoạn thẳng, polyline, chữ (`entities`, tối đa 500), layer phải có sẵn.
   - `entity_transform`: xoay (`rotate` {`x`, `y`, `angleDeg`}) hoặc lật (`mirror` {`x1`, `y1`, `x2`, `y2`}) tại chỗ.
   - `entity_stretch`: kéo giãn theo `handles`, `window`, `dx`, `dy`. Đầu đoạn thẳng, đỉnh polyline, điểm DIM nằm trong `window` mới dời; block và chữ
     dời cả khi điểm chèn nằm trong `window`.
   - `entity_create` vẽ thêm `circle` và `arc`. `entity_offset` (`handles`, `distance`), `hatch_create` (`boundaries` là đường khép kín, `pattern`),
     `entity_appearance` (`colorIndex`, `linetype`, `linetypeScale`).
-  - `text_set`: sửa TEXT, MTEXT, chữ ghi đè DIM theo `edits` [{`handle`, `text`}].
-  - `block_define`: tạo định nghĩa block thường từ phần tử có sẵn; giữ nguyên bản gốc.
+  - `text_set`: sửa TEXT, MTEXT, chữ ghi đè DIM theo `edits` [{`handle`, `text`}]. Chữ cho MTEXT không được chứa `\`, `{`, `}` (mã định dạng).
+  - `block_define`: tạo định nghĩa block thường từ phần tử có sẵn; giữ nguyên bản gốc. Từ chối tên MEP, mã kho và phần tử lồng block MEP
+    (`E-FLAT-BLOCK`), vì block lồng như vậy khoá mọi `block_insert` sau đó.
   - `drawing_open`, `drawing_close` (từ chối khi còn thay đổi chưa lưu), `drawing_save_copy` (tệp mới, không ghi đè), `view_zoom`, `plot_pdf`
-    (vùng của Model, khổ A0–A4, không ghi đè). Đường dẫn phải trên ổ đĩa, không nhận UNC. `drawing_open`, `drawing_close`, `view_zoom` cần AutoCAD có
-    giao diện nên không nằm trong bài thử accoreconsole.
+    (vùng của Model theo toạ độ mô hình, in theo hướng khung nhìn hiện hành, khổ A0–A4, không ghi đè). Đường dẫn phải trên ổ đĩa, không nhận UNC.
+    Hub từ chối đường dẫn chạm kho X-Data hoặc không xác minh được (thư mục chưa có, liên kết, hardlink) cho `drawing_open`, `drawing_save_copy`,
+    `plot_pdf`, `block_import`, ở cả xem trước lẫn lúc ghi; gọi thẳng bridge thì không có lớp này. `drawing_open`, `drawing_close`, `view_zoom` cần AutoCAD có
+    giao diện nên không nằm trong bài thử accoreconsole. Đổi vùng in theo khung nhìn, kiểm block lồng của `block_define`, `block_import` và chặn mã
+    định dạng MTEXT đã có ca trong `addin/tests/AcadConsole` nhưng chưa chạy trên AutoCAD.
   - `drawing_save`: lưu **trạng thái lúc ghi** (kể cả sửa đổi sau lần xem trước) về đúng tệp đang mở, giữ định dạng DWG; không nhận đường dẫn. Kiểm lại giờ ghi và định dạng của tệp sau khi lưu. Lệnh này
     KHÔNG lùi được và không tự sao lưu: sao lưu tệp trước. Tệp bị chương trình khác ghi sau lần xem trước thì từ chối.
   - Lệnh sinh phần tử mới trả `createdIds` theo đúng thứ tự yêu cầu (tối đa 2000); hub in tối đa 1000 handle ở kết quả `cad_commit`.

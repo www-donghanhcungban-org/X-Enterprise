@@ -158,6 +158,7 @@ public static partial class Writes
             source.CloseInput(true);
             using var read = source.TransactionManager.StartOpenCloseTransaction();
             var table = (BlockTable)read.GetObject(source.BlockTableId, OpenMode.ForRead);
+            var nested = new List<string>();
             foreach (var name in missing)
             {
                 if (!table.Has(name))
@@ -176,7 +177,15 @@ public static partial class Writes
                     return Failure($"E-FLAT-BLOCK: \"{name}\" có block MEP lồng hoặc proxy chưa xác minh");
                 }
 
+                nested.AddRange(FlatBlocks.NestedNames(read, definition.Cast<ObjectId>()));
                 wanted.Add(table[name]);
+            }
+
+            // Nhập kiểu Ignore giữ định nghĩa ở đích: block nhập vào sẽ mang hình của block con khác mà không báo gì.
+            if (Pure.NestedClashes(nested, blocks.Has) is { Count: > 0 } clashes)
+            {
+                return Rejected("E-IMPORT-NESTED", clashes.Select(n =>
+                    $"block con \"{n}\" đã có trong bản vẽ, định nghĩa của tệp nguồn sẽ bị bỏ qua; đổi tên một bên, hoặc nhập các block dùng chung nó trong cùng một lệnh").ToList());
             }
         }
         catch (Autodesk.AutoCAD.Runtime.Exception ex)
