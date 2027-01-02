@@ -44,7 +44,7 @@ namespace XEnterprise.Mep.AutoCAD.Core
         static string Chung(Entity e)
         {
             var t = e.Transparency;
-            return Noi(e.GetRXClass().DxfName, e.Layer, e.Color, e.Linetype, N(e.LinetypeScale), e.LineWeight, e.Visible,
+            return Noi(e.GetRXClass().DxfName, Ten(e.Layer), e.Color, Ten(e.Linetype), N(e.LinetypeScale), e.LineWeight, e.Visible,
                 t.IsByAlpha ? t.Alpha.ToString(IC) : t.IsByBlock ? "ByBlock" : "ByLayer");
         }
 
@@ -79,8 +79,8 @@ namespace XEnterprise.Mep.AutoCAD.Core
             {
                 var x = (MText)e;
                 if (x.BackgroundFill || x.ColumnType != ColumnType.NoColumns) ro = false;
-                return Noi(P(x.Location), V(x.Direction), V(x.Normal), N(x.TextHeight), N(x.Width), x.Attachment, x.TextStyleName,
-                    N(x.LineSpacingFactor), x.LineSpacingStyle, x.Contents);
+                return Noi(P(x.Location), V(x.Direction), V(x.Normal), N(x.TextHeight), N(x.Width), x.Attachment, Ten(x.TextStyleName),
+                    N(x.LineSpacingFactor), x.LineSpacingStyle, x.ShowBorders ? "khung " + N(x.BackgroundScaleFactor) : "", x.Contents);
             }
             if (kieu == typeof(BlockReference))
             {
@@ -95,13 +95,13 @@ namespace XEnterprise.Mep.AutoCAD.Core
                     if (t.IsMTextAttribute || !t.ExtensionDictionary.IsNull) ro = false;
                     chu.Add(Noi(Chung(t), Chu(t), t.Tag, t.Invisible));
                 }
-                return Noi(an ? "*" : x.Name.ToUpperInvariant(), Noi(x.BlockTransform.ToArray().Select(v => (object)N(v)).ToArray()), Noi(chu.ToArray()));
+                return Noi(an ? "*" : Ten(x.Name), Noi(x.BlockTransform.ToArray().Select(v => (object)N(v)).ToArray()), Noi(chu.ToArray()));
             }
             ro = false;
             return "";
         }
 
-        static string Chu(DBText t) => Noi(t.TextString, t.TextStyleName, N(t.Height), N(t.WidthFactor), N(t.Oblique), N(t.Rotation), V(t.Normal),
+        static string Chu(DBText t) => Noi(t.TextString, Ten(t.TextStyleName), N(t.Height), N(t.WidthFactor), N(t.Oblique), N(t.Rotation), V(t.Normal),
             N(t.Thickness), t.Justify, t.IsMirroredInX, t.IsMirroredInY, P(t.Justify == AttachmentPoint.BaseLeft ? t.Position : t.AlignmentPoint));
 
         static string XData(DBObject o, ref bool ro)
@@ -114,11 +114,15 @@ namespace XEnterprise.Mep.AutoCAD.Core
                 {
                     // Handle và dữ liệu nhị phân có thể trỏ tới đối tượng riêng của từng bản vẽ.
                     if (v.TypeCode == (int)DxfCode.ExtendedDataHandle || v.Value is byte[]) ro = false;
+                    else if (v.Value is string ten && v.TypeCode is (int)DxfCode.ExtendedDataRegAppName or (int)DxfCode.ExtendedDataLayerName) s.Add(v.TypeCode + "=" + Ten(ten));
                     else s.Add(v.TypeCode + "=" + (v.Value is double d ? N(d) : v.Value is Point3d p ? P(p) : v.Value));
                 }
                 return Noi(s.ToArray());
             }
         }
+
+        /// <summary>Tên trong bảng ký hiệu (layer, linetype, kiểu chữ, block) không phân biệt hoa thường, như cách AutoCAD tra tên.</summary>
+        static string Ten(string s) => s.ToUpperInvariant();
 
         static string Noi(params object[] s) => "(" + string.Join("|", s.Select(x => Convert.ToString(x, IC))) + ")";
         static string N(double v) => (Math.Round(v, 6) + 0.0).ToString("0.######", IC);

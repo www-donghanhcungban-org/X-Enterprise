@@ -1218,7 +1218,23 @@ public class LaunchTests
     {
         string script = SystemLauncher.WindowsRun(Path.GetTempPath(), command, keepOpen: false);
         var (code, output) = PowerShell(shell, SystemLauncher.WindowsArguments(script, stay: true), "\n");
-        Assert.Equal((waits, waits ? 1 : 0), (output.Contains("Nhan Enter de dong cua so", StringComparison.Ordinal), code));
+        // Trong cửa sổ console thật, exit ở prompt bị bỏ qua lần đầu nên phải bấm Enter hai lần. Đầu vào chuyển hướng như ở bài này không lộ ra điều đó.
+        Assert.DoesNotContain("exit 1", script);
+        Assert.Equal((waits ? 1 : 0, waits ? 1 : 0), (output.Split("Nhan Enter de dong cua so").Length - 1, code));
+    }
+
+    /// <summary>PipelineStoppedException là cách PowerShell dừng lệnh khi bấm Ctrl+C. Không có lỗi nào để đọc thì không giữ cửa sổ.</summary>
+    [Theory]
+    [InlineData("powershell.exe", "", 0)]
+    [InlineData("pwsh.exe", "", 0)]
+    [InlineData("powershell.exe", "khong-co-lenh-nay\n", 1)]
+    [InlineData("pwsh.exe", "khong-co-lenh-nay\n", 1)]
+    public void Stopping_a_command_is_not_reported_as_an_error(string shell, string before, int asks)
+    {
+        string script = SystemLauncher.WindowsRun(Path.GetTempPath(), before + "throw [Management.Automation.PipelineStoppedException]::new()", keepOpen: false);
+        var (code, output) = PowerShell(shell, SystemLauncher.WindowsArguments(script, stay: true), "\n");
+        Assert.Equal((asks, 1), (output.Split("Nhan Enter de dong cua so").Length - 1, code));
+        Assert.DoesNotContain("Lenh bi loi", output);
     }
 
     [Theory]

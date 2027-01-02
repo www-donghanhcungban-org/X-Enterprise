@@ -61,6 +61,27 @@ class SetupWindowsTest(unittest.TestCase):
             self.assertEqual(setup_windows.git_common_dir(root), git_dir.resolve())
             self.assertIsNone(setup_windows.git_common_dir(Path(folder)))
 
+    def test_a_repository_git_refuses_is_reported(self) -> None:
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, env, clear=True):
+            root, orphan = Path(folder) / "kho", Path(folder) / "worktree"
+            subprocess.run(["git", "init", "-q", str(root)], check=True)  # noqa: S607 - git lấy theo PATH của máy thử
+            (root / "con").mkdir()
+            orphan.mkdir()
+            (orphan / ".git").write_text("gitdir: ../khong-co\n", encoding="ascii")
+            with self.assertRaisesRegex(SystemExit, "chưa che được kho hồ sơ"):
+                setup_windows.git_common_dir(orphan)
+            # Git coi repo là của người khác (dubious ownership), không đọc safe.directory của máy.
+            (Path(folder) / "trong").write_text("", encoding="ascii")
+            os.environ.update(
+                GIT_TEST_ASSUME_DIFFERENT_OWNER="1",
+                GIT_CONFIG_GLOBAL=str(Path(folder) / "trong"),
+                GIT_CONFIG_NOSYSTEM="1",
+            )
+            for refused in (root, root / "con"):
+                with self.assertRaisesRegex(SystemExit, "safe.directory"):
+                    setup_windows.git_common_dir(refused)
+
 
 if __name__ == "__main__":
     unittest.main()

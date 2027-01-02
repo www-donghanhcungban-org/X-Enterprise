@@ -26,10 +26,10 @@
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
-| AUD-CODE-038 | 🟠 | mở | XE_THUVIEN vẫn từ chối block con giống hệt khi layer, linetype hoặc kiểu chữ chỉ khác hoa thường | đo được: reviewer-alt tại 554dfa5 | `dotnet test addin/tests/XmcpPure.Tests` | X-MEP chưa nằm trong bộ cài; nợ-review: #255 |
-| AUD-CODE-039 | 🟢 | mở | MTEXT có khung bị coi là giống MTEXT không khung | đo được: reviewer-alt tại 554dfa5 | `dotnet test addin/tests/XmcpPure.Tests` | nợ-review: #255 |
-| AUD-CODE-040 | 🟢 | mở | X-Launch cần bấm Enter hai lần sau throw, và Ctrl+C bị báo là lệnh lỗi | đo được: reviewer-alt tại 554dfa5 | `python scripts/test_desktop.py` | nợ-review: #255 |
-| AUD-CODE-041 | 🟢 | mở | setup_windows im lặng khi git từ chối repo nên kho không được che | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_setup_windows` | nợ-review: #255 |
+| AUD-CODE-038 | 🟠 | đã sửa | XE_THUVIEN vẫn từ chối block con giống hệt khi layer, linetype hoặc kiểu chữ chỉ khác hoa thường | đo được: reviewer-alt tại 554dfa5 | `python addin/tests/AcadConsole/thu_vien.py .build/xmep/XEnterprise.Mep.AutoCAD.dll` | #256, nợ-review: #255 |
+| AUD-CODE-039 | 🟢 | đã sửa | MTEXT có khung bị coi là giống MTEXT không khung | đo được: reviewer-alt tại 554dfa5 | `python addin/tests/AcadConsole/thu_vien.py .build/xmep/XEnterprise.Mep.AutoCAD.dll` | #256, nợ-review: #255 |
+| AUD-CODE-040 | 🟢 | đã sửa | X-Launch cần bấm Enter hai lần sau throw, và Ctrl+C bị báo là lệnh lỗi | đo được: reviewer-alt tại 554dfa5 | `python scripts/test_desktop.py` | #256, nợ-review: #255 |
+| AUD-CODE-041 | 🟢 | đã sửa | setup_windows im lặng khi git từ chối repo nên kho không được che | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_setup_windows` | #256, nợ-review: #255 |
 | AUD-SEC-024 | 🟢 | mở | Phần bridge của việc chặn lệnh tệp chạm kho còn chờ T-144 (tách từ AUD-SEC-018) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_cad_write` | nợ-review: #255 |
 | AUD-DATA-041 | 🟢 | mở | Chưa có lệnh chuyển phạm vi nhớ có từ trước, chờ T-145 (tách từ AUD-DATA-025) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_xdata_office` | nợ-review: #255 |
 | AUD-DATA-023 | 🟠 | đã sửa | Mất ghim và tab khi kho tạm vắng | đo được: lượt rà 6224110..2a0959c ngày 2027-01-02 | `python scripts/test_desktop.py` | #249 |
@@ -98,7 +98,7 @@
 | AUD-CODE-036 | 🟠 | đã sửa | XE_THUVIEN từ chối nạp block thứ hai dùng chung block con giống hệt | đo được: reviewer-alt tại 1d2c608 | `dotnet test addin/tests/XmcpPure.Tests` | #255, nợ-review: #255 |
 | AUD-CODE-037 | 🟢 | đã sửa | Line dài 0, đường dẫn có dấu ở setup_windows, phạm vi lint, số ô lưới lẻ, X-Launch throw, chờ vô hạn khi xuất, dọn QA, chú thích và CHANGELOG | đo được: reviewer-alt tại 1d2c608 | `dotnet test addin/tests/XmcpPure.Tests` | #255, nợ-review: #255 |
 | AUD-SEC-023 | 🟢 | đã sửa | Đường dẫn máy trong DWG kho block và tên tệp giống dự án thật trong bài thử | đo được: reviewer-alt tại 1d2c608 | `python -m unittest tests.test_kho_block` | #255, nợ-review: #255, lịch sử git vẫn còn |
-| AUD-TEST-010 | 🟢 | mở | Bản sửa sau lượt rà (676a775, 22c4fe3) chưa được rà độc lập | đo được: pr next trả DEBT tại 22c4fe3 | `dotnet test addin/tests/XmcpPure.Tests` | nợ-review: #255 |
+| AUD-TEST-010 | 🟢 | đã sửa | Bản sửa sau lượt rà (676a775, 22c4fe3) chưa được rà độc lập | đo được: pr next trả DEBT tại 22c4fe3 | `dotnet test addin/tests/XmcpPure.Tests` | #255, đã được reviewer-alt rà tại 554dfa5, nợ-review: #255 |
 | AUD-TEST-005 | 🟠 | đã sửa | Bài mất quyền ghi của X-Data đỏ khi chạy từ Git Bash quyền cao | đo được: `whoami /priv` cho SeBackup và SeRestore ở trạng thái Enabled, `CreateDirectoryW` bỏ qua ACL | `python scripts/test_desktop.py` | bài kiểm tự tắt hai đặc quyền rồi trả lại, giữ nguyên phép kiểm, #237 |
 | AUD-HAR-009 | 🟠 | đã sửa | Cổng commit trong worktree mới trên Windows đỏ vì `xt.yaml` gọi `.venv/bin` | đo được: gate-fast báo `.venv/bin/ruff: No such file or directory` | `bash .xtemplates/scripts/dev-task.sh gate-fast` | `python scripts/setup_windows.py` dựng `.venv` và tệp chuyển tiếp, chạy một lần mỗi worktree, #246 |
 | AUD-SEC-013 | 🟠 | đã sửa | `core.worktree` dạng UNC `//localhost/C$/…` vượt chốt chặn kho X-Data | đo được: reviewer-alt đọc được tên tệp trong kho giả ở `d42c3e9` | `python -m unittest tests.test_xdata_office` | so định danh thư mục trong `overlaps`, #239 |

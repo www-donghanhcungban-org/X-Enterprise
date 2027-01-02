@@ -106,7 +106,7 @@ Cần WSL với Ubuntu. Danh sách dự án của bản X-Launch riêng trước
 - Nút sao chép ở mỗi lệnh cho một dòng dán vào PowerShell là chạy, ở đúng thư mục dự án.
 - **Cài đặt › Danh sách dự án** xuất cả danh sách ra một tệp để chuyển sang máy khác. Tệp có nguyên nội dung các lệnh, nên đừng gửi đi nếu trong lệnh có mật khẩu hay token. Khi nhập, dự án mới được thêm vào, dự án trùng mã được cập nhật, dự án khác và cài đặt giữ nguyên. Mỗi dự án có một mã riêng từ lúc thêm, nên cùng một kho mà thêm tay ở hai máy thì nhập xong thành hai mục. Bấm Hoàn tác để trả lại như cũ. Không lệnh nào tự chạy khi nhập.
 - **Cài đặt › Nơi đặt kho mã mới** là thư mục điền sẵn khi tải kho từ Git.
-- Chọn Windows Terminal hay console, và có giữ cửa sổ khi lệnh xong không, ở **Cài đặt**. Khi tắt giữ cửa sổ, lệnh PowerShell bị lỗi hoặc viết sai cú pháp vẫn chờ bạn bấm Enter để đọc lỗi.
+- Chọn Windows Terminal hay console, và có giữ cửa sổ khi lệnh xong không, ở **Cài đặt**. Khi tắt giữ cửa sổ, lệnh PowerShell bị lỗi hoặc viết sai cú pháp vẫn chờ bạn bấm Enter để đọc lỗi. Bấm Ctrl+C khi chưa có lỗi nào thì cửa sổ đóng luôn.
 - Thanh bên có thêm máy chủ: ba máy chủ có tập lệnh kết nối ở `C:\VPS` và các máy chủ trong `~/.ssh/config` (mỗi dòng `Host` một tên, không đọc `Include`). Bấm một lần để xem trang của máy chủ, bấm đúp hoặc bấm ▶ để mở SSH ngay.
   - **SSH kèm Qwen** mở một terminal Qwen rồi mở SSH ở cửa sổ khác. Hai cửa sổ không nối với nhau, nội dung terminal không được tự chia sẻ cho AI.
   - **Sửa cấu hình** mở `~/.ssh/config`. Lưu xong, quay lại ứng dụng là danh sách tự đọc lại.
