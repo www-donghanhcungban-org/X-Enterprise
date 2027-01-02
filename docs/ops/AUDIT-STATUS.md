@@ -1,6 +1,6 @@
 # AUDIT-STATUS — X-Enterprise
 
-> Cập nhật ngày 2026-12-29 · [Rà toàn dự án](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md) · [Rà thay đổi đến #182](AUDIT-DELTA-182.md) · [Rà 0.7.0](AUDIT-DELTA-193.md)
+> Cập nhật ngày 2027-01-02 · [Rà toàn dự án](AUDIT-REPORT-2026-12-28.md) · [Báo cáo trước](AUDIT-REPORT-2026-12-27.md) · [Rà thay đổi đến #182](AUDIT-DELTA-182.md) · [Rà 0.7.0](AUDIT-DELTA-193.md)
 
 ## Nhóm
 
@@ -26,6 +26,12 @@
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
+| AUD-CODE-038 | 🟠 | mở | XE_THUVIEN vẫn từ chối block con giống hệt khi layer, linetype hoặc kiểu chữ chỉ khác hoa thường | đo được: reviewer-alt tại 554dfa5 | `dotnet test addin/tests/XmcpPure.Tests` | X-MEP chưa nằm trong bộ cài; nợ-review: #255 |
+| AUD-CODE-039 | 🟢 | mở | MTEXT có khung bị coi là giống MTEXT không khung | đo được: reviewer-alt tại 554dfa5 | `dotnet test addin/tests/XmcpPure.Tests` | nợ-review: #255 |
+| AUD-CODE-040 | 🟢 | mở | X-Launch cần bấm Enter hai lần sau throw, và Ctrl+C bị báo là lệnh lỗi | đo được: reviewer-alt tại 554dfa5 | `python scripts/test_desktop.py` | nợ-review: #255 |
+| AUD-CODE-041 | 🟢 | mở | setup_windows im lặng khi git từ chối repo nên kho không được che | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_setup_windows` | nợ-review: #255 |
+| AUD-SEC-024 | 🟢 | mở | Phần bridge của việc chặn lệnh tệp chạm kho còn chờ T-144 (tách từ AUD-SEC-018) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_cad_write` | nợ-review: #255 |
+| AUD-DATA-041 | 🟢 | mở | Chưa có lệnh chuyển phạm vi nhớ có từ trước, chờ T-145 (tách từ AUD-DATA-025) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_xdata_office` | nợ-review: #255 |
 | AUD-DATA-023 | 🟠 | đã sửa | Mất ghim và tab khi kho tạm vắng | đo được: lượt rà 6224110..2a0959c ngày 2027-01-02 | `python scripts/test_desktop.py` | #249 |
 | AUD-DATA-024 | 🟠 | đã sửa | Ảnh bài nháp bị dọn sau 24 giờ | đo được: lượt rà 6224110..2a0959c ngày 2027-01-02 | `python scripts/test_desktop.py` | #249 |
 | AUD-CODE-020 | 🟠 | đã sửa | Bản .exe ẩn đường dẫn từ 260 ký tự | đo được: lượt rà 6224110..2a0959c ngày 2027-01-02 | `python scripts/test_desktop.py` | #249 |
@@ -76,7 +82,7 @@
 | AUD-CODE-030 | 🟢 | đã sửa | Đường đọc DWG cũ và tệp scr chết | đo được: lượt rà 6224110..2a0959c ngày 2027-01-02 | `python -m unittest tests.test_xmep` | #255 |
 | AUD-XFEAT-019 | 🟢 | đã sửa | Chia đốt sửa cả ống ngoài vùng chọn mà không nêu | suy luận: lượt rà 6224110..2a0959c ngày 2027-01-02 | `dotnet test addin/tests/XmcpPure.Tests` | #255 |
 | AUD-CODE-033 | 🟢 | đã sửa | Kích thước chồng khi tuyến phẳng dài thêm | suy luận: lượt rà 6224110..2a0959c ngày 2027-01-02 | `dotnet test addin/tests/XmcpPure.Tests` | #255 |
-| AUD-SEC-020 | 🟢 | mở | 11 tệp family còn đường dẫn tài khoản máy | đo được: quét addin/XMep/Revit/resources | `python -m unittest tests.test_xmep` | PNG và DWG đã dọn ở #255, tệp rfa cần Revit |
+| AUD-SEC-020 | 🟢 | mở | 25 tệp family còn đường dẫn C:\Users của hai tài khoản | đo được: quét addin/XMep/Revit/resources | `python -m unittest tests.test_xmep` | PNG và DWG đã dọn ở #255, tệp rfa cần Revit |
 | AUD-HAR-012 | 🟢 | mở | Khung X-Templates 3.52.0 cũ hơn 3.53.0 | đo được: xt.py doctor | `python .xtemplates/scripts/xt.py doctor` | nâng riêng, không nằm trong 0.7.0 |
 | AUD-DATA-036 | 🟠 | đã sửa | Giá đỡ tuyến chép sang tầng khác chặn đặt giá mới | đo được: lượt rà tại aedba63 ngày 2027-01-02 | `dotnet test addin/tests/XmcpPure.Tests` | #255 |
 | AUD-DATA-037 | 🟠 | đã sửa | XE_XUATKL cộng đôi diện tích khi có hatch | suy luận: lượt rà tại aedba63 ngày 2027-01-02 | `dotnet test addin/tests/XmcpPure.Tests` | #255 |
