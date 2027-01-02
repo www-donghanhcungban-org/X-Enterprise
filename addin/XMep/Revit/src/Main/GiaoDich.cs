@@ -41,6 +41,31 @@ namespace XMEP.Revit.Khung
             return coLoi ? FailureProcessingResult.ProceedWithRollBack : FailureProcessingResult.Continue;
         }
 
+        /// <summary>Gắn vào giao dịch. Phải gọi SAU <c>Start()</c> vì Start đặt lại tuỳ chọn xử lý lỗi.</summary>
+        public void Gan(Transaction t)
+        {
+            var opt = t.GetFailureHandlingOptions();
+            opt.SetFailuresPreprocessor(this);
+            opt.SetClearAfterRollback(true);
+            t.SetFailureHandlingOptions(opt);
+        }
+
+        /// <summary>Câu Revit báo kèm ID khi từ chối lưu.</summary>
+        public string MoTaLoi()
+        {
+            var ids = Loi.SelectMany(x => x.Ids).Distinct().ToArray();
+            return CauRevit.Dau + CauRevit.Ngan(Loi.Select(x => x.NoiDung)) +
+                (ids.Length == 0 ? "" : " (ID " + string.Join(", ", ids.Take(5)) + (ids.Length > 5 ? "…" : "") + ")");
+        }
+
+        /// <summary>Cảnh báo đã gom trong nhiều giao dịch, mỗi câu một dòng kèm ID.</summary>
+        public static IEnumerable<string> DongCanhBao(IEnumerable<BatLoiRevit> ds)
+            => ds.SelectMany(b => b.CanhBao).GroupBy(c => CauRevit.Ngan(c.NoiDung)).Select(g =>
+            {
+                var ids = g.SelectMany(c => c.Ids).Distinct().ToArray();
+                return "Revit cảnh báo · " + g.Key + (ids.Length == 0 ? "" : " · ID " + string.Join(", ", ids.Take(10)) + (ids.Length > 10 ? "…" : ""));
+            });
+
         public IEnumerable<ThongBao> Loi => Ds.Where(d => d.LaLoi);
         public IEnumerable<ThongBao> CanhBao => Ds.Where(d => !d.LaLoi);
     }

@@ -114,15 +114,16 @@ namespace XMEP.Revit.Lenh
                     cungKhoa.Add(d);
                 }
             }
+            var batLoi = new List<BatLoiRevit>();
             using (var nhom = new TransactionGroup(doc, "XMEP - Dựng ống gió CAD"))
             {
                 nhom.Start();
                 using (var tx = new Transaction(doc, "Dựng đoạn ống"))
                 {
                     tx.Start();
-                    var opts = tx.GetFailureHandlingOptions();
-                    opts.SetClearAfterRollback(true);
-                    tx.SetFailureHandlingOptions(opts);
+                    var bat = new BatLoiRevit();
+                    bat.Gan(tx);
+                    batLoi.Add(bat);
 
                     foreach (var n in ds)
                     {
@@ -183,7 +184,7 @@ namespace XMEP.Revit.Lenh
                     doc.Regenerate();
                     XoayTietDienOngDung(doc, ends.Where(x => ketQua.Ong.Contains(x.Ong)).ToList());
                     if (tx.Commit() != TransactionStatus.Committed)
-                        throw new InvalidOperationException("Revit đã hoàn tác các đoạn ống.");
+                        throw new InvalidOperationException("Đã hoàn tác các đoạn ống. " + bat.MoTaLoi());
                 }
 
 
@@ -224,9 +225,8 @@ namespace XMEP.Revit.Lenh
                     {
                         moiNoi.Start();
                         sub.Start();
-                        var options = sub.GetFailureHandlingOptions();
-                        options.SetClearAfterRollback(true);
-                        sub.SetFailureHandlingOptions(options);
+                        var bat = new BatLoiRevit();
+                        bat.Gan(sub);
                         try
                         {
                             var c = gan.Select(DauNoi).ToArray();
@@ -261,7 +261,7 @@ namespace XMEP.Revit.Lenh
                                 }
                                 else c[0].ConnectTo(c[1]);
                             }
-                            if (sub.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit không chấp nhận phụ kiện.");
+                            if (sub.Commit() != TransactionStatus.Committed) throw new InvalidOperationException(bat.MoTaLoi());
                             if (giuDiemCad)
                             {
 
@@ -280,6 +280,7 @@ namespace XMEP.Revit.Lenh
 
                             if (moiNoi.Assimilate() != TransactionStatus.Committed)
                                 throw new InvalidOperationException("Revit không lưu được mối nối.");
+                            batLoi.Add(bat);
                             ketQua.MoiNoiDaLam++;
                             if (fitting != null) ketQua.PhuKien.Add(fitting.Id);
                         }
@@ -302,6 +303,7 @@ namespace XMEP.Revit.Lenh
                 if (nhom.Assimilate() != TransactionStatus.Committed)
                     throw new InvalidOperationException("Revit không lưu được kết quả dựng.");
             }
+            ketQua.CanKiem.AddRange(BatLoiRevit.DongCanhBao(batLoi));
             return ketQua;
         }
 
@@ -325,10 +327,7 @@ namespace XMEP.Revit.Lenh
                 nhom.Start();
                 tx.Start();
                 var fail = new BatLoiRevit();
-                var opts = tx.GetFailureHandlingOptions();
-                opts.SetFailuresPreprocessor(fail);
-                opts.SetClearAfterRollback(true);
-                tx.SetFailureHandlingOptions(opts);
+                fail.Gan(tx);
                 try
                 {
                     ((LocationCurve)nhanh.Location).Curve = dau ? Line.CreateBound(q, xa) : Line.CreateBound(xa, q);

@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Electrical;
 using Autodesk.Revit.DB.Plumbing;
+using XMEP.Core.Luat;
 using XMEP.Revit.Khung;
 
 namespace XMEP.Revit.Lenh
@@ -188,6 +189,8 @@ namespace XMEP.Revit.Lenh
             using (var tx = new Transaction(doc, "X-MEP · Dựng tuyến từ CAD"))
             {
                 tx.Start();
+                var bat = new BatLoiRevit();
+                bat.Gan(tx);
                 foreach (var d in ds)
                 {
                     var trung = cu.Where(x => Chong(d, new Doan { A = x.A, B = x.B })).ToArray();
@@ -199,7 +202,7 @@ namespace XMEP.Revit.Lenh
                                 trung[0].E.get_Parameter(BuiltInParameter.RBS_PIPING_SYSTEM_TYPE_PARAM)?.AsElementId() == he) &&
                             (((Gan(d.A, trung[0].A) && Gan(d.B, trung[0].B)) ||
                               (Gan(d.A, trung[0].B) && Gan(d.B, trung[0].A))) ||
-                                (pccc && KhopNhanhDaNoi(trung[0].E,d,z))))
+                                KhopNhanhDaNoi(trung[0].E,d,z)))
                             kq.Trung++;
                         else kq.CanKiem.Add($"{d.Id} · trùng một phần với tuyến Revit ở cao độ nhập");
                         continue;
@@ -237,7 +240,8 @@ namespace XMEP.Revit.Lenh
                 DatThietBi(doc,tang,created,plan.Van,loaiVan,"Van",false,kq);
                 DatThietBi(doc,tang,created,plan.ThietBi,loaiThietBi,"Thiết bị",mang,kq);
                 if (tx.Commit() != TransactionStatus.Committed)
-                    throw new InvalidOperationException("Revit đã hoàn tác lượt dựng.");
+                    throw new InvalidOperationException("Đã hoàn tác cả lượt dựng. " + bat.MoTaLoi());
+                kq.CanKiem.AddRange(BatLoiRevit.DongCanhBao(new[] { bat }));
             }
             return kq;
         }
@@ -284,7 +288,7 @@ namespace XMEP.Revit.Lenh
                 foreach (var x in gan) ends.Remove(x);
                 if (gan.Count == 0)
                 {
-                    if (pccc && khoiThuy) NoiKhoiThuy(doc, a.E, a.P, a.Q, created, kq);
+                    if (pccc && khoiThuy) NoiKhoiThuy(doc, a.E, a.P, created, kq);
                     continue;
                 }
                 gan.Insert(0,a);
@@ -295,6 +299,7 @@ namespace XMEP.Revit.Lenh
                     {
                         var c = gan.Select(x => x.E.ConnectorManager.Connectors.Cast<Connector>()
                             .Single(v => v.ConnectorType == ConnectorType.End && Gan(v.Origin,x.P))).ToArray();
+                        var xa = c.Select(DauKia).ToArray();
                         FamilyInstance fitting = null;
                         if (c.Length == 2)
                         {
@@ -315,8 +320,7 @@ namespace XMEP.Revit.Lenh
                         }
                         else throw new InvalidOperationException("Nhiều hơn ba đầu cùng vị trí.");
                         doc.Regenerate();
-                        if (gan.Any(x => !(pccc ? KhopSauKhiNoi(x.E,x.P,x.Q,fitting) :
-                            DungOngGioCad.KhopDiemCad(x.E,new[]{x.P,x.Q}))))
+                        if (gan.Where((x,i) => !KhopSauKhiNoi(x.E,x.P,xa[i],fitting)).Any())
                             throw new InvalidOperationException("Phụ kiện làm đổi điểm đầu hoặc cuối theo CAD.");
                         if (sub.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit không chấp nhận mối nối.");
                         if (fitting != null) kq.PhuKien++;
@@ -330,15 +334,23 @@ namespace XMEP.Revit.Lenh
             }
         }
 
-        static bool KhopSauKhiNoi(MEPCurve e, XYZ nut, XYZ dauConLai, FamilyInstance fitting, double buBanKinh = 0)
+        /// <summary>Vị trí đầu còn lại của ống lúc này. Nút trước có thể đã thu đầu đó, nên không lấy điểm CAD.</summary>
+        static XYZ DauKia(Connector dau) => ((MEPCurve)dau.Owner).ConnectorManager.Connectors.Cast<Connector>()
+            .Single(v => v.ConnectorType == ConnectorType.End && v.Id != dau.Id).Origin;
+
+        static (double X, double Y, double Z) DiemMm(XYZ p) => (p.X*Ft, p.Y*Ft, p.Z*Ft);
+
+        /// <summary>Phụ kiện chiếm chỗ nên đầu ống được thu dọc theo tim CAD. Tim lệch, đầu kia dịch hoặc đầu ống chưa nối vào phụ kiện thì không đạt.</summary>
+        /// <param name="xaTruoc">Đầu kia của ống ngay trước khi nối (<see cref="DauKia"/>).</param>
+        /// <param name="banKinhChinh">Khởi thủy: bán kính ống chính. Nút nằm trên tim ống chính, ngoài thân phụ kiện tối đa một bán kính.</param>
+        static bool KhopSauKhiNoi(MEPCurve e, XYZ nut, XYZ xaTruoc, FamilyInstance fitting, double? banKinhChinh = null)
         {
-            if (DungOngGioCad.KhopDiemCad(e,new[]{nut,dauConLai})) return true;
-            if (!NamTrongPhuKien(fitting,nut,buBanKinh)) return false;
-            var u = (dauConLai-nut).Normalize();
-            var ports = e.ConnectorManager.Connectors.Cast<Connector>().Where(x=>x.ConnectorType==ConnectorType.End).ToArray();
-            return ports.Length == 2 && ports.Any(x=>Gan(x.Origin,dauConLai)) && ports.Any(x=>
-                !Gan(x.Origin,dauConLai) && (x.Origin-nut).CrossProduct(u).GetLength() <= 0.2/Ft &&
-                x.IsConnected && x.AllRefs.Cast<Connector>().Any(y=>y.Owner.Id==fitting.Id));
+            if (DungOngGioCad.KhopDiemCad(e,new[]{nut,xaTruoc})) return true;
+            if (fitting == null || (banKinhChinh.HasValue && !NamTrongPhuKien(fitting,nut,banKinhChinh.Value))) return false;
+            var ports = e.ConnectorManager.Connectors.Cast<Connector>().Where(x=>x.ConnectorType==ConnectorType.End)
+                .OrderBy(x=>x.Origin.DistanceTo(xaTruoc)).ToArray();
+            return ports.Length == 2 && TimSauNoi.Giu(DiemMm(nut),DiemMm(xaTruoc),DiemMm(ports[1].Origin),DiemMm(ports[0].Origin)) &&
+                ports[1].IsConnected && ports[1].AllRefs.Cast<Connector>().Any(y=>y.Owner.Id==fitting.Id);
         }
 
         static bool NamTrongPhuKien(FamilyInstance fitting, XYZ nut, double buBanKinh)
@@ -373,13 +385,19 @@ namespace XMEP.Revit.Lenh
             {
                 var fitting = sibling.Owner as FamilyInstance;
                 if (sibling.ConnectorType != ConnectorType.End || fitting?.Category == null ||
-                    Compat.Id(fitting.Category.Id)!=(long)BuiltInCategory.OST_PipeFitting || !port.IsConnectedTo(sibling))
+                    (Compat.Id(fitting.Category.Id)!=(long)BuiltInCategory.OST_PipeFitting &&
+                     Compat.Id(fitting.Category.Id)!=(long)BuiltInCategory.OST_CableTrayFitting) || !port.IsConnectedTo(sibling))
                     continue;
                 var lienKet = fitting.MEPModel?.ConnectorManager?.Connectors.Cast<Connector>()
                     .Where(x=>x.Id!=sibling.Id && x.IsConnected).SelectMany(x=>x.AllRefs.Cast<Connector>())
-                    .Where(x=>x.Owner.Id!=port.Owner.Id && x.Owner is Pipe).ToArray();
+                    .Where(x=>x.Owner.Id!=port.Owner.Id && x.Owner is MEPCurve).ToArray();
                 if (lienKet==null || lienKet.Length==0) continue;
                 if (NamTrongPhuKien(fitting,nut,0)) return true;
+                // Cút đặt chéo 45° với trục dự án có nút nằm ngoài hộp bao. Nút vẫn đúng khi là giao của hai tim ống.
+                var timNay=(port.Owner.Location as LocationCurve)?.Curve as Line;
+                if (timNay!=null && timNay.IsBound && lienKet.Select(x=>(x.Owner.Location as LocationCurve)?.Curve).OfType<Line>()
+                    .Any(x=>x.IsBound && TimSauNoi.GiaoTaiNut(DiemMm(nut),DiemMm(timNay.GetEndPoint(0)),DiemMm(timNay.GetEndPoint(1)),
+                        DiemMm(x.GetEndPoint(0)),DiemMm(x.GetEndPoint(1))))) return true;
                 // Mặt đai khởi thủy nằm ngoài tim ống chính. Chỉ bù bán kính khi tim CAD
                 // nằm trên tim của chính ống kia đã nối vật lý với phụ kiện.
                 foreach (var link in lienKet)
@@ -393,7 +411,7 @@ namespace XMEP.Revit.Lenh
             return false;
         }
 
-        static void NoiKhoiThuy(Document doc, MEPCurve nhanh, XYZ p, XYZ q,
+        static void NoiKhoiThuy(Document doc, MEPCurve nhanh, XYZ p,
             List<(MEPCurve E, XYZ A, XYZ B)> created, KetQua kq)
         {
             var chinh = created.Where(x => x.E.Id != nhanh.Id && NamTrongTim(p,x.A,x.B)).ToArray();
@@ -405,6 +423,7 @@ namespace XMEP.Revit.Lenh
                 {
                     if (chinh.Length != 1) throw new InvalidOperationException("Có nhiều ống chính cùng vị trí.");
                     var port = Dau(nhanh,p);
+                    var xa = DauKia(port);
                     var fitting = doc.Create.NewTakeoffFitting(port,chinh[0].E);
                     doc.Regenerate();
                     if (fitting == null || !DungOngGioCad.KhopDiemCad(chinh[0].E,new[]{chinh[0].A,chinh[0].B}))
@@ -414,7 +433,7 @@ namespace XMEP.Revit.Lenh
                     if (refs == null || !refs.Contains(nhanh.Id) || !refs.Contains(chinh[0].E.Id))
                         throw new InvalidOperationException("Khởi thủy chưa nối vật lý với cả hai ống.");
                     double banKinh = (chinh[0].E.get_Parameter(BuiltInParameter.RBS_PIPE_OUTER_DIAMETER)?.AsDouble() ?? 0)/2;
-                    if (!KhopSauKhiNoi(nhanh,p,q,fitting,banKinh))
+                    if (!KhopSauKhiNoi(nhanh,p,xa,fitting,banKinh))
                         throw new InvalidOperationException("Khởi thủy làm lệch trục nhánh hoặc dịch đầu nhánh ngoài vùng nối.");
                     if (sub.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit không chấp nhận khởi thủy.");
                     kq.PhuKien++;
@@ -452,8 +471,7 @@ namespace XMEP.Revit.Lenh
                             throw new InvalidOperationException("Family đầu phun cần là loại đặt theo tầng, không cần host.");
                         var port = Dau(end.E,end.P);
                         if (port.IsConnected) throw new InvalidOperationException("Đầu ống nhánh đã có kết nối.");
-                        var dauConLai = end.E.ConnectorManager.Connectors.Cast<Connector>()
-                            .Single(p => p.ConnectorType == ConnectorType.End && p.Id != port.Id).Origin;
+                        var dauConLai = DauKia(port);
                         if (!mau.IsActive) { mau.Activate(); doc.Regenerate(); }
                         var head = doc.Create.NewFamilyInstance(target,mau,tang,Autodesk.Revit.DB.Structure.StructuralType.NonStructural);
                         doc.Regenerate();
