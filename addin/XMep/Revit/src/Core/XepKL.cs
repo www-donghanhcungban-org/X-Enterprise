@@ -85,6 +85,7 @@ namespace XMEP.Core.KhoiLuong
         readonly HashSet<NutKL> _coTrongG3 = new HashSet<NutKL>();
         readonly KetQuaKL _kq = new KetQuaKL();
         int _thuTu;
+        MucKL _khongDauNoi;
 
         public BoXep(IList<NutKL> nut, TuyChonKL tc)
         {
@@ -100,6 +101,7 @@ namespace XMEP.Core.KhoiLuong
             // các mạng (chỉ qua phần tử đi được — ống mềm / miệng gió / thiết bị là điểm dừng: SAD / RAD chung AHU không dính nhau)
             var daXet = new HashSet<NutKL>();
             var phan = new List<PhanMuc>();
+            KhongDauNoi(daXet);
             foreach (var n in _nut.Where(DiDuoc).OrderBy(n => n.Id))
             {
                 if (daXet.Contains(n)) continue;
@@ -158,6 +160,7 @@ namespace XMEP.Core.KhoiLuong
                     _kq.Muc.Add(muc);
                 }
             }
+            if (_khongDauNoi != null) _kq.Muc.Add(_khongDauNoi);
             // kích thước mm NGUYÊN (luật anh) — cỡ lẻ của mô hình (500,11) làm tròn; J / góc / E đã tròn theo luật riêng
             foreach (var d in _kq.Muc.SelectMany(m => m.Dong))
             {
@@ -166,6 +169,26 @@ namespace XMEP.Core.KhoiLuong
                 if (d.Ma == "D2" || d.Ma == "D3") d.L = MmNguyen(d.L);
             }
             return _kq;
+        }
+
+        /// <summary>
+        /// Phụ kiện không có đầu nối gió nào (family thiếu connector, khối vẽ tay): không thuộc mạng nào, đi tuyến không tới. Gom vào một mục riêng,
+        /// mỗi cái một dòng Cần kiểm, không bỏ im lặng.
+        /// </summary>
+        void KhongDauNoi(HashSet<NutKL> daXet)
+        {
+            var muc = new MucKL { Ten = "Phụ kiện không có đầu nối", Khoa = "khong-dau-noi" };
+            foreach (var n in _nut.Where(n => DiDuoc(n) && n.Cong.Count == 0).OrderBy(n => n.Id))
+            {
+                daXet.Add(n);
+                if (n.NgoaiPhamViVatTu || n.Loai == LoaiNutKL.Nap || n.Loai == LoaiNutKL.Bich) continue;
+                var d = Moi("?", n).CanKiemThem("Không có đầu nối gió nên không xếp được vào tuyến: " + n.Ho + " : " + n.Kieu + " — anh xem");
+                d.ThemGhiChu(n.TenHe);
+                d.Stt = muc.Dong.Count + 1;
+                muc.Dong.Add(d);
+                muc.IdTuyen.Add(n.Id);
+            }
+            if (muc.Dong.Count > 0) _khongDauNoi = muc;
         }
 
         static double? MmNguyen(double? x) => x == null ? (double?)null : Math.Round(x.Value, MidpointRounding.AwayFromZero);
