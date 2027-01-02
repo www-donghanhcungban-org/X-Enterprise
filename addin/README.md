@@ -58,6 +58,13 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
   - `entity_transform`: xoay (`rotate` {`x`, `y`, `angleDeg`}) hoặc lật (`mirror` {`x1`, `y1`, `x2`, `y2`}) tại chỗ.
   - `entity_stretch`: kéo giãn theo `handles`, `window`, `dx`, `dy`. Đầu đoạn thẳng, đỉnh polyline, điểm DIM nằm trong `window` mới dời; block và chữ
     dời cả khi điểm chèn nằm trong `window`.
+  - `entity_create` vẽ thêm `circle` và `arc`. `entity_offset` (`handles`, `distance`), `hatch_create` (`boundaries` là đường khép kín, `pattern`),
+    `entity_appearance` (`colorIndex`, `linetype`, `linetypeScale`).
+  - `text_set`: sửa TEXT, MTEXT, chữ ghi đè DIM theo `edits` [{`handle`, `text`}].
+  - `block_define`: tạo định nghĩa block thường từ phần tử có sẵn; giữ nguyên bản gốc.
+  - `drawing_open`, `drawing_close` (từ chối khi còn thay đổi chưa lưu), `drawing_save_copy` (tệp mới, không ghi đè), `view_zoom`, `plot_pdf`
+    (vùng của Model, khổ A0–A4, không ghi đè). Đường dẫn phải trên ổ đĩa, không nhận UNC. `drawing_open`, `drawing_close`, `view_zoom` cần AutoCAD có
+    giao diện nên không nằm trong bài thử accoreconsole.
   - `drawing_save`: lưu **trạng thái lúc ghi** (kể cả sửa đổi sau lần xem trước) về đúng tệp đang mở, giữ định dạng DWG; không nhận đường dẫn. Kiểm lại giờ ghi và định dạng của tệp sau khi lưu. Lệnh này
     KHÔNG lùi được và không tự sao lưu: sao lưu tệp trước. Tệp bị chương trình khác ghi sau lần xem trước thì từ chối.
   - Lệnh sinh phần tử mới trả `createdIds` theo đúng thứ tự yêu cầu (tối đa 2000); hub in tối đa 1000 handle ở kết quả `cad_commit`.

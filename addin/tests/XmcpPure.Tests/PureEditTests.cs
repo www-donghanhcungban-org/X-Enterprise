@@ -54,7 +54,7 @@ public class PureEditTests
     }
 
     [Theory]
-    [InlineData("""{"type":"circle","layer":"L"}""")]
+    [InlineData("""{"type":"circle","layer":"L","x":0,"y":0,"radius":0}""")]
     [InlineData("""{"type":"line","layer":"L","x1":0,"y1":0,"x2":0,"y2":0}""")]
     [InlineData("""{"type":"polyline","layer":"L","points":[[0,0]]}""")]
     [InlineData("""{"type":"polyline","layer":"L","points":[[0,0],[1]]}""")]
@@ -62,6 +62,26 @@ public class PureEditTests
     [InlineData("""{"type":"line","x1":0,"y1":0,"x2":1,"y2":0}""")]
     public void New_entities_reject_bad_rows(string row) =>
         Assert.NotNull(Pure.ParseNewEntities(Json($$"""{"entities":[{{row}}]}"""), out _));
+
+    [Theory]
+    [InlineData("""\\\\may\\a.pdf""")]
+    [InlineData("""C:\\a.pdf:stream.pdf""")]
+    [InlineData("""C:\\a.dwg""")]
+    public void Plot_rejects_unsafe_paths(string path) =>
+        Assert.StartsWith("E-ARGS", Pure.ParsePlot(Json($$"""{"path":"{{path}}","window":{"x1":0,"y1":0,"x2":1,"y2":1} }"""), out _));
+
+    [Fact]
+    public void Second_batch_parsers_accept_valid_input()
+    {
+        Assert.Null(Pure.ParsePlot(Json("""{"path":"C:\\a.pdf","window":{"x1":0,"y1":0,"x2":1,"y2":1} }"""), out var plot));
+        Assert.Equal("A3", plot!.Media);
+        Assert.Null(Pure.ParseHatch(Json("""{"boundaries":["1"],"layer":"L"}"""), out var hatch));
+        Assert.Equal("SOLID", hatch!.Pattern);
+        Assert.Null(Pure.ParseTextEdits(Json("""{"edits":[{"handle":"1","text":""}]}"""), out _));
+        Assert.NotNull(Pure.ParseAppearance(Json("""{"handles":["1"]}"""), out _));
+        Assert.NotNull(Pure.ParseOffset(Json("""{"handles":["1"],"distance":0}"""), out _));
+        Assert.NotNull(Pure.ParseBlockDefine(Json("""{"name":"a*","handles":["1"],"x":0,"y":0}"""), out _));
+    }
 
     [Theory]
     [InlineData("""{"handles":["1"]}""")]

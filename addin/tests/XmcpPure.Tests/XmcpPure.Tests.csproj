@@ -14,6 +14,7 @@
     <Compile Include="..\..\autocad\Pure.cs" Link="Pure.cs" />
     <Compile Include="..\..\autocad\PureDraft.cs" Link="PureDraft.cs" />
     <Compile Include="..\..\autocad\PureEdit.cs" Link="PureEdit.cs" />
+    <Compile Include="..\..\autocad\PureMore.cs" Link="PureMore.cs" />
     <Compile Include="..\..\autocad\PureHttp.cs" Link="PureHttp.cs" />
     <Compile Include="..\..\MepClean\MepPlan.cs" Link="MepPlan.cs" />
     <Compile Include="..\..\XMep\AutoCAD\Core\Xlsx.cs" Link="Xlsx.cs" />

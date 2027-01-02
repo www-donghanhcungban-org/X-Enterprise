@@ -16,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\autocad\Writes.cs;..\..\autocad\Drafting.cs;..\..\autocad\Queries.cs;..\..\autocad\Geometry.cs;..\..\autocad\Pure.cs;..\..\autocad\PureDraft.cs;..\..\autocad\PureEdit.cs;..\..\autocad\Editing.cs;..\..\autocad\FlatBlocks.cs" LinkBase="autocad" />
+    <Compile Include="..\..\autocad\Writes.cs;..\..\autocad\Drafting.cs;..\..\autocad\Queries.cs;..\..\autocad\Geometry.cs;..\..\autocad\Pure.cs;..\..\autocad\PureDraft.cs;..\..\autocad\PureEdit.cs;..\..\autocad\Editing.cs;..\..\autocad\PureMore.cs;..\..\autocad\Shapes.cs;..\..\autocad\Session.cs;..\..\autocad\FlatBlocks.cs" LinkBase="autocad" />
   </ItemGroup>
 
   <ItemGroup>

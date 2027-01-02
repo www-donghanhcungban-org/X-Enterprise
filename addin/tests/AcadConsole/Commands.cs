@@ -294,6 +294,37 @@ public sealed class Commands
         var refused = Call("block_dynamic_set", $$"""{"edits":[{"handle":"{{flat}}","name":"R","value":1}]}""", null);
         Check("block tĩnh: từ chối đổi tham số", Error(refused).StartsWith("E-DYNAMIC-REJECTED", StringComparison.Ordinal), Error(refused));
 
+        // Đợt hai: tròn, cung, offset, hatch, chữ, thuộc tính nét, tạo block, chép tệp, plot.
+        var round = Created(Write("entity_create", """
+            {"entities":[{"type":"circle","layer":"XT-ONG","x":8000,"y":0,"radius":100},
+                         {"type":"arc","layer":"XT-ONG","x":8000,"y":500,"radius":100,"startDeg":0,"endDeg":90},
+                         {"type":"text","layer":"XT-DIM","x":8000,"y":900,"text":"cu","height":50}]}
+            """));
+        var ring = Created(Write("entity_offset", $$"""{"handles":["{{round[0]}}"],"distance":25}"""))[0];
+        Check("offset đường tròn", Read(tr => Math.Abs(((Circle)Open(tr, ring)).Radius - 125) < 1e-6));
+        Write("text_set", $$"""{"edits":[{"handle":"{{round[2]}}","text":"moi"},{"handle":"{{dim}}","text":"770"}]}""");
+        Check("sửa chữ và ghi đè DIM", Read(tr => ((DBText)Open(tr, round[2])).TextString == "moi" && ((Dimension)Open(tr, dim)).DimensionText == "770"));
+        Write("entity_appearance", $$"""{"handles":["{{ring}}"],"colorIndex":3,"linetypeScale":2}""");
+        Check("đặt màu và tỉ lệ nét", Read(tr => Open(tr, ring) is { ColorIndex: 3, LinetypeScale: 2 }));
+        var filled = Created(Write("hatch_create", $$"""{"boundaries":["{{round[0]}}"],"layer":"XT-ONG"}"""))[0];
+        var area = Read(tr => Open(tr, filled) is Hatch { NumberOfLoops: 1 } h ? h.GeometricExtents : default);
+        Check("hatch theo đường tròn", Near(area.MinPoint, 7900, -100) && Near(area.MaxPoint, 8100, 100), area);
+        Write("block_define", $$"""{"name":"XT_MOI","handles":["{{round[0]}}","{{round[1]}}"],"x":8000,"y":0}""");
+        var copy = Created(Write("block_place", """{"name":"XT_MOI","x":9000,"y":0,"layer":"XT-ONG"}"""))[0];
+        var size = Read(tr => Open(tr, copy).GeometricExtents);
+        Check("block mới đúng gốc", Near(size.MinPoint, 8900, -100) && Near(size.MaxPoint, 9100, 600), size);
+
+        var folder = Path.Combine(Path.GetTempPath(), "xmcp-thu-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var dwg = Path.Combine(folder, "chep.dwg").Replace('\\', '/');
+        Write("drawing_save_copy", $$"""{"path":"{{dwg}}"}""");
+        Check("chép ra tệp mới", File.Exists(dwg) && new FileInfo(dwg).Length > 1000);
+        Check("không ghi đè bản chép", Error(Call("drawing_save_copy", $$"""{"path":"{{dwg}}"}""", null)).StartsWith("E-COPY-PATH", StringComparison.Ordinal));
+        var pdf = Path.Combine(folder, "in.pdf").Replace('\\', '/');
+        Write("plot_pdf", $$"""{"path":"{{pdf}}","window":{"x1":7800,"y1":-200,"x2":9200,"y2":1000},"style":"monochrome.ctb"}""");
+        Check("plot ra PDF", File.Exists(pdf) && new FileInfo(pdf).Length > 500);
+        Directory.Delete(folder, true);
+
         // Block động thật: chỉ chạy khi máy có tệp chứa block "OG-CO-DONG" (tham số R, W); tệp không nằm trong repo.
         var fixture = Environment.GetEnvironmentVariable("XMCP_THU_DONG");
         if (string.IsNullOrEmpty(fixture))

@@ -223,7 +223,7 @@ public static partial class Writes
 
         var digest = Pure.PlanDigest(plan.Select(p =>
             $"new:{p.Row.Type}:{p.Layer.Handle}:{string.Join(';', p.Row.Points.Select(q => Num(q.X) + "," + Num(q.Y)))}"
-            + $":{p.Row.Closed}:{Num(p.Row.Height)}:{Num(p.Row.RotationDeg)}:{Pure.Sha256(p.Row.Text)}"));
+            + $":{p.Row.Closed}:{Num(p.Row.Height)}:{Num(p.Row.RotationDeg)}:{Num(p.Row.EndDeg)}:{Pure.Sha256(p.Row.Text)}"));
         if (Changed(digest, expected) is { } changed)
         {
             return changed;
@@ -257,6 +257,13 @@ public static partial class Writes
 
                 polyline.Closed = row.Closed;
                 entity = polyline;
+            }
+            else if (row.Type is "circle" or "arc")
+            {
+                entity = row.Type == "circle"
+                    ? new Circle(first, Vector3d.ZAxis, row.Height)
+                    : new Arc(first, row.Height, row.RotationDeg * Math.PI / 180.0, row.EndDeg * Math.PI / 180.0);
+                entity.SetDatabaseDefaults(db);
             }
             else
             {

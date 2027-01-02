@@ -17,7 +17,7 @@ public static partial class Pure
     public sealed record ImportPlan(string Path, IReadOnlyList<string> Names);
 
     public sealed record NewEntity(
-        string Type, string Layer, IReadOnlyList<(double X, double Y)> Points, bool Closed, string Text, double Height, double RotationDeg);
+        string Type, string Layer, IReadOnlyList<(double X, double Y)> Points, bool Closed, string Text, double Height, double RotationDeg, double EndDeg);
 
     /// <summary><c>Values</c>: xoay = (x, y, góc độ); lật = (x1, y1, x2, y2) của trục.</summary>
     public sealed record Transform(IReadOnlyList<HandleRef> Handles, bool Mirror, double[] Values);
@@ -179,11 +179,13 @@ public static partial class Pure
                 "line" => ["type", "layer", "x1", "y1", "x2", "y2"],
                 "polyline" => ["type", "layer", "points", "closed"],
                 "text" => ["type", "layer", "x", "y", "text", "height", "rotationDeg"],
+                "circle" => ["type", "layer", "x", "y", "radius"],
+                "arc" => ["type", "layer", "x", "y", "radius", "startDeg", "endDeg"],
                 _ => [],
             };
             if (allowed.Length == 0)
             {
-                return $"E-ARGS: {at}.type phải là line, polyline hoặc text";
+                return $"E-ARGS: {at}.type phải là line, polyline, text, circle hoặc arc";
             }
 
             if (UnknownKey(o, at + ".", allowed) is { } unknown)
@@ -203,7 +205,7 @@ public static partial class Pure
             }
 
             var points = new List<(double, double)>();
-            var (closed, text, height, rotation) = (false, "", 0.0, 0.0);
+            var (closed, text, height, rotation, end) = (false, "", 0.0, 0.0, 0.0);
             if (type == "line")
             {
                 if (Point(o, "x1", "y1", at, out var a) is { } first) { return first; }
@@ -235,6 +237,23 @@ public static partial class Pure
 
                 closed = flag ?? false;
             }
+            else if (type is "circle" or "arc")
+            {
+                if (Point(o, "x", "y", at, out var center) is { } centerError) { return centerError; }
+                if (!Finite(o["radius"], out var radius) || radius <= 0)
+                {
+                    return $"E-ARGS: {at}.radius phải lớn hơn 0";
+                }
+
+                if (type == "arc" && (!Finite(o["startDeg"], out rotation) || !Finite(o["endDeg"], out end)
+                    || rotation is < -360 or > 360 || end is < -360 or > 360 || (end - rotation) % 360 == 0))
+                {
+                    return $"E-ARGS: {at}.startDeg, endDeg trong [-360, 360] và khác nhau";
+                }
+
+                points.Add(center);
+                height = radius;
+            }
             else
             {
                 if (Point(o, "x", "y", at, out var position) is { } positionError) { return positionError; }
@@ -264,7 +283,7 @@ public static partial class Pure
                 (text, height, rotation) = (value, size, r ?? 0.0);
             }
 
-            result.Add(new(type!, layer!, points, closed, text, height, rotation));
+            result.Add(new(type!, layer!, points, closed, text, height, rotation, end));
         }
 
         rows = result;

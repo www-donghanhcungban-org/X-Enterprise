@@ -118,7 +118,7 @@ public static partial class Writes
         (
             "entity_create",
             "Vẽ vào không gian mô hình (tối đa 500): entities [{type:line, layer, x1,y1,x2,y2} | {type:polyline, layer, points:[[x,y]…], closed?} "
-            + "| {type:text, layer, x,y, text, height, rotationDeg?}]; layer phải có sẵn",
+            + "| {type:text, layer, x,y, text, height, rotationDeg?} | {type:circle, layer, x,y, radius} | {type:arc, layer, x,y, radius, startDeg, endDeg}]; layer phải có sẵn",
             Schema(("entities", "objects"))),
         (
             "entity_transform",
@@ -129,6 +129,46 @@ public static partial class Writes
             "Kéo giãn như STRETCH: handles, window {x1,y1,x2,y2}, dx, dy. Chỉ điểm nằm trong window mới dời (đầu đoạn thẳng, đỉnh polyline, "
             + "điểm DIM thẳng/nghiêng); block và chữ dời cả khi điểm chèn nằm trong window",
             Schema(("handles", "array"), ("window", "object"), ("dx", "number"), ("dy", "number"))),
+        (
+            "text_set",
+            "Sửa nội dung theo handle: edits [{handle, text}] (tối đa 1000) cho TEXT, MTEXT hoặc chữ ghi đè của DIM (text rỗng = trả DIM về số đo)",
+            Schema(("edits", "objects"))),
+        (
+            "entity_offset",
+            "Offset đường (line, polyline, cung, tròn): handles, distance (đổi dấu để sang phía kia). Bản mới giữ layer và thuộc tính bản gốc",
+            Schema(("handles", "array"), ("distance", "number"))),
+        (
+            "entity_appearance",
+            "Đặt colorIndex (0 ByBlock, 256 ByLayer), linetype đã nạp, linetypeScale cho các handle",
+            Schema(("handles", "array"), ("colorIndex", "integer"), ("linetype", "string"), ("linetypeScale", "number"))),
+        (
+            "hatch_create",
+            "Tô hatch theo đường khép kín: boundaries (handles), layer có sẵn, pattern (mặc định SOLID, ANSI31…), scale, angleDeg",
+            Schema(("boundaries", "array"), ("layer", "string"), ("pattern", "string"), ("scale", "number"), ("angleDeg", "number"))),
+        (
+            "block_define",
+            "Tạo định nghĩa block THƯỜNG từ phần tử có sẵn: name (chưa có), handles, x, y là điểm gốc. Giữ nguyên bản gốc; đặt bằng block_place",
+            Schema(("name", "string"), ("handles", "array"), ("x", "number"), ("y", "number"))),
+        (
+            "drawing_open",
+            "Mở tệp .dwg trên ổ đĩa (path, readOnly?) hoặc chuyển sang tab nếu đã mở",
+            Schema(("path", "string"), ("readOnly", "boolean"))),
+        (
+            "drawing_close",
+            "Đóng tài liệu đích. Từ chối nếu còn thay đổi chưa lưu: không bao giờ bỏ thay đổi",
+            Schema()),
+        (
+            "drawing_save_copy",
+            "Chép bản đang mở ra tệp .dwg MỚI (path); không ghi đè, không đổi tên bản đang mở. Dùng để sao lưu trước khi sửa",
+            Schema(("path", "string"))),
+        (
+            "view_zoom",
+            "Đưa khung nhìn về mặt bằng và zoom tới window {x1,y1,x2,y2}",
+            Schema(("window", "object"))),
+        (
+            "plot_pdf",
+            "Plot vùng window {x1,y1,x2,y2} của Model ra PDF mới (path), vừa khổ media A0–A4 (mặc định A3), style .ctb tuỳ chọn. Không ghi đè",
+            Schema(("path", "string"), ("window", "object"), ("media", "string"), ("style", "string"))),
         (
             "drawing_save",
             "Lưu bản vẽ về đúng tệp đang mở, giữ định dạng DWG của tệp. Không nhận tham số, không lưu sang tên khác. Không lùi được: sao lưu tệp trước",
@@ -254,6 +294,15 @@ public static partial class Writes
             return saved;
         }
 
+        if (SessionCommands.Contains(command))
+        {
+            var name = doc.Name; // đọc trước: sau drawing_close tài liệu không còn
+            var done = Session(command, config, doc, commit, expectedDigest);
+            done["documentId"] = name;
+            done["dryRun"] = !commit;
+            return done;
+        }
+
         using (commit ? doc.LockDocument() : null)
         using (var tr = commit ? doc.Database.TransactionManager.StartTransaction()
                                : doc.Database.TransactionManager.StartOpenCloseTransaction())
@@ -283,6 +332,11 @@ public static partial class Writes
                     "entity_create" => EntityCreate(config, db, tr, commit, expectedDigest),
                     "entity_transform" => EntityTransform(config, db, tr, commit, expectedDigest),
                     "entity_stretch" => EntityStretch(config, db, tr, commit, expectedDigest),
+                    "text_set" => TextSet(config, db, tr, commit, expectedDigest),
+                    "entity_offset" => EntityOffset(config, db, tr, commit, expectedDigest),
+                    "entity_appearance" => EntityAppearance(config, db, tr, commit, expectedDigest),
+                    "hatch_create" => HatchCreate(config, db, tr, commit, expectedDigest),
+                    "block_define" => BlockDefine(config, db, tr, commit, expectedDigest),
                     _ => TextReplace(config, db, tr, commit, expectedDigest),
                 };
             }
