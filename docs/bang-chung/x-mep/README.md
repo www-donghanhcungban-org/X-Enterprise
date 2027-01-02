@@ -205,6 +205,22 @@ Trên T128-Signed.rvt, chọn ống ngang 1382145 qua `xmep:routes`, duyệt và
 
 IUpdater chỉ đăng ký trong ca thử. Chưa kiểm sàn liên kết, dầm nghiêng, vật cản, bảo ôn hoặc tải trọng.
 
+## Sửa theo đợt rà mã ngày 02/01/2027
+
+Bằng chứng hiện có là bài thử logic thuần (`dotnet test addin/tests/XmcpPure.Tests`) và biên dịch hai add-in. Chưa chạy trong AutoCAD hoặc Revit.
+
+| Chỗ sửa | Cần thử trên ứng dụng thật |
+|---|---|
+| XE_TRUNG so cả cao độ | Hai ống trùng mặt bằng, khác cao độ: không bị xoá, không bị khoanh chồng |
+| Cài đặt chung giữa các phiên | Hai phiên AutoCAD đổi tỷ lệ và đơn vị xen kẽ, mở lại phải còn cả hai |
+| XE_NOIPLINE giữ XE_CTN | Nối ống cùng hệ và DN rồi thống kê, thay ống. Chuỗi lẫn DN phải giữ nguyên |
+| Đổi Level | View có phần tử ghim: cửa sổ nêu số đổi, số giữ, ID và lý do |
+| Giá đỡ ngang | Đổi cỡ hoặc cao độ ống đã có giá rồi chạy lại: không thêm giá, có dòng Cần kiểm |
+| Giá đỡ ống đứng | Hai ống nhỏ cách tim dưới 100 mm: giá của ống này không tính cho ống kia |
+| Dựng ống gió từ CAD | Đổi cỡ trong CAD rồi dựng lại, và dời ống đã dựng rồi dựng lại: không thêm ống, có dòng Cần kiểm |
+
+Giá cũ không ghi XMEP_Ong vẫn không nhận ra được khi ống đổi cao độ quá 60 mm.
+
 ## Còn phải thử trên Windows
 
 1. Lặp lại bước dựng và cài cô lập trên từng phiên bản đích. Xác minh quyền phân phối tài nguyên trước khi đưa gói ra ngoài. Thiếu API thì giữ nguyên gói trước.

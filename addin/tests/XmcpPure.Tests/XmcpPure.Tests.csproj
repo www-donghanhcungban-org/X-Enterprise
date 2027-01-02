@@ -19,6 +19,12 @@
     <Compile Include="..\..\MepClean\MepPlan.cs" Link="MepPlan.cs" />
     <Compile Include="..\..\XMep\AutoCAD\Core\Xlsx.cs" Link="Xlsx.cs" />
     <Compile Include="..\..\XMep\AutoCAD\Core\ZoneNames.cs" Link="ZoneNames.cs" />
+    <Compile Include="..\..\XMep\AutoCAD\Core\TrungDuong.cs" Link="TrungDuong.cs" />
+    <Compile Include="..\..\XMep\AutoCAD\Core\KhoCaiDat.cs" Link="KhoCaiDat.cs" />
+    <Compile Include="..\..\XMep\AutoCAD\Core\GopOng.cs" Link="GopOng.cs" />
+    <Compile Include="..\..\XMep\Revit\src\Core\KhopGiaCu.cs" Link="KhopGiaCu.cs" />
+    <Compile Include="..\..\XMep\Revit\src\Core\TimOngTrung.cs" Link="TimOngTrung.cs" />
+    <Compile Include="..\..\XMep\Revit\src\Level\KetQuaDoiLevel.cs" Link="KetQuaDoiLevel.cs" />
     <Compile Include="..\..\XMep\Revit\src\Route\TrapSettings.cs" Link="TrapSettings.cs" />
     <Compile Include="..\..\XMep\Revit\src\Main\ExcelAnToan.cs" Link="ExcelAnToan.cs" />
     <Compile Include="..\..\XMep\Publish\DeliveryBatch.cs" Link="DeliveryBatch.cs" />

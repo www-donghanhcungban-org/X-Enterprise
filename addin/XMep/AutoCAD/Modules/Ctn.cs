@@ -198,6 +198,17 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             return dn > 0;
         }
 
+        /// <summary>Dữ liệu ống trên đối tượng, null nếu không phải ống. Dùng khi lệnh khác nối hoặc thay ống.</summary>
+        internal static ThongTinOng DocThongTin(Entity e)
+        {
+            string he; int dn; double doc;
+            return DocXData(e, out he, out dn, out doc) ? new ThongTinOng { He = he, Dn = dn, Doc = doc } : null;
+        }
+
+        /// <summary>Ghi dữ liệu ống lên polyline nối từ <paramref name="goc"/>, gộp mọi nhãn DN và mũi tên đang gắn.</summary>
+        internal static void GhiThongTin(Transaction tr, Database db, Entity e, ThongTinOng ong, IEnumerable<Entity> goc)
+            => GhiXData(tr, db, e, ong.He, ong.Dn, ong.Doc, goc.SelectMany(HandleLienKet).Distinct().Select(h => new Handle(h)).ToList());
+
         static bool DocHandle(object o, out long v)
         {
             v = 0;
