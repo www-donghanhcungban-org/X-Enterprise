@@ -32,6 +32,11 @@
 - Giữ ghim và tab khi kho tạm vắng, giữ ảnh bài nháp, đọc đường dẫn dài, tìm sâu bỏ dấu (#249).
 - Ảnh chụp bàn giao từ chối liên kết hoặc hard link vào kho, kể cả qua đường cũ của tệp đã đổi tên; `project_search` bỏ qua mục đang bận và báo còn thiếu; log che giá trị bí mật chặt hơn (#250).
 - X-MEP: chặn xoá nhầm đường khác cao độ, mất cài đặt và đặt chồng giá, ống (#251). X-MEP chưa nằm trong bộ cài 0.7.0.
+- Lưu được bài Studio thứ hai vào cùng thư mục kho; lệnh sai cú pháp không còn đóng cửa sổ X-Launch; báo một lần khi giữ bản sao ghim và tab cũ.
+- 9 thuộc tính mới của block MEP được ẩn; `block_insert` trả mã đối tượng vừa tạo và nhắc khi bản vẽ còn định nghĩa block cũ.
+- Log che trọn giá trị bí mật ở nhiều cách viết hơn; `cad_catalog` không cắt mô tả lệnh; kho tạm vắng không còn bị báo là cần chuyển phạm vi.
+- Cổng bóc khối lượng không cho qua khi số ô lưới không phải số; `setup_windows.py` che kho hồ sơ khỏi git trong clone.
+- X-MEP: sửa thêm các lỗi đếm, xuất khối lượng, nhập thư viện, dựng tuyến từ CAD, kích thước tuyến và xuất bản vẽ.
 
 ### Ghi chú lịch sử từ PROGRESS
 

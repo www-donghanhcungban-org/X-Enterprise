@@ -66,7 +66,9 @@ def run_tool(executable: Path, *args: str | Path, timeout: int = 180) -> None:
 def sign(out: Path, thumbprint: str) -> None:
     if not re.fullmatch("[A-Fa-f0-9]{40}", thumbprint):
         raise ValueError("Sai dấu vân tay chứng thư ký mã")
-    shell = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    shell = (
+        Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    )
     run_tool(shell, "-NoProfile", "-NonInteractive", "-File", ROOT / "sign_revit.ps1", out, thumbprint)
 
 
@@ -148,8 +150,12 @@ def build(out: Path, api: Path, core: bool, thumbprint: str | None = None) -> No
     if core:
         compile_cs(
             "OrderTest.exe",
-            [REV / "tests/OrderTest.cs", REV / "tests/RulesTest.cs",
-             REV / "src/Single/ActiveSession.cs", REV / "src/Single/PreviewSlot.cs"],
+            [
+                REV / "tests/OrderTest.cs",
+                REV / "tests/RulesTest.cs",
+                REV / "src/Single/ActiveSession.cs",
+                REV / "src/Single/PreviewSlot.cs",
+            ],
             common + [out / "XMEP.Pro.Core.dll"],
         )
         version_file.unlink()

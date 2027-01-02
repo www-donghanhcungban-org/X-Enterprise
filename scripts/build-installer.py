@@ -60,7 +60,6 @@ REVIT_FILES = (
     "XMEP.Publish.addin",
     "XMEP/XEnterprise.Mep.Layout.dll",
     "XMEP/XMEP.Issue.R79.2024.dll",
-    "XMEP/XMEP_DocCad.scr",
     "XMEP/THIRD-PARTY.txt",
     *(f"XMEP/XMEP.Pro.{part}.dll" for part in ("Core", "Main", "Dim", "Level", "Route", "Single")),
 )

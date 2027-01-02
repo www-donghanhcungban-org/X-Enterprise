@@ -34,7 +34,7 @@ jobs:
       - name: licenses
         run: .venv/bin/python scripts/supply_chain.py licenses
       - name: format
-        run: .venv/bin/ruff format --check src tests launcher office scripts installer
+        run: .venv/bin/ruff format --check src tests launcher office scripts installer addin/XMep
       - name: lint
         run: .venv/bin/ruff check src tests launcher office scripts installer addin/XMep
       - name: typecheck
