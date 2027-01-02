@@ -27,6 +27,7 @@ public sealed class XDataRootTests
             var picker = new XDataWindow(store) { Project = "A", Extensions = [".pdf"] };
             var pending = picker.ShowDialog<XDataRoot.FileRef?>(host.Window);
             Host.Settle();
+            Host.Listed(picker);
             var buttons = picker.GetVisualDescendants().OfType<Button>().ToArray();
             Assert.DoesNotContain(buttons, b => b.Content as string is "Lên một cấp" or "B   ›");
             buttons.Single(b => b.Content as string == "demo.pdf").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -61,10 +62,12 @@ public sealed class XDataRootTests
             {
                 Buttons(w).Single(b => b.Content as string == text).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Host.Settle();
+                Host.Listed(w);
             }
             var open = new XDataWindow(store) { Extensions = [".json"] };
             var reading = open.ShowDialog<XDataRoot.FileRef?>(host.Window);
             Host.Settle();
+            Host.Listed(open);
             Click(open, "Exports   ›");
             Assert.DoesNotContain(Buttons(open), b => b.Content as string == "demo.json.txt");
             Click(open, "demo.json");
@@ -76,6 +79,7 @@ public sealed class XDataRootTests
             var save = new XDataWindow(store) { SaveName = "new.json" };
             var writing = save.ShowDialog<XDataRoot.FolderRef?>(host.Window);
             Host.Settle();
+            Host.Listed(save);
             Assert.DoesNotContain(Buttons(save), b => b.Content as string == "Lưu tại đây");
             Click(save, "Exports   ›");
             Click(save, "Lưu tại đây");
