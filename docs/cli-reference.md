@@ -128,6 +128,22 @@ Quản lý bộ nhớ trên máy
 | `--dry-run` | chỉ nêu sẽ làm gì, không đổi gì |
 | `--yes` | xác nhận sẵn (bắt buộc khi chạy trong script) |
 
+## `xmcp xdata`
+
+kho hồ sơ x-workspaces
+
+| Tham số | Mô tả |
+|---|---|
+| `--no-color` | tắt màu trong trợ giúp |
+
+## `xmcp xdata inventory`
+
+kiểm kê nguồn cũ và kho đang dùng (chỉ đọc)
+
+| Tham số | Mô tả |
+|---|---|
+| `--no-color` | tắt màu trong trợ giúp |
+
 ## `xmcp launcher`
 
 X-Launch trên Windows

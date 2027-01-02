@@ -421,6 +421,7 @@ CLI: dict[str, list[list[str]]] = {
     "memory history": [["office"], []],
     "memory backup": [["office", "ban-sao"], ["global"]],
     "memory restore": [["global", "khong-co.sqlite", "--yes"], ["global"]],
+    "xdata inventory": [["thừa"], ["--path", "C:/"]],
     "launcher open": [["thừa"]],
     "launcher sync": [["--config", "khong-co.json"], ["--config", "deep.json"], ["--home", "Ubuntu"]],
     "doctor": [["--timeout", "nan"], ["--timeout", "-1"], ["--timeout", "x"]],

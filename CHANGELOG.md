@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `xmcp xdata inventory` kiểm kê chỉ đọc nguồn hồ sơ cũ và kho đang dùng, liệt kê xung đột trước khi chuyển. Xem [hướng dẫn](docs/ops/x-data.md). Chưa có lệnh chuyển.
+
 ## [0.7.0] - 2027-01-02
 
 ### Added
