@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Bộ cài chỉ đóng gói tệp có trong danh mục, dừng khi nguồn dựng khác HEAD, bỏ `site-packages/bin` và kèm `X-Enterprise-Files-<phiên bản>.json` để đối chiếu bản cài (T-148).
+
 ### Added
 
 - Bộ quy ước MEP `tools/quy-uoc-mep`, nhận tên ống kéo giãn `OG-ONG-TDC-KEO`.
