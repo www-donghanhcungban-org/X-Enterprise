@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Text;
 
 namespace XEnterprise.Mep.AutoCAD.Core
 {
@@ -13,41 +11,42 @@ namespace XEnterprise.Mep.AutoCAD.Core
     /// </summary>
     public static class Settings
     {
+        static readonly object Sync = new object();
         static Dictionary<string, string> _map;
+        static DateTime _docLai = DateTime.MaxValue;
+        /// <summary>Giá trị đặt trong phiên nhưng chưa ghi được ra tệp.</summary>
+        static readonly Dictionary<string, string> _chuaGhi = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         static string FilePath => Path.Combine(Env.DataDir, "settings.txt");
 
+        /// <summary>Giá trị đã nhớ. Lần đọc đầu bị lỗi thì tạm dùng mặc định và đọc lại sau vài giây.</summary>
         static Dictionary<string, string> Map
         {
             get
             {
-                if (_map == null) Load();
-                return _map;
-            }
-        }
-
-        static void Load()
-        {
-            _map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            try
-            {
-                if (!File.Exists(FilePath)) return;
-                foreach (var line in File.ReadAllLines(FilePath, Encoding.UTF8))
+                lock (Sync)
                 {
-                    int i = line.IndexOf('=');
-                    if (i > 0) _map[line.Substring(0, i).Trim()] = line.Substring(i + 1);
+                    if (_map != null && DateTime.UtcNow < _docLai) return _map;
+                    try
+                    {
+                        _map = ThemChuaGhi(KhoCaiDat.Doc(FilePath));
+                        _docLai = DateTime.MaxValue;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Error("Settings.Load", ex);
+                        if (_map == null) _map = ThemChuaGhi(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                        _docLai = DateTime.UtcNow.AddSeconds(5);
+                    }
+                    return _map;
                 }
             }
-            catch (Exception ex) { Log.Error("Settings.Load", ex); }
         }
 
-        static void Save()
+        static Dictionary<string, string> ThemChuaGhi(Dictionary<string, string> map)
         {
-            try
-            {
-                File.WriteAllLines(FilePath, Map.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase).Select(kv => kv.Key + "=" + kv.Value), new UTF8Encoding(false));
-            }
-            catch (Exception ex) { Log.Error("Settings.Save", ex); }
+            foreach (var kv in _chuaGhi) map[kv.Key] = kv.Value;
+            return map;
         }
 
         public static string Get(string key, string def)
@@ -75,17 +74,26 @@ namespace XEnterprise.Mep.AutoCAD.Core
             return v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase);
         }
 
-        static readonly object Sync = new object();
-
         public static void Set(string key, object value)
         {
             string s = value is bool b ? (b ? "1" : "0") : Convert.ToString(value, CultureInfo.InvariantCulture);
             lock (Sync)
             {
-                // đọc lại file trước khi ghi: 2 phiên AutoCAD cùng mở không xoá giá trị đã nhớ của nhau
-                Load();
-                _map[key] = s ?? "";
-                Save();
+                // KhoCaiDat đọc lại tệp trong khoá liên tiến trình rồi mới ghi: các phiên AutoCAD không xoá giá trị của nhau.
+                // Đọc hoặc ghi lỗi thì tệp giữ nguyên, giá trị mới chỉ dùng trong phiên này.
+                try
+                {
+                    var moi = KhoCaiDat.Sua(FilePath, key, s);
+                    _chuaGhi.Remove(key);
+                    _map = ThemChuaGhi(moi);
+                    _docLai = DateTime.MaxValue;
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Settings.Save", ex);
+                    _chuaGhi[key] = s ?? "";
+                    Map[key] = s ?? "";
+                }
             }
         }
 

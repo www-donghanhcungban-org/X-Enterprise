@@ -82,6 +82,13 @@ namespace XMEP.Revit.Lenh
             public string Co;
             public MEPCurve DaiDien;
             public TrucDoan DoanLon;
+            HashSet<string> _uid;
+            /// <summary>Giá cũ nằm trên trục ống đứng này tại tâm <paramref name="tam"/> (chỉ xét mặt bằng): XMEP_Ong trước, rồi hành lang hẹp theo cỡ.</summary>
+            public bool CoGiaTai(GiaCo g, XYZ tam)
+            {
+                if (_uid == null) _uid = new HashSet<string>(Doan.Select(d => d.E.UniqueId), StringComparer.Ordinal);
+                return KhopGiaCu.Dung((g.P.X - tam.X) / MM, (g.P.Y - tam.Y) / MM, g.Ong.Overlaps(_uid), Math.Min(RongMm, SauMm));
+            }
             /// <summary>Cao độ <paramref name="z"/> nằm trên một đoạn ANH CHỌN (± <paramref name="tolFt"/>).</summary>
             public bool TrongChon(double z, double tolFt) => Doan.Any(d => d.TrongPhamVi && z >= d.A.Z - tolFt && z <= d.B.Z + tolFt);
 
@@ -333,7 +340,7 @@ namespace XMEP.Revit.Lenh
                     if (ChamBenCanh(v.C, t, cots)) t.CanKiem = "Khung chạm ống đứng bên cạnh — gộp khung / dời";
 
             // 4) giá đã có (mọi nhóm giá): khung → không đặt trùng; ê ke → giá trên trục là mốc đỡ (chạy lại / chọn một phần không thêm trùng)
-            var daCo = cots.Count > 0 ? GiaDaCo(doc) : new List<XYZ>();
+            var daCo = cots.Count > 0 ? GiaDaCoOng(doc, null) : new List<GiaCo>();
             var thieuDiemTi = new HashSet<ViecDung>();
             foreach (var v in coTram)
             {
@@ -342,8 +349,7 @@ namespace XMEP.Revit.Lenh
                 {
                     // chỉ KHUNG đã có (sàn −50 … +250); ê ke đã đặt THAY khung (mặt tay sàn + 400…750) nhận ở bước 6 đúng chỗ ê ke sẽ đặt — soát 23/11:
                     // nới cửa sổ tới sàn + 800 cho mọi giá thì ê ke giữa tầng cũ làm mất khung khi chạy lại
-                    bool co = daCo.Any(q => Math.Abs(q.X - t.Tam.X) <= 100 * MM && Math.Abs(q.Y - t.Tam.Y) <= 100 * MM && q.Z - t.SanZ >= -50 * MM
-                                            && q.Z - t.SanZ <= 250 * MM);
+                    bool co = daCo.Any(q => q.P.Z - t.SanZ >= -50 * MM && q.P.Z - t.SanZ <= 250 * MM && v.C.CoGiaTai(q, t.Tam));
                     if (co)
                     {
                         v.DaCo++;
@@ -427,7 +433,7 @@ namespace XMEP.Revit.Lenh
                         bool reHon = ek.CanKiem == null && ek.KheMm <= SatTuongMm && thepEke < thepKhung - 1 && !zt.Item2;
                         if (!khungHong && !reHon) continue;
                         v.Tram.Remove(t);
-                        if (daCo.Any(q => Math.Abs(q.X - ek.Tam.X) <= 100 * MM && Math.Abs(q.Y - ek.Tam.Y) <= 100 * MM && Math.Abs(q.Z - z) <= 50 * MM))
+                        if (daCo.Any(q => Math.Abs(q.P.Z - z) <= 50 * MM && v.C.CoGiaTai(q, ek.Tam)))
                         {
                             v.DaCo++;   // lần trước đã đặt ê ke thay khung ở đây
                             continue;
@@ -1034,7 +1040,7 @@ namespace XMEP.Revit.Lenh
         /// này; sàn lỗ rộng không phải mốc) + giá đã có trên trục (≤ 100 mm); <see cref="LuatEkeTuong.CaoDo"/> trên CẢ ống đứng → giữ phần anh chọn
         /// → né phụ kiện (mối nối, van, tê, tap) trong khoảng của nó, cách mốc ≥ 300.
         /// </summary>
-        static void KeHoachEke(ViecDung v, BangGiaDo bang, List<XYZ> daCo, Func<MEPCurve, Tuple<double, string>> coEke, bool coLoaiEke,
+        static void KeHoachEke(ViecDung v, BangGiaDo bang, List<GiaCo> daCo, Func<MEPCurve, Tuple<double, string>> coEke, bool coLoaiEke,
             Func<MEPCurve, double> khoangNgang = null, BangGiaDo macDinh = null)
         {
             var c = v.C;
@@ -1057,11 +1063,10 @@ namespace XMEP.Revit.Lenh
             var moc = new List<double>();
             // mốc = mặt sàn có khung; sàn đặt ê ke thay khung → mốc ở mặt tay ê ke (sàn + 500) — khoảng ê ke tính theo chỗ đỡ THẬT
             if (v.DongKhung != null) moc.AddRange(v.SanCot.Select(z => (v.MocDoi.FirstOrDefault(m => Math.Abs(m.Item1 - z) < 1 * MM)?.Item2 ?? z) / MM));
-            foreach (var q in daCo)
+            foreach (var g in daCo)
             {
-                if (q.Z <= c.Z0 || q.Z >= c.Z1) continue;
-                var p = c.TamTai(q.Z, out _);
-                if (Math.Abs(q.X - p.X) > 100 * MM || Math.Abs(q.Y - p.Y) > 100 * MM) continue;
+                var q = g.P;
+                if (q.Z <= c.Z0 || q.Z >= c.Z1 || !c.CoGiaTai(g, c.TamTai(q.Z, out _))) continue;
                 moc.Add(q.Z / MM);
                 v.GiaTruc.Add(q.Z);
                 v.GiaTrenTruc++;

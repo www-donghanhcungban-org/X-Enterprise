@@ -10,6 +10,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Mechanical;
 using Autodesk.Revit.DB.ExtensibleStorage;
 using Autodesk.Revit.UI;
+using XMEP.Core.Luat;
 using XMEP.Revit.Khung;
 using Panel = System.Windows.Controls.Panel;
 using ComboBox = System.Windows.Controls.ComboBox;
@@ -89,7 +90,9 @@ namespace XMEP.Revit.Lenh
                 schema = builder.Finish();
             }
             var field = schema.GetField("Geometry");
-            var dauVet = new Dictionary<string, Duct>(StringComparer.Ordinal);
+            // một khoá có thể nằm trên nhiều ống: Revit chép cả dấu vết khi người dùng copy ống
+            var dauVet = new Dictionary<string, List<Duct>>(StringComparer.Ordinal);
+            var ongCu = new List<(Duct Ong, XYZ A, XYZ B, double CaoMm)>();
             var trucCad = new Dictionary<ElementId, XYZ[]>();
             var ongTheoNet = new Dictionary<string, Duct>(StringComparer.Ordinal);
 
@@ -100,11 +103,15 @@ namespace XMEP.Revit.Lenh
             }
             foreach (var d in new FilteredElementCollector(doc).OfClass(typeof(Duct)).Cast<Duct>())
             {
+                if ((d.Location as LocationCurve)?.Curve is Line truc && truc.IsBound)
+                    ongCu.Add((d, truc.GetEndPoint(0), truc.GetEndPoint(1), CaoOngMm(d)));
                 var mark = d.GetEntity(schema);
                 if (mark.IsValid())
                 {
                     var key = mark.Get<string>(field);
-                    if (!string.IsNullOrEmpty(key) && !dauVet.ContainsKey(key)) dauVet.Add(key, d);
+                    if (string.IsNullOrEmpty(key)) continue;
+                    if (!dauVet.TryGetValue(key, out var cungKhoa)) dauVet.Add(key, cungKhoa = new List<Duct>());
+                    cungKhoa.Add(d);
                 }
             }
             using (var nhom = new TransactionGroup(doc, "XMEP - Dựng ống gió CAD"))
@@ -125,8 +132,14 @@ namespace XMEP.Revit.Lenh
                         var loai = n.KieuRevit ?? (n.Tron ? kieuTron : kieu);
                         var heId = (n.HeRevit ?? he).Id;
                         var key = KhoaHinhHoc(a, b, n, heId, loai.Id);
-                        if (dauVet.TryGetValue(key, out var coSan))
+                        if (dauVet.TryGetValue(key, out var cungKhoa))
                         {
+                            var coSan = cungKhoa.FirstOrDefault(x => ConTrenTimCad(x, a, b));
+                            if (coSan == null)
+                            {
+                                ketQua.CanKiem.Add($"{n.Id} · ống Revit {Compat.Id(cungKhoa[0].Id)} dựng từ nét này đã bị dời khỏi tim CAD. Không dựng thêm. Đưa ống về chỗ cũ hoặc xoá rồi dựng lại.");
+                                continue;
+                            }
                             ketQua.BoTrung++;
                             if (!string.IsNullOrEmpty(n.Id)) ongTheoNet[n.Id] = coSan;
                             // Bản dựng trước có thể còn đầu hở tại đúng tim CAD.
@@ -141,8 +154,18 @@ namespace XMEP.Revit.Lenh
                             }
                             continue;
                         }
+                        // đổi cỡ trong CAD làm khoá khác đi, ống cũ vẫn còn đó. Cốt đáy / đỉnh giữ nguyên thì tim lệch theo chiều cao, nên coi là trùng khi hai
+                        // thân ống còn đâm nhau
+                        double caoMm = n.Tron ? n.W : n.H;
+                        var trung = ongCu.Where(x => TimOngTrung.Chong(DiemMm(a), DiemMm(b), DiemMm(x.A), DiemMm(x.B),
+                            Math.Max(TimOngTrung.SaiSoMm, (caoMm + x.CaoMm) / 2 - TimOngTrung.SaiSoMm)) > 0).Select(x => Compat.Id(x.Ong.Id)).ToArray();
+                        if (trung.Length > 0)
+                        {
+                            ketQua.CanKiem.Add($"{n.Id} · đã có ống Revit {string.Join(", ", trung.Take(3))}{(trung.Length > 3 ? "…" : "")} cùng tim và cao độ, khác cỡ, kiểu hoặc chiều dài. Không dựng thêm. Sửa ống cũ hoặc xoá rồi dựng lại.");
+                            continue;
+                        }
                         var d = Duct.Create(doc, heId, loai.Id, muc.Id, a, b);
-                        dauVet.Add(key, d);
+                        dauVet.Add(key, new List<Duct> { d });
                         if (!string.IsNullOrEmpty(n.Id)) ongTheoNet[n.Id] = d;
                         trucCad.Add(d.Id, new[] { a, b });
                         var mark = new Entity(schema);
@@ -341,6 +364,17 @@ namespace XMEP.Revit.Lenh
                 }
             }
         }
+        static (double X, double Y, double Z) DiemMm(XYZ p) => (p.X * TuyenOngGioCad.Ft, p.Y * TuyenOngGioCad.Ft, p.Z * TuyenOngGioCad.Ft);
+
+        static double CaoOngMm(Duct d) => (d.get_Parameter(BuiltInParameter.RBS_CURVE_HEIGHT_PARAM)?.AsDouble() ??
+            d.get_Parameter(BuiltInParameter.RBS_CURVE_DIAMETER_PARAM)?.AsDouble() ?? 0) * TuyenOngGioCad.Ft;
+
+        static bool ConTrenTimCad(Duct ong, XYZ a, XYZ b)
+        {
+            if (!((ong.Location as LocationCurve)?.Curve is Line truc) || !truc.IsBound) return false;
+            return TimOngTrung.ConTrenTim(DiemMm(a), DiemMm(b), DiemMm(truc.GetEndPoint(0)), DiemMm(truc.GetEndPoint(1)));
+        }
+
         static (XYZ A, XYZ B) LayDiemTruc(Duct ong)
         {
             var line = ((LocationCurve)ong.Location).Curve;

@@ -229,6 +229,8 @@ namespace XMEP.Revit.Lenh
             public bool Tron;
             public List<ElementId> Ids;
             public readonly List<long> OngTuyen = new List<long>(), Ong = new List<long>();
+            /// <summary>UniqueId mọi đoạn của tuyến: khớp giá đã có theo XMEP_Ong.</summary>
+            public HashSet<string> UidTuyen;
             public XYZ Dau, Truc, NgangH, N;
             public double Dai, W, H, Ins, GocQuay;
             public List<VungCam> Cam;
@@ -504,7 +506,7 @@ namespace XMEP.Revit.Lenh
 
             // 6) giá đã có (XMEP_GD_* + HT_GD_* của v1 + family giá riêng của bảng, mọi nhóm giá các hệ) → chạy lại không đặt trùng
             nc.DoGio.Buoc("giá đã có");
-            var daCo = GiaDaCo(doc, bang);
+            var daCo = GiaDaCoOng(doc, bang);
             nc.DoGio.Ghi("giá đã có", daCo.Count);
 
             // 7) khung từng tuyến → cặp ỐNG CHỒNG (2 lớp) → giá đơn trên các đoạn ngoài vùng chồng → giá 2 lớp chung ty trên đoạn chung
@@ -738,6 +740,7 @@ namespace XMEP.Revit.Lenh
             var k = new KhungTuyen { T = t, D = d, Tron = tron };
             k.Ids = t != null ? t.Ong.ToList() : new List<ElementId> { d.Id };
             k.OngTuyen.AddRange(k.Ids.Select(Compat.Id));
+            k.UidTuyen = new HashSet<string>(k.Ids.Select(i => doc.GetElement(i)?.UniqueId).Where(u => u != null), StringComparer.Ordinal);
             k.Ong.AddRange(k.OngTuyen.Where(trongPhamVi.Contains));
             XYZ dau, truc;
             double dai, w, h;
@@ -843,7 +846,7 @@ namespace XMEP.Revit.Lenh
         /// tuyến riêng (giá cách đầu đoạn = cách phụ kiện) → không trùng / không sát giá 2 lớp, khoảng không vượt.
         /// </summary>
         static ViecTuyen KeHoach(Document doc, KhungTuyen k, BangGiaDo bang, Func<string, FamilySymbol> sym, KhoKetCau kho, ChiMucOng ongKhac,
-            LuoiDoan<DoanTuong> tuong, List<XYZ> daCo, List<XYZ> moi, HashSet<long> trongPhamVi)
+            LuoiDoan<DoanTuong> tuong, List<GiaCo> daCo, List<XYZ> moi, HashSet<long> trongPhamVi)
         {
             var v = new ViecTuyen { DaiDien = k.Ids[0], Co = k.Co };
             v.OngTuyen.AddRange(k.OngTuyen);
@@ -917,7 +920,7 @@ namespace XMEP.Revit.Lenh
             // rải cách nhau 300–790 vì né mối / cút → vị trí sau bị bỏ "đã có giá gần" → khoảng 2490 không báo)
             int batDau = moi.Count;
             var mocThat = new List<double>();   // vị trí THẬT có giá dọc tuyến (mm): giá đặt + giá đã có làm mốc + vị trí trên ống ngoài phạm vi
-            bool coBoVi = false;
+            bool coBoVi = false, coLechCao = false;
             foreach (var s0 in viTri)
             {
                 var o = k.OngTai(s0);
@@ -932,7 +935,9 @@ namespace XMEP.Revit.Lenh
                 double zo = k.Tron ? c.Z : c.Z - (k.H / 2 + k.Ins) * MM;
                 var goc = new XYZ(c.X, c.Y, zo);
                 // giá ĐÃ CÓ trước lần chạy (chạy lại / anh tự đặt): trong nửa khoảng → không đặt trùng, vị trí giá đó làm mốc
-                var gan = DaCoGan(daCo, goc, k.Dau, k.NgangH, k.N, k.Dai, nuaKhoang);
+                // giá của chính tuyến mà lệch cao độ (ống đổi cỡ / dời cao độ) cũng không đặt chồng, báo Cần kiểm
+                var gan = DaCoGanTuyen(daCo, k.UidTuyen, goc, k.Dau, k.NgangH, k.N, k.Dai, nuaKhoang, HanhLangGiaDo.RongMm, out bool lechCao);
+                coLechCao |= lechCao;
                 // giá MỚI của tuyến khác ngay sát (< 150 mm — 2 khung tuyến cho cùng một ống): trùng vật lý → bỏ
                 if (gan == null) gan = TrungSat(moi, batDau, goc, k.NgangH, k.N);
                 if (gan != null)
@@ -955,6 +960,7 @@ namespace XMEP.Revit.Lenh
                 });
                 moi.Add(goc);
             }
+            if (coLechCao) v.CanKiemTuyen.Add(CauLechCao);
             // bỏ vị trí vì giá đã có lệch chỗ → khoảng THẬT có thể vượt khoảng tối đa: soát lại, vượt thì Cần kiểm (không im lặng). Tuyến 2 lớp: đoạn
             // chung do giá 2 lớp đỡ (rải sau) — không soát ở đây
             if (coBoVi && !k.CoHaiLop && !v.CanKiemTuyen.Any(x => x.StartsWith("Khoảng giá vượt", StringComparison.Ordinal)))
@@ -995,7 +1001,7 @@ namespace XMEP.Revit.Lenh
         /// thanh trên (chung 2 cây ty, không tắc kê). Vùng cấm của CẢ 2 ống (mối bích, tap); khoảng theo dòng bảng "2 lớp" (cỡ = ống rộng hơn).
         /// </summary>
         static void KeHoachHaiLop(KhungTuyen tren, KhungTuyen duoi, ViecTuyen vTren, ViecTuyen vDuoi, BangGiaDo bang, Func<string, FamilySymbol> sym,
-            KhoKetCau kho, ChiMucOng ongKhac, LuoiDoan<DoanTuong> tuong, List<XYZ> daCo, List<XYZ> moi, HashSet<long> trongPhamVi)
+            KhoKetCau kho, ChiMucOng ongKhac, LuoiDoan<DoanTuong> tuong, List<GiaCo> daCo, List<XYZ> moi, HashSet<long> trongPhamVi)
         {
             int batDau = moi.Count;   // giá 2 lớp của chính cặp này (thêm sau) không tự chặn nhau
             vDuoi.HaiLopVoi = vTren;
@@ -1035,6 +1041,7 @@ namespace XMEP.Revit.Lenh
             double tyMax = bang.TyMaxMm * MM, nuaKhoang = luat.KhoangMaxMm / 2 * MM;
             var boQua = new HashSet<long>(tren.OngTuyen.Concat(duoi.OngTuyen));
             int chiTren = 0, chiDuoi = 0, ngoaiPv = 0;
+            bool coLechCao = false;
             foreach (var x in kq.ViTriMm)
             {
                 double st = tren.ChungTu + x, sd = duoi.ChungTu + x;
@@ -1049,8 +1056,11 @@ namespace XMEP.Revit.Lenh
                 // giá đã có XÉT RIÊNG từng ống (soát 23/11 #2): gocT / gocD lệch cao độ ≥ cao ống dưới + khe (> hành lang ±60) → giá đơn cũ của MỘT ống
                 // không bị coi là giá 2 lớp của cả cặp. Cả 2 có → bỏ trạm (chạy lại); chỉ 1 ống có → KHÔNG đặt giá 2 lớp chồng lên giá cũ, KHÔNG tự đặt giá
                 // đơn cho ống kia (ty ống dưới đâm ống trên — luật 2 lớp anh 22/11) → Cần kiểm "2 lớp: giá cũ chỉ đỡ …" (nêu cả 2 ống)
-                bool coT = DaCoGia(daCo, gocT, tren, nuaKhoang) || TrungSat(moi, batDau, gocT, tren.NgangH, tren.N) != null;
-                bool coD = DaCoGia(daCo, gocD, duoi, nuaKhoang) || TrungSat(moi, batDau, gocD, duoi.NgangH, duoi.N) != null;
+                bool coT = DaCoGanTuyen(daCo, tren.UidTuyen, gocT, tren.Dau, tren.NgangH, tren.N, tren.Dai, nuaKhoang, HanhLangGiaDo.RongMm, out bool lechT) != null
+                    || TrungSat(moi, batDau, gocT, tren.NgangH, tren.N) != null;
+                bool coD = DaCoGanTuyen(daCo, duoi.UidTuyen, gocD, duoi.Dau, duoi.NgangH, duoi.N, duoi.Dai, nuaKhoang, HanhLangGiaDo.RongMm, out bool lechD) != null
+                    || TrungSat(moi, batDau, gocD, duoi.NgangH, duoi.N) != null;
+                coLechCao |= lechT || lechD;
                 if (coT || coD)
                 {
                     vTren.DaCo++;
@@ -1079,6 +1089,7 @@ namespace XMEP.Revit.Lenh
                 moi.Add(gocT);
                 moi.Add(gocD);
             }
+            if (coLechCao) vTren.CanKiemTuyen.Add("2 lớp: " + CauLechCao);
             // giá cũ chỉ đỡ MỘT ống của cặp (lần trước chọn một ống / ống mới vẽ thêm / giá v1): ống kia chưa có giá ở đoạn chung — báo, không im lặng
             if (chiTren > 0) vTren.CanKiemTuyen.Add("2 lớp: giá cũ chỉ đỡ ống trên — ống dưới chưa có giá ở đoạn chung (xoá giá cũ đoạn chung rồi chạy lại để đặt giá 2 lớp)");
             if (chiDuoi > 0) vTren.CanKiemTuyen.Add("2 lớp: giá cũ chỉ đỡ ống dưới — ống trên chưa có giá ở đoạn chung, ty cũ có thể xuyên ống trên (xoá giá cũ đoạn chung rồi chạy lại)");
@@ -1144,38 +1155,45 @@ namespace XMEP.Revit.Lenh
         }
 
         /// <summary>
-        /// Đã có giá trên tim tuyến <paramref name="k"/> (trong chiều dài tuyến — giá của tuyến thẳng hàng sau côn / cút không tính), cách vị trí
+        /// Đã có giá KHÔNG rõ ống trên tim tuyến (trong chiều dài tuyến — giá của tuyến thẳng hàng sau côn / cút không tính), cách vị trí
         /// &lt; nửa khoảng → không đặt trùng. Hành lang HẸP ±100 mm quanh tâm giá (rộng theo cỡ ống thì ống sát cạnh bị coi là đã có giá — thử
         /// 22/11 11:54); cao độ ±60 mm (ống chồng sát nhau vẫn có giá riêng — thử 22/11 12:25).
-        /// </summary>
-        static bool DaCoGia(List<XYZ> daCo, XYZ goc, KhungTuyen k, double nuaKhoang) => DaCoGia(daCo, goc, k.Dau, k.NgangH, k.N, k.Dai, nuaKhoang);
-
-        /// <summary>Như trên với khung trục bất kỳ: đầu <paramref name="dau"/>, hướng mặt bằng <paramref name="ngangH"/>, pháp tuyến <paramref name="n"/>, dài (mm).</summary>
+        /// Khung trục bất kỳ: đầu <paramref name="dau"/>, hướng mặt bằng <paramref name="ngangH"/>, pháp tuyến <paramref name="n"/>, dài (mm).</summary>
         static bool DaCoGia(List<XYZ> daCo, XYZ goc, XYZ dau, XYZ ngangH, XYZ n, double daiMm, double nuaKhoang)
-            => DaCoGan(daCo, goc, dau, ngangH, n, daiMm, nuaKhoang) != null;
-
-        /// <summary>Giá đã có gần vị trí (điều kiện như <see cref="DaCoGia(List{XYZ}, XYZ, XYZ, XYZ, XYZ, double, double)"/>) — null = không có.</summary>
-        static XYZ DaCoGan(List<XYZ> daCo, XYZ goc, XYZ dau, XYZ ngangH, XYZ n, double daiMm, double nuaKhoang)
-            => daCo.FirstOrDefault(q => GanCho(q, goc, dau, ngangH, n, daiMm, nuaKhoang, HanhLangGiaDo.RongMm));
+            => daCo.Any(q => GanCho(q, goc, dau, ngangH, n, daiMm, nuaKhoang, false, HanhLangGiaDo.RongMm) == KetQuaKhopGia.DaCo);
 
         /// <summary>
-        /// Điều kiện "giá <paramref name="q"/> đã có tại vị trí <paramref name="goc"/>" của tuyến: cao độ ±60 mm, lệch ngang ≤ <paramref name="ngangMaxMm"/>,
-        /// trong chiều dài tuyến (±50), cách vị trí &lt; nửa khoảng dọc tuyến.
+        /// Giá <paramref name="q"/> với vị trí <paramref name="goc"/> của tuyến: trong chiều dài tuyến (±50), cách vị trí &lt; nửa khoảng dọc tuyến, rồi
+        /// xét cao độ và lệch ngang theo <see cref="KhopGiaCu.Ngang"/>.
         /// </summary>
-        static bool GanCho(XYZ q, XYZ goc, XYZ dau, XYZ ngangH, XYZ n, double daiMm, double nuaKhoang, double ngangMaxMm)
+        static KetQuaKhopGia GanCho(XYZ q, XYZ goc, XYZ dau, XYZ ngangH, XYZ n, double daiMm, double nuaKhoang, bool cuaTuyen, double hepMm)
         {
-            if (Math.Abs(q.Z - goc.Z) >= 60 * MM || !HanhLangGiaDo.Trong((q - goc).DotProduct(n) / MM, ngangMaxMm)) return false;
             double dq = (q - dau).DotProduct(ngangH) / MM;
-            return dq > -50 && dq < daiMm + 50 && Math.Abs((q - goc).DotProduct(ngangH)) < nuaKhoang;
+            if (dq <= -50 || dq >= daiMm + 50 || Math.Abs((q - goc).DotProduct(ngangH)) >= nuaKhoang) return KetQuaKhopGia.Khong;
+            return KhopGiaCu.Ngang((q.Z - goc.Z) / MM, (q - goc).DotProduct(n) / MM, cuaTuyen, HanhLangGiaDo.RongMm, hepMm);
         }
 
+        const string CauLechCao = "Giá cũ của tuyến lệch cao độ so với ống (ống đã đổi cỡ hoặc dời) — không đặt thêm, dời hoặc xoá giá cũ rồi chạy lại";
+
         /// <summary>
-        /// Giá đã có của TUYẾN các hệ (soát 23/11 #1): giá ghi XMEP_Ong trỏ một đoạn của tuyến → hành lang ±100 như ống gió; giá không rõ ống (v1, XMEP_Ong
-        /// trống / trỏ ống đã xoá) hoặc của ống khác → hành lang HẸP <paramref name="hepMm"/> (giá của ống / máng nằm cạnh — tâm cách ≥ R1 + R2 — không
-        /// bao giờ lọt; ống vẽ chồng / trùng vẫn bắt). Trả vị trí giá, null = không có.
+        /// Giá đã có của TUYẾN (soát 23/11 #1): giá ghi XMEP_Ong trỏ một đoạn của tuyến → hành lang ±100; giá không rõ ống (v1, XMEP_Ong trống / trỏ ống đã
+        /// xoá) hoặc của ống khác → hành lang <paramref name="hepMm"/> (các hệ: hẹp, giá của ống / máng nằm cạnh không lọt; ống gió: ±100 như cũ).
+        /// Giá của chính tuyến lệch cao độ ≥ 60 mm vẫn trả vị trí với <paramref name="lechCao"/> = true để không đặt chồng. Null = không có.
         /// </summary>
-        static XYZ DaCoGanTuyen(List<GiaCo> daCo, HashSet<string> uidTuyen, XYZ goc, XYZ dau, XYZ ngangH, XYZ n, double daiMm, double nuaKhoang, double hepMm)
-            => daCo.FirstOrDefault(g => GanCho(g.P, goc, dau, ngangH, n, daiMm, nuaKhoang, g.Ong.Overlaps(uidTuyen) ? HanhLangGiaDo.RongMm : hepMm))?.P;
+        static XYZ DaCoGanTuyen(List<GiaCo> daCo, HashSet<string> uidTuyen, XYZ goc, XYZ dau, XYZ ngangH, XYZ n, double daiMm, double nuaKhoang, double hepMm,
+            out bool lechCao)
+        {
+            lechCao = false;
+            XYZ lech = null;
+            foreach (var g in daCo)
+            {
+                var kq = GanCho(g.P, goc, dau, ngangH, n, daiMm, nuaKhoang, g.Ong.Overlaps(uidTuyen), hepMm);
+                if (kq == KetQuaKhopGia.DaCo) return g.P;
+                if (kq == KetQuaKhopGia.LechCao && lech == null) lech = g.P;
+            }
+            lechCao = lech != null;
+            return lech;
+        }
 
         static string He(Duct o) => o.get_Parameter(BuiltInParameter.RBS_DUCT_SYSTEM_TYPE_PARAM)?.AsValueString() ?? "";
 
@@ -1957,18 +1975,12 @@ namespace XMEP.Revit.Lenh
         }
 
         /// <summary>
-        /// Vị trí giá đã có trong dự án (chạy lại không đặt trùng) — xem <see cref="GiaDaCoOng"/>. <paramref name="bang"/> = bảng đang chạy (null: chỉ
-        /// 3 bảng đã lưu của dự án). Ống đứng (DatGiaDo.OngDung.cs) gọi bản không bảng.
-        /// </summary>
-        static List<XYZ> GiaDaCo(Document doc, BangGiaDo bang = null) => GiaDaCoOng(doc, bang, false).Select(g => g.P).ToList();
-
-        /// <summary>
         /// Giá đã có: XMEP_GD_* + HT_GD_* (v1) mọi nhóm giá các hệ + mọi instance có tham số shared XMEP_Ong (family X-MEP bị đổi tên) + mọi instance của
         /// FAMILY GIÁ RIÊNG trong bảng (bảng đang chạy + 3 bảng đã lưu của dự án; ô giá cho gõ cả family nhóm khác — không lọc nhóm). Soát 23/11 #4:
         /// trước chỉ nhận tiền tố X-MEP / v1 → bảng dùng family công ty thì chạy lại đặt chồng toàn bộ. Không bỏ hẳn lọc tên (van gió / VCD cũng là
-        /// phụ kiện ống — sẽ bị coi là giá). <paramref name="docOng"/>: đọc XMEP_Ong (các hệ khớp giá theo ống).
+        /// phụ kiện ống — sẽ bị coi là giá). Kèm XMEP_Ong để khớp giá theo ống.
         /// </summary>
-        static List<GiaCo> GiaDaCoOng(Document doc, BangGiaDo bang, bool docOng)
+        static List<GiaCo> GiaDaCoOng(Document doc, BangGiaDo bang)
         {
             var kq = new List<GiaCo>();
             var daLay = new HashSet<long>();
@@ -1977,17 +1989,14 @@ namespace XMEP.Revit.Lenh
             {
                 if (!(fi.Location is LocationPoint lp) || !daLay.Add(Compat.Id(fi.Id))) return;
                 var ong = rong;
-                if (docOng)
+                var chu = LienKet(fi, false)?.AsString();
+                if (!string.IsNullOrEmpty(chu))
                 {
-                    var chu = LienKet(fi, false)?.AsString();
-                    if (!string.IsNullOrEmpty(chu))
+                    ong = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var u in chu.Split(';'))
                     {
-                        ong = new HashSet<string>(StringComparer.Ordinal);
-                        foreach (var u in chu.Split(';'))
-                        {
-                            var t = u.Trim();
-                            if (t.Length > 0 && doc.GetElement(t) != null) ong.Add(t);
-                        }
+                        var t = u.Trim();
+                        if (t.Length > 0 && doc.GetElement(t) != null) ong.Add(t);
                     }
                 }
                 kq.Add(new GiaCo { P = lp.Point, Ong = ong });

@@ -1347,7 +1347,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             public string Layer;
             public double Kx, Ky;              // điểm đại diện để chia ô
             public Point3d Min, Max;
-            public Point2d[] V;
+            public Dinh[] V;
             public double[] B;
             public bool Closed, IsLine;
             public Point3d C, S, E, M;
@@ -1373,7 +1373,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                 if (e is Line l)
                 {
                     var it = new DupItem { Cat = 0, IsLine = true, S = l.StartPoint, E = l.EndPoint };
-                    it.V = new[] { new Point2d(l.StartPoint.X, l.StartPoint.Y), new Point2d(l.EndPoint.X, l.EndPoint.Y) };
+                    it.V = new[] { ToDinh(l.StartPoint), ToDinh(l.EndPoint) };
                     it.B = new double[2];
                     Centroid(it);
                     return it;
@@ -1383,11 +1383,10 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                     int n = pl.NumberOfVertices;
                     if (n < 2) return null;
                     double sgn = pl.Normal.Z < 0 ? -1 : 1; // bulge nhìn từ trên xuống (WCS)
-                    var it = new DupItem { Cat = 0, Closed = pl.Closed, V = new Point2d[n], B = new double[n] };
+                    var it = new DupItem { Cat = 0, Closed = pl.Closed, V = new Dinh[n], B = new double[n] };
                     for (int i = 0; i < n; i++)
                     {
-                        var p = pl.GetPoint3dAt(i);
-                        it.V[i] = new Point2d(p.X, p.Y);
+                        it.V[i] = ToDinh(pl.GetPoint3dAt(i));
                         it.B[i] = pl.GetBulgeAt(i) * sgn;
                     }
                     Centroid(it);
@@ -1436,6 +1435,8 @@ namespace XEnterprise.Mep.AutoCAD.Modules
             return null;
         }
 
+        static Dinh ToDinh(Point3d p) => new Dinh(p.X, p.Y, p.Z);
+
         static void Centroid(DupItem it)
         {
             double x = 0, y = 0;
@@ -1476,42 +1477,8 @@ namespace XEnterprise.Mep.AutoCAD.Modules
 
         static bool SameScale(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1.0, Math.Max(Math.Abs(a), Math.Abs(b)));
 
-        /// <summary>Line/LWPolyline cùng đỉnh (trong dung sai) theo thứ tự xuôi hoặc ngược; polyline kín so cả điểm bắt đầu khác.</summary>
-        static bool SameCurve(DupItem a, DupItem b, double tol)
-        {
-            int n = a.V.Length;
-            if (n != b.V.Length || a.Closed != b.Closed) return false;
-            const double bt = 1e-4;
-            if (!a.Closed)
-            {
-                bool f = true;
-                for (int i = 0; i < n && f; i++)
-                    if (!Near(a.V[i], b.V[i], tol) || (i < n - 1 && Math.Abs(a.B[i] - b.B[i]) > bt)) f = false;
-                if (f) return true;
-                for (int i = 0; i < n; i++)
-                    if (!Near(a.V[i], b.V[n - 1 - i], tol) || (i < n - 1 && Math.Abs(a.B[i] + b.B[n - 2 - i]) > bt)) return false;
-                return true;
-            }
-            for (int k = 0; k < n; k++)
-            {
-                if (!Near(a.V[0], b.V[k], tol)) continue;
-                bool f = true;
-                for (int i = 0; i < n && f; i++)
-                {
-                    int j = (k + i) % n;
-                    if (!Near(a.V[i], b.V[j], tol) || Math.Abs(a.B[i] - b.B[j]) > bt) f = false;
-                }
-                if (f) return true;
-                f = true;
-                for (int i = 0; i < n && f; i++)
-                {
-                    int j = (k - i + n) % n, jb = (k - i - 1 + 2 * n) % n;
-                    if (!Near(a.V[i], b.V[j], tol) || Math.Abs(a.B[i] + b.B[jb]) > bt) f = false;
-                }
-                if (f) return true;
-            }
-            return false;
-        }
+        /// <summary>Line/LWPolyline cùng đỉnh và cao độ (trong dung sai), xem <see cref="TrungDuong"/>.</summary>
+        static bool SameCurve(DupItem a, DupItem b, double tol) => TrungDuong.Trung(a.V, a.B, a.Closed, b.V, b.B, b.Closed, tol);
 
         static int Find(int[] uf, int i)
         {
@@ -1565,18 +1532,10 @@ namespace XEnterprise.Mep.AutoCAD.Modules
         static bool LineOverlap(DupItem A, DupItem B, double tol, out Overlap o)
         {
             o = null;
-            double ax = A.S.X, ay = A.S.Y, la = Dist2d(A.S, A.E);
-            if (la <= tol || Dist2d(B.S, B.E) <= tol) return false;
-            double ux = (A.E.X - ax) / la, uy = (A.E.Y - ay) / la;
-            // 4 đầu mút đều nằm trên đường thẳng kia trong dung sai
-            if (Math.Abs((B.S.X - ax) * uy - (B.S.Y - ay) * ux) > tol || Math.Abs((B.E.X - ax) * uy - (B.E.Y - ay) * ux) > tol) return false;
-            double lb = Dist2d(B.S, B.E), vx = (B.E.X - B.S.X) / lb, vy = (B.E.Y - B.S.Y) / lb;
-            if (Math.Abs((A.S.X - B.S.X) * vy - (A.S.Y - B.S.Y) * vx) > tol || Math.Abs((A.E.X - B.S.X) * vy - (A.E.Y - B.S.Y) * vx) > tol) return false;
-            double t0 = (B.S.X - ax) * ux + (B.S.Y - ay) * uy, t1 = (B.E.X - ax) * ux + (B.E.Y - ay) * uy;
-            double lo = Math.Max(0, Math.Min(t0, t1)), hi = Math.Min(la, Math.Max(t0, t1));
-            if (hi - lo <= tol) return false;
-            double tm = (lo + hi) / 2;
-            o = new Overlap { Mid = new Point3d(ax + ux * tm, ay + uy * tm, A.S.Z), Len = hi - lo };
+            double lo, hi;
+            if (!TrungDuong.ChongDoan(A.V[0], A.V[1], B.V[0], B.V[1], tol, out lo, out hi)) return false;
+            double la = Dist2d(A.S, A.E), k = (lo + hi) / 2 / la;
+            o = new Overlap { Mid = new Point3d(A.S.X + (A.E.X - A.S.X) * k, A.S.Y + (A.E.Y - A.S.Y) * k, A.S.Z), Len = hi - lo };
             return true;
         }
 

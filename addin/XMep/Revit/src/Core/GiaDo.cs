@@ -440,23 +440,6 @@ namespace XMEP.Core.Luat
     }
 
     /// <summary>
-    /// Hành lang NGANG (mm, vuông góc trục) khi coi một giá có sẵn / giá mới của tuyến khác là "giá của ống đang xét" (không đặt trùng). Ống gió:
-    /// ±100 như cũ. Ống nước / máng nhỏ (soát 23/11 #1): ±min(100, max(10, nửa bề rộng ngoài)) — 2 ống / máng không chạm nhau có tâm cách
-    /// ≥ R1 + R2 &gt; R của ống đang xét, nên giá của ống nằm cạnh không bao giờ lọt hành lang; giá của chính ống (gốc trên trục) lệch ≈ 0.
-    /// </summary>
-    public static class HanhLangGiaDo
-    {
-        /// <summary>Hành lang ống gió / giá chung (mm).</summary>
-        public const double RongMm = 100;
-
-        /// <summary>Hành lang hẹp cho ống / máng bề rộng ngoài <paramref name="ngoaiMm"/> (mm): min(100, max(10, ngoài / 2)).</summary>
-        public static double HepMm(double ngoaiMm) => Math.Min(RongMm, Math.Max(10, (double.IsNaN(ngoaiMm) ? 0 : ngoaiMm) / 2));
-
-        /// <summary>Lệch ngang <paramref name="lechNgangMm"/> nằm trong hành lang <paramref name="hanhLangMm"/>.</summary>
-        public static bool Trong(double lechNgangMm, double hanhLangMm) => Math.Abs(lechNgangMm) <= hanhLangMm + 1e-9;
-    }
-
-    /// <summary>
     /// GIÁ 2 LỚP (anh 22/11: 2 ống chồng nhau dùng CHUNG 2 cây ty, kéo dài thanh V — không để ty ống dưới đâm ống trên, không thừa giá).
     /// Toạ độ NGANG đo vuông góc tuyến (mm): ống 1 tâm u1, nửa bề rộng ngoài (gồm bảo ôn) r1; ống 2 tâm u2, nửa bề rộng r2.
     /// </summary>
