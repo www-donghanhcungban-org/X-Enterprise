@@ -187,12 +187,7 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                 foreach (var id in ids)
                 {
                     var h = tr.GetObject(id, OpenMode.ForRead) as Hatch;
-                    if (h == null || !h.Associative) continue;
-                    try
-                    {
-                        foreach (ObjectId b in h.GetAssociatedObjectIds()) boundary.Add(b);
-                    }
-                    catch { }
+                    if (h != null) boundary.UnionWith(DuongBaoHatch(h));
                 }
                 foreach (var id in ids)
                 {
@@ -671,6 +666,16 @@ namespace XEnterprise.Mep.AutoCAD.Modules
                 return !double.IsNaN(len) && !double.IsInfinity(len);
             }
             catch { return false; }
+        }
+
+        /// <summary>Đường bao (kể cả biên đảo) của hatch liên kết; rỗng khi hatch không liên kết hoặc AutoCAD không trả được.</summary>
+        internal static List<ObjectId> DuongBaoHatch(Hatch h)
+        {
+            var res = new List<ObjectId>();
+            if (!h.Associative) return res;
+            try { foreach (ObjectId b in h.GetAssociatedObjectIds()) res.Add(b); }
+            catch { }
+            return res;
         }
 
         /// <summary>0 = có diện tích; 1 = đường hở (bỏ qua); 2 = không tính được.</summary>

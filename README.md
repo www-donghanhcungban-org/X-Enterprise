@@ -75,7 +75,7 @@ Lặp `--home DISTRO HOME` cho mỗi distro dùng `~`. Chạy lại khi thêm d�
 
 ## Kho block MEP
 
-`cad_block_catalog` trên `/mcp/cad` tra 42 phụ kiện và 12 ống OG, NN, OD khi AutoCAD đóng. Lọc bằng `he`, `nhom`, `search`, thêm `include_rules` để xem quy tắc. Xem [nguồn Apache-2.0](src/xmcp/data/kho_block_mep/NGUON.md), `tools/kho-block-mep/` và [lệnh chèn block](addin/README.md).
+`cad_block_catalog` trên `/mcp/cad` tra 52 phụ kiện và 13 ống OG, NN, OD khi AutoCAD đóng. Lọc bằng `he`, `nhom`, `search`, thêm `include_rules` để xem quy tắc. Xem [nguồn Apache-2.0](src/xmcp/data/kho_block_mep/NGUON.md), `tools/kho-block-mep/` và [lệnh chèn block](addin/README.md).
 
 ## Giữ độc quyền một nhánh (nhiều máy)
 

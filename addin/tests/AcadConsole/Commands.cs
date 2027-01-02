@@ -11,7 +11,8 @@ namespace Xmcp.Tests;
 
 /// <summary>
 /// XMCPTHU: dựng dữ liệu mẫu trong bản vẽ đang mở rồi kiểm từng lệnh vẽ. XMCPTHUBLOCK: phá các block có thật (handle trong
-/// XMCP_THU_HANDLES, cách nhau dấu phẩy; trống thì lấy mỗi block động một cái). Kết quả ghi ra tệp XMCP_THU_OUT. Không lưu bản vẽ.
+/// XMCP_THU_HANDLES, cách nhau dấu phẩy; trống thì lấy mỗi block động một cái). XMCPTHUKHO: đọc kho block ở XMCP_THU_KHO, so với
+/// danh-muc.json cạnh nó và kiểm thuộc tính ẩn. Kết quả ghi ra tệp XMCP_THU_OUT. Không lưu bản vẽ.
 /// </summary>
 public sealed class Commands
 {
@@ -24,6 +25,9 @@ public sealed class Commands
 
     [CommandMethod("XMCPTHUBLOCK")]
     public void RealBlocks() => Guarded(RealBlockCases);
+
+    [CommandMethod("XMCPTHUKHO")]
+    public void BlockLibrary() => Guarded(BlockLibraryCases);
 
     private void Guarded(Action body)
     {
@@ -414,6 +418,29 @@ public sealed class Commands
         var blocks = (BlockTable)tr.GetObject(_doc.Database.BlockTableId, OpenMode.ForRead);
         ((BlockTableRecord)tr.GetObject(blocks[from], OpenMode.ForWrite)).Name = to;
         tr.Commit();
+    }
+
+    private void BlockLibraryCases()
+    {
+        var path = Environment.GetEnvironmentVariable("XMCP_THU_KHO")!;
+        var catalog = ((JsonArray)JsonNode.Parse(File.ReadAllText(Path.Combine(Path.GetDirectoryName(path)!, "danh-muc.json")))!["danh_muc"]!)
+            .Select(i => i!["ma"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
+        using var db = new Database(false, true);
+        db.ReadDwgFile(path, FileOpenMode.OpenForReadAndAllShare, false, null);
+        using var tr = db.TransactionManager.StartOpenCloseTransaction();
+        var blocks = ((BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead)).Cast<ObjectId>()
+            .Select(id => (BlockTableRecord)tr.GetObject(id, OpenMode.ForRead))
+            .Where(b => b.Name.Split('-') is ["OG" or "NN" or "OD", "PK" or "ONG", ..]).ToList();
+        var names = blocks.Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
+        Check("block trong kho khớp danh-muc.json", names.SetEquals(catalog),
+            $"{names.Count(n => n.Contains("-PK-"))} phụ kiện, {names.Count(n => n.Contains("-ONG-"))} ống; lệch: {string.Join(", ", names.Except(catalog).Concat(catalog.Except(names)))}");
+        Check("block nào cũng có hình", blocks.All(b => b.Cast<ObjectId>().Any(id => tr.GetObject(id, OpenMode.ForRead) is not AttributeDefinition)));
+
+        // README của kho: thuộc tính ghi R, E, L, HXW, VITRI là thuộc tính ẩn.
+        var written = blocks.SelectMany(b => b.Cast<ObjectId>().Select(id => tr.GetObject(id, OpenMode.ForRead)).OfType<AttributeDefinition>()
+            .Where(a => a.Tag is "R" or "E" or "L" or "HXW" or "VITRI").Select(a => (Name: $"{b.Name}.{a.Tag}", a.Invisible))).ToList();
+        Check("đủ thuộc tính co, lượn, giảm, bịt đầu", written.Count == 19, written.Count);
+        Check("thuộc tính ghi phụ kiện đều ẩn", written.All(a => a.Invisible), "đang hiện: " + string.Join(", ", written.Where(a => !a.Invisible).Select(a => a.Name)));
     }
 
     private void RealBlockCases()
