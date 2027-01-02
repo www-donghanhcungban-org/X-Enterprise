@@ -330,6 +330,37 @@ class PackageTest(StageCase):
         with self.assertRaisesRegex(ValueError, "ngoài danh mục.*bridge-token"):
             self.build.check_compiled(log, self.stage, files)
 
+    def test_uncommitted_source_stops_the_build(self) -> None:
+        git = shutil.which("git")
+        assert git
+        repo = self.base / "kho"
+        put(repo, ".gitignore", b"*.rieng.cs\nobj/\n")
+        put(repo, "src/xmcp/__init__.py", b"")
+        run = [git, "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@invalid"]
+        for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "goc", "--no-gpg-sign"]):
+            subprocess.run([*run, *args], check=True, capture_output=True)
+        put(repo, "desktop/XEnterprise/obj/sinh.cs")
+        put(repo, "desktop/ghi-chu.txt")
+        self.assertEqual(self.build.unclean_sources(git, repo), [])
+        put(repo, "src/xmcp/__init__.py", b"TOKEN = 1")
+        put(repo, "desktop/XEnterprise/Khoa.cs")
+        put(repo, "addin/khoa.rieng.cs")
+        put(repo, "launcher/moi.py")
+        subprocess.run([*run, "add", "launcher/moi.py"], check=True, capture_output=True)
+        self.assertEqual(
+            self.build.unclean_sources(git, repo),
+            ["addin/khoa.rieng.cs", "desktop/XEnterprise/Khoa.cs", "launcher/moi.py", "src/xmcp/__init__.py"],
+        )
+
+    def test_build_path_inside_a_binary_is_rejected(self) -> None:
+        root = self.base / "May-Dung"
+        self.build.check_no_build_path(self.stage, root)
+        for encoding in ("utf-8", "utf-16-le"):
+            with self.subTest(encoding):
+                put(self.stage, "desktop/X-Enterprise.exe", b"MZ" + str(root).encode(encoding).upper())
+                with self.assertRaisesRegex(ValueError, "đường dẫn của máy dựng"):
+                    self.build.check_no_build_path(self.stage, root)
+
     def test_tracked_files_come_from_git_only(self) -> None:
         git = shutil.which("git")
         assert git
@@ -345,7 +376,8 @@ class PackageTest(StageCase):
             .split("def main()", 1)[1]
             .split("\ndef ", 1)[0]
         )
-        steps = ("drop_build_machine_files(", "package_catalog(", "check_tree(", "logged_run(", "check_compiled(",
+        steps = ("unclean_sources(", "find_iscc(", "drop_build_machine_files(", "package_catalog(", "check_tree(",
+                 "check_no_build_path(", "logged_run(", "check_compiled(",
                  "make_archive(", "check_archive(", "finish_assets(")  # fmt: skip
         places = [main.index(step) for step in steps]
         self.assertEqual(places, sorted(places))
@@ -412,25 +444,58 @@ class InstalledTest(StageCase):
         self.install("always", "system", "upgrade")
         self.assertEqual(self.problems("day-du"), [])
 
+    def run_tool(self, *argv: str) -> "subprocess.CompletedProcess[bytes]":
+        command = [sys.executable, "-B", str(ROOT / "installer/kiem-sau-cai.py"), str(self.base / "ds.json")]
+        return subprocess.run([*command, *argv], capture_output=True)
+
     def test_after_removal_only_data_remains(self) -> None:
         put(self.roots["{app}"], "hub.db")
         self.assertEqual(self.problems("da-go"), [])
         put(self.roots["{app}"], "chay_hub.pyw")
         self.assertEqual(self.problems("da-go"), ["còn sót: {app}/chay_hub.pyw"])
 
+    def test_removal_check_uses_the_paths_proven_before(self) -> None:
+        self.install("always")
+        app, roaming = str(self.roots["{app}"]), self.roots["{userappdata}"]
+        roaming.mkdir(parents=True)
+        proof = str(self.base / "bien-ban.json")
+        paths = ("--app", app, "--appdata", str(roaming))
+        self.assertEqual(self.run_tool(*paths, "--che-do", "sach", "--ghi-bien-ban", proof).returncode, 0)
+        removal = ("--che-do", "da-go", "--bien-ban", proof)
+        self.assertEqual(self.run_tool(*removal).returncode, 1)  # Chưa gỡ.
+        shutil.rmtree(app)
+        self.assertEqual(self.run_tool(*removal).returncode, 0)
+        # Đường dẫn gõ tay không còn được nhận, nên gõ sai không thể ra kết quả đạt.
+        self.assertEqual(self.run_tool("--che-do", "da-go", "--app", app + "x").returncode, 2)
+        self.assertEqual(self.run_tool(*removal, "--app", app + "x").returncode, 2)
+        saved = json.loads(Path(proof).read_text("utf-8"))
+        Path(proof).write_text(json.dumps({**saved, "revision": "khac"}), "utf-8")
+        self.assertEqual(self.run_tool(*removal).returncode, 2)
+
     def test_command_reads_only_and_returns_a_result(self) -> None:
         self.install("always")
-        command = [sys.executable, "-B", str(ROOT / "installer/kiem-sau-cai.py"), str(self.base / "ds.json"),
-                   "--app", str(self.roots["{app}"]), "--che-do", "sach"]  # fmt: skip
+        command = ("--app", str(self.roots["{app}"]), "--appdata", str(self.base), "--che-do", "sach")
         before = sorted(self.base.rglob("*"))
-        self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
+        self.assertEqual(self.run_tool(*command).returncode, 0)
         self.assertEqual(sorted(self.base.rglob("*")), before)
         put(self.roots["{app}"], "token.txt")
-        result = subprocess.run(command, capture_output=True)
+        result = self.run_tool(*command, "--ghi-bien-ban", str(self.base / "khong.json"))
         self.assertEqual(result.returncode, 1)
         self.assertIn("thừa: {app}/token.txt", result.stdout.decode("utf-8"))
+        self.assertFalse((self.base / "khong.json").exists())
+        (self.base / "ds.json").write_text('{"version": "1", "revision": "a", "files": {}}', "utf-8")
+        self.assertEqual(self.run_tool(*command).returncode, 2)
         shutil.rmtree(self.roots["{app}"])
-        self.assertEqual(subprocess.run(command, capture_output=True).returncode, 2)
+        self.assertEqual(self.run_tool(*command).returncode, 2)
+
+    def test_unreadable_folder_is_not_reported_as_clean(self) -> None:
+        def denied(folder: Path, onerror: object = None) -> list[object]:
+            assert callable(onerror)
+            onerror(PermissionError("cấm đọc"))
+            return []
+
+        with patch.object(self.verify.os, "walk", denied), self.assertRaises(PermissionError):
+            self.verify.walk("{app}/", self.base)
 
 
 class UninstallScriptTest(unittest.TestCase):
