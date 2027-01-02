@@ -191,6 +191,8 @@ public static partial class Writes
         return new JsonObject { ["type"] = "object", ["properties"] = props };
     }
 
+    private const string NoDocument = "(Start)";
+
     public static JsonNode Run(JsonObject input)
     {
         var command = input["command"] is JsonValue c && c.TryGetValue<string>(out var s) ? s : null;
@@ -206,8 +208,12 @@ public static partial class Writes
 
         var config = body ?? new JsonObject();
         var dryRun = !(config["dryRun"] is JsonValue d && d.TryGetValue<bool>(out var flag) && !flag);
-        var doc = Queries.FindDocument(documentId);
-        if (!doc.Editor.IsQuiescent)
+        // Ở tab Start chưa có tài liệu nào: chỉ drawing_open chạy được, dưới mã tài liệu giả NoDocument.
+        var opening = command == "drawing_open"
+            && Autodesk.AutoCAD.ApplicationServices.Core.Application.DocumentManager.MdiActiveDocument is null
+            && documentId is null or NoDocument;
+        var doc = opening ? null : Queries.FindDocument(documentId);
+        if (doc is not null && !doc.Editor.IsQuiescent)
         {
             // Idle vẫn nổ khi người dùng đang giữa một lệnh: không xen vào, không tiêu thụ token.
             return Failure("E-BUSY: AutoCAD đang chạy lệnh khác; hoàn tất hoặc huỷ lệnh rồi thử lại");
@@ -217,9 +223,9 @@ public static partial class Writes
     }
 
     /// <summary>Phần sau khi đã chắc AutoCAD đang rảnh; tách riêng để bài thử trong accoreconsole gọi được từ một lệnh.</summary>
-    internal static JsonNode RunOn(string command, JsonObject config, Document doc, string? documentId, bool dryRun, JsonObject input)
+    internal static JsonNode RunOn(string command, JsonObject config, Document? doc, string? documentId, bool dryRun, JsonObject input)
     {
-        var fingerprint = Pure.Fingerprint(command, config, doc.Name);
+        var fingerprint = Pure.Fingerprint(command, config, doc?.Name ?? NoDocument);
 
         if (dryRun)
         {
@@ -284,8 +290,10 @@ public static partial class Writes
         ["errors"] = new JsonArray(error),
     };
 
-    private static JsonObject Execute(string command, JsonObject config, Document doc, bool commit, string? expectedDigest)
+    private static JsonObject Execute(string command, JsonObject config, Document? opened, bool commit, string? expectedDigest)
     {
+        // opened == null chỉ xảy ra với drawing_open (xem Run); lệnh này không dùng doc.
+        var doc = opened!;
         if (command == "drawing_save")
         {
             var saved = DrawingSave(config, doc, commit, expectedDigest);
@@ -296,7 +304,7 @@ public static partial class Writes
 
         if (SessionCommands.Contains(command))
         {
-            var name = doc.Name; // đọc trước: sau drawing_close tài liệu không còn
+            var name = opened?.Name ?? NoDocument; // đọc trước: sau drawing_close tài liệu không còn
             var done = Session(command, config, doc, commit, expectedDigest);
             done["documentId"] = name;
             done["dryRun"] = !commit;
