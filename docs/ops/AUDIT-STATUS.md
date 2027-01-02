@@ -6,19 +6,19 @@
 
 | # | Mã | Nhóm | Trạng thái | SHA | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|
-| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 6224110 | 2026-12-29 | Ranh giới worker, trình tải và giao dịch CAD |
-| 2 | SEC | Bảo mật | rút gọn | 6224110 | 2026-12-29 | Kiểm mã băm bộ cài, dữ liệu vào, CI quét bí mật |
-| 3 | CODE | Chất lượng mã | rút gọn | 6224110 | 2026-12-29 | Màu ByBlock, tệp PNG, cấu trúc JSON, đường dẫn |
-| 4 | TEST | Kiểm thử | rút gọn | 6224110 | 2026-12-29 | Kiểm discover, AutoCAD, desktop và Python |
-| 5 | PERF | Hiệu năng | rút gọn | 6224110 | 2026-12-29 | Đếm lượt tải khi hủy và thử lại, chưa đo mạng thật |
-| 6 | A11Y | A11y & UX | rút gọn | 6224110 | 2026-12-29 | Nhãn nút và tooltip, chưa thử trình đọc màn hình |
-| 7 | DEP | Phụ thuộc | rút gọn | 6224110 | 2026-12-29 | Đối chiếu 64 cặp gói NuGet, ngoại lệ Python và tệp khóa |
-| 8 | CI | CI/CD | rút gọn | 6224110 | 2026-12-29 | Kiểm lệnh licenses trong CI và discover |
-| 9 | DOC | Tài liệu | rút gọn | 6224110 | 2026-12-29 | Đối chiếu hướng dẫn Studio với nhãn và bước cập nhật FFmpeg |
-| 10 | DATA | Dữ liệu | rút gọn | 6224110 | 2026-12-29 | Giữ ảnh PNG khác nội dung, kiểm tệp tải lại |
-| 11 | CFG | Cấu hình & bí mật | rút gọn | 6224110 | 2026-12-29 | Rà chính sách giấy phép và dấu cài FFmpeg |
-| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 6224110 | 2026-12-29 | Mở thư mục ở Studio riêng và tích hợp, hợp đồng CLI |
-| 13 | HAR | Harness & quy trình agent | rút gọn | 6224110 | 2026-12-29 | Kiểm LF trên checkout Windows mới, còn khác biệt tùy chỉnh |
+| 1 | ARCH | Kiến trúc & ranh giới | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 2 | SEC | Bảo mật | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 3 | CODE | Chất lượng mã | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 4 | TEST | Kiểm thử | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 5 | PERF | Hiệu năng | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 6 | A11Y | A11y & UX | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 7 | DEP | Phụ thuộc | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 8 | CI | CI/CD | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 9 | DOC | Tài liệu | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 10 | DATA | Dữ liệu | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 11 | CFG | Cấu hình & bí mật | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 12 | XFEAT | Thống nhất chéo tính năng | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
+| 13 | HAR | Harness & quy trình agent | rút gọn | 5868292 | 2027-01-02 | Rà 6224110..5868292 và các PR #255, #256; X-MEP Revit còn tệp chưa đọc |
 
 [Bằng chứng rà thay đổi #196 và #197](AUDIT-DELTA-197.md)
 
@@ -26,12 +26,14 @@
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
+| AUD-CODE-042 | 🟢 | mở | Trong Windows Terminal, cửa sổ X-Launch không tự đóng sau Enter hoặc Ctrl+C vì mã thoát khác 0 | đo được: rà nợ phát hành tại 5868292 | `python scripts/test_desktop.py` | có từ 0.6.0 ở đường throw; README và CHANGELOG nói rộng hơn |
+| AUD-CODE-043 | 🟢 | mở | Lệnh có break ngoài vòng lặp làm cửa sổ X-Launch đóng ngay | đo được: rà nợ phát hành tại 5868292 | `python scripts/test_desktop.py` | ca hiếm |
 | AUD-CODE-038 | 🟠 | đã sửa | XE_THUVIEN vẫn từ chối block con giống hệt khi layer, linetype hoặc kiểu chữ chỉ khác hoa thường | đo được: reviewer-alt tại 554dfa5 | `python addin/tests/AcadConsole/thu_vien.py .build/xmep/XEnterprise.Mep.AutoCAD.dll` | #256, nợ-review: #255 |
 | AUD-CODE-039 | 🟢 | đã sửa | MTEXT có khung bị coi là giống MTEXT không khung | đo được: reviewer-alt tại 554dfa5 | `python addin/tests/AcadConsole/thu_vien.py .build/xmep/XEnterprise.Mep.AutoCAD.dll` | #256, nợ-review: #255 |
 | AUD-CODE-040 | 🟢 | đã sửa | X-Launch cần bấm Enter hai lần sau throw, và Ctrl+C bị báo là lệnh lỗi | đo được: reviewer-alt tại 554dfa5 | `python scripts/test_desktop.py` | #256, nợ-review: #255 |
 | AUD-CODE-041 | 🟢 | đã sửa | setup_windows im lặng khi git từ chối repo nên kho không được che | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_setup_windows` | #256, nợ-review: #255 |
-| AUD-SEC-024 | 🟢 | mở | Phần bridge của việc chặn lệnh tệp chạm kho còn chờ T-144 (tách từ AUD-SEC-018) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_cad_write` | nợ-review: #255 |
-| AUD-DATA-041 | 🟢 | mở | Chưa có lệnh chuyển phạm vi nhớ có từ trước, chờ T-145 (tách từ AUD-DATA-025) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_xdata_office` | nợ-review: #255 |
+| AUD-SEC-024 | 🟢 | chấp nhận | Phần bridge của việc chặn lệnh tệp chạm kho còn chờ T-144 (tách từ AUD-SEC-018) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_cad_write` | nợ-review: #255, D-080, chủ: X-MCP, hạn: 2027-01-31 |
+| AUD-DATA-041 | 🟢 | chấp nhận | Chưa có lệnh chuyển phạm vi nhớ có từ trước, chờ T-145 (tách từ AUD-DATA-025) | đo được: reviewer-alt tại 554dfa5 | `python -m unittest tests.test_xdata_office` | nợ-review: #255, D-080, chủ: X-MCP, hạn: 2027-01-31 |
 | AUD-DATA-023 | 🟠 | đã sửa | Mất ghim và tab khi kho tạm vắng | đo được: lượt rà 6224110..2a0959c ngày 2027-01-02 | `python scripts/test_desktop.py` | #249 |
 | AUD-DATA-024 | 🟠 | đã sửa | Ảnh bài nháp bị dọn sau 24 giờ | đo được: lượt rà 6224110..2a0959c ngày 2027-01-02 | `python scripts/test_desktop.py` | #249 |
 | AUD-CODE-020 | 🟠 | đã sửa | Bản .exe ẩn đường dẫn từ 260 ký tự | đo được: lượt rà 6224110..2a0959c ngày 2027-01-02 | `python scripts/test_desktop.py` | #249 |
