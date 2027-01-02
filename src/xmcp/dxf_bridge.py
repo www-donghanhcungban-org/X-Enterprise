@@ -1,4 +1,4 @@
-"""Bridge riêng của X-MCP: đọc bản vẽ DXF dạng văn bản, không cần AutoCAD, không cần Dhcb-Tools (app `dxf`).
+"""Bridge riêng của X-MCP: đọc bản vẽ DXF dạng văn bản, không cần AutoCAD (app `dxf`).
 
 Cùng giao diện với `BridgeClient` (`health`, `tools`, `query`) nên `cad_status`/`cad_catalog`/`cad_query` dùng nguyên
 không đổi. Chỉ đọc: không có `execute`; mọi đường ghi bị từ chối.
@@ -339,12 +339,6 @@ class DxfBridge:
 
     def execute(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
         raise BridgeError("forbidden", "bridge dxf chỉ đọc; không có lệnh ghi")
-
-    def cancel(self, job_id: str) -> dict[str, Any]:
-        raise BridgeError("forbidden", "bridge dxf chỉ đọc; không có job")
-
-    def progress(self, job_id: str) -> dict[str, Any]:
-        raise BridgeError("not_found", "bridge dxf không có job")
 
 
 def _int(value: Any, default: int, low: int, high: int) -> int:

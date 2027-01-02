@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- Bộ quy ước MEP `tools/quy-uoc-mep`, nhận tên ống kéo giãn `OG-ONG-TDC-KEO`.
+
+### Removed
+
+- **Không tương thích ngược.** Bỏ bridge Dhcb-Tools (cổng 8765 và 8766, `DHCB_BRIDGE_TOKEN`) và tool `cad_job`. AutoCAD chỉ dùng add-in X-MCP, Revit chỉ dùng X-MEP. `XMCP_CAD_BRIDGE=dhcb` bị từ chối lúc khởi động. Xem [ADR-0012](docs/adr/0012-bo-dhcb-tools.md).
+
 ## [0.7.0] - 2026-12-29
 
 ### Ghi chú lịch sử từ PROGRESS

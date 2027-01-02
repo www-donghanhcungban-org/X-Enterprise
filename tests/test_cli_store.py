@@ -308,7 +308,7 @@ class CliStoreTest(unittest.TestCase):
         self.assertIn("own/x\t/home/u/x\t\\\\wsl.localhost\\Ubuntu\\home\\u\\x\tthu-cong", out)
         self.assertEqual(self.run_cli("repo", "add", "own/x", "/y")[0], 2)  # trùng
         cfg = Path(self.tmp.name) / "config.json"
-        cfg.write_text(json.dumps({"projects": [{"name": "Dhcb", "path": "/mnt/c/dhcb"}]}), encoding="utf-8")
+        cfg.write_text(json.dumps({"projects": [{"name": "Demo", "path": "/mnt/c/demo"}]}), encoding="utf-8")
         code, out, _ = self.run_cli("repo", "import", "--config", str(cfg))
         self.assertIn("đã thêm 1", out)
         self.assertEqual(

@@ -1,6 +1,6 @@
 # Đề xuất thay đổi cho bridge Dhcb-Tools (T-052)
 
-Trạng thái: **đề xuất**, chưa mở PR ở repo Dhcb-Tools (X-MCP không ghi vào repo khác). Căn cứ: đọc mã nguồn `HttpBridgeServer.cs`,
+Trạng thái: **đã đóng ngày 02/01/2027**, không thực hiện vì X-MCP bỏ bridge này ([ADR-0012](../adr/0012-bo-dhcb-tools.md)). Nội dung dưới đây giữ làm hồ sơ. Căn cứ: đọc mã nguồn `HttpBridgeServer.cs`,
 `BridgeCommitGuard.cs`, `BridgeRequest.cs` (2026-12-19). X-MCP chạy được **không cần** các thay đổi này; chúng chỉ làm
 việc đối soát và truy vết tốt hơn. Mỗi mục độc lập, nhỏ, có thể nhận riêng.
 

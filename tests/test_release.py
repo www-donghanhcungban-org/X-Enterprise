@@ -34,7 +34,7 @@ class ReleaseTest(unittest.TestCase):
                 self.assertEqual(value, "")
         for file in (ROOT / "src/xmcp").glob("*.py"):
             source = file.read_text(encoding="utf-8")
-            for key in re.findall(r'"((?:XMCP|DHCB)_[A-Z_]*[A-Z])"', source):
+            for key in re.findall(r'"(XMCP_[A-Z_]*[A-Z])"', source):
                 self.assertIn(key, keys, msg=file.name)
         ignored = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
         for rule in (".env", ".env.*", "!.env.example", "*.pem", "*.key"):

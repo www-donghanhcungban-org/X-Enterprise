@@ -68,10 +68,10 @@ Lặp `--home DISTRO HOME` cho mỗi distro dùng `~`. Chạy lại khi thêm d�
 ## Tra cứu và bàn giao
 
 - [Hồ sơ MEP](workspaces/projects/README.md) · [Office](office/README.md) · [Bộ nhớ theo phạm vi](launcher/README.md#bộ-nhớ-dài-hạn) · [Giới hạn mã hóa](docs/adr/0004-bo-nho-dpapi.md).
-- Đặt `XMCP_DXF_DIR` cho app `dxf` đọc ngoại tuyến. AutoCAD cần [add-in](addin/README.md) hoặc bridge Dhcb-Tools. Kiểm bằng `xmcp doctor`.
+- Đặt `XMCP_DXF_DIR` cho app `dxf` đọc ngoại tuyến. AutoCAD 2026 cần [add-in X-MCP](addin/README.md), Revit chỉ dùng qua [X-MEP](docs/adr/0010-x-mep-revit-bridge.md). Kiểm bằng `xmcp doctor`.
 - `handoff_write` nhận `verification=[{"check_name":"Kiểm thử CLI","exit_code":0}]` và thời gian `at` tùy chọn. Hub chỉ lưu kết quả. `cmd` cũ dùng khi thiếu `check_name` và có thể kích hoạt hook. Khi thử lại với cùng `idempotency_key` trong 7 ngày, giữ nguyên cả tên trường và giá trị. `snapshot=true` ghi vào `.git` repo khác, mặc định tắt. Chủ máy bật bằng `XMCP_ALLOW_SNAPSHOTS=1` khi mở hub.
 
-## Kho block MEP (chép từ Dhcb-Tools)
+## Kho block MEP
 
 `cad_block_catalog` trên `/mcp/cad` tra 42 phụ kiện và 12 ống OG, NN, OD khi AutoCAD đóng. Lọc bằng `he`, `nhom`, `search`, thêm `include_rules` để xem quy tắc. Xem [nguồn Apache-2.0](src/xmcp/data/kho_block_mep/NGUON.md), `tools/kho-block-mep/` và [lệnh chèn block](addin/README.md).
 

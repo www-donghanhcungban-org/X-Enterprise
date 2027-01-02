@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Add-in riêng của X-MCP cho AutoCAD: bridge HTTP chạy TRONG tiến trình AutoCAD, không dùng Dhcb-Tools, không dùng COM.
+    Add-in riêng của X-MCP cho AutoCAD: bridge HTTP chạy TRONG tiến trình AutoCAD, không dùng COM.
     Build cần AutoCAD đã cài (tham chiếu DLL của chính AutoCAD, không chép theo): dotnet build -c Release -p:AcadDir="..."
     AutoCAD 2025-2026 chạy .NET 8/10 (xem acdbmgd.runtimeconfig.json trong thư mục cài); mặc định nhắm AutoCAD 2026 = net10.
   -->
