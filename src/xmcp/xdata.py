@@ -180,7 +180,26 @@ def overlaps(path: Path) -> bool:
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return True
     path = path.resolve()
-    return not root.is_absolute() or path.is_relative_to(root) or root.is_relative_to(path)
+    if not root.is_absolute() or path.is_relative_to(root) or root.is_relative_to(path):
+        return True
+    try:
+        return _within(path, root) or _within(root, path)
+    except OSError:
+        return True
+
+
+def _within(inner: Path, outer: Path) -> bool:
+    """So định danh thư mục, vì một thư mục có nhiều cách viết (UNC `//localhost/C$` chẳng hạn)."""
+    wanted = _file_id(outer)
+    return wanted is not None and any(_file_id(folder) == wanted for folder in (inner, *inner.parents))
+
+
+def _file_id(path: Path) -> str | None:
+    """Định danh của thư mục đang có. None khi chưa có hoặc ổ không cấp số định danh."""
+    try:
+        return identity(path) if path.lstat().st_ino else None
+    except (FileNotFoundError, NotADirectoryError):
+        return None
 
 
 def binding(scope: str, folder: Path | None) -> str:

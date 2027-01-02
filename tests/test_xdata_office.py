@@ -568,6 +568,27 @@ class RepositoryTest(VaultTest):
         with patch.object(xdata, "location_file", side_effect=ValueError):
             self.assertFalse(snapshot(outside).progress.exists)
 
+    def test_overlap_is_found_when_the_spelling_differs(self) -> None:
+        # Cùng thư mục viết bằng hai cách, như //localhost/C$, thì so chữ không nhận ra.
+        inside = self.root / "Projects"
+        outside = self.base / "repo"
+        outside.mkdir()
+        with patch.object(Path, "is_relative_to", return_value=False):
+            for path in (self.root, inside, inside / "chưa" / "có", self.base):
+                with self.subTest(path=path.name):
+                    self.assertTrue(xdata.overlaps(path))
+            self.assertFalse(xdata.overlaps(outside))
+            with patch.object(Path, "lstat", side_effect=PermissionError):
+                self.assertTrue(xdata.overlaps(outside))  # Không xem được thì không đoán.
+
+    @unittest.skipUnless(os.name == "nt", "đường UNC là của Windows")
+    def test_admin_share_spelling_of_the_vault_is_refused(self) -> None:
+        drive, rest = os.path.splitdrive(str(self.project))
+        share = Path(f"//localhost/{drive[0]}${rest}")
+        if not share.is_dir():
+            self.skipTest("máy này không mở được ổ chia sẻ quản trị")
+        self.assertTrue(xdata.overlaps(share))
+
     def git(self, *args: str) -> None:
         subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True, timeout=30)
 
