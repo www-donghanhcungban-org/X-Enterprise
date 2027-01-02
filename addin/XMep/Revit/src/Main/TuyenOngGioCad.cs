@@ -71,53 +71,6 @@ namespace XMEP.Revit.Lenh
             return new CaoDo(moc, v);
         }
 
-        internal static Func<XYZ, XYZ> TheoLink(CadCanTuyen cad, ImportInstance link)
-        {
-            var transforms = new List<Transform> { link.GetTotalTransform(), link.GetTransform() };
-            var cadSize = new Dictionary<int, double> { [1] = 1.0 / 12, [2] = 1, [4] = 1 / Ft, [5] = 10 / Ft, [6] = 1000 / Ft };
-            var units = new[] { cadSize.TryGetValue(cad.DonVi, out var declared) ? declared : 1 / Ft, 1 / Ft, 10 / Ft, 1000 / Ft, 1.0 / 12, 1.0 }.Distinct();
-            var mat = new HashSet<(long, long)>();
-            (long, long) O(XYZ p) => ((long)Math.Floor(p.X / BatDiem), (long)Math.Floor(p.Y / BatDiem));
-            void Nap(GeometryElement ge)
-            {
-                foreach (var g in ge)
-                {
-                    if (g is GeometryInstance gi) Nap(gi.GetInstanceGeometry());
-                    else if (g is PolyLine line) foreach (var x in line.GetCoordinates()) mat.Add(O(x));
-                    else if (g is Line l && l.IsBound)
-                    {
-                        mat.Add(O(l.GetEndPoint(0)));
-                        mat.Add(O(l.GetEndPoint(1)));
-                    }
-                }
-            }
-            var ge0 = link.get_Geometry(new Options { IncludeNonVisibleObjects = true });
-            if (ge0 != null)
-            {
-                transforms.AddRange(ge0.OfType<GeometryInstance>().Select(g => g.Transform));
-                Nap(ge0);
-            }
-
-            bool Trung(XYZ p)
-            {
-                var (x, y) = O(p);
-                for (int i = -1; i <= 1; i++)
-                    for (int j = -1; j <= 1; j++)
-                        if (mat.Contains((x + i, y + j))) return true;
-                return false;
-            }
-            var sample = cad.NetThang.Where(x => x.A.DistanceTo(x.B) > 0.01).Take(50).ToArray();
-            var candidates = transforms.SelectMany(t => units.Select(scale => (t, scale)))
-                .GroupBy(x => (O(x.t.OfPoint(XYZ.Zero)), O(x.t.OfPoint(XYZ.BasisX * (x.scale * 1000))), O(x.t.OfPoint(XYZ.BasisY * (x.scale * 1000)))))
-                .Select(g => g.First());
-            var scores = candidates.Select(x => (x.t, x.scale, match: sample.Count(n =>
-                Trung(x.t.OfPoint(n.A * x.scale)) && Trung(x.t.OfPoint(n.B * x.scale)))))
-                .OrderByDescending(x => x.match).ToArray();
-            if (sample.Length == 0 || scores[0].match < Math.Min(2, sample.Length) || (scores.Length > 1 && scores[0].match == scores[1].match))
-                throw new InvalidOperationException("Chưa khớp tọa độ và đơn vị của DWG với hình học CAD link. Kiểm tra DWG gốc, Reload link và đơn vị nhập.");
-            return p => scores[0].t.OfPoint(p * scores[0].scale);
-        }
-
         internal static double? CotTimLayer(string ten, double caoOng)
         {
             var cot = CotOng.Matches(ten).Cast<Match>().Select(Cot).Where(x => x.HasValue).Select(x => x.Value).Distinct().ToArray();
@@ -142,9 +95,6 @@ namespace XMEP.Revit.Lenh
             }
             return null;
         }
-
-        internal static List<Doan> Lap(CadCanTuyen cad, Func<XYZ, XYZ> map, double? caoMacDinh, double khoangNhanMm)
-            => LapTuyen(cad, map, caoMacDinh, khoangNhanMm, null);
 
         internal static List<Doan> LapTuyen(CadCanTuyen cad, Func<XYZ, XYZ> map, double? caoMacDinh, double khoangNhanMm,
             (double W, double H, bool Tron)? coMacDinh)
