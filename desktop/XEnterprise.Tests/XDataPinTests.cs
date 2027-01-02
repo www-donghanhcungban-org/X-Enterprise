@@ -14,7 +14,7 @@ public sealed class XDataPinTests
         try
         {
             var store = new XDataRoot(Path.Combine(temp, "profile"));
-            var root = store.Create(Path.Combine(temp, "X-Data"));
+            var root = store.Create(Path.Combine(temp, "x-workspaces"));
             string folder = Directory.CreateDirectory(Path.Combine(root.Path, "Projects", "DA01")).FullName;
             File.WriteAllText(Path.Combine(folder, "ghim.txt"), "gốc");
             test(store, root, folder);

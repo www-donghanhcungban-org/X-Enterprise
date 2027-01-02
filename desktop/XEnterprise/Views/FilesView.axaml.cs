@@ -43,7 +43,7 @@ public sealed partial class FilesView : UserControl
             if (change.PropertyName == nameof(FilesViewModel.Current) && Idle.HasKeyboard) Active.TakeKeyboardFrom(Idle);
             if (change.PropertyName == nameof(FilesViewModel.IsEditingPath) && model.IsEditingPath)
             {
-                PathBox.Text = model.VaultOnly && model.Current.IsHome ? "X-Data" : model.Current.Path;
+                PathBox.Text = model.VaultOnly && model.Current.IsHome ? Services.VaultBrowser.Name : model.Current.Path;
                 Dispatcher.UIThread.Post(() => { PathBox.Focus(); PathBox.SelectAll(); });
             }
         };
@@ -107,6 +107,7 @@ public sealed partial class FilesView : UserControl
             case Key.R when control: _ = model.RefreshAsync(); break;
             case Key.L when control: model.IsEditingPath = true; break;
             case Key.D when alt: model.IsEditingPath = true; break;
+            case Key.D when control: model.PinHere(); break;
             case Key.F or Key.K when control: FilterBox.Focus(); FilterBox.SelectAll(); break;
             case Key.F when controlShift:
                 if (model.Current.IsHome) return true;

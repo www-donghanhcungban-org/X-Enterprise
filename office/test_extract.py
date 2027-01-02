@@ -174,7 +174,7 @@ class WorkbookTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name).resolve() / "X-Data" / "Office" / "bang.xlsx"
+        self.path = Path(folder.name).resolve() / "x-workspaces" / "Office" / "bang.xlsx"
         self.path.parent.mkdir(parents=True)
 
     def save(self, *styled):

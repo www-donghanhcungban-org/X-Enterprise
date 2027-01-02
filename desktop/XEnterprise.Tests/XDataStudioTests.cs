@@ -19,7 +19,7 @@ public sealed class XDataStudioTests
         string video = Path.Combine(temp, "Video");
         Directory.CreateDirectory(video);
         var store = new XDataRoot(Path.Combine(temp, "profile"));
-        var root = store.Create(Path.Combine(temp, "X-Data"));
+        var root = store.Create(Path.Combine(temp, "x-workspaces"));
         try
         {
             await Host.Run(host => test(host, store, root.Path, video),
@@ -71,7 +71,7 @@ public sealed class XDataStudioTests
         int tabs = model.Files.Tabs.Count;
 
         model.Studio.Reveal(new StudioOutput(film, DateTime.Now));
-        Assert.Equal("Mục này nằm ngoài X-Data nên không mở.", model.Toast);
+        Assert.Equal("Mục này nằm ngoài x-workspaces nên không mở.", model.Toast);
         Assert.Equal((tabs, true), (model.Files.Tabs.Count, model.IsStudio));
 
         model.Toast = null;
@@ -129,16 +129,16 @@ public sealed class XDataStudioTests
         host.Studio.End();
         await Host.Until(() => !studio.IsBusy && studio.HasResult);
 
-        ClickNamed(host, "Lưu vào X-Data");
+        ClickNamed(host, "Lưu vào x-workspaces");
         Click(Picker(host), "Hủy");
         Assert.Empty(Saved(root));
         Assert.Null(studio.Failure);
 
-        ClickNamed(host, "Lưu vào X-Data");
+        ClickNamed(host, "Lưu vào x-workspaces");
         Click(Picker(host), "Exports   ›");
         Click(Picker(host), "Lưu tại đây");
         string copy = Path.Combine(root, "Exports", "Bản đọc số 1.mp3");
-        await Host.Until(() => host.Model.Toast == "Đã lưu vào X-Data › Exports.");
+        await Host.Until(() => host.Model.Toast == "Đã lưu vào x-workspaces › Exports.");
         Assert.Equal("âm thanh", File.ReadAllText(copy));
         Assert.True(File.Exists(made));
 
@@ -156,7 +156,7 @@ public sealed class XDataStudioTests
         Click(Picker(host), "Office   ›");
         Click(Picker(host), "Lưu tại đây");
         await gone;
-        Assert.StartsWith("Chưa lưu được vào X-Data.", studio.Failure, StringComparison.Ordinal);
+        Assert.StartsWith("Chưa lưu được vào x-workspaces.", studio.Failure, StringComparison.Ordinal);
         Assert.Equal([Path.Combine("Exports", "Bản đọc số 1.mp3")], Saved(root));
     });
 
@@ -184,27 +184,27 @@ public sealed class XDataStudioTests
         Assert.Equal(lesson, studio.Lesson?.Path);
         Assert.Equal(["anh-1.png", "anh-2.png", "bai.json"], studio.LessonFiles().Select(Path.GetFileName));
 
-        ClickNamed(host, "Lưu bài vào X-Data");
+        ClickNamed(host, "Lưu bài vào x-workspaces");
         Click(Picker(host), "Hủy");
         Assert.Empty(Saved(root));
 
         File.WriteAllText(Path.Combine(root, "Exports", "anh-2.png"), "có sẵn");
-        ClickNamed(host, "Lưu bài vào X-Data");
+        ClickNamed(host, "Lưu bài vào x-workspaces");
         Click(Picker(host), "Exports   ›");
         Click(Picker(host), "Lưu tại đây");
         await Host.Until(() => studio.Failure is not null);
         Assert.Equal([Path.Combine("Exports", "anh-2.png")], Saved(root));
 
-        ClickNamed(host, "Lưu bài vào X-Data");
+        ClickNamed(host, "Lưu bài vào x-workspaces");
         Click(Picker(host), "Office   ›");
         Click(Picker(host), "Lưu tại đây");
-        await Host.Until(() => host.Model.Toast == "Đã lưu vào X-Data › Office.");
+        await Host.Until(() => host.Model.Toast == "Đã lưu vào x-workspaces › Office.");
         Assert.Equal([Path.Combine("Exports", "anh-2.png"), Path.Combine("Office", "anh-1.png"),
             Path.Combine("Office", "anh-2.png"), Path.Combine("Office", "bai.json")], Saved(root));
 
         // Tệp bài hỏng thì không mở hộp lưu.
         File.WriteAllText(lesson, "{");
-        ClickNamed(host, "Lưu bài vào X-Data");
+        ClickNamed(host, "Lưu bài vào x-workspaces");
         Assert.Empty(host.Window.OwnedWindows.OfType<XDataWindow>());
         Assert.NotNull(studio.Failure);
     });

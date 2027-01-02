@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,7 +9,7 @@ from uuid import uuid4
 from xmcp import cli
 from xmcp.project_search import search
 from xmcp.store import Store
-from xmcp.xdata import binding, identity
+from xmcp.xdata import binding, identity, project_root, scope_of
 
 
 class ScopeTests(unittest.TestCase):
@@ -22,7 +23,7 @@ class ScopeTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
-        self.root = self.base / "X-Data"
+        self.root = self.base / "x-workspaces"
         self.folder = self.root / "Projects" / "A"
         self.folder.mkdir(parents=True)
         self.config = self.base / "location.json"
@@ -37,7 +38,7 @@ class ScopeTests(unittest.TestCase):
         self.agent = self.store.memory("reader")
 
     def test_denied_and_legacy(self) -> None:
-        outside = self.base / "X-Data-old" / "Projects" / "A"
+        outside = self.base / "x-workspaces-old" / "Projects" / "A"
         outside.mkdir(parents=True)
         for folder in (None, outside, self.folder / "..", self.root):
             with self.assertRaises(ValueError):
@@ -82,6 +83,40 @@ class ScopeTests(unittest.TestCase):
         self.config.unlink()
         with self.assertRaises(ValueError):
             self.owner.register(self.scope, self.folder)
+
+    def test_vault_registered_under_the_old_name_still_opens(self) -> None:
+        for name in ("X-Data", "khác"):
+            root = self.base / "cũ" / name
+            folder = root / "Projects" / "A"
+            folder.mkdir(parents=True)
+            self.config.write_text(json.dumps({**self.data, "Path": str(root), "Identity": identity(root)}))
+            if name == "X-Data":
+                self.assertTrue(binding(self.scope, folder))
+            else:
+                with self.assertRaises(ValueError):
+                    binding(self.scope, folder)
+
+    @unittest.skipUnless(os.name == "nt", "so tên không phân biệt hoa thường là của Windows")
+    def test_lowercase_folders_the_owner_already_has(self) -> None:
+        root = self.base / "có sẵn" / "x-workspaces"
+        for name in ("projects/A", "office"):
+            (root / name).mkdir(parents=True)
+        self.config.write_text(json.dumps({**self.data, "Path": str(root), "Identity": identity(root)}))
+        for folder in (root / "Projects" / "A", root / "projects" / "A"):
+            self.assertTrue(binding(self.scope, folder))
+        self.owner.register(self.scope, root / "projects" / "A")
+        self.owner.register("office", root / "office")
+        self.owner.grant(self.scope, "reader", "read")
+        (root / "projects" / "A" / "ống.dwg").touch()
+        self.assertEqual(json.loads(search(self.agent, "A", "dwg"))["files"], ["ống.dwg"])
+        with project_root() as projects:
+            self.assertEqual([p.name for p in projects.iterdir()], ["A"])
+        for names in (["projects", "A", "x"], ["Projects", "A", "x"], ["exports", "A", "x"]):
+            self.assertEqual(scope_of(names), "projects/A")
+        self.assertEqual(scope_of(["office", "x"]), "office")
+        for names in ([], ["temp", "x"], ["library", "x"], ["projects", "x"]):
+            with self.assertRaises(ValueError):
+                scope_of(names)
 
     def test_read_rebind_revoke(self) -> None:
         self.owner.register(self.scope, self.folder)

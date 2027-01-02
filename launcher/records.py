@@ -291,7 +291,7 @@ def command_root(args, root):
     except (ValueError, OSError) as error:
         if root is not None or (entered and not isinstance(error, ScopeUnavailable)):
             raise
-        raise ValueError("Chưa xác minh được phạm vi X-Data.") from None
+        raise ValueError("Chưa xác minh được phạm vi x-workspaces.") from None
 
 
 def main(argv=None, root=None):

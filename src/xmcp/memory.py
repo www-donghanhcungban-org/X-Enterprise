@@ -91,7 +91,7 @@ class Memory:
         if self.agent is not None:
             return self._unavailable()
         return ValueError(
-            "Phạm vi đã đăng ký từ trước X-Data hoặc trước khi đổi kho nên không mở được. Cần chuyển phạm vi, xem docs/ops/RUNBOOK.md."
+            "Phạm vi đã đăng ký từ trước khi có kho x-workspaces hoặc trước khi đổi kho nên không mở được. Cần chuyển phạm vi, xem docs/ops/RUNBOOK.md."
         )
 
     def register(self, scope: str, folder: Path | None = None) -> None:

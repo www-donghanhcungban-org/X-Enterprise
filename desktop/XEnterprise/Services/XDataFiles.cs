@@ -12,7 +12,7 @@ internal sealed partial class XDataRoot
     static string EnterArea(Chain chain, Location root, string[] parts)
     {
         if (chain.Enter(root.Path) != root.Identity || parts.Length == 0 ||
-            !Areas.Contains(parts[0], StringComparer.Ordinal)) throw Blocked();
+            !IsArea(parts[0])) throw Blocked();
         string id = root.Identity;
         foreach (string part in parts) id = chain.Descend(part);
         return id;

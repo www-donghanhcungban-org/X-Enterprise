@@ -440,10 +440,10 @@ public sealed partial class LaunchViewModel : ObservableObject
         try
         {
             store.CreateFile(folder, name, book.ExportBytes());
-            toast("Đã lưu " + name + " trong X-Data. Tệp chứa cả nội dung lệnh.", null, null);
+            toast("Đã lưu " + name + " trong x-workspaces. Tệp chứa cả nội dung lệnh.", null, null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or LaunchProblem)
-        { toast("Chưa thể xuất danh sách vào X-Data.", null, null); }
+        { toast("Chưa thể xuất danh sách vào x-workspaces.", null, null); }
     }
 
     internal void ImportFrom(XDataRoot store, XDataRoot.FileRef file) =>

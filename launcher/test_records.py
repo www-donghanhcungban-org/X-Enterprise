@@ -560,7 +560,7 @@ class RecordsTests(unittest.TestCase):
         self.assertEqual((code, line["error"]), (1, "Mục này vừa thay đổi. Xem lại rồi duyệt."))
         # The installed CLI must deny the legacy fixture before exposing even its review state.
         code, (line,) = self.process(*approve, module=True)
-        self.assertEqual((code, line["error"]), (1, "Chưa xác minh được phạm vi X-Data."))
+        self.assertEqual((code, line["error"]), (1, "Chưa xác minh được phạm vi x-workspaces."))
 
 
 if __name__ == "__main__":

@@ -1023,15 +1023,16 @@ public class StudioTests
     });
 
     [Fact]
-    public Task Full_tabs_do_not_replace_the_current_folder_when_revealing_a_result() => Run((host, studio) =>
+    public Task Many_open_tabs_do_not_stop_a_result_from_opening_in_its_own_tab() => Run((host, studio) =>
     {
         var files = host.Model.Files;
-        for (int i = files.Tabs.Count; i < 50; i++) files.NewTab();
+        for (int i = files.Tabs.Count; i < 120; i++) files.NewTab();
         var current = files.Current;
+        string before = current.Path;
         studio.Reveal(new StudioOutput(Path.Combine(host.Studio.Folder, "bai.mp4"), DateTime.Now));
-        Assert.True(host.Model.IsStudio);
-        Assert.Same(current, files.Current);
-        Assert.Contains("50 tab", host.Model.Toast);
+        Assert.Equal(121, files.Tabs.Count);
+        Assert.NotSame(current, files.Current);
+        Assert.Equal(before, current.Path);
         return Task.CompletedTask;
     });
 

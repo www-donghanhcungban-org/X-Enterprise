@@ -79,7 +79,7 @@ def local_path(repo: Repo, *, windows: bool | None = None) -> Path:
 
 def read_progress(root: Path) -> ProgressInfo:
     target = root / "PROGRESS.md"
-    if not plain(target):  # liên kết hoặc hard link có thể dẫn tới hồ sơ trong X-Data
+    if not plain(target):  # liên kết hoặc hard link có thể dẫn tới hồ sơ trong x-workspaces
         return ProgressInfo(exists=False)
     try:
         raw = target.read_bytes()
@@ -207,10 +207,10 @@ def commits_between(root: Path, old: str, new: str, limit: int = 20) -> list[str
 
 
 def refuse_vault(root: Path) -> Path | None:
-    """Từ chối repo giao với kho X-Data. Trả gốc cây làm việc, None khi git không cho biết nó nằm ở đâu.
+    """Từ chối repo giao với kho x-workspaces. Trả gốc cây làm việc, None khi git không cho biết nó nằm ở đâu.
 
     `core.worktree` đặt được cây làm việc ở nơi khác, nên hỏi chính git chứ không chỉ xét `root`."""
-    refused = RepoError("Thư mục repo giao với kho X-Data nên không đọc qua công cụ mã nguồn.")
+    refused = RepoError("Thư mục repo giao với kho x-workspaces nên không đọc qua công cụ mã nguồn.")
     if overlaps(root):
         raise refused
     top = (_git(root, "rev-parse", "--show-toplevel") or "").rstrip("\r\n")
@@ -241,7 +241,7 @@ def snapshot(root: Path, since: str | None = None) -> RepoSnapshot:
     if top and any(
         overlaps(top / path) for path in git.dirty
     ):  # junction trong repo dẫn tới tên tệp trong kho
-        raise RepoError("Có liên kết trong repo trỏ vào kho X-Data nên không đọc qua công cụ mã nguồn.")
+        raise RepoError("Có liên kết trong repo trỏ vào kho x-workspaces nên không đọc qua công cụ mã nguồn.")
     commits = {}
     if since and git.head_sha and since != git.head_sha:
         commits[since] = commits_between(root, since, git.head_sha)

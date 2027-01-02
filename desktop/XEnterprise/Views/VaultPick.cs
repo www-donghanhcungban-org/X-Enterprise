@@ -3,7 +3,7 @@ using XEnterprise.Services;
 
 namespace XEnterprise.Views;
 
-// Khi đã có kho X-Data, tệp đưa vào ứng dụng chỉ lấy từ kho. Chương trình ngoài nhận bản sao riêng, không nhận đường dẫn kho.
+// Khi đã có kho x-workspaces, tệp đưa vào ứng dụng chỉ lấy từ kho. Chương trình ngoài nhận bản sao riêng, không nhận đường dẫn kho.
 internal static class VaultPick
 {
     const int Limit = 64 * 1024 * 1024;
@@ -18,7 +18,7 @@ internal static class VaultPick
         try { return Stage(store, file, Staging); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            say("Không đọc được tệp trong X-Data. Tệp đã đổi, quá 64 MB hoặc không còn quyền.");
+            say("Không đọc được tệp trong x-workspaces. Tệp đã đổi, quá 64 MB hoặc không còn quyền.");
             return null;
         }
     }

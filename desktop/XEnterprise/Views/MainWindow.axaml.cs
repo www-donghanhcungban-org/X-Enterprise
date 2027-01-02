@@ -26,6 +26,8 @@ public sealed partial class MainWindow : Window
         {
             if (Tabs.ItemsPanelRoot is TabPanel strip) strip.ScrollNearEdge(e.GetPosition(strip).X);
         }, handledEventsToo: true);
+        PlaceList.AddHandler(PointerReleasedEvent, (_, e) => placeKeys = e.KeyModifiers, RoutingStrategies.Tunnel);
+        PlaceList.AddHandler(KeyDownEvent, (_, _) => placeKeys = KeyModifiers.None, RoutingStrategies.Tunnel);
         // Windows vẽ ba nút cửa sổ đè lên góc phải của thanh trên.
         if (OperatingSystem.IsWindows()) TopBar.Margin = new Thickness(8, 0, 142, 0);
         AddHandler(KeyDownEvent, OnShortcut, RoutingStrategies.Tunnel);
@@ -57,7 +59,7 @@ public sealed partial class MainWindow : Window
         base.OnDataContextChanged(e);
         if (model is not null || DataContext is not MainViewModel next) return;
         model = next;
-        // Chọn chương trình để chạy, không phải mở hồ sơ, nên dùng hộp chọn của Windows cả khi đã có X-Data.
+        // Chọn chương trình để chạy, không phải mở hồ sơ, nên dùng hộp chọn của Windows cả khi đã có x-workspaces.
         model.PickTyping = async () =>
         {
             var files = await StorageProvider.OpenFilePickerAsync(new()
@@ -135,7 +137,7 @@ public sealed partial class MainWindow : Window
         {
             string warning = (launch.Cleanup.IsDeleting ? "Đang xoá nhánh, thoát lúc này thì có thể xoá dở dang."
                 : files.IsWorking ? "Đang chép, chuyển hoặc xoá tệp, thoát lúc này thì có thể dở dang."
-                : studio.IsSaving ? "Đang lưu vào X-Data, thoát lúc này thì bản lưu bị bỏ." : "Đang tải kho mã.") + " Đóng lần nữa nếu vẫn muốn thoát.";
+                : studio.IsSaving ? "Đang lưu vào x-workspaces, thoát lúc này thì bản lưu bị bỏ." : "Đang tải kho mã.") + " Đóng lần nữa nếu vẫn muốn thoát.";
             if (warned != warning)
             {
                 e.Cancel = true;
@@ -263,12 +265,17 @@ public sealed partial class MainWindow : Window
 
     // ---- Thanh bên của trang Tệp ----
 
+    /// <summary>Phím đang giữ lúc nhả chuột trên thanh bên. Sự kiện Click không mang theo.</summary>
+    KeyModifiers placeKeys;
+
     static Place? PlaceOf(object? sender) => (sender as StyledElement)?.DataContext as Place;
 
     void OnPlaceClick(object? sender, RoutedEventArgs e)
     {
         if (model is null || PlaceOf(sender) is not { } place) return;
-        _ = model.Files.GoAsync(place.Path);
+        // Ctrl+bấm luôn mở thêm tab nền, lặp bao nhiêu lần cũng được.
+        if (placeKeys == KeyModifiers.Control) { model.Files.OpenTab(place.Path, activate: false); return; }
+        _ = model.Files.OpenPlaceAsync(place);
         if (model.IsNarrow) model.IsSidebarOpen = false;
         FilesPage.FocusList();
     }

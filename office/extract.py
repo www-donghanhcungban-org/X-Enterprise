@@ -191,7 +191,7 @@ class Refused(Exception):
 
 @contextmanager
 def permitted(name):
-    """Yield the pinned file, its name inside X-Data and a check to repeat before publishing anything."""
+    """Yield the pinned file, its name inside x-workspaces and a check to repeat before publishing anything."""
     from xmcp import xdata
     from xmcp.config import data_dir
     from xmcp.memory import Memory
@@ -226,7 +226,7 @@ def permitted(name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("file", help="đường dẫn trong X-Data, ví dụ Projects/DA01/bảng.xlsx")
+    parser.add_argument("file", help="đường dẫn trong x-workspaces, ví dụ Projects/DA01/bảng.xlsx")
     parser.add_argument("--limit", type=int, default=20)
     args = parser.parse_args()
     if not 1 <= args.limit <= MOST_ITEMS:
@@ -248,7 +248,7 @@ def main():
         print(found)
         return 0
     except Refused:
-        why = "tệp không có trong X-Data hoặc chưa được cấp quyền đọc."
+        why = "tệp không có trong x-workspaces hoặc chưa được cấp quyền đọc."
     except Unreadable as exc:
         why = str(exc)
     except ImportError as exc:

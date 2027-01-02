@@ -455,13 +455,13 @@ class OddBridgeAnswerTest(unittest.IsolatedAsyncioTestCase):
 
 
 class VaultPathTest(unittest.IsolatedAsyncioTestCase):
-    """Lệnh nhận đường dẫn không được mở, chép hay in vào kho X-Data (ADR-0011), ở cả xem trước lẫn lúc ghi."""
+    """Lệnh nhận đường dẫn không được mở, chép hay in vào kho x-workspaces (ADR-0011), ở cả xem trước lẫn lúc ghi."""
 
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         base = Path(folder.name).resolve()
-        self.vault, self.outside = base / "X-Data", base / "ngoài kho"
+        self.vault, self.outside = base / "x-workspaces", base / "ngoài kho"
         for where in (self.vault, self.outside):
             where.mkdir()
             (where / "a.dwg").write_bytes(b"AC1032")
@@ -510,11 +510,11 @@ class VaultPathTest(unittest.IsolatedAsyncioTestCase):
                     message, self.refused(command, str(path.with_name("khong-co" + path.suffix)))
                 )
                 self.assertNotIn(str(self.vault), message)
-                self.refused(command, str(self.outside / ".." / "X-Data" / path.name))
+                self.refused(command, str(self.outside / ".." / "x-workspaces" / path.name))
 
     def test_no_vault_configured_works_and_unreadable_config_is_refused(self) -> None:
         for command, path in self.cases(self.outside).items():
-            for text in ("{", "{}", '{"Path": "X-Data"}'):
+            for text in ("{", "{}", '{"Path": "x-workspaces"}'):
                 self.config.write_text(text, encoding="utf-8")
                 with self.subTest(command, text=text):
                     self.refused(command, str(path))
@@ -572,7 +572,7 @@ class VaultPathTest(unittest.IsolatedAsyncioTestCase):
             done = await client.call_tool("cad_commit", {"app": "autocad", "preview_token": "a" * 32})
         self.bridge.execute.assert_not_called()
         self.assertIn("KHÔNG ghi được", str(done.content))
-        self.assertIn("X-Data", str(done.content))
+        self.assertIn("x-workspaces", str(done.content))
         row = store.conn.execute("SELECT result FROM cad_op WHERE phase = 'commit'").fetchone()
         self.assertIn('"success": false', row["result"])
 

@@ -64,10 +64,18 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     int unread;
     /// <summary>Đã đọc xong thư mục này ít nhất một lần. Trước đó chưa biết có bao nhiêu mục.</summary>
     bool known;
+    /// <summary>Thư mục trong kho đang mở đúng là mục mà danh sách cho thấy.</summary>
+    bool verified;
 
-    internal FolderTab(IFiles files, string path, bool showHidden)
+    /// <summary>Thư mục trong kho mà tab không đi ra ngoài. Rỗng là cả kho.</summary>
+    internal string Root { get; private set; }
+    string Top => Root.Length > 0 ? Root : Home;
+    internal bool Allows(string path) => Root.Length == 0 || VaultBrowser.IsIn(path, Root);
+
+    internal FolderTab(IFiles files, string path, bool showHidden, string root = Home)
     {
         this.files = files;
+        Root = root;
         this.showHidden = showHidden;
         Path = path;
     }
@@ -106,6 +114,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
             trail.Clear();
             foreach (string place in places) trail.Push(place);
         }
+        if (Root.Length > 0) Root = Now(Root);
         if (IsIn(Path, from, same)) { _ = ShowAsync(Now(Path)); return; }
         // Khung khác có thể đang chờ lô đầu tiên, kể cả khi chưa hiện tên cũ.
         // Tab thực hiện đổi tên được RefreshAsync riêng sau khi cập nhật các tab.
@@ -172,11 +181,11 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     public string? Reveal { get; set; }
 
     public bool IsHome => Path == Home;
-    string HomeLabel => files is VaultBrowser ? "X-Data" : "Máy này";
+    string HomeLabel => files is VaultBrowser ? VaultBrowser.Name : "Máy này";
     public string Title => IsHome ? HomeLabel : NameOf(Path);
     public bool CanGoBack => back.Count > 0;
     public bool CanGoForward => forward.Count > 0;
-    public bool CanGoUp => !IsHome;
+    public bool CanGoUp => !IsHome && !string.Equals(Path, Root, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Mọi mục đang chọn đều cắt, chép và xoá được. Ổ đĩa thì không.</summary>
     public bool CanMove => Selected.Count > 0 && Selected.All(item => item.Kind != FileKind.Drive);
@@ -223,9 +232,10 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         get
         {
             var crumbs = new List<Crumb>();
-            for (string? at = IsHome ? null : Path; at is not null; at = System.IO.Path.GetDirectoryName(at))
+            for (string? at = IsHome ? null : Path; at is not null && Allows(at); at = System.IO.Path.GetDirectoryName(at))
                 crumbs.Insert(0, new Crumb(NameOf(at), at));
-            if (files is VaultBrowser) crumbs.RemoveAll(c => c.Path is "X-Data" or "");
+            if (Root.Length > 0) return crumbs;
+            if (files is VaultBrowser) crumbs.RemoveAll(c => c.Path is VaultBrowser.Name or "");
             crumbs.Insert(0, new Crumb(HomeLabel, Home));
             return crumbs;
         }
@@ -238,14 +248,18 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
     {
         if (files is VaultBrowser)
         {
-            if (path == "X-Data") path = Home;
-            if (!files.FolderExists(path)) { Problem = "Chỉ có thể duyệt trong X-Data."; return Task.CompletedTask; }
+            if (path == VaultBrowser.Name) path = Home;
+            if (!Allows(path)) { Problem = Bounds; return Task.CompletedTask; }
+            if (path != Path && !files.FolderExists(path)) { Problem = Bounds; return Task.CompletedTask; }
         }
         if (path == Path) return RefreshAsync();
         back.Push(Path);
         forward.Clear();
         return ShowAsync(path);
     }
+
+    /// <summary>Lý do không đi tới một nơi.</summary>
+    internal string Bounds => Root.Length > 0 ? "Tab này chỉ duyệt trong “" + NameOf(Root) + "”. Mở tab mới để đi nơi khác." : "Chỉ có thể duyệt trong x-workspaces.";
 
     public Task BackAsync() => Step(back, forward);
     public Task ForwardAsync() => Step(forward, back);
@@ -257,7 +271,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         {
             from.Clear();
             to.Clear();
-            return ShowAsync(Home);
+            return ShowAsync(Top);
         }
         to.Push(Path);
         Reveal = Path;
@@ -266,7 +280,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
 
     public Task UpAsync()
     {
-        if (IsHome) return Task.CompletedTask;
+        if (!CanGoUp) return Task.CompletedTask;
         string child = Path;
         var going = GoAsync(System.IO.Path.GetDirectoryName(Path) ?? Home);
         Reveal = child;
@@ -281,7 +295,7 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         took = default;
         Filter = "";
         all = [];
-        known = IsSlow = false;
+        known = verified = IsSlow = false;
         Problem = null;
         Arrange();
         OnPropertyChanged(nameof(CanGoBack));
@@ -312,6 +326,14 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
         }, Patience);
         try
         {
+            // Tab trong kho lưu từ lần trước chỉ được kiểm khi hiện ra, ngoài luồng giao diện, nên mở bao nhiêu tab cũng không chờ ổ đĩa.
+            if (!verified && path != Home && files is VaultBrowser)
+            {
+                bool there = await Task.Run(() => files.FolderExists(path));
+                if (mine != loading) return;
+                if (!there) throw new FileProblem("Chưa mở được thư mục này. Ổ đĩa có thể chưa cắm, hoặc thư mục đã đổi tên. Cắm lại rồi bấm Thử lại.");
+                verified = true;
+            }
             var found = path == Home ? await Task.Run(files.Drives) : await files.ListAsync(path, mine.Token);
             if (mine != loading) return;
             all = found;
@@ -468,15 +490,13 @@ public sealed partial class FolderTab : ObservableObject, IDisposable
 public sealed partial class FilesViewModel : ObservableObject, IDisposable
 {
     internal bool VaultOnly => files is VaultBrowser;
-    const int MostTabs = 50, MostThumbs = 240;
+    const int MostThumbs = 240;
 
     readonly IFiles files;
     readonly Settings settings;
     readonly Action save;
     readonly Action<string, string?, Action?> toast;
-    readonly Stack<string> closed = new();
-    /// <summary>Tab trong kho chưa mở được lúc khởi động. Không hiện, nhưng vẫn ghi lại cho lần mở sau.</summary>
-    readonly List<string> away = [];
+    readonly Stack<(string Path, string Root)> closed = new();
     /// <summary>Tab nền mở gần nhất từ tab hiện tại, để tab nền kế tiếp đứng ngay sau nó.</summary>
     FolderTab? lastBehind;
 
@@ -489,9 +509,9 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         Thumbs = new ThumbShelf(files.ThumbAsync) { Most = settings.Tiles ? MostThumbs : 0 };
         if (VaultOnly)
         {
-            // Chỉ bỏ mục chắc chắn nằm ngoài kho. Mục trong kho chưa kiểm được có thể do ổ chưa cắm, nên chỉ không hiện.
+            // Chỉ bỏ mục chắc chắn nằm ngoài kho. Mục trong kho vẫn hiện khi ổ chưa cắm, bấm vào mới báo.
             settings.Pins.RemoveAll(path => !VaultBrowser.IsVirtual(path));
-            var kept = new List<string>();
+            List<string> kept = [], roots = [];
             int now = 0, next = -1;
             for (int i = 0; i < settings.Tabs.Count; i++)
             {
@@ -500,16 +520,15 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
                 if (i <= settings.Tab) now = kept.Count;
                 if (i == settings.Beside) next = kept.Count;
                 kept.Add(path);
+                roots.Add(settings.TabRoots.ElementAtOrDefault(i) is { Length: > 0 } root && VaultBrowser.IsVirtual(root) && VaultBrowser.IsIn(path, root) ? root : FolderTab.Home);
             }
-            (settings.Tabs, settings.Tab, settings.Beside) = (kept, now, next);
+            (settings.Tabs, settings.TabRoots, settings.Tab, settings.Beside) = (kept, roots, now, next);
         }
         FolderTab? current = null, other = null;
         for (int i = 0; i < settings.Tabs.Count; i++)
         {
             string path = settings.Tabs[i];
-            if (VaultOnly && (Tabs.Count >= MostTabs || !files.FolderExists(path))) { away.Add(path); continue; }
-            if (Tabs.Count >= MostTabs) break;
-            var tab = new FolderTab(files, path, settings.ShowHidden);
+            var tab = new FolderTab(files, path, settings.ShowHidden, VaultOnly ? settings.TabRoots[i] : FolderTab.Home);
             Tabs.Add(tab);
             if (i <= settings.Tab || current is null) current = tab;
             if (i == settings.Beside) other = tab;
@@ -563,10 +582,9 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
             if (value == IsSplit) return;
             if (!value) { Pair(null); Remember(); return; }
             var beside = previous is not null && previous != Current && Tabs.Contains(previous) ? previous : null;
-            if (beside is null && Tabs.Count >= MostTabs) beside = Tabs.First(tab => tab != Current);
             if (beside is null)
             {
-                beside = new FolderTab(files, Current.Path, settings.ShowHidden);
+                beside = new FolderTab(files, Current.Path, settings.ShowHidden, Current.Root);
                 Tabs.Insert(Tabs.IndexOf(Current) + 1, beside);
             }
             otherIsLeft = false;
@@ -755,7 +773,8 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
 
     void Remember()
     {
-        settings.Tabs = [.. Tabs.Select(tab => tab.Path), .. away];
+        settings.Tabs = [.. Tabs.Select(tab => tab.Path)];
+        settings.TabRoots = [.. Tabs.Select(tab => tab.Root)];
         settings.Tab = Tabs.IndexOf(Current);
         settings.Beside = Other is null ? -1 : Tabs.IndexOf(Other);
         settings.BesideIsLeft = otherIsLeft;
@@ -774,11 +793,12 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void NewTab() => OpenTab(FolderTab.Home);
 
-    public bool OpenTab(string path, bool activate = true)
+    /// <summary>Tab mở từ một thư mục trong kho lấy thư mục đó làm gốc. Chỉ xét tên, tab hiện ra mới đọc ổ đĩa.</summary>
+    /// <param name="root">Gốc khác với thư mục mở ra, khi mở lại tab vừa đóng.</param>
+    public bool OpenTab(string path, bool activate = true, string? root = null)
     {
-        if (VaultOnly && !files.FolderExists(path)) return false;
-        if (Tabs.Count >= MostTabs) { toast("Đã mở " + MostTabs + " tab. Đóng bớt để mở thêm.", null, null); return false; }
-        var tab = new FolderTab(files, path, settings.ShowHidden);
+        if (VaultOnly && path != FolderTab.Home && !VaultBrowser.IsVirtual(path)) return false;
+        var tab = new FolderTab(files, path, settings.ShowHidden, VaultOnly ? root ?? path : FolderTab.Home);
         int after = lastBehind is null ? -1 : Tabs.IndexOf(lastBehind);
         Tabs.Insert((after < 0 || activate ? Tabs.IndexOf(Current) : after) + 1, tab);
         if (activate) Current = tab;
@@ -793,7 +813,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         tab ??= Current;
         int index = Tabs.IndexOf(tab);
         if (index < 0) return;
-        closed.Push(tab.Path);
+        closed.Push((tab.Path, tab.Root));
         if (Tabs.Count == 1) Tabs.Add(new FolderTab(files, FolderTab.Home, settings.ShowHidden));
         // Đóng một trong hai khung thì khung kia chiếm cả trang.
         if (IsSplit && (tab == Current || tab == Other))
@@ -811,7 +831,7 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void ReopenTab()
     {
-        if (closed.TryPeek(out string? path) && OpenTab(path)) closed.Pop();
+        if (closed.TryPeek(out var tab) && OpenTab(tab.Path, root: tab.Root)) closed.Pop();
     }
 
     public void StepTab(int step) => Activate(Tabs[(Tabs.IndexOf(Current) + step + Tabs.Count) % Tabs.Count]);
@@ -858,15 +878,16 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
     public async Task<bool> GoToTextAsync(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) { IsEditingPath = false; return false; }
-        if ((VaultOnly ? (text == "X-Data" ? "" : text) : FileText.Clean(text)) is not { } path)
+        if ((VaultOnly ? (text == VaultBrowser.Name ? "" : text) : FileText.Clean(text)) is not { } path)
         {
             toast("Hãy nhập đường dẫn đầy đủ, ví dụ C:\\X-Enterprise.", null, null);
             return false;
         }
         var tab = Current;
+        if (!tab.Allows(path)) { toast(tab.Bounds, null, null); return false; }
         // Ổ mạng tắt có thể treo vài giây, nên hỏi ngoài luồng giao diện.
         var (folder, file) = await Task.Run(() => (files.FolderExists(path), files.FileExists(path)));
-        if (!folder && !file) { toast(VaultOnly ? "Chỉ có thể duyệt trong X-Data." : "Không thấy “" + path + "”.", null, null); return false; }
+        if (!folder && !file) { toast(VaultOnly ? tab.Bounds : "Không thấy “" + path + "”.", null, null); return false; }
         IsEditingPath = false;
         if (!folder) return await GoToFileAsync(tab, path);
         await tab.GoAsync(path);
@@ -1066,8 +1087,9 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
         if (VaultOnly)
         {
             Places.Clear();
-            Places.Add(new Place("X-Data", "", FileKind.Folder, false));
-            foreach (var path in settings.Pins.Where(files.FolderExists))
+            Places.Add(new Place(VaultBrowser.Name, "", FileKind.Folder, false));
+            // Không hỏi ổ đĩa ở đây: thư mục tạm mất vẫn giữ mục, và ghim nhiều không làm chậm thanh bên.
+            foreach (var path in settings.Pins)
                 Places.Add(new Place(Path.GetFileName(path), path, FileKind.Folder, true));
             MarkHere();
             return;
@@ -1099,18 +1121,43 @@ public sealed partial class FilesViewModel : ObservableObject, IDisposable
 
     void MarkHere()
     {
-        foreach (var place in Places.OfType<Place>()) place.IsHere = string.Equals(place.Path, Current.Path, StringComparison.OrdinalIgnoreCase);
+        // Tab mở từ mục mở nhanh thì mục đó sáng cả khi đang ở thư mục bên trong.
+        string here = Current.Root.Length > 0 ? Current.Root : Current.Path;
+        foreach (var place in Places.OfType<Place>()) place.IsHere = string.Equals(place.Path, here, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Bấm một mục ở thanh bên. Trong kho, mục đã ghim có tab riêng lấy nó làm gốc: đang mở sẵn thì sang tab đó.
+    /// </summary>
+    public async Task OpenPlaceAsync(Place place)
+    {
+        if (VaultOnly)
+        {
+            bool Same(FolderTab tab) => string.Equals(tab.Root, place.Path, StringComparison.OrdinalIgnoreCase);
+            if ((Same(Current) ? Current : Tabs.LastOrDefault(Same)) is not { } open) { OpenTab(place.Path); return; }
+            Activate(open);
+        }
+        await GoAsync(place.Path);
     }
 
     public bool IsPinned(string path) => settings.Pins.Contains(path, StringComparer.OrdinalIgnoreCase);
 
     public void TogglePin(string path)
     {
-        if (VaultOnly && !files.FolderExists(path)) return;
-        if (path.Length == 0) return;
+        if (path.Length == 0 || VaultOnly && !VaultBrowser.IsVirtual(path)) return;
         if (settings.Pins.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) == 0) settings.Pins.Add(path);
         BuildPlaces();
         save();
+    }
+
+    /// <summary>Ghim hoặc bỏ ghim thư mục đang chọn. Chưa chọn gì thì lấy thư mục đang xem.</summary>
+    public void PinHere()
+    {
+        string? path = Current.Selected switch { [] => Current.Path, [{ IsFolder: true } item] => item.Path, _ => null };
+        if (string.IsNullOrEmpty(path)) { Say("Chọn một thư mục rồi ghim."); return; }
+        TogglePin(path);
+        string name = Path.GetFileName(path) is { Length: > 0 } own ? own : path;
+        Say(IsPinned(path) ? "Đã ghim “" + name + "” vào thanh bên." : "Đã bỏ ghim “" + name + "”. Thư mục vẫn còn nguyên.");
     }
 
     public void Dispose()

@@ -20,7 +20,7 @@ public sealed class XDataRootTests
         try
         {
             var store = new XDataRoot(Path.Combine(temp, "profile"));
-            var root = store.Create(Path.Combine(temp, "X-Data"));
+            var root = store.Create(Path.Combine(temp, "x-workspaces"));
             var project = Directory.CreateDirectory(Path.Combine(root.Path, "Projects", "A"));
             Directory.CreateDirectory(Path.Combine(root.Path, "Projects", "B"));
             File.WriteAllText(Path.Combine(project.FullName, "demo.pdf"), "fake");
@@ -53,7 +53,7 @@ public sealed class XDataRootTests
         try
         {
             var store = new XDataRoot(Path.Combine(temp, "profile"));
-            var root = store.Create(Path.Combine(temp, "X-Data"));
+            var root = store.Create(Path.Combine(temp, "x-workspaces"));
             var file = Path.Combine(root.Path, "Exports", "demo.json");
             File.WriteAllText(file, "{}");
             File.WriteAllText(file + ".txt", "bait");
@@ -98,7 +98,7 @@ public sealed class XDataRootTests
         try
         {
             var store = new XDataRoot(Path.Combine(temp, "profile"));
-            var root = store.Create(Path.Combine(temp, "X-Data"));
+            var root = store.Create(Path.Combine(temp, "x-workspaces"));
             var source = Path.Combine(root.Path, "Projects", "scene.png");
             File.WriteAllBytes(source, [1, 2, 3]);
             var problems = new List<string>();
@@ -132,9 +132,9 @@ public sealed class XDataRootTests
         try
         {
             var store = new XDataRoot(Path.Combine(temp, "profile"));
-            var root = store.Create(Path.Combine(temp, "X-Data"));
+            var root = store.Create(Path.Combine(temp, "x-workspaces"));
             var browser = new VaultBrowser(store);
-            string projects = @"X-Data\Projects";
+            string projects = @"x-workspaces\Projects";
             var folder = Directory.CreateDirectory(Path.Combine(root.Path, "Projects", "DA01"));
             File.WriteAllText(Path.Combine(folder.FullName, "inside.pdf"), "inside");
             File.WriteAllText(Path.Combine(temp, "outside.pdf"), "outside");
@@ -146,10 +146,10 @@ public sealed class XDataRootTests
             Assert.Equal(projects, Assert.Single(model.Tabs).Path);
             Assert.Equal(projects, Assert.Single(settings.Pins));
             Assert.False(model.OpenTab(temp));
-            Assert.False(await model.GoToTextAsync(@"X-Data\Projects\..\.."));
+            Assert.False(await model.GoToTextAsync(@"x-workspaces\Projects\..\.."));
             Assert.False(await model.GoToTextAsync(folder.FullName));
             Assert.True(await model.GoToTextAsync(projects + @"\DA01"));
-            Assert.Equal("X-Data", model.Current.Crumbs.First().Name);
+            Assert.Equal("x-workspaces", model.Current.Crumbs.First().Name);
             var hits = new List<FileItem>();
             await foreach (var batch in browser.FindAsync(projects, ".pdf", true, TestContext.Current.CancellationToken))
                 hits.AddRange(batch);
@@ -164,8 +164,8 @@ public sealed class XDataRootTests
             await model.UpAsync();
             await model.UpAsync();
             Assert.True(model.Current.IsHome);
-            Assert.Equal("X-Data", model.Current.Title);
-            Assert.All(browser.Drives(), item => Assert.StartsWith(@"X-Data\", item.Path, StringComparison.Ordinal));
+            Assert.Equal("x-workspaces", model.Current.Title);
+            Assert.All(browser.Drives(), item => Assert.StartsWith(@"x-workspaces\", item.Path, StringComparison.Ordinal));
             Directory.Move(folder.FullName, folder.FullName + "-old");
             await model.Current.BackAsync();
             await model.Current.BackAsync();
@@ -182,7 +182,7 @@ public sealed class XDataRootTests
         try
         {
             var store = new XDataRoot(Path.Combine(temp, "profile"));
-            var root = store.Create(Path.Combine(temp, "X-Data"));
+            var root = store.Create(Path.Combine(temp, "x-workspaces"));
             var source = store.SelectFolder(root, "Projects");
             var dest = store.SelectFolder(root, "Office");
             store.CreateFile(source, "a.txt", [42]);
@@ -372,7 +372,7 @@ public sealed class XDataRootTests
     {
         var parent = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
         var target = XDataRoot.Target(parent);
-        Assert.Equal(Path.Combine(parent, "X-Data"), target);
+        Assert.Equal(Path.Combine(parent, "x-workspaces"), target);
         Assert.Equal(target, XDataRoot.Target(target));
         Assert.False(Directory.Exists(parent));
         Assert.Throws<IOException>(() => XDataRoot.Target("relative"));

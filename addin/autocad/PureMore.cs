@@ -227,7 +227,7 @@ public static partial class Pure
 
     /// <summary>
     /// Đường dẫn đầy đủ trên ổ đĩa, đúng đuôi. UNC và đường thiết bị bị từ chối vì AutoCAD sẽ tự gửi danh tính Windows ra mạng;
-    /// việc đường dẫn có chạm kho X-Data hay không do hub kiểm (<c>cad_write.check_path</c>).
+    /// việc đường dẫn có chạm kho x-workspaces hay không do hub kiểm (<c>cad_write.check_path</c>).
     /// </summary>
     public static string? LocalPath(JsonObject config, string extension, out string path)
     {

@@ -563,7 +563,7 @@ def main(root=None):
         with project_session(root) as selected:
             return run_cli(selected)
     except (ValueError, OSError) as exc:
-        raise SystemExit("Không thể truy cập kho X-Data.") from exc
+        raise SystemExit("Không thể truy cập kho x-workspaces.") from exc
 
 
 def run_cli(root):

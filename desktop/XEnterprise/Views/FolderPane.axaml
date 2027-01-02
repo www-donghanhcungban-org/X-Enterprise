@@ -70,7 +70,7 @@
             <MenuItem x:Name="MenuOpen" Header="Mở" InputGesture="Enter" Click="OnOpenClick" />
             <MenuItem x:Name="MenuOpenTab" Header="Mở trong tab mới" InputGesture="Ctrl+Enter" Click="OnOpenTabClick" />
             <MenuItem x:Name="MenuPlace" Header="Mở thư mục chứa" Click="OnPlaceClick" />
-            <MenuItem x:Name="MenuPin" Header="Ghim vào thanh bên" Click="OnPinClick" />
+            <MenuItem x:Name="MenuPin" Header="Ghim vào thanh bên" InputGesture="Ctrl+D" Click="OnPinClick" />
             <MenuItem x:Name="MenuCopyPath" Header="Sao chép đường dẫn" InputGesture="Ctrl+Shift+C" Click="OnCopyPathClick" />
             <Separator />
             <MenuItem x:Name="MenuCut" Header="Cắt" InputGesture="Ctrl+X" Click="OnCutClick" />

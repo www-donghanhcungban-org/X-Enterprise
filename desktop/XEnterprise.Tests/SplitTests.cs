@@ -187,14 +187,14 @@ public partial class SplitTests
     });
 
     [Fact]
-    public Task Fifty_tabs_fit_in_the_smallest_window() => Run((host, root) =>
+    public Task Many_tabs_fit_in_the_smallest_window() => Run((host, root) =>
     {
         var files = host.Model.Files;
-        while (files.Tabs.Count < 50) files.OpenTab(root, activate: false);
+        while (files.Tabs.Count < 120) files.OpenTab(root, activate: false);
         host.Window.Width = host.Window.MinWidth;
         Host.Settle();
         var bar = host.Window.GetVisualDescendants().OfType<XEnterprise.Controls.TabPanel>().Single();
-        Assert.Equal(50, bar.Children.Count);
+        Assert.Equal(120, bar.Children.Count);
         Assert.All(bar.Children, tab => Assert.InRange(tab.Bounds.Width, 0, bar.Bounds.Width + 1));
         return Task.CompletedTask;
     });

@@ -47,8 +47,8 @@
                   <ComboBoxItem Content="Theo Windows" />
                 </ComboBox>
               </c:Option>
-              <c:Option Title="X-Data · Bản thử cá nhân" Note="Chọn nơi lưu hoặc duyệt thư mục trong kho. Chưa chuyển hồ sơ cũ.">
-                <Button Classes="pill" Content="Mở X-Data" Click="OnXData" AutomationProperties.Name="Mở X-Data" />
+              <c:Option Title="x-workspaces · Bản thử cá nhân" Note="Chọn nơi lưu hoặc duyệt thư mục trong kho. Chưa chuyển hồ sơ cũ.">
+                <Button Classes="pill" Content="Mở x-workspaces" Click="OnXData" AutomationProperties.Name="Mở x-workspaces" />
               </c:Option>
               <c:Option Title="Tự động cập nhật" Note="Khi mở ứng dụng, tải bản ổn định mới từ GitHub. Cài khi bạn thoát."
                         IsVisible="{Binding !$parent[UserControl].((vm:MainViewModel)DataContext).IsStandalone}">

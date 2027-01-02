@@ -230,7 +230,7 @@ public class RecordsTests
     [Fact]
     public Task A_source_opens_in_the_files_page_and_the_answer_waits() => Run(async (host, records) =>
     {
-        string home = Path.Combine(host.Folder, "workspaces", "projects", "DA01");
+        string home = Path.Combine(host.Folder, "x-workspaces", "projects", "DA01");
         Directory.CreateDirectory(home);
         File.WriteAllText(Path.Combine(home, "DA01 - Tra cứu vật tư.xlsx"), "");
         records.Question = "D21";
@@ -921,7 +921,7 @@ public class RecordsTests
         {
             string root = LocalStudio.Root!;
             var utf8 = new UTF8Encoding(false);
-            var start = new ProcessStartInfo(Path.Combine(root, ".venv", "Scripts", "python.exe"), ["-X", "utf8", "-c", Start, Path.Combine(home, "workspaces", "projects"), .. tool == "records" ? ["--json"] : Array.Empty<string>(), .. arguments])
+            var start = new ProcessStartInfo(Path.Combine(root, ".venv", "Scripts", "python.exe"), ["-X", "utf8", "-c", Start, Path.Combine(home, "x-workspaces", "projects"), .. tool == "records" ? ["--json"] : Array.Empty<string>(), .. arguments])
             {
                 WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardInputEncoding = utf8, StandardOutputEncoding = utf8, StandardErrorEncoding = utf8,
@@ -951,9 +951,9 @@ public class RecordsTests
     public Task The_page_speaks_the_language_of_the_real_engine() => Host.Run(async host =>
     {
         Assert.SkipUnless(LocalStudio.HasPython, "Máy này chưa có môi trường Python của dự án");
-        string home = host.Folder, demo = Path.Combine(home, "workspaces", "projects", "Demo");
+        string home = host.Folder, demo = Path.Combine(home, "x-workspaces", "projects", "Demo");
         Directory.CreateDirectory(demo);
-        Directory.CreateDirectory(Path.Combine(home, "workspaces", "office"));
+        Directory.CreateDirectory(Path.Combine(home, "x-workspaces", "office"));
         File.WriteAllText(Path.Combine(demo, "DU-AN.md"), "## Ống\nD21 âm dài 10 m\nD21 nổi dài 13 m");
         var engine = new RealRecords(home);
         List<string> toasts = [];

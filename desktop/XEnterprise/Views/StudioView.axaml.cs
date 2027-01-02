@@ -53,7 +53,7 @@ public sealed partial class StudioView : UserControl
         if (sources.Length == 0 || Model is not { } model || TopLevel.GetTopLevel(this) is not Window owner) return;
         var picker = new XDataWindow(Vault)
         {
-            Title = "Lưu vào X-Data",
+            Title = "Lưu vào x-workspaces",
             SaveName = Path.GetFileName(sources[^1]),
             Companions = sources.Length - 1,
         };

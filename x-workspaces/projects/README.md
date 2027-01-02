@@ -1,6 +1,6 @@
 # Hồ sơ dự án
 
-Mỗi mã có một thư mục trong `workspaces/projects/`. Lưu ghi chú ở `DU-AN.md`, lập [bảng tra](../../launcher/README.md) và sao lưu ngoài Git. Chuyển thủ công từ `projects/` sau khi sao lưu và đối chiếu từng mã. Không ghi đè mã trùng.
+Mỗi mã có một thư mục trong `x-workspaces/projects/`. Lưu ghi chú ở `DU-AN.md`, lập [bảng tra](../../launcher/README.md) và sao lưu ngoài Git. Chuyển thủ công từ `projects/` sau khi sao lưu và đối chiếu từng mã. Không ghi đè mã trùng.
 
 ## Chạy trên Windows
 
@@ -35,7 +35,7 @@ python tools/project.py check DA01 R02
 
 Biên dịch lại MepClean trước khi dùng. Chạy lần đầu không kèm đơn để lấy danh sách khung. Công cụ tìm đa tuyến kín bốn đỉnh gần chữ nhật, cạnh từ 2.500 mm và tỷ lệ tối đa 6. Tìm tiêu đề mặt bằng sát khung. Khi có bản tổng và bản hệ, chỉ dùng bản tổng theo tầng. Một khung lớn đơn lẻ thiếu tiêu đề là giả định cần xác nhận. Kiểm vùng giao và bản lặp trước khi dùng.
 
-Lưu cấu hình riêng ở `workspaces/projects/DA01/quy-tac.json`. Ví dụ minh họa dưới đây cần thay theo hồ sơ. Bỏ các trường không dùng.
+Lưu cấu hình riêng ở `x-workspaces/projects/DA01/quy-tac.json`. Ví dụ minh họa dưới đây cần thay theo hồ sơ. Bỏ các trường không dùng.
 
 ```json
 {

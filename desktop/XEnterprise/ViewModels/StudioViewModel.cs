@@ -331,7 +331,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         }
     }
 
-    // Hỏi thẳng đĩa: dịch vụ tệp của trang Tệp chỉ thấy trong X-Data, còn thư mục Video nằm ngoài.
+    // Hỏi thẳng đĩa: dịch vụ tệp của trang Tệp chỉ thấy trong x-workspaces, còn thư mục Video nằm ngoài.
     // Không đọc được thì báo lỗi, không coi là chỗ trống.
     static bool Taken(string path)
     {
@@ -465,7 +465,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Chép vào thư mục người dùng đã chọn trong X-Data.</summary>
+    /// <summary>Chép vào thư mục người dùng đã chọn trong x-workspaces.</summary>
     internal async Task SaveToVaultAsync(XDataRoot store, XDataRoot.FolderRef chosen, string[] sources, string[]? names = null)
     {
         Failure = null;
@@ -474,11 +474,11 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         {
             if (await Task.Run(() => store.Import(chosen, sources, names)) is { } taken)
                 Failure = "Đã có “" + taken + "” trong thư mục đó. Chọn thư mục khác.";
-            else toast("Đã lưu vào " + string.Join(" › ", new[] { "X-Data" }.Concat(chosen.Parts)) + ".", null, null);
+            else toast("Đã lưu vào " + string.Join(" › ", new[] { "x-workspaces" }.Concat(chosen.Parts)) + ".", null, null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Failure = "Chưa lưu được vào X-Data. Kiểm tra tệp nguồn, kho và quyền ghi rồi thử lại.";
+            Failure = "Chưa lưu được vào x-workspaces. Kiểm tra tệp nguồn, kho và quyền ghi rồi thử lại.";
         }
         finally { Saving(-1); }
     }
@@ -502,7 +502,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     }
 
     int saving;
-    /// <summary>Đang chép vào X-Data. Đóng ứng dụng lúc này thì phải hỏi.</summary>
+    /// <summary>Đang chép vào x-workspaces. Đóng ứng dụng lúc này thì phải hỏi.</summary>
     public bool IsSaving => saving > 0;
     void Saving(int change)
     {
@@ -988,7 +988,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
         ReadOutputs();
     }
 
-    // Khi duyệt bằng X-Data, thao tác lên tệp ngoài kho bị khóa. Nói rõ tệp đang ở đâu.
+    // Khi duyệt bằng x-workspaces, thao tác lên tệp ngoài kho bị khóa. Nói rõ tệp đang ở đâu.
     string Locked(string vault, FileProblem problem) => files is VaultBrowser ? vault : problem.Message;
 
     public void Dispose()

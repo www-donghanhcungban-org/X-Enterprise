@@ -132,11 +132,11 @@ sealed class Host : IDisposable
         }
     }
 
-    /// <summary>Chờ hộp X-Data đọc xong thư mục. Nó đọc ngoài luồng giao diện.</summary>
+    /// <summary>Chờ hộp x-workspaces đọc xong thư mục. Nó đọc ngoài luồng giao diện.</summary>
     public static void Listed(Window window)
     {
         for (int i = 0; i < 1000 && window is XDataWindow { IsReading: true }; i++) { Thread.Sleep(5); Settle(); }
-        Assert.False(window is XDataWindow { IsReading: true }, "Hộp X-Data đọc quá lâu");
+        Assert.False(window is XDataWindow { IsReading: true }, "Hộp x-workspaces đọc quá lâu");
         Settle();
     }
 
