@@ -1,10 +1,10 @@
-name: Release v0.6.0
+name: Release v0.7.0
 
 on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Prepare a draft, upload both files manually, then run publish
+        description: Prepare a draft, upload all three files manually, then run publish
         type: choice
         required: true
         options: [verify, prepare, publish]
@@ -12,10 +12,10 @@ on:
 permissions:
   contents: read
 
-concurrency: release-v0.6.0
+concurrency: release-v0.7.0
 
 env:
-  SOURCE: 8834b48c7c3edbaf1f2f631d90acaf5b534ce3fa
+  SOURCE: be843af2b278ef827c2f83a1179479604366f9b6
 
 jobs:
   verify:
@@ -39,9 +39,9 @@ jobs:
         shell: bash
         run: |
           git merge-base --is-ancestor "$SOURCE" origin/main
-          git worktree add --detach ../X-Enterprise-release-060 "$SOURCE"
-          cd ../X-Enterprise-release-060
-          test "$(cat VERSION)" = 0.6.0
+          git worktree add --detach ../X-Enterprise-release-070 "$SOURCE"
+          cd ../X-Enterprise-release-070
+          test "$(cat VERSION)" = 0.7.0
           python -m venv .venv
           .venv/Scripts/python.exe -m pip install --only-binary=:all: --require-hashes -r requirements/build.txt -r requirements/dev.txt
           .venv/Scripts/python.exe -m pip install --no-index --no-build-isolation -e '.[dev]'
@@ -51,7 +51,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd ../X-Enterprise-release-060
+          cd ../X-Enterprise-release-070
           export GIT_BASH_DIR="$(cygpath -w /bin)"
           python - <<'PY'
           import os, subprocess, sys
@@ -116,10 +116,11 @@ jobs:
                   raise SystemExit(reason)
 
           source = os.environ["SOURCE"]
-          tag = "v0.6.0"
+          tag = "v0.7.0"
           expected = {
-              "XMCP-Setup-0.6.0.exe": "07599c0ee56d6252069a954661517d8afa7919e74beabed46f6314667c098913",
-              "XmcpBridge-0.6.0.zip": "b9eec801bb7549734a56408d0a2e4ed9708724eac293773d1d9fcdcbb33d130b",
+              "X-Enterprise-Setup-0.7.0.exe": "1c0f802833048b31a468be326ff039b36aee3ab6475c8bcaa1462d0c6c425d62",
+              "XMCP-Setup-0.7.0.exe": "1c0f802833048b31a468be326ff039b36aee3ab6475c8bcaa1462d0c6c425d62",
+              "X-Enterprise-Bridge-0.7.0.zip": "363ee5950dd31528f05ea729227fc0218f401ef34335ab5b266867e68a93a466",
           }
           body = ("Windows x64. Bộ cài chưa ký số. Sao lưu dữ liệu và đóng AutoCAD trước khi cài.\n\n"
                   "SHA-256\n\n" + "\n".join(f"    {v}  {k}" for k, v in expected.items()))
@@ -138,7 +139,7 @@ jobs:
               require(record["draft"] is is_draft and record["tag_name"] == tag
                       and record["target_commitish"] == source, "Release changed")
               assets = record["assets"]
-              require(len(assets) == 2 and {
+              require(len(assets) == 3 and {
                   a["name"]: a["digest"] for a in assets if a["state"] == "uploaded"
               } == {k: "sha256:" + v for k, v in expected.items()}, "Invalid assets")
 

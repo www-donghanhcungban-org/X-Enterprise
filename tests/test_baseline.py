@@ -236,7 +236,7 @@ class BaselineTest(unittest.TestCase):
         self.assertNotIn("secrets.", text)
         self.assertEqual(release.count("run: |"), 1)
         self.assertIn('runs[0]["conclusion"] == "success"', release)
-        self.assertIn("require(len(assets) == 2", release)
+        self.assertIn("require(len(assets) == 3", release)
         self.assertLess(release.index('"Invalid assets"'), release.index("draft=False"))
         publish = release.split('elif mode == "publish":')[1]
         self.assertIn('obj["type"] == "tag"', release)
