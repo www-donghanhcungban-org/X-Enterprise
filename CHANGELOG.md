@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Bộ cài chỉ đóng gói tệp có trong danh mục, dừng khi nguồn dựng khác HEAD, bỏ `site-packages/bin` và kèm `X-Enterprise-Files-<phiên bản>.json` để đối chiếu bản cài (T-148).
+
 ## [0.7.0] - 2026-12-29
 
 ### Ghi chú lịch sử từ PROGRESS

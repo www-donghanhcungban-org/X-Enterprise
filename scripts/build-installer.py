@@ -65,6 +65,11 @@ REVIT_FILES = (
     *(f"XMEP/XMEP.Pro.{part}.dll" for part in ("Core", "Main", "Dim", "Level", "Route", "Single")),
 )
 REVIT_DEPS = "XMEP/XEnterprise.Mep.Layout.deps.json"  # dotnet build sinh cạnh DLL
+# Đầu vào của bước dựng. Tệp chưa commit trong các thư mục này có thể mang token vào bản biên dịch.
+INPUTS = ("src", "desktop", "addin", "launcher", "installer", "scripts", "requirements")
+ROOT_INPUTS = ("pyproject.toml", "LICENSE", ":(glob)*.props", ":(glob)*.targets", ":(glob)*.config")
+SOURCE_SUFFIXES = set(".cs .resx .axaml .xaml .props .targets .csproj .config .py .pyw .ps1 .scr".split())
+GENERATED = {"bin", "obj", "__pycache__", "node_modules"}
 HUB_METADATA = {"METADATA", "RECORD", "REQUESTED", "INSTALLER", "WHEEL", "entry_points.txt", "top_level.txt"}
 
 
@@ -148,6 +153,33 @@ def tracked_files(git: str, root: Path) -> set[str]:
         [git, "ls-files", "-z", "--", "src/xmcp", ":(glob)*"], cwd=root, timeout=30
     )
     return {name for name in listed.decode("utf-8").split("\0") if name}
+
+
+def unclean_sources(git: str, root: Path) -> list[str]:
+    """Đầu vào khác HEAD: tệp theo dõi đã sửa hoặc mới thêm, và mã chưa theo dõi kể cả tệp bị ignore."""
+
+    def names(*args: str) -> list[str]:
+        listed = subprocess.check_output([git, *args], cwd=root, timeout=60)  # noqa: S603 - Git trên máy dựng
+        return [name for name in listed.decode("utf-8").split("\0") if name]
+
+    changed = names("diff", "--name-only", "--no-renames", "-z", "HEAD", "--", *INPUTS, *ROOT_INPUTS)
+    others = [
+        name
+        for name in names("ls-files", "-z", "--others", "--", *INPUTS, *ROOT_INPUTS)
+        if Path(name).suffix.lower() in SOURCE_SUFFIXES and not GENERATED.intersection(Path(name).parts)
+    ]
+    return sorted({*changed, *others})
+
+
+def check_no_build_path(stage: Path, root: Path) -> None:
+    """Bản biên dịch của dự án không được ghi đường dẫn của máy dựng."""
+    needles = [str(root).encode(encoding).lower() for encoding in ("utf-8", "utf-16-le")]
+    for name in (*FIXED_FILES, *MEP_FILES):
+        path = stage / name
+        if path.suffix.lower() in {".exe", ".dll"} and path.is_file():
+            data = path.read_bytes().lower()
+            if any(needle in data for needle in needles):
+                raise ValueError(f"Tệp còn đường dẫn của máy dựng: {name}")
 
 
 def read_record(path: Path) -> list[list[str]]:
@@ -454,6 +486,10 @@ def main() -> None:
     if not git:
         raise SystemExit("Cần Git để lập danh mục và xác nhận phiên bản nguồn của bộ cài")
     git = str(Path(git).resolve())
+    unclean = unclean_sources(git, ROOT)
+    if unclean:
+        raise SystemExit("Nguồn dựng khác HEAD, commit hoặc chuyển đi trước: " + ", ".join(unclean[:20]))
+    find_iscc()  # Kiểm trước khi dựng, thiếu trình biên dịch thì không đụng gói cũ.
     tracked = tracked_files(git, ROOT)
     pin = verified_core()
     if STAGE.exists():
@@ -462,7 +498,7 @@ def main() -> None:
     DL.mkdir(parents=True, exist_ok=True)
 
     # 1) add-in
-    run(["dotnet", "build", str(ROOT / "addin" / "autocad"), "-c", "Release", "-o", str(ADDIN_OUT)])
+    run(["dotnet", "build", str(ROOT / "addin" / "autocad"), "-c", "Release", "-p:DebugType=none", "-o", str(ADDIN_OUT)])
     bundle = STAGE / "addin" / "XmcpBridge.bundle"
     contents = bundle / "Contents" / "2026"
     contents.mkdir(parents=True)
@@ -471,7 +507,7 @@ def main() -> None:
     mep = ROOT / "addin" / "XMep"
     if with_mep:
         mep_out = ADDIN_OUT / "mep"
-        run(["dotnet", "build", str(mep / "AutoCAD"), "-c", "Release", "-o", str(mep_out)])
+        run(["dotnet", "build", str(mep / "AutoCAD"), "-c", "Release", "-p:DebugType=none", "-o", str(mep_out)])
         shutil.copy2(mep_out / "XEnterprise.Mep.AutoCAD.dll", contents)
         shutil.copy2(mep / "THIRD-PARTY.txt", bundle / "X-MEP-NOTICES.txt")
     write_manifest(bundle, with_mep=with_mep)
@@ -525,8 +561,9 @@ def main() -> None:
     project_file = ROOT / "desktop" / "XEnterprise"
     if verified_core() != pin:
         raise SystemExit("Nguồn X-Typing đã đổi trước khi dựng desktop.")
-    # PathMap: không ghi đường dẫn của máy dựng vào tệp .exe.
-    publish = ["-c", "Release", "-r", "win-x64", f"-p:PathMap={ROOT}=/src", "-o", str(desktop)]
+    # DebugType=none: không ghi đường dẫn tệp .pdb của máy dựng. PathMap đổi các đường dẫn còn lại.
+    options = ["-p:DebugType=none", f"-p:PathMap={ROOT}=/src"]
+    publish = ["-c", "Release", "-r", "win-x64", *options, "-o", str(desktop)]
     run(["dotnet", "publish", str(project_file), *publish])
     if verified_core() != pin:
         raise SystemExit("Nguồn X-Typing đã đổi trong lúc dựng desktop. Dừng đóng gói.")
@@ -540,6 +577,7 @@ def main() -> None:
     # 7) so danh mục trước khi biên dịch, rồi so lại bằng chính nhật ký iscc và tệp ZIP
     files = package_catalog(STAGE, zip_path, tracked, with_mep=with_mep)
     check_tree(STAGE, files)
+    check_no_build_path(STAGE, ROOT)
     plan = installed_files(iss.read_text(encoding="utf-8-sig"), files)
     setup, archive, _ = asset_names(version)
     try:
