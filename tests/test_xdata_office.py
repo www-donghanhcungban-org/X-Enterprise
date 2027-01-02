@@ -1,4 +1,4 @@
-"""T-143: launcher, Office and agent reads stay inside the granted X-Data scope. Synthetic vaults only."""
+"""T-143: launcher, Office and agent reads stay inside the granted x-workspaces scope. Synthetic vaults only."""
 
 import importlib
 import io
@@ -64,7 +64,7 @@ class VaultTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name).resolve()
-        self.root = self.base / "Công việc" / "X-Data"
+        self.root = self.base / "Công việc" / "x-workspaces"
         self.projects = self.root / "Projects"
         self.project = self.projects / "A"
         for name in ("Projects/A/Hồ sơ", "Projects/B", "Office", "Library", "Exports/A", "Exports/B", "Temp"):
@@ -174,7 +174,7 @@ class PinTest(VaultTest):
         ]
         with xdata.pin(self.notes):
             self.assertIn("D21", self.notes.read_text(encoding="utf-8"))
-            if WINDOWS:  # Khoá chia sẻ tệp chỉ có trên Windows, nơi X-Data hoạt động.
+            if WINDOWS:  # Khoá chia sẻ tệp chỉ có trên Windows, nơi x-workspaces hoạt động.
                 for attempt in attempts:
                     with self.assertRaises(OSError):
                         attempt()
@@ -220,7 +220,7 @@ class BusySearchTest(VaultTest):
 
         def pin(path: Path, *, directory: bool = False) -> Any:
             if path == target:
-                raise ValueError("Không thể giữ phạm vi X-Data.")
+                raise ValueError("Không thể giữ phạm vi x-workspaces.")
             return real(path, directory=directory)
 
         return pin
@@ -334,6 +334,15 @@ class OfficeTest(VaultTest):
             self.assertEqual(found["items"][0]["value"], "D21")
         self.book("Exports/A/xuất.xlsx")
         self.assertEqual(self.extract("Exports/A/xuất.xlsx")[0], 0)
+
+    @unittest.skipUnless(WINDOWS, "so tên không phân biệt hoa thường là của Windows")
+    def test_reads_through_a_lowercase_area(self) -> None:
+        self.book("Projects/A/bảng.xlsx")
+        self.projects.rename(self.root / "tạm")
+        (self.root / "tạm").rename(self.root / "projects")
+        for name in ("projects/A/bảng.xlsx", "Projects/A/bảng.xlsx"):
+            self.assertEqual(self.extract(name)[0], 0)
+        self.refused("projects/B/kín.xlsx")
 
     def test_everything_else_gets_one_answer(self) -> None:
         for name in (
@@ -860,7 +869,10 @@ class EnrolmentTest(VaultTest):
             lambda: owner.register("office", self.root / "Office"),
         ]
         for number, call in enumerate(calls):
-            with self.subTest(number), self.assertRaisesRegex(ValueError, "trước X-Data") as caught:
+            with (
+                self.subTest(number),
+                self.assertRaisesRegex(ValueError, "trước khi có kho x-workspaces") as caught,
+            ):
                 call()
             self.assertNotIn(self.base.name, str(caught.exception))
         answers = set()
@@ -898,7 +910,7 @@ class RepositoryTest(VaultTest):
             with self.subTest(path=path.name), self.assertRaises(RepoError) as caught:
                 snapshot(path)
             self.assertNotIn(self.base.name, str(caught.exception))
-        for text in ("{", "{}", '{"Path": "X-Data"}'):  # Không biết kho ở đâu thì không đoán.
+        for text in ("{", "{}", '{"Path": "x-workspaces"}'):  # Không biết kho ở đâu thì không đoán.
             self.config.write_text(text, encoding="utf-8")
             self.assertRaises(RepoError, snapshot, outside)
         self.config.unlink()
@@ -949,6 +961,24 @@ class RepositoryTest(VaultTest):
             self.assertRaises(RepoError),
         ):
             snapshot(self.repo)
+
+    def test_clone_that_holds_the_vault_is_closed_to_repository_tools(self) -> None:
+        """ADR-0013: đặt kho trong một clone thì công cụ đọc repo và chụp nhánh của clone đó đóng lại."""
+        self.repo = self.root.parent
+        self.git("init", "-q")
+        (self.repo / ".gitignore").write_text("/x-workspaces/\n", encoding="utf-8")
+        (self.repo / "src").mkdir()
+        self.assertTrue(xdata.overlaps(self.repo))
+        for folder in (self.repo, self.repo / "src"):
+            with self.subTest(folder=folder.name), self.assertRaises(RepoError):
+                snapshot(folder)
+        with self.assertRaises(snapshots.SnapshotError):
+            snapshots.create(self.repo, 1)
+        # Clone khác nằm cạnh vẫn đọc được.
+        self.repo = self.base / "clone-khác"
+        self.repo.mkdir()
+        self.git("init", "-q")
+        self.assertTrue(snapshot(self.repo).git.is_repo)
 
     def test_link_inside_a_repository_does_not_carry_vault_files_out(self) -> None:
         self.repo = self.base / "repo"

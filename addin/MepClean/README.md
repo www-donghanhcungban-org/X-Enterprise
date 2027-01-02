@@ -9,7 +9,7 @@ python addin/MepClean/run.py cad/mau.dwg cad/01-goc --audit-only --gap 5
 python addin/MepClean/run.py cad/mau.dwg cad/02-sau-loc --gap 5
 ```
 
-Với nguồn cũ ở `cad/`, chạy hai bước độc lập. [Dự án mới](../../workspaces/projects/README.md) dùng `workspaces/projects/`.
+Với nguồn cũ ở `cad/`, chạy hai bước độc lập. [Dự án mới](../../x-workspaces/projects/README.md) dùng `x-workspaces/projects/`.
 
 1. Chạy `--audit-only` và rà tên thiết bị, layer chung trong `du-kien-go.csv`.
 2. Chỉ lọc khi đúng phạm vi. So SHA-256 nguồn giữa hai `kiem-tra.txt`. Chỉ dùng `*-nen-sach.dwg` cạnh `da-go.csv` và `kiem-tra.txt`, bỏ qua `work/`.

@@ -36,7 +36,7 @@ internal sealed class XDataWindow : Window
     internal XDataWindow(XDataRoot store)
     {
         this.store = store;
-        Title = "X-Data · X-Enterprise";
+        Title = "x-workspaces · X-Enterprise";
         Width = 740;
         Height = 540;
         MinWidth = 460;
@@ -88,7 +88,7 @@ internal sealed class XDataWindow : Window
     {
         if (!OperatingSystem.IsWindows() || string.IsNullOrEmpty(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))
         {
-            heading.Text = "X-Data cần hồ sơ Windows cục bộ";
+            heading.Text = "x-workspaces cần hồ sơ Windows cục bộ";
             return;
         }
         location = null;
@@ -101,9 +101,9 @@ internal sealed class XDataWindow : Window
                 _ = BrowseAsync(Project == null ? [] : ["Projects", Project]);
                 return;
             }
-            if (Picking) { heading.Text = "Hãy chọn nơi lưu X-Data trong Cài đặt trước."; return; }
-            heading.Text = "Chọn nơi lưu X-Data";
-            status.Text = "Chọn thư mục trên ổ NTFS cục bộ. Bản thử cá nhân chỉ duyệt danh sách, chưa mở hoặc sửa tệp.";
+            if (Picking) { heading.Text = "Hãy chọn nơi lưu x-workspaces trong Cài đặt trước."; return; }
+            heading.Text = "Chọn nơi lưu x-workspaces";
+            status.Text = "Chọn thư mục x-workspaces đang có, hoặc nơi để tạo mới, trên ổ NTFS cục bộ. Bản thử cá nhân chỉ duyệt danh sách, chưa mở hoặc sửa tệp.";
             actions.Children.Clear();
             actions.Children.Add(ActionButton("Chọn thư mục…", Pick));
         });
@@ -116,7 +116,7 @@ internal sealed class XDataWindow : Window
             if (store.Configured != (location != null) || (location != null && store.Load() != location)) { Start(); return; }
             var result = await StorageProvider.OpenFolderPickerAsync(new()
             {
-                Title = location == null ? "Chọn nơi lưu X-Data" : "Kết nối lại kho X-Data đã chọn",
+                Title = location == null ? "Chọn nơi lưu x-workspaces" : "Kết nối lại kho x-workspaces đã chọn",
                 AllowMultiple = false
             });
             if (result.Count != 1 || result[0].TryGetLocalPath() is not { } path || !IsVisible) return;
@@ -131,7 +131,10 @@ internal sealed class XDataWindow : Window
         Leave();
         var selected = store.Preview(path, location);
         heading.Text = location == null ? "Xác nhận nơi lưu" : "Kết nối lại đúng kho";
-        var summary = location == null ? "Tạo 8 thư mục trống. Cần quyền tạo thư mục." : "Giữ nguyên tệp và quyền của kho cũ.";
+        var summary = location != null ? "Giữ nguyên tệp và quyền của kho cũ."
+            : selected.Adopt ? "Dùng nguyên thư mục đang có, không chuyển, đổi tên hay xóa tệp. Chỉ tạo thêm thư mục con còn thiếu."
+            : "Tạo 8 thư mục trống. Cần quyền tạo thư mục.";
+        if (selected.InRepo) summary += " Thư mục nằm trong một kho mã Git: hub sẽ từ chối công cụ đọc kho mã đó, và hồ sơ phải nằm trong .gitignore.";
         status.Text = $"{selected.Path}\n{summary} Còn {FileText.Bytes(selected.FreeBytes)}.";
         actions.Children.Clear();
         actions.Children.Add(ActionButton("Xác nhận", () => Run(() =>
@@ -155,8 +158,8 @@ internal sealed class XDataWindow : Window
     {
         rows.ItemsSource = null;
         actions.Children.Clear();
-        heading.Text = "Không thể truy cập X-Data";
-        status.Text = "Kiểm tra đúng ổ, quyền truy cập và vị trí đã chọn. Kho mới cần thư mục trống.";
+        heading.Text = "Không thể truy cập x-workspaces";
+        status.Text = "Kiểm tra đúng ổ, quyền truy cập và vị trí đã chọn. Kho mới cần thư mục trống, hoặc thư mục x-workspaces đã có projects hay office.";
         actions.Children.Add(ActionButton("Thử lại", Start));
         if (location != null && !Picking)
         {
@@ -203,14 +206,14 @@ internal sealed class XDataWindow : Window
 
     void Show(XDataRoot.FolderRef? here, XDataRoot.Entry[] items)
     {
-        heading.Text = string.Join("  ›  ", new[] { "X-Data" }.Concat(parts));
+        heading.Text = string.Join("  ›  ", new[] { VaultBrowser.Name }.Concat(parts));
         status.Text = items.Length == 0 ? "Thư mục trống" : $"{items.Length} mục · Chỉ xem danh sách";
         actions.Children.Clear();
         if (parts.Length > (Project == null ? 0 : 2))
             actions.Children.Add(ActionButton("Lên một cấp", () => _ = BrowseAsync(parts[..^1])));
         if (Picking)
         {
-            status.Text = SaveName == null ? "Chọn tệp trong X-Data"
+            status.Text = SaveName == null ? "Chọn tệp trong x-workspaces"
                 : "Lưu tệp mới" + (Companions == 0 ? "" : " cùng " + Companions + " tệp kèm");
             nameBox.IsVisible = SaveName != null;
             if (SaveName != null && here != null) actions.Children.Add(ActionButton("Lưu tại đây", () => SaveHere(here)));

@@ -168,7 +168,7 @@ class ProjectSessionTest(unittest.TestCase):
     def test_only_bound_projects_and_single_link_notes(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp).resolve()
-            root = base / "X-Data"
+            root = base / "x-workspaces"
             project = root / "Projects" / "A"
             project.mkdir(parents=True)
             (root / "Office").mkdir()

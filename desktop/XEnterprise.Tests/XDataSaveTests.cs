@@ -10,7 +10,7 @@ using XEnterprise.Views;
 
 namespace XEnterprise.Tests;
 
-// Lưu vào X-Data và hộp chọn trong kho khi có sự cố.
+// Lưu vào x-workspaces và hộp chọn trong kho khi có sự cố.
 [Collection("ui")]
 public sealed class XDataSaveTests
 {
@@ -21,7 +21,7 @@ public sealed class XDataSaveTests
         string video = Path.Combine(temp, "Video");
         Directory.CreateDirectory(video);
         var store = new XDataRoot(Path.Combine(temp, "profile"));
-        var root = store.Create(Path.Combine(temp, "X-Data"));
+        var root = store.Create(Path.Combine(temp, "x-workspaces"));
         try
         {
             await Host.Run(host => test(host, store, root, video),
@@ -92,7 +92,7 @@ public sealed class XDataSaveTests
 
         host.Window.Close();
         Assert.True(host.Window.IsVisible);
-        Assert.Equal("Đang lưu vào X-Data, thoát lúc này thì bản lưu bị bỏ. Đóng lần nữa nếu vẫn muốn thoát.", host.Model.Toast);
+        Assert.Equal("Đang lưu vào x-workspaces, thoát lúc này thì bản lưu bị bỏ. Đóng lần nữa nếu vẫn muốn thoát.", host.Model.Toast);
 
         await saving;
         Host.Settle();

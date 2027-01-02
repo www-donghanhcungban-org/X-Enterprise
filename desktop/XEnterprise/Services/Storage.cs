@@ -80,6 +80,8 @@ public sealed class Settings
     public AppPage Page { get; set; }
     /// <summary>Thư mục của từng tab; chuỗi rỗng là trang Máy này.</summary>
     public List<string> Tabs { get; set; } = [];
+    /// <summary>Thư mục gốc của từng tab, cùng thứ tự với Tabs. Chuỗi rỗng là không giới hạn.</summary>
+    public List<string> TabRoots { get; set; } = [];
     public int Tab { get; set; }
     /// <summary>Tab ở khung bên cạnh, -1 khi chỉ có một khung.</summary>
     public int Beside { get; set; } = -1;
@@ -205,16 +207,21 @@ public sealed class Storage(string folder)
             ?? LmStudioClient.DefaultServer;
         settings.TextSize = double.IsFinite(settings.TextSize) ? Math.Clamp(settings.TextSize, 12, 22) : 15;
         settings.Instructions ??= "";
-        settings.Tabs = Folders(settings.Tabs, home: true);
-        settings.Pins = Folders(settings.Pins, home: false);
+        var tabs = (settings.Tabs ?? []).Select((path, i) => (Path: CleanPath(path, home: true), Root: CleanPath(settings.TabRoots?.ElementAtOrDefault(i), home: false)))
+            .Where(tab => tab.Path is not null).ToArray();
+        settings.Tabs = [.. tabs.Select(tab => tab.Path!)];
+        settings.TabRoots = [.. tabs.Select(tab => tab.Root is { } root && VaultBrowser.IsIn(tab.Path!, root) ? root : "")];
+        settings.Pins = [.. (settings.Pins ?? []).Select(path => CleanPath(path, home: false)).OfType<string>()];
         if (!Enum.IsDefined(settings.Page)) settings.Page = AppPage.Files;
         return settings;
     }
 
     /// <summary>Bỏ đường dẫn hỏng trong tệp cài đặt. Thư mục đã mất vẫn giữ, vì có thể là ổ chưa cắm.</summary>
-    static List<string> Folders(List<string>? saved, bool home) =>
-        [.. (saved ?? []).Select(path => (home && path == "") || VaultBrowser.IsVirtual(path)
-            ? path : FileText.Clean(path)).OfType<string>()];
+    static string? CleanPath(string? path, bool home)
+    {
+        if (path is not null) path = VaultBrowser.Renamed(path);
+        return (home && path == "") || VaultBrowser.IsVirtual(path) ? path : FileText.Clean(path);
+    }
 
     public bool Save(Settings settings)
     {

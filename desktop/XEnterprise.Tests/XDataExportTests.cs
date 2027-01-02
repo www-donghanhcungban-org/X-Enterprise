@@ -7,7 +7,7 @@ using XEnterprise.Views;
 
 namespace XEnterprise.Tests;
 
-// Cài đặt › Xuất danh sách dự án vào X-Data.
+// Cài đặt › Xuất danh sách dự án vào x-workspaces.
 [Collection("ui")]
 public sealed class XDataExportTests
 {
@@ -26,7 +26,7 @@ public sealed class XDataExportTests
         if (!OperatingSystem.IsWindows()) return;
         string temp = Directory.CreateTempSubdirectory("xe-export-vault-").FullName;
         var store = new XDataRoot(Path.Combine(temp, "profile"));
-        string exports = Path.Combine(store.Create(Path.Combine(temp, "X-Data")).Path, "Exports");
+        string exports = Path.Combine(store.Create(Path.Combine(temp, "x-workspaces")).Path, "Exports");
         try
         {
             await Host.Run(async host =>
@@ -44,7 +44,7 @@ public sealed class XDataExportTests
                 await saving;
 
                 Assert.Equal("Danh sách tháng 1.json", Path.GetFileName(Assert.Single(Directory.EnumerateFiles(exports))));
-                Assert.Equal("Đã lưu Danh sách tháng 1.json trong X-Data. Tệp chứa cả nội dung lệnh.", host.Model.Toast);
+                Assert.Equal("Đã lưu Danh sách tháng 1.json trong x-workspaces. Tệp chứa cả nội dung lệnh.", host.Model.Toast);
             });
         }
         finally { Directory.Delete(temp, true); }

@@ -1,6 +1,6 @@
 # Office — tài liệu dự án
 
-Dùng [skill Office](../.agents/skills/office/SKILL.md) với bản gốc trong X-Data, ví dụ `Projects/<mã dự án>/`. Không đưa hồ sơ vào Git, gửi ra ngoài, tự cài gói hay sửa bản gốc.
+Dùng [skill Office](../.agents/skills/office/SKILL.md) với bản gốc trong x-workspaces, ví dụ `Projects/<mã dự án>/`. Không đưa hồ sơ vào Git, gửi ra ngoài, tự cài gói hay sửa bản gốc.
 
 ## Trích xuất
 
@@ -13,7 +13,7 @@ python office/extract.py "Projects/DA01/trinh-bay.pptx" --limit 20
 
 Công cụ chỉ đọc theo yêu cầu. JSON gồm SHA-256 nguồn, vị trí và `truncated` báo còn dữ liệu. `--limit` từ 1 đến 1.000.000 giới hạn phần trích, không hỗ trợ phân trang đầy đủ.
 
-Ghi đường dẫn tính từ X-Data hoặc đường dẫn đầy đủ tới tệp trong kho. Kết quả chỉ ghi đường dẫn tính từ X-Data. Công cụ dùng quyền đọc của trợ lý cục bộ `qwen-local`, kiểm trước khi mở và trước khi in.
+Ghi đường dẫn tính từ x-workspaces hoặc đường dẫn đầy đủ tới tệp trong kho. Kết quả chỉ ghi đường dẫn tính từ x-workspaces. Công cụ dùng quyền đọc của trợ lý cục bộ `qwen-local`, kiểm trước khi mở và trước khi in.
 
 | Nơi đặt tệp | Quyền cần có |
 |---|---|

@@ -14,10 +14,17 @@ internal sealed partial class XDataRoot(string profile)
 
     internal sealed record Location(string Path, string Identity, Guid Id,
         [property: JsonRequired] int Generation = 1, int Schema = 1);
-    internal sealed record Selection(string Path, string ParentId, string? ExistingId, Location? Previous, long FreeBytes);
+    /// <summary>Adopt là dùng nguyên thư mục đang có hồ sơ. InRepo là nằm trong một kho mã Git.</summary>
+    internal sealed record Selection(string Path, string ParentId, string? ExistingId, Location? Previous, long FreeBytes, bool Adopt = false, bool InRepo = false);
     static readonly JsonSerializerOptions ReadOptions = new() { AllowDuplicateProperties = false };
     internal sealed record Entry(string Name, bool Folder, string Identity);
+    internal const string RootName = "x-workspaces";
+    // Kho tạo trước khi đổi tên vẫn nằm trong thư mục tên này.
+    const string OldName = "X-Data";
+    static bool IsRootName(string? name) => RootName.Equals(name, StringComparison.OrdinalIgnoreCase) || OldName.Equals(name, StringComparison.OrdinalIgnoreCase);
     static readonly string[] Areas = ["Projects", "Office", "Library", "Exports"];
+    // Thư mục đã có từ trước có thể viết thường (projects, office). Windows coi là cùng một tên.
+    static bool IsArea(string name) => Areas.Contains(name, StringComparer.OrdinalIgnoreCase);
     readonly string config = Path.Combine(profile, "xdata-location.json");
     internal bool Configured => Exists(config);
     static bool Exists(string path)
@@ -26,14 +33,13 @@ internal sealed partial class XDataRoot(string profile)
         catch (FileNotFoundException) { return false; }
         catch (DirectoryNotFoundException) { return false; }
     }
-    static IOException Blocked() => new("Không xác minh được vị trí X-Data. Hãy kiểm tra ổ đĩa và quyền truy cập.");
+    static IOException Blocked() => new("Không xác minh được vị trí x-workspaces. Hãy kiểm tra ổ đĩa và quyền truy cập.");
 
     internal static string Target(string selected)
     {
         if (string.IsNullOrEmpty(selected) || !Path.IsPathFullyQualified(selected)) throw Blocked();
         var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(selected));
-        return Path.GetFileName(path).Equals("X-Data", StringComparison.OrdinalIgnoreCase)
-            ? path : Path.Combine(path, "X-Data");
+        return IsRootName(Path.GetFileName(path)) ? path : Path.Combine(path, RootName);
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -163,23 +169,36 @@ internal sealed partial class XDataRoot(string profile)
     internal Selection Preview(string selected, Location? expected = null)
     {
         using var chain = new Chain();
-        return Inspect(chain, Target(selected), expected);
+        string target = Target(selected);
+        // Nối lại kho cũ bằng thư mục cha thì tìm đúng tên cũ của nó.
+        if (expected is not null && !Exists(target) && Path.GetDirectoryName(target) is { } parent && Exists(Path.Combine(parent, OldName)))
+            target = Path.Combine(parent, OldName);
+        return Inspect(chain, target, expected);
     }
 
     Selection Inspect(Chain chain, string target, Location? expected)
     {
         if (Target(target) != target || (expected is null ? Configured : Load() != expected)) throw Blocked();
+        // Kho mới luôn mang tên mới. Tên cũ chỉ để mở kho đã đăng ký.
+        if (expected is null && !RootName.Equals(Path.GetFileName(target), StringComparison.OrdinalIgnoreCase)) throw Blocked();
         var parentId = chain.Enter(Path.GetDirectoryName(target) ?? throw Blocked());
+        bool repo = false;
         for (var parent = Directory.GetParent(target); parent != null; parent = parent.Parent)
-            if (parent.Name.Equals("X-Data", StringComparison.OrdinalIgnoreCase)
-                || Exists(Path.Combine(parent.FullName, ".git"))
+        {
+            if (IsRootName(parent.Name)
                 || parent.FullName.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase))
                 throw Blocked();
+            repo |= Exists(Path.Combine(parent.FullName, ".git"));
+        }
         string? existing = Exists(target) ? chain.Descend(Path.GetFileName(target)) : null;
         if (expected is not null && existing != expected.Identity) throw Blocked();
-        if (existing is not null && Directory.EnumerateFileSystemEntries(target).Any() && expected is null)
-            throw new IOException("Cần một thư mục X-Data trống.");
-        return new(target, parentId, existing, expected, new DriveInfo(target[..3]).AvailableFreeSpace);
+        bool adopt = expected is null && existing is not null
+            && (Chain.Peek(Path.Combine(target, "Projects"), true) ?? Chain.Peek(Path.Combine(target, "Office"), true)) is not null;
+        // Không tạo kho mới trong kho mã. Thư mục hồ sơ đã nằm sẵn ở đó thì dùng được, hub sẽ từ chối đọc kho mã ấy (ADR-0013).
+        if (repo && !adopt && expected is null) throw Blocked();
+        if (existing is not null && !adopt && expected is null && Directory.EnumerateFileSystemEntries(target).Any())
+            throw new IOException("Cần một thư mục x-workspaces trống, hoặc đã có projects hay office.");
+        return new(target, parentId, existing, expected, new DriveInfo(target[..3]).AvailableFreeSpace, adopt, repo);
     }
 
     internal Location Create(string target)
@@ -213,8 +232,12 @@ internal sealed partial class XDataRoot(string profile)
                 identity = chain.Descend(Path.GetFileName(target));
             }
             location = new Location(target, identity, Guid.NewGuid());
-            foreach (var name in Areas.Concat(["Models", "Knowledge", "Temp", "Backups"]))
-                if (!CreateDirectoryW(Long(Path.Combine(target, name)), 0)) throw Blocked();
+            string[] wanted = [.. Areas.Concat(["Models", "Knowledge", "Temp", "Backups"]).Select(name => Path.Combine(target, name))];
+            string[] missing = current.Adopt ? [.. wanted.Where(path => !Exists(path))] : wanted;
+            // Mục đang có phải là thư mục thật. Kiểm hết rồi mới tạo thêm.
+            if (wanted.Except(missing).Any(path => Chain.Peek(path, true) is null)) throw Blocked();
+            foreach (string path in missing)
+                if (!CreateDirectoryW(Long(path), 0)) throw Blocked();
         }
         string temp = config + "." + Guid.NewGuid().ToString("N");
         using (var output = File.Open(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -244,11 +267,11 @@ internal sealed partial class XDataRoot(string profile)
         if (Load() != expected) throw Blocked();
         using var chain = new Chain();
         if (chain.Enter(expected.Path) != expected.Identity) throw Blocked();
-        if (parts.Count != 0 && !Areas.Contains(parts[0], StringComparer.Ordinal)) throw Blocked();
+        if (parts.Count != 0 && !IsArea(parts[0])) throw Blocked();
         string id = expected.Identity;
         foreach (var part in parts) id = chain.Descend(part);
         var entries = new DirectoryInfo(chain.Current).EnumerateFileSystemInfos()
-            .Where(i => parts.Count != 0 || (i is DirectoryInfo && Areas.Contains(i.Name)))
+            .Where(i => parts.Count != 0 || (i is DirectoryInfo && IsArea(i.Name)))
             .Where(i => Valid(i.Name) && (i.Attributes & Unlisted) == 0)
             .Select(i => Chain.Peek(i.FullName, i is DirectoryInfo) is { } own ? new Entry(i.Name, i is DirectoryInfo, own) : null).OfType<Entry>()
             .OrderByDescending(i => i.Folder).ThenBy(i => i.Name).ToArray();
@@ -274,13 +297,13 @@ internal sealed partial class XDataRoot(string profile)
 
     // Hỏi đúng một tên trong thư mục, vẫn cần quyền xem danh sách như khi liệt kê.
     // So đúng chữ hoa thường và tên dài: Windows coi tên ngắn kiểu cũ là cùng một mục, danh sách thì không có tên đó.
-    static bool Listed(string folder, string name, bool directory)
+    static bool Listed(string folder, string name, bool directory, StringComparison how = StringComparison.Ordinal)
     {
         if (!Valid(name)) return false;
         nint search = FindFirstFileW(Long(Path.Combine(folder, name)), out var found);
         if (search == -1) return false;
         FindClose(search);
-        return found.Name == name && (found.Attributes & Unlisted) == 0
+        return found.Name.Equals(name, how) && (found.Attributes & Unlisted) == 0
             && found.Attributes.HasFlag(FileAttributes.Directory) == directory;
     }
 
@@ -290,11 +313,12 @@ internal sealed partial class XDataRoot(string profile)
         if (Load() != expected) throw Blocked();
         using var chain = new Chain();
         if (chain.Enter(expected.Path) != expected.Identity) throw Blocked();
-        bool found = parts.Count > 0 && Areas.Contains(parts[0], StringComparer.Ordinal);
+        bool found = parts.Count > 0 && IsArea(parts[0]);
         for (int n = 0; found && n < parts.Count; n++)
         {
             bool last = n == parts.Count - 1, folder = !last || directory;
-            found = Listed(chain.Current, parts[n], folder);
+            // Trợ lý hồ sơ luôn gọi Projects, kể cả khi thư mục đang tên projects.
+            found = Listed(chain.Current, parts[n], folder, n == 0 ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
             if (!found) break;
             if (last) found = Chain.Peek(Path.Combine(chain.Current, parts[n]), folder) is not null;
             else chain.Descend(parts[n]);

@@ -17,7 +17,7 @@ namespace XEnterprise.Tests;
 [Collection("ui")]
 public sealed class XDataAuditTests
 {
-    const string Projects = @"X-Data\Projects";
+    const string Projects = @"x-workspaces\Projects";
 
     static async Task Vault(Func<XDataRoot, XDataRoot.Location, string, Task> test)
     {
@@ -26,7 +26,7 @@ public sealed class XDataAuditTests
         try
         {
             var store = new XDataRoot(Path.Combine(temp, "profile"));
-            await test(store, store.Create(Path.Combine(temp, "X-Data")), temp);
+            await test(store, store.Create(Path.Combine(temp, "x-workspaces")), temp);
         }
         finally { Directory.Delete(temp, true); }
     }
@@ -56,16 +56,17 @@ public sealed class XDataAuditTests
         Away(root, () =>
         {
             using var model = Open();
-            Assert.Equal([""], model.Tabs.Select(tab => tab.Path));
-            Assert.Equal([""], model.Places.OfType<Place>().Select(place => place.Path));
+            // Vẫn hiện, bấm vào mới báo chưa mở được.
+            Assert.Equal(["", project], model.Tabs.Select(tab => tab.Path));
+            Assert.Equal(["", project], model.Places.OfType<Place>().Select(place => place.Path));
             Assert.Equal([project], settings.Pins);
             // Mở thêm tab là lúc danh sách tab được ghi lại.
             model.NewTab();
-            Assert.Equal(["", "", project], settings.Tabs);
+            Assert.Equal(["", project, ""], settings.Tabs);
         });
         using (var model = Open())
         {
-            Assert.Equal(["", "", project], model.Tabs.Select(tab => tab.Path));
+            Assert.Equal(["", project, ""], model.Tabs.Select(tab => tab.Path));
             Assert.Contains(model.Places.OfType<Place>(), place => place.Path == project);
             await Quiet(model);
         }
@@ -207,7 +208,7 @@ public sealed class XDataAuditTests
         Assert.Equal([last, made, "xdata-location.json"], Directory.EnumerateFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
 
         var browser = new VaultBrowser(store);
-        string place = @"X-Data\" + string.Join('\\', parts);
+        string place = @"x-workspaces\" + string.Join('\\', parts);
         Assert.True(browser.FolderExists(place));
         Assert.True(browser.FileExists(place + @"\" + last));
 
@@ -216,7 +217,7 @@ public sealed class XDataAuditTests
         while (parent.Length < 260) parent = Path.Combine(parent, name);
         Directory.CreateDirectory(parent);
         var deep = new XDataRoot(Path.Combine(temp, "profile-2"));
-        var second = deep.Create(Path.Combine(parent, "X-Data"));
+        var second = deep.Create(Path.Combine(parent, "x-workspaces"));
         Assert.Equal(4, deep.List(second, []).Length);
         return Task.CompletedTask;
     });
@@ -318,7 +319,7 @@ public sealed class XDataAuditTests
         Assert.True(browser.FileExists(at + @"\tệp.txt"));
         Assert.False(browser.FolderExists(at + @"\tệp.txt"));
         foreach (string hidden in new[] { at + @"\ẩn.txt", at + @"\hệ thống", at + @"\hệ thống\trong.txt", at + @"\nối", at + @"\nối\profile",
-            at + @"\TỆP.txt", at.Replace("Công", "công", StringComparison.Ordinal), at + @"\không có", @"X-Data\projects", @"X-Data\Temp", @"X-Data\Models", at + @"\tệp.txt\x", at + @"\*" })
+            at + @"\TỆP.txt", at.Replace("Công", "công", StringComparison.Ordinal), at + @"\không có", @"x-workspaces\Temp", @"x-workspaces\Models", at + @"\tệp.txt\x", at + @"\*" })
             Assert.False(browser.FolderExists(hidden) || browser.FileExists(hidden), hidden);
         // Tên ngắn kiểu cũ trỏ cùng thư mục nhưng không phải tên trong danh sách.
         var alias = new StringBuilder(600);

@@ -518,7 +518,7 @@ public sealed partial class FolderPane : UserControl
 
     public async Task CopyAsync(bool move)
     {
-        if (model?.VaultOnly == true) { model.Say("X-Data chưa hỗ trợ đưa tệp vào bảng tạm."); return; }
+        if (model?.VaultOnly == true) { model.Say("x-workspaces chưa hỗ trợ đưa tệp vào bảng tạm."); return; }
         if (model is null || TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard }) return;
         string[] paths = model.Movable();
         if (paths.Length == 0 || await PackAsync(paths) is not { } data) return;
@@ -529,7 +529,7 @@ public sealed partial class FolderPane : UserControl
 
     public async Task PasteAsync()
     {
-        if (model?.VaultOnly == true) { model.Say("X-Data không nhận tệp từ bảng tạm."); return; }
+        if (model?.VaultOnly == true) { model.Say("x-workspaces không nhận tệp từ bảng tạm."); return; }
         if (model is null || Tab is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
         // Clipboard bận thì phải chờ. Đổi khung hay đổi thư mục trong lúc đó, tệp vẫn vào nơi vừa nhấn Dán.
         string folder = Tab.Path;
@@ -576,8 +576,10 @@ public sealed partial class FolderPane : UserControl
         MenuOpen.IsVisible = any;
         MenuOpenTab.IsVisible = any && selected.Any(item => item.IsFolder);
         MenuPlace.IsVisible = selected is [{ Place.Length: > 0 }];
-        MenuPin.IsVisible = selected is [{ IsFolder: true }];
-        if (selected is [var one]) MenuPin.Header = model.IsPinned(one.Path) ? "Bỏ ghim khỏi thanh bên" : "Ghim vào thanh bên";
+        // Chưa chọn gì thì ghim chính thư mục đang xem.
+        string? pin = selected is [{ IsFolder: true } one] ? one.Path : !any && !home ? Tab.Path : null;
+        MenuPin.IsVisible = pin is not null;
+        if (pin is not null) MenuPin.Header = model.IsPinned(pin) ? "Bỏ ghim khỏi thanh bên" : "Ghim vào thanh bên";
         MenuCut.IsEnabled = MenuCopy.IsEnabled = MenuDelete.IsEnabled = Tab.CanMove;
         MenuDelete.Header = Tab.DeleteLabel;
         MenuRename.IsEnabled = Tab.CanRename;
@@ -588,7 +590,7 @@ public sealed partial class FolderPane : UserControl
     void OnOpenClick(object? sender, RoutedEventArgs e) => _ = model?.OpenSelectedAsync();
     void OnOpenTabClick(object? sender, RoutedEventArgs e) => model?.OpenSelectedInTabs();
     void OnPlaceClick(object? sender, RoutedEventArgs e) { if (Tab?.Selected is [var item]) _ = model?.ShowPlaceAsync(item); }
-    void OnPinClick(object? sender, RoutedEventArgs e) { if (Tab?.Selected is [var item]) model?.TogglePin(item.Path); }
+    void OnPinClick(object? sender, RoutedEventArgs e) => model?.PinHere();
     void OnCopyPathClick(object? sender, RoutedEventArgs e) => _ = CopyPathAsync();
     void OnCutClick(object? sender, RoutedEventArgs e) => _ = CopyAsync(move: true);
     void OnCopyClick(object? sender, RoutedEventArgs e) => _ = CopyAsync(move: false);

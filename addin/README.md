@@ -67,7 +67,7 @@ hub báo `unreachable`, không chuyển sang bridge khác ([ADR-0012](../docs/ad
     (`E-FLAT-BLOCK`), vì block lồng như vậy khoá mọi `block_insert` sau đó.
   - `drawing_open`, `drawing_close` (từ chối khi còn thay đổi chưa lưu), `drawing_save_copy` (tệp mới, không ghi đè), `view_zoom`, `plot_pdf`
     (vùng của Model theo toạ độ mô hình, in theo hướng khung nhìn hiện hành, khổ A0–A4, không ghi đè). Đường dẫn phải trên ổ đĩa, không nhận UNC.
-    Hub từ chối đường dẫn chạm kho X-Data hoặc không xác minh được (thư mục chưa có, liên kết, hardlink) cho `drawing_open`, `drawing_save_copy`,
+    Hub từ chối đường dẫn chạm kho x-workspaces hoặc không xác minh được (thư mục chưa có, liên kết, hardlink) cho `drawing_open`, `drawing_save_copy`,
     `plot_pdf`, `block_import`, ở cả xem trước lẫn lúc ghi; gọi thẳng bridge thì không có lớp này. `drawing_open`, `drawing_close`, `view_zoom` cần AutoCAD có
     giao diện nên không nằm trong bài thử accoreconsole. Đổi vùng in theo khung nhìn, kiểm block lồng của `block_define`, `block_import` và chặn mã
     định dạng MTEXT đã có ca trong `addin/tests/AcadConsole` nhưng chưa chạy trên AutoCAD.

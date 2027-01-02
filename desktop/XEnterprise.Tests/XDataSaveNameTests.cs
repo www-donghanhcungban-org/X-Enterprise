@@ -7,7 +7,7 @@ using XEnterprise.Views;
 
 namespace XEnterprise.Tests;
 
-// Đặt tên tệp trong hộp "Lưu vào X-Data".
+// Đặt tên tệp trong hộp "Lưu vào x-workspaces".
 [Collection("ui")]
 public sealed class XDataSaveNameTests
 {
@@ -17,7 +17,7 @@ public sealed class XDataSaveNameTests
         string temp = Directory.CreateTempSubdirectory("xe-save-name-").FullName;
         string video = Directory.CreateDirectory(Path.Combine(temp, "Video")).FullName;
         var store = new XDataRoot(Path.Combine(temp, "profile"));
-        string root = store.Create(Path.Combine(temp, "X-Data")).Path;
+        string root = store.Create(Path.Combine(temp, "x-workspaces")).Path;
         try
         {
             await Host.Run(async host =>

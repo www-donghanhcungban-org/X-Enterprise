@@ -40,7 +40,7 @@ public sealed partial class LessonEditor : UserControl
 
     internal XDataRoot Vault { get; set; } = XDataRoot.ForUser();
 
-    const string Outside = "X-Data đang bật. Thêm ảnh bằng nút chọn ảnh, từ trong kho.";
+    const string Outside = "x-workspaces đang bật. Thêm ảnh bằng nút chọn ảnh, từ trong kho.";
 
     async Task<string[]> PickAsync(string title, bool many)
     {

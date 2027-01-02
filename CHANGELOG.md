@@ -6,8 +6,14 @@
 
 - Bộ cài chỉ đóng gói tệp có trong danh mục, dừng khi nguồn dựng khác HEAD, bỏ `site-packages/bin` và kèm `X-Enterprise-Files-<phiên bản>.json` để đối chiếu bản cài (T-148).
 
+### Changed
+
+- Kho X-Data đổi tên thành `x-workspaces` và nhận được thư mục `x-workspaces` đang có `projects` hoặc `office`. Kho tên cũ, ghim và tab đã lưu vẫn dùng được. Thư mục `workspaces/` của repo đổi thành `x-workspaces/`. Xem [ADR-0013](docs/adr/0013-x-workspaces.md).
+- Trang Tệp không còn giới hạn 50 tab. Ghim và tab trong kho vẫn hiện khi ổ chưa cắm.
+
 ### Added
 
+- Tab mở từ một thư mục trong kho lấy thư mục đó làm gốc. Ctrl+D ghim thư mục, Ctrl+bấm ở thanh bên mở thêm tab.
 - Bộ quy ước MEP `tools/quy-uoc-mep`, nhận tên ống kéo giãn `OG-ONG-TDC-KEO`.
 
 ### Removed

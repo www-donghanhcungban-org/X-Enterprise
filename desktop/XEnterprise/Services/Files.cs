@@ -262,7 +262,7 @@ public sealed partial class LocalFiles : IFiles
     {
         Writable(path);
         Exact(path);
-        throw new FileProblem("X-Data chưa hỗ trợ mở tệp bằng ứng dụng bên ngoài.");
+        throw new FileProblem("x-workspaces chưa hỗ trợ mở tệp bằng ứng dụng bên ngoài.");
     }
 
     public string CreateFolder(string parent)

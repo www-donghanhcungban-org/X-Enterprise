@@ -424,7 +424,7 @@ def _memory_command(args: argparse.Namespace, store: Store) -> int:
     mem = store.memory()
     scope = args.scope
     if scope != "global" and args.action in {"backup", "restore"}:
-        raise ConfigError("Chưa hỗ trợ sao lưu hoặc phục hồi phạm vi X-Data qua CLI.")
+        raise ConfigError("Chưa hỗ trợ sao lưu hoặc phục hồi phạm vi x-workspaces qua CLI.")
     if args.action == "init":
         mem.register(scope, args.folder)
     elif args.action == "grant":

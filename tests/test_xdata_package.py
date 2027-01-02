@@ -22,6 +22,7 @@ SITE = "python/Lib/site-packages"
 # Tên và nội dung mồi: hồ sơ, mô hình, sao lưu, token và cấu hình của máy dựng.
 BAIT = (
     "X-Data/Projects/A/ban-ve.dwg",
+    "x-workspaces/projects/DA01/don-gia.xlsx",
     "workspaces/projects/DA01/don-gia.xlsx",
     "Models/rieng.gguf",
     "Backups/hub.db.bak",
@@ -49,6 +50,26 @@ def put(root: Path, name: str, data: bytes | None = None) -> Path:
 def row(name: str, data: bytes) -> str:
     digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
     return f"{name},sha256={digest},{len(data)}\n"
+
+
+class IgnoreTest(unittest.TestCase):
+    def test_git_never_sees_the_owners_files(self) -> None:
+        private = (
+            "x-workspaces/projects/DA01/don-gia.xlsx",
+            "x-workspaces/office/mau.docx",
+            "x-workspaces/temp/a.txt",
+            "x-workspaces/Library/a.dwg",
+            "x-workspaces/goc.txt",
+            "workspaces/projects/DA01/don-gia.xlsx",
+        )
+        public = ("x-workspaces/office/README.md", "x-workspaces/projects/README.md")
+        done = subprocess.run(
+            ["git", "-C", str(ROOT), "check-ignore", "--no-index", "--stdin", "-z"],
+            input="\0".join((*private, *public)).encode(),
+            capture_output=True,
+            timeout=30,
+        )
+        self.assertEqual(tuple(done.stdout.decode().split("\0")[:-1]), private)
 
 
 class StageCase(unittest.TestCase):
@@ -218,7 +239,7 @@ class PackageTest(StageCase):
         with self.assertRaisesRegex(ValueError, "ngoài danh mục"):
             self.check()
         folder.rmdir()
-        outside = self.base / "X-Data"
+        outside = self.base / "x-workspaces"
         put(outside, "moi.dwg")
         link = self.stage / "python/du-lieu"
         try:
@@ -270,7 +291,7 @@ class PackageTest(StageCase):
     def test_script_cannot_take_files_from_elsewhere(self) -> None:
         files = self.check()
         for line in (
-            r'Source: "C:\X-Data\*"; DestDir: "{app}"',
+            r'Source: "C:\x-workspaces\*"; DestDir: "{app}"',
             r'Source: "{#Stage}\..\*"; DestDir: "{app}"',
             r'Source: "{userappdata}\XMCP\autocad-bridge-token.txt"; DestDir: "{app}"; Flags: external',
             r'Source: "{#Stage}\khong-co\*"; DestDir: "{app}"',
@@ -289,7 +310,7 @@ class PackageTest(StageCase):
         self.build.check_compiled(log, self.stage, files)
         for bad in (
             log + f"   Compressing: {self.stage}\\moi.txt\n",
-            log + "   Compressing: C:\\X-Data\\Projects\\A\\ban-ve.dwg\n",
+            log + "   Compressing: C:\\x-workspaces\\Projects\\A\\ban-ve.dwg\n",
             log.split("\n", 1)[1],
             "",
         ):
@@ -371,7 +392,9 @@ class PackageTest(StageCase):
         tracked = self.build.tracked_files(git, ROOT)
         self.assertIn("src/xmcp/data/kho_block_mep/danh-muc.json", tracked)
         self.assertIn("LICENSE", tracked)
-        self.assertFalse([name for name in tracked if name.startswith("workspaces/projects/DA")])
+        self.assertFalse(
+            [name for name in tracked if name.startswith(("x-workspaces/projects/DA", "workspaces/"))]
+        )
 
     def test_main_checks_before_and_after_compiling(self) -> None:
         main = (
@@ -507,7 +530,7 @@ class UninstallScriptTest(unittest.TestCase):
         active = "\n".join(line for line in ISS.splitlines() if not line.lstrip().startswith((";", "//")))
         self.assertNotIn("[UninstallDelete]", active)
         self.assertNotIn("[Registry]", active)
-        self.assertNotRegex(active, r"(?i)DelTree|X-Data")
+        self.assertNotRegex(active, r"(?i)DelTree|x-workspaces")
         deletes = active.split("[InstallDelete]", 1)[1].split("[Icons]", 1)[0]
         folders = [line for line in deletes.splitlines() if "filesandordirs" in line]
         self.assertEqual(len(folders), 1)

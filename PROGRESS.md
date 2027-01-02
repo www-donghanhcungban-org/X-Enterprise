@@ -35,7 +35,7 @@
 - 27/12/2026 · [IPC Windows](docs/bang-chung/windows-ipc-2026-12-27.png), số đo ở [TRAPS](TRAPS.md).
 - D-024…D-027 · [Desktop Avalonia](desktop/README.md) tích hợp [X-Launch](desktop/README.md#trang-x-launch). Repo ngoài chỉ quản lý đường dẫn và cách chạy.
 - D-015 · X-Launch tra đường dẫn trước khi gọi GPU. Xem [bài đo](launcher/README.md#kiểm-tra-quy-trình), [lịch sử hub/CAD](docs/research/2026-12-20-lich-su-hub.md).
-- D-006…D-008 · [Hub đa năng](docs/plans/2026-12-20-hub-da-nang.md), [dự án MEP](workspaces/projects/README.md), [đối soát DWG](docs/research/2026-12-20-doi-soat-hinh-hoc.md).
+- D-006…D-008 · [Hub đa năng](docs/plans/2026-12-20-hub-da-nang.md), [dự án MEP](x-workspaces/projects/README.md), [đối soát DWG](docs/research/2026-12-20-doi-soat-hinh-hoc.md).
 - D-002, D-003 · Trước khi bóc, chạy [MepClean](addin/MepClean/README.md) `--audit-only` và gỡ nền Xref trên bản sao.
 
 ## Tiếp theo

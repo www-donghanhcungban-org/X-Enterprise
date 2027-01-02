@@ -37,6 +37,7 @@ Khi báo đã kiểm tra bản mới, lưu công việc, đóng AutoCAD và các
 ## Trang Tệp
 
 - **Tab và khung** lưu thư mục, lịch sử, sắp xếp và lọc riêng. Kéo tab để đổi chỗ, bấm giữa để đóng, lăn để cuộn. Kéo tệp tới mép để cuộn tự động. Ứng dụng khôi phục tab và hai khung khi mở lại. Đường dẫn, lọc, xem trước và phím tắt theo khung đang dùng. Cửa sổ hẹp chỉ hiện khung đó.
+- **Mở nhanh** một thư mục trong kho: bấm giữa, Ctrl+Enter hoặc **Mở trong tab mới** để có tab riêng, lặp lại bao nhiêu lần cũng được. Tab đó lấy thư mục làm gốc, nên nút Lên, thanh địa chỉ và tìm sâu không ra ngoài. Ctrl+D ghim thư mục vào thanh bên. Bấm mục đã ghim thì sang tab của nó, Ctrl+bấm hoặc bấm giữa thì mở thêm tab nền. Ctrl+T mở tab cho cả kho. Bỏ ghim không xóa gì trên đĩa.
 - **Tìm** bằng cách gõ không dấu (`tang 2` khớp `Tầng 2.dwg`). Tên xếp theo giá trị số. Thanh trạng thái hiện số khớp trên tổng. Tìm trong thư mục con trả dần tối đa 5.000 mục. Bấm phải để mở nơi chứa. Nhấn F5 nếu ổ mạng chưa cập nhật.
 - **Xem trước** ảnh, DWG, trang đầu PDF kèm khổ giấy, 60 dòng đầu trang Excel đang mở, video, văn bản và thông tin tệp. PDF và Excel không cần Acrobat hay Office. Loại khác phụ thuộc ảnh thu nhỏ Windows. Không tải tệp OneDrive chỉ để xem trước. Lưới đọc ảnh khi cuộn và rút giữa tên dài.
 - **Mở** tối đa 15 tệp cùng lúc, thư mục mở ở tab nền. Dán đường dẫn tệp lên thanh địa chỉ để chọn trong thư mục chứa. Nút **…** hiện các cấp bị ẩn.
@@ -54,6 +55,8 @@ Khi báo đã kiểm tra bản mới, lưu công việc, đóng AutoCAD và các
 | Ctrl+Shift+2, Ctrl+Shift+6 | Lưới ảnh, danh sách |
 | Ctrl+\, F6 | Hai khung cạnh nhau, sang khung kia |
 | Enter, Ctrl+Enter | Mở các mục đang chọn, mở thư mục trong tab mới |
+| Ctrl+D | Ghim hoặc bỏ ghim thư mục đang chọn, chưa chọn gì thì lấy thư mục đang xem |
+| Bấm giữa vào thư mục, Ctrl+bấm ở thanh bên | Mở thêm một tab nền |
 | F2, Delete, Ctrl+Shift+N | Đổi tên, đưa vào Thùng rác, thư mục mới |
 | Ctrl+Shift+E, A, G, L | Sang trang Tệp, Trò chuyện, Studio, X-Launch |
 
@@ -125,7 +128,7 @@ Cần WSL với Ubuntu. Danh sách dự án của bản X-Launch riêng trước
 
 ### Trợ lý hồ sơ
 
-Hỏi từng câu độc lập về một dự án trong `workspaces/projects`. Ứng dụng gọi [`launcher.records`](../launcher/README.md#lệnh-cho-ứng-dụng-desktop) bằng `.venv` của dự án. Câu hỏi và câu trả lời chỉ ở trong bộ nhớ, đóng ứng dụng là mất.
+Hỏi từng câu độc lập về một dự án trong `x-workspaces/projects`. Ứng dụng gọi [`launcher.records`](../launcher/README.md#lệnh-cho-ứng-dụng-desktop) bằng `.venv` của dự án. Câu hỏi và câu trả lời chỉ ở trong bộ nhớ, đóng ứng dụng là mất.
 
 - **Hỏi**: chọn dự án, chọn nơi tra (hồ sơ, bộ nhớ, tên tệp, AutoCAD hoặc Revit đang mở), gõ câu hỏi rồi nhấn Enter. Câu hỏi dài tối đa 600 byte, một chữ có dấu chiếm 2 đến 3 byte. **Chỉ trích nguồn** trả về các trích đoạn mà không hỏi Qwen. **Cả hồ sơ chung** tra thêm bộ nhớ tài liệu văn phòng.
 - Bấm tên nguồn để tới tệp đó trong trang Tệp. Luôn đối chiếu với bản gốc trước khi dùng số liệu.
@@ -152,13 +155,15 @@ Cần [cài giọng đọc](../launcher/README.md#giọng-đọc-và-video-hư�
 
 Đang có tiếng thì dưới trang có dòng **Đang phát** kèm nút **Dừng tiếng**, ở mục nào cũng thấy. Esc cũng dừng tiếng.
 
-**Lưu vào X-Data** chép kết quả vào thư mục con bạn chọn trong kho. Bạn đổi được tên tệp ngay trong hộp lưu, phần mở rộng giữ nguyên. Tệp đi kèm video đổi tên theo, ảnh của bài giữ tên cũ vì tệp bài trỏ tới chúng. Nút nằm cạnh kết quả, trong menu chuột phải của tệp đã tạo, và cạnh ô chọn bài (chép `bai.json` cùng ảnh bài dùng). Tệp đi kèm như phụ đề, ảnh bìa và hồ sơ giọng AI được chép cùng. Trùng tên hoặc lỗi giữa chừng thì không giữ lại gì, bấm Hủy thì không ghi gì. Đóng ứng dụng khi đang lưu sẽ được hỏi lại. Nếu vẫn thoát, tệp đang chép dở tự mất, các tệp kèm đã chép xong còn lại trong thư mục.
+**Lưu vào x-workspaces** chép kết quả vào thư mục con bạn chọn trong kho. Bạn đổi được tên tệp ngay trong hộp lưu, phần mở rộng giữ nguyên. Tệp đi kèm video đổi tên theo, ảnh của bài giữ tên cũ vì tệp bài trỏ tới chúng. Nút nằm cạnh kết quả, trong menu chuột phải của tệp đã tạo, và cạnh ô chọn bài (chép `bai.json` cùng ảnh bài dùng). Tệp đi kèm như phụ đề, ảnh bìa và hồ sơ giọng AI được chép cùng. Trùng tên hoặc lỗi giữa chừng thì không giữ lại gì, bấm Hủy thì không ghi gì. Đóng ứng dụng khi đang lưu sẽ được hỏi lại. Nếu vẫn thoát, tệp đang chép dở tự mất, các tệp kèm đã chép xong còn lại trong thư mục.
 
-Khi duyệt bằng X-Data, ứng dụng không mở, hiện hay xóa mục nằm ngoài kho: video Studio không mở bằng chương trình ngoài, không đưa được vào Thùng rác, và **Xem trong trang Tệp** chỉ báo mục đó ngoài kho. Tệp vẫn ở thư mục Video của Studio.
+Kho hồ sơ là thư mục `x-workspaces`, chọn ở **Cài đặt → Mở x-workspaces**. Thư mục đã có `projects` hoặc `office` được dùng nguyên trạng. Trang Tệp chỉ hiện `Projects`, `Office`, `Library` và `Exports`. Kho tên `X-Data` từ bản trước vẫn mở được. Nếu kho nằm trong một clone Git, hub từ chối công cụ đọc repo của clone đó ([ADR-0013](../docs/adr/0013-x-workspaces.md)).
+
+Khi duyệt bằng x-workspaces, ứng dụng không mở, hiện hay xóa mục nằm ngoài kho: video Studio không mở bằng chương trình ngoài, không đưa được vào Thùng rác, và **Xem trong trang Tệp** chỉ báo mục đó ngoài kho. Tệp vẫn ở thư mục Video của Studio.
 
 Ảnh, nhạc và mẫu giọng chọn từ kho được chép vào `xdata-imports` trong thư mục dữ liệu của ứng dụng. Lúc khởi động và mỗi lần chọn thêm tệp, ứng dụng xóa bản sao cũ hơn một ngày, trừ bản phiên đang mở đã nhận và bản mà bài nháp còn nhắc tới.
 
-Khi kho tạm mất, ví dụ chưa cắm ổ, ghim và tab trong kho không hiện nhưng vẫn được giữ cho lần mở sau. **Tìm cả thư mục con** bỏ qua thư mục không đọc được và ghi số thư mục bị bỏ qua ở dòng trạng thái.
+Khi kho tạm mất, ví dụ chưa cắm ổ, ghim và tab trong kho vẫn hiện. Bấm vào thì ứng dụng báo chưa mở được, cắm lại rồi bấm **Thử lại**. **Tìm cả thư mục con** bỏ qua thư mục không đọc được và ghi số thư mục bị bỏ qua ở dòng trạng thái.
 
 Thanh bên liệt kê tệp đã tạo, mới nhất trước. Bấm **Dừng** ở việc đang chạy thì phần dở dang được xoá. Mỗi lúc chạy một việc, để không tranh GPU với nhau.
 

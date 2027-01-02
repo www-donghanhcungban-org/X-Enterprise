@@ -202,7 +202,7 @@
                           <ContextMenu>
                             <MenuItem Header="{Binding OpenLabel}" Click="OnOutputOpen" />
                             <MenuItem Header="Xem trong trang Tệp" Click="OnOutputReveal" />
-                            <MenuItem Header="Lưu vào X-Data…" Click="OnOutputSave" />
+                            <MenuItem Header="Lưu vào x-workspaces…" Click="OnOutputSave" />
                             <MenuItem Header="Đưa vào Thùng rác" Click="OnOutputRemove" />
                           </ContextMenu>
                         </Button.ContextMenu>

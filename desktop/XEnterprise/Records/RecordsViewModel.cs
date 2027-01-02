@@ -55,10 +55,10 @@ public sealed partial class RecordsViewModel : ObservableObject
 
     // ---- Vào và rời trang ----
 
-    /// <param name="root">Thư mục X-Enterprise có launcher và workspaces.</param>
+    /// <param name="root">Thư mục X-Enterprise có launcher và x-workspaces.</param>
     internal void Enter(string root)
     {
-        folder = VaultOnly ? Path.Combine("X-Data", "Projects") : Path.Combine(root, "workspaces", "projects");
+        folder = VaultOnly ? Path.Combine(VaultBrowser.Name, "Projects") : Path.Combine(root, "x-workspaces", "projects");
         if (shown) return;
         shown = true;
         if (IsMemory) Memory.Enter();
@@ -230,12 +230,12 @@ public sealed partial class RecordsViewModel : ObservableObject
 
     /// <summary>Thư mục để bắt đầu chọn tệp.</summary>
     internal string? ProjectFolder => Project is null ? null :
-        VaultOnly ? Path.Combine("X-Data", "Projects", Project.Name) : Path.Combine(folder, Project.Name);
+        VaultOnly ? Path.Combine(VaultBrowser.Name, "Projects", Project.Name) : Path.Combine(folder, Project.Name);
 
     internal void AttachSelected(XDataRoot.FileRef file)
     {
         if (Project is not { IsReady: true } project || ProjectFolder is not { } home ||
-            file.Parent.Parts is not ["Projects", var name, ..] || name != project.Name) return;
+            file.Parent.Parts is not [var area, var name, ..] || !area.Equals("Projects", StringComparison.OrdinalIgnoreCase) || name != project.Name) return;
         AttachPath(Path.Combine(home, Path.Combine(file.Parent.Parts[2..]), file.Name));
     }
 

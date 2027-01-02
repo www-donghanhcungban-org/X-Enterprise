@@ -27,20 +27,21 @@ def parts(name: str) -> list[str]:
 
 def scope_of(names: list[str]) -> str:
     """The memory scope whose grant covers a file. Other areas have no grant yet, so they stay closed."""
-    match names:
-        case ["Projects" | "Exports", project, _, *_] if re.fullmatch(r"[\w-]{1,64}", project):
+    # Kho có thể dùng lại thư mục viết thường (projects, office). Windows coi là cùng một tên.
+    match [names[0].casefold(), *names[1:]] if names else []:
+        case ["projects" | "exports", project, _, *_] if re.fullmatch(r"[\w-]{1,64}", project):
             return f"projects/{project}"
-        case ["Office", _, *_]:
+        case ["office", _, *_]:
             return "office"
     raise ValueError("Vùng này chưa có quyền đọc.")
 
 
 def location_file() -> Path:
     if sys.platform != "win32":
-        raise ValueError("X-Data cần tài khoản Windows.")
+        raise ValueError("x-workspaces cần tài khoản Windows.")
     folder = ctypes.create_unicode_buffer(260)
     if ctypes.WinDLL("shell32").SHGetFolderPathW(None, 28, None, 0, folder) or not folder.value:
-        raise ValueError("Không có cấu hình X-Data.")
+        raise ValueError("Không có cấu hình x-workspaces.")
     return Path(folder.value) / "X-Enterprise" / "XData" / "xdata-location.json"
 
 
@@ -94,10 +95,10 @@ def pin(path: Path, *, directory: bool = False) -> Iterator[None]:
                 share = 3 if directory or component != path else 1  # FILE_SHARE_READ, FILE_SHARE_WRITE
                 handle = create(str(component), 0x81, share, None, 3, 0x02200000, None)
                 if handle == ctypes.c_void_p(-1).value:
-                    raise ValueError("Không thể giữ phạm vi X-Data.")
+                    raise ValueError("Không thể giữ phạm vi x-workspaces.")
                 stack.callback(kernel.CloseHandle, ctypes.c_void_p(handle))
             if not plain(component, directory=directory or component != path):
-                raise ValueError("Không thể giữ phạm vi X-Data.")
+                raise ValueError("Không thể giữ phạm vi x-workspaces.")
         yield
 
 
@@ -140,7 +141,7 @@ def configured_root() -> tuple[Path, str, str]:
             or not 1 <= generation <= 2147483647
             or not uid.int
             or not root.is_absolute()
-            or root.name.casefold() != "x-data"
+            or root.name.casefold() not in {"x-workspaces", "x-data"}  # tên cũ của kho đã đăng ký
             or ".." in root.parts
             or (os.name == "nt" and len(root.drive) != 2)
         ):
@@ -156,7 +157,7 @@ def configured_root() -> tuple[Path, str, str]:
                 raise ValueError
         return root, f"{uid.hex}:{generation}", str(data["Identity"])
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
-        raise ValueError("Phạm vi X-Data không khả dụng.") from None
+        raise ValueError("Phạm vi x-workspaces không khả dụng.") from None
 
 
 @contextmanager
@@ -166,10 +167,10 @@ def project_root() -> Iterator[Path]:
     projects = root / "Projects"
     with pin(projects, directory=True):
         if identity(root) != expected or projects.resolve(strict=True) != projects:
-            raise ValueError("Kho X-Data không khớp.")
+            raise ValueError("Kho x-workspaces không khớp.")
         yield projects
         if configured_root() != (root, stamp, expected):
-            raise ValueError("Kho X-Data đã thay đổi.")
+            raise ValueError("Kho x-workspaces đã thay đổi.")
 
 
 def overlaps(path: Path) -> bool:
@@ -227,4 +228,4 @@ def binding(scope: str, folder: Path | None) -> str:
             raise ValueError
         return f"{stamp}:{identity(root)}:{identity(expected)}"
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
-        raise ValueError("Phạm vi X-Data không khả dụng.") from None
+        raise ValueError("Phạm vi x-workspaces không khả dụng.") from None

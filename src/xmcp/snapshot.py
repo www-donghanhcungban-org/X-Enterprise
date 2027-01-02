@@ -59,7 +59,7 @@ def exists(root: Path, ref: str) -> bool:
 
 
 def _hard_linked(path: Path) -> bool:
-    """Tệp có tên thứ hai ở nơi khác, có thể trong kho X-Data (ADR-0011, quy tắc 3)."""
+    """Tệp có tên thứ hai ở nơi khác, có thể trong kho x-workspaces (ADR-0011, quy tắc 3)."""
     try:
         info = path.lstat()
     except (FileNotFoundError, NotADirectoryError):  # thay đổi là xoá tệp
@@ -93,10 +93,10 @@ def create(root: Path, handoff_id: int, *, label: str = "") -> tuple[str, str]:
             raise SnapshotError(
                 f"quá nhiều file thay đổi ({len(changed)} > {MAX_PATHS}); hãy commit hoặc dọn bớt"
             )
-        # Liên kết trong repo trỏ vào kho X-Data thì `git add -A` chép nội dung hồ sơ vào `.git`.
+        # Liên kết trong repo trỏ vào kho x-workspaces thì `git add -A` chép nội dung hồ sơ vào `.git`.
         for path in changed:
             if overlaps(top / path):
-                raise SnapshotError("Có liên kết trong repo trỏ vào kho X-Data nên không chụp.")
+                raise SnapshotError("Có liên kết trong repo trỏ vào kho x-workspaces nên không chụp.")
             if _hard_linked(top / path):
                 raise SnapshotError(
                     "Có tệp thay đổi mang nhiều hard link nên không chụp. Chép thành tệp riêng rồi thử lại."

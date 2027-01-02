@@ -1,10 +1,10 @@
 {
-  "root": "Công việc/X-Data",
+  "root": "Công việc/x-workspaces",
   "files": [
     "Projects/A/Bản vẽ/ống.dwg",
     "Projects/B/kín.dwg",
     "gốc.dwg",
-    "../X-Data-old/cũ.dwg",
+    "../x-workspaces-old/cũ.dwg",
     "../ngoài.dwg"
   ],
   "allow": {
@@ -25,13 +25,13 @@
   "deny": [
     "gốc.dwg",
     "Projects/B/kín.dwg",
-    "../X-Data-old/cũ.dwg",
+    "../x-workspaces-old/cũ.dwg",
     "../ngoài.dwg",
     "Projects/A/../B/kín.dwg",
     "Projects/A/./x",
     "Projects//A",
     "Projects/A\\..\\B",
-    "C:/X-Data/Projects/A",
+    "C:/x-workspaces/Projects/A",
     "C:relative",
     "//server/share",
     "\\\\?\\C:\\",

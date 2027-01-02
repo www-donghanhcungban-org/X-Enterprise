@@ -6,10 +6,11 @@ namespace XEnterprise.Services;
 // Only virtual names leave this service. A changed vault requires a new session.
 internal sealed class VaultBrowser(XDataRoot store) : IFiles
 {
+    internal const string Name = XDataRoot.RootName;
     readonly object sync = new();
     XDataRoot.Location? location;
-    static FileProblem Unavailable() => new("Không thể truy cập mục này. Hãy kiểm tra X-Data trong Cài đặt.");
-    static FileProblem Unsupported() => new("Thao tác này chưa được hỗ trợ trong X-Data.");
+    static FileProblem Unavailable() => new("Không thể truy cập mục này. Hãy kiểm tra x-workspaces trong Cài đặt.");
+    static FileProblem Unsupported() => new("Thao tác này chưa được hỗ trợ trong x-workspaces.");
 
     public static VaultBrowser Create() => new(new XDataRoot(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "X-Enterprise", "XData")));
@@ -38,11 +39,18 @@ internal sealed class VaultBrowser(XDataRoot store) : IFiles
         catch (FileProblem) { return false; }
     }
 
+    /// <summary>Tab và ghim lưu trước khi đổi tên kho vẫn mở được.</summary>
+    internal static string Renamed(string path) => path.StartsWith(@"X-Data\", StringComparison.Ordinal) ? Name + path[6..] : path;
+
+    /// <summary>Thư mục này hoặc nằm trong nó. So theo từng tên, không so tiền tố chữ.</summary>
+    internal static bool IsIn(string path, string folder) => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+        && (path.Length == folder.Length || path[folder.Length] == '\\');
+
     static string[] Parts(string path)
     {
         if (path == "") return [];
         string[] parts = path.Split('\\');
-        if (parts.Length < 2 || parts[0] != "X-Data" || parts.Any(p => p.Length == 0 || p is "." or ".." ||
+        if (parts.Length < 2 || parts[0] != Name || parts.Any(p => p.Length == 0 || p is "." or ".." ||
             p.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)) throw Unavailable();
         return parts[1..];
     }
@@ -53,7 +61,7 @@ internal sealed class VaultBrowser(XDataRoot store) : IFiles
         return entries.Select(entry =>
         {
             var (kind, type) = entry.Folder ? (FileKind.Folder, "Thư mục") : FileText.Describe(entry.Name);
-            return new FileItem(entry.Name, (path == "" ? "X-Data" : path) + "\\" + entry.Name,
+            return new FileItem(entry.Name, (path == "" ? Name : path) + "\\" + entry.Name,
                 kind, type, null, null, false);
         }).ToArray();
     }
@@ -104,7 +112,7 @@ internal sealed class VaultBrowser(XDataRoot store) : IFiles
         Task.Run(() => Guard(root =>
         {
             if (Path.GetExtension(item.Name).ToLowerInvariant() is not (".txt" or ".md" or ".csv"))
-                return new Preview(Note: "Chưa hỗ trợ xem trước định dạng này trong X-Data.");
+                return new Preview(Note: "Chưa hỗ trợ xem trước định dạng này trong x-workspaces.");
             var parent = Path.GetDirectoryName(item.Path) ?? throw Unavailable();
             var file = store.SelectFile(store.SelectFolder(root, Parts(parent)), item.Name);
             var (head, cut) = store.ReadHead(file, PreviewText.MostBytes);

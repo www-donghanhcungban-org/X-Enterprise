@@ -117,7 +117,7 @@ def require_writing_command(client: Bridge, command: str) -> str:
 
 
 def check_path(command: str, config: dict[str, Any]) -> None:
-    """Từ chối đường dẫn chạm kho X-Data hoặc không xác minh được (ADR-0011): add-in không biết kho nằm ở đâu.
+    """Từ chối đường dẫn chạm kho x-workspaces hoặc không xác minh được (ADR-0011): add-in không biết kho nằm ở đâu.
 
     Đụng đĩa nên chỉ gọi trong luồng riêng. Chưa cấu hình kho thì mọi đường dẫn cục bộ xác minh được đều dùng được.
     """
@@ -142,7 +142,7 @@ def check_path(command: str, config: dict[str, Any]) -> None:
         closed = True
     if closed:
         raise CadWriteError(
-            "path nằm trong kho X-Data hoặc không xác minh được (thư mục chưa có, không đọc được); chọn thư mục khác"
+            "path nằm trong kho x-workspaces hoặc không xác minh được (thư mục chưa có, không đọc được); chọn thư mục khác"
         )
     if reads and not plain(path):
         raise CadWriteError("path không có, hoặc là liên kết/hardlink nên không xác minh được tệp thật")

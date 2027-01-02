@@ -243,7 +243,7 @@ public class FilesTests
         host.Press(Key.T, RawInputModifiers.Control | RawInputModifiers.Shift);
         Assert.Equal(2, files.Tabs.Count);
         for (int i = 0; i < 80; i++) files.NewTab();
-        Assert.Equal(50, files.Tabs.Count);
+        Assert.Equal(82, files.Tabs.Count);
     });
 
     [Fact]

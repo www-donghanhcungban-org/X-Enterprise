@@ -29,10 +29,17 @@ htmlcov/
 /cad/
 /projects/*
 !/projects/README.md
-/workspaces/office/*
-!/workspaces/office/README.md
-/workspaces/projects/*
-!/workspaces/projects/README.md
+# Hồ sơ riêng. Chỉ theo dõi hai README
+!/x-workspaces/
+/x-workspaces/*
+!/x-workspaces/office/
+/x-workspaces/office/*
+!/x-workspaces/office/README.md
+!/x-workspaces/projects/
+/x-workspaces/projects/*
+!/x-workspaces/projects/README.md
+# Tên cũ: bản clone chưa đổi tên thư mục không được lộ hồ sơ vào git
+/workspaces/
 addin/**/bin/
 addin/**/obj/
 desktop/**/bin/
