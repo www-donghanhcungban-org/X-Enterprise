@@ -33,12 +33,12 @@
 - Giữ ghim và tab khi kho tạm vắng, giữ ảnh bài nháp, đọc đường dẫn dài, tìm sâu bỏ dấu (#249).
 - Ảnh chụp bàn giao từ chối liên kết hoặc hard link vào kho, kể cả qua đường cũ của tệp đã đổi tên; `project_search` bỏ qua mục đang bận và báo còn thiếu; log che giá trị bí mật chặt hơn (#250).
 - X-MEP: chặn xoá nhầm đường khác cao độ, mất cài đặt và đặt chồng giá, ống (#251). X-MEP chưa nằm trong bộ cài 0.7.0.
-- Lưu được bài Studio thứ hai vào cùng thư mục kho; lệnh sai cú pháp, `throw` hoặc `$ErrorActionPreference = 'Stop'` không còn đóng cửa sổ X-Launch; báo một lần khi giữ bản sao ghim và tab cũ.
+- Lưu được bài Studio thứ hai vào cùng thư mục kho; lệnh sai cú pháp, `throw` hoặc `$ErrorActionPreference = 'Stop'` không còn đóng cửa sổ X-Launch, bấm Enter một lần là đóng, Ctrl+C không bị báo là lỗi; báo một lần khi giữ bản sao ghim và tab cũ.
 - 9 thuộc tính mới của block MEP được ẩn; `block_insert` trả mã đối tượng vừa tạo và nhắc khi bản vẽ còn định nghĩa block cũ.
 - Log che trọn giá trị bí mật ở nhiều cách viết hơn; `cad_catalog` không cắt mô tả lệnh; kho tạm vắng không còn bị báo là cần chuyển phạm vi.
 - Dời đường dài 0 rồi thì bản xem trước cũ hết hiệu lực. Kho block MEP không còn mang tên người dùng và đường dẫn máy.
-- Cổng bóc khối lượng không cho qua khi số ô lưới không phải số nguyên từ 1, hoặc khi số liệu là `nan`, `inf`; `setup_windows.py` che kho hồ sơ khỏi git trong clone.
-- X-MEP: sửa thêm các lỗi đếm, xuất khối lượng, nhập thư viện, dựng tuyến từ CAD, kích thước tuyến và xuất bản vẽ. `XE_THUVIEN` nạp được nhiều block dùng chung block con giống hệt; dọn hồ sơ tạm không xóa thư mục còn tệp mới sửa.
+- Cổng bóc khối lượng không cho qua khi số ô lưới không phải số nguyên từ 1, hoặc khi số liệu là `nan`, `inf`; `setup_windows.py` che kho hồ sơ khỏi git trong clone và dừng khi git từ chối đọc repo.
+- X-MEP: sửa thêm các lỗi đếm, xuất khối lượng, nhập thư viện, dựng tuyến từ CAD, kích thước tuyến và xuất bản vẽ. `XE_THUVIEN` nạp được nhiều block dùng chung block con giống hệt, kể cả khi tên layer, linetype, kiểu chữ khác hoa thường, và phân biệt MTEXT có khung; dọn hồ sơ tạm không xóa thư mục còn tệp mới sửa.
 
 ### Ghi chú lịch sử từ PROGRESS
 

@@ -26,7 +26,8 @@ def write_shims(folder: Path) -> None:
 
 
 def git_common_dir(root: Path) -> Path | None:
-    """Thư mục git chung của clone, kể cả khi root là worktree. None khi root không nằm trong git."""
+    """Thư mục git chung của clone, kể cả khi root là worktree. None khi root không nằm trong git.
+    Dừng khi có repo mà git không đọc được."""
     found = subprocess.run(  # noqa: S603 - đối số cố định
         ["git", "rev-parse", "--git-common-dir"],  # noqa: S607 - git lấy theo PATH của máy dựng
         cwd=root,
@@ -35,7 +36,14 @@ def git_common_dir(root: Path) -> Path | None:
         encoding="utf-8",  # git in đường dẫn bằng UTF-8, mã mặc định của Windows đọc sai tên có dấu
         check=False,
     )
-    return (root / found.stdout.strip()).resolve() if found.returncode == 0 else None
+    if found.returncode == 0:
+        return (root / found.stdout.strip()).resolve()
+    if any((folder / ".git").exists() for folder in (root, *root.parents)):
+        # Có repo mà git không đọc, ví dụ repo thuộc tài khoản khác. Bỏ qua thì kho hồ sơ không được che.
+        raise SystemExit(
+            f"Git từ chối repo chứa {root}, chưa che được kho hồ sơ khỏi git.\n{found.stderr.strip()}"
+        )
+    return None
 
 
 def keep_vault_out_of_git(git_dir: Path) -> None:

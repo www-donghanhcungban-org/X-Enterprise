@@ -17,22 +17,25 @@ public sealed partial class SystemLauncher
 
     internal static string WindowsShell(string folder) => Enter(folder);
 
-    const string HoldOnError = "Write-Host 'Lenh bi loi. Nhan Enter de dong cua so.'; Read-Host | Out-Null; exit 1";
+    /// <summary>Environment.Exit vì lệnh exit trong prompt bị bỏ qua ở lần đầu.</summary>
+    static string WaitEnter(string why) =>
+        "Write-Host '" + why + " Nhan Enter de dong cua so.'; Read-Host | Out-Null; [Environment]::Exit(1)";
 
     /// <summary>Giữ cửa sổ khi người dùng muốn, hoặc khi lệnh lỗi để còn đọc được.
     /// Lệnh được đọc riêng bằng Invoke-Expression: viết sai cú pháp thì chỉ lệnh bị bỏ, phần vào thư mục và giữ cửa sổ vẫn chạy.
     /// Luôn chạy với -NoExit: throw hoặc $ErrorActionPreference = 'Stop' bỏ dở cả kịch bản, PowerShell in lỗi rồi gọi prompt.
+    /// Ctrl+C cũng dẫn tới prompt nhưng không ghi vào $Error: chưa có lỗi nào thì đóng luôn, có lỗi trước đó thì không rõ vì sao dừng nên chỉ nói là dừng.
     /// Không bọc try/finally vì khi đó lỗi của một dòng làm bỏ các dòng sau.</summary>
     internal static string WindowsRun(string folder, string command, bool keepOpen)
     {
         command = command.Replace("\r\n", "\n");
         if (keepOpen) return Enter(folder) + "Invoke-Expression " + PowerShellText(command) + "\n";
         // Kết quả lấy ngay sau lệnh. Lệnh sai cú pháp hoặc tự return thì dòng đó không chạy, lúc đó lấy theo Invoke-Expression.
-        return "function prompt { " + HoldOnError + " }\n" + Enter(folder) + "$ailaunchOk = $null\nInvoke-Expression " + PowerShellText(command + "\n$ailaunchOk = $?") + "\n" + """
+        return "$Error.Clear()\nfunction prompt { if ($Error.Count -eq 0) { [Environment]::Exit(1) }; " + WaitEnter("Lenh dung giua chung.") + " }\n" + Enter(folder) + "$ailaunchOk = $null\nInvoke-Expression " + PowerShellText(command + "\n$ailaunchOk = $?") + "\n" + """
             $ailaunchRan = $?
             if ($null -eq $ailaunchOk) { $ailaunchOk = $ailaunchRan }
             if (-not $ailaunchOk) {
-            """ + " " + HoldOnError + " }\nexit 0\n";
+            """ + " " + WaitEnter("Lenh bi loi.") + " }\nexit 0\n";
     }
 
     /// <summary>Kịch bản đi dưới dạng base64 nên dấu nháy và chấm phẩy không lọt vào bộ đọc lệnh của Windows Terminal.</summary>
