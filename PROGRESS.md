@@ -2,6 +2,7 @@
 
 ## Đang làm
 
+- 01/01/2027 · `/complete` trên Windows. PR #233 (đã thêm lock và giấy phép, CI xanh) và #235 (đã thêm giấy phép) chờ merge; #236 xanh, #234 trùng #233 nhưng lên bản lớn. Đã rà, chưa đẩy, mở PR sau khi hết PR đáy: `T-142` ở `feat/xdata-chat-attach` (chứa `feat/xdata-record-selection`), `T-143` ở `feat/xdata-launcher-scope`. Còn ô tên tệp khi lưu, thử cửa sổ thật; Studio khóa mở/xóa video (D-076), nêu trước phát hành. Worktree cần `.venv` riêng kèm shim `.venv/bin`; git chưa có danh tính.
 - 01/01/2027 · #230 làm một phần T-142 (ảnh, âm thanh chọn trong kho). Còn đính kèm Hồ sơ, Trò chuyện, mở tệp. #231 mở dự án theo nơi lưu. Mở lại Claude Code bằng PowerShell tại `C:\X-Enterprise\X-Enterprise` rồi `loop unblock` để làm tiếp. Treo: lỗi gõ trên Facebook (X-Typing 1.6.1, chưa tái hiện), hồ sơ GO 0.7.0.
 
 - 01/01/2027 · D-072 · [X-Data](docs/autopilot/PLAN-x-data.md). #223–224 kiểm kho và thao tác tệp. T-141 giới hạn Tệp ở gốc ảo, lọc tab và ghim cũ. Chưa hỗ trợ mở ngoài, bảng tạm tệp, xóa, tạo thư mục hoặc xem trước ngoài văn bản nhỏ. T-142–144 còn các điểm vào desktop, Office và CAD. Chưa chuyển dữ liệu hoặc phát hành.
@@ -22,20 +23,17 @@
 
 - 29/12/2026 · [Rà sau #196 và #197](docs/ops/AUDIT-DELTA-197.md) tại `6224110`. Đã xử lý 7/9 ngoại lệ, còn AUD-CI-002 và AUD-TEST-002 theo D-061. D-062 bổ sung kiểm giấy phép và đầu vào Studio. Bản 0.7.0 cần kiểm lại G7 và lập hồ sơ GO mới cho nội dung đã thay đổi.
 
-- Ngày 29/12/2026 đã phát hành [v0.6.0](https://github.com/www-donghanhcungban-org/X-Enterprise/releases/tag/v0.6.0) tại 8834b48. [G7 và phát hành](https://github.com/www-donghanhcungban-org/X-Enterprise/actions/runs/52463238069) đạt. Đã đối chiếu SHA-256 của EXE và ZIP.
-- T-104 đến T-113 đã qua kiểm thử. [Ba lượt thử Windows](docs/bang-chung/upgrade-next/trials.json) và [đối chiếu M1–M4](docs/bang-chung/mep-demo/README.md) đạt. Còn kiểm G7 và ký GO cho 0.7.0.
+- 29/12/2026 đã phát hành [v0.6.0](https://github.com/www-donghanhcungban-org/X-Enterprise/releases/tag/v0.6.0). T-104 đến T-113 đạt ([ba lượt thử](docs/bang-chung/upgrade-next/trials.json), [M1–M4](docs/bang-chung/mep-demo/README.md)). Còn G7 và ký GO cho 0.7.0.
+- D-056, D-057 · [Lộ trình đến 2.0](docs/plans/2026-12-28-x-enterprise.md), [đối chiếu T-114 đến T-118](docs/ops/AUDIT-REPORT-2026-12-28.md).
 
-- D-057 · [Đối chiếu sau PR #174 trên main](docs/ops/AUDIT-REPORT-2026-12-28.md) tại `f9e75f6` xác nhận T-114 đến T-118. Đã kiểm hai cửa sổ, hai tiến trình xuất, thư mục bị từ chối ghi và Idle trong AutoCAD 2026 trên bản sao DWG. Còn kiểm G7 trước khi phát hành.
-- D-056 · [Lộ trình đến 2.0](docs/plans/2026-12-28-x-enterprise.md) và [T-104 đến T-113](docs/autopilot/PLAN.md) từ [PR #169](https://github.com/www-donghanhcungban-org/X-Enterprise/pull/169). Kiểm đường nâng cấp, trình diễn đối soát mẫu CAD và Excel trước khi mở rộng.
 ### Các mốc trước
 
-- D-051, D-052 · [Rà soát 28/12](docs/ops/AUDIT-REPORT-2026-12-28.md) có bản sửa cục bộ cho X-Typing, API và các mô-đun. CI chỉ đọc, xuất bản vá khi lõi thay đổi. Desktop Windows đạt 1.072 bài gồm DPAPI, bỏ qua 22 bài. Còn kiểm tra thủ công các cửa sổ và lịch đồng bộ.
-- Windows · 27/12/2026 đã thử trên bản đóng gói. Khi bị từ chối IPC, X-Explorer [hiện cảnh báo](docs/bang-chung/windows-ipc-2026-12-27.png) rồi thoát. Khi IPC hoạt động, mở lần hai dùng lại cửa sổ cũ. Bộ desktop đạt 1.049 bài, 22 bài bỏ qua, không lỗi. Chạy riêng RealWindowTests đạt thêm 1 bài. Xem [số đo và điều kiện thử](TRAPS.md).
-- D-024…D-027 · [Desktop Avalonia](desktop/README.md) đã tích hợp [X-Launch](desktop/README.md#trang-x-launch). Bản riêng đã gỡ. Repo ngoài chỉ quản lý đường dẫn và cách chạy theo Double Folder. Lõi X-Typing ghim PR #18 (`a454faf`). TypingTests đạt 38/38. Ngày 27/12/2026, bản Windows `.build/xtyping-pr18/X-Explorer.exe` ở chế độ Tích hợp nhận đúng “Tôi gõ tiếng việt webchat webhook” qua WM_CHAR trong ô chat thử.
-- D-015 · X-Launch tra đường dẫn, xung đột và bảng trước khi gọi GPU. LoRA chỉ qua `/lora`. Xem [bài đo](launcher/README.md#kiểm-tra-quy-trình) và [lịch sử hub/CAD](docs/research/2026-12-20-lich-su-hub.md).
-- D-008 · [Hub đa năng](docs/plans/2026-12-20-hub-da-nang.md) theo [ADR-0003](docs/adr/0003-hub-da-nang.md). Office có CLI. VPS, website và webapp chưa nối máy chủ.
-- D-006, D-007 · [Dự án MEP mới](workspaces/projects/README.md) vào `workspaces/projects/`, giữ nguồn cũ ở `cad/`. [Đối soát DWG mm](docs/research/2026-12-20-doi-soat-hinh-hoc.md) đã ghép đơn theo khung và xuất vật tư. Rà manifest, khung bao, hai bảng Excel, cờ, dư hai chiều, chiều cao và định mức thiếu.
-- D-002, D-003 · Trước khi bóc, chạy [MepClean](addin/MepClean/README.md) `--audit-only`, rà CSV rồi gỡ MEP nền Xref đã bind trên bản sao. Giữ thiết kế chính. Mẫu mở lại còn 328.120 phần tử sau khi gỡ 3.785 Model và 328 lồng. Kiểm DIM, tim tuyến, chồng nét, khe hở và phạm vi thiếu. Tên, layer và chiều dài nét chưa đủ để duyệt BOQ.
+- D-051, D-052 · [Rà soát 28/12](docs/ops/AUDIT-REPORT-2026-12-28.md). Còn kiểm thủ công các cửa sổ và lịch đồng bộ.
+- 27/12/2026 · [IPC Windows](docs/bang-chung/windows-ipc-2026-12-27.png), số đo ở [TRAPS](TRAPS.md).
+- D-024…D-027 · [Desktop Avalonia](desktop/README.md) tích hợp [X-Launch](desktop/README.md#trang-x-launch). Repo ngoài chỉ quản lý đường dẫn và cách chạy.
+- D-015 · X-Launch tra đường dẫn trước khi gọi GPU. Xem [bài đo](launcher/README.md#kiểm-tra-quy-trình), [lịch sử hub/CAD](docs/research/2026-12-20-lich-su-hub.md).
+- D-006…D-008 · [Hub đa năng](docs/plans/2026-12-20-hub-da-nang.md), [dự án MEP](workspaces/projects/README.md), [đối soát DWG](docs/research/2026-12-20-doi-soat-hinh-hoc.md).
+- D-002, D-003 · Trước khi bóc, chạy [MepClean](addin/MepClean/README.md) `--audit-only` và gỡ nền Xref trên bản sao.
 
 ## Tiếp theo
 

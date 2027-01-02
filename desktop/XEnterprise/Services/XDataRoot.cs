@@ -51,6 +51,8 @@ internal sealed partial class XDataRoot(string profile)
         public uint Volume, High, Low, Links, IdHigh, IdLow;
     }
 
+    static string Id(Info info) => $"{info.Volume:X8}-{info.IdHigh:X8}{info.IdLow:X8}";
+
     // Pin each ancestor, including the drive root, until enumeration finishes.
     sealed class Chain : IDisposable
     {
@@ -77,23 +79,34 @@ internal sealed partial class XDataRoot(string profile)
             return Pin(Current, true);
         }
 
-        public string Pin(string path, bool folder, uint access = 0x80)
+        // Handle chỉ đọc thuộc tính không được Windows xét share mode. Phải xin thêm quyền đọc tệp (0x1)
+        // hoặc duyệt thư mục (0x20) thì tệp mới không bị ghi, đổi tên hay thay, và thư mục không bị dời đi.
+        public string Pin(string path, bool folder, uint access = 0x80) => Open(path, folder, access | (folder ? 0x20u : 0x1u));
+
+        // Chỉ hỏi định danh, không giữ: tệp đang mở ghi ở chương trình khác vẫn chọn được.
+        // Đọc, chép, chuyển và xóa tự giữ tệp rồi đối chiếu lại định danh này.
+        public string Identify(string path) => Open(path, false, 0x80);
+
+        string Open(string path, bool folder, uint access)
         {
+            // Thư mục vẫn cho ghi để thêm được tệp khác vào trong.
+            var share = folder ? FileShare.Read | FileShare.Write : FileShare.Read;
             // OPEN_EXISTING, BACKUP_SEMANTICS | OPEN_REPARSE_POINT
-            var handle = CreateFileW(path, access, FileShare.Read, 0, 3, 0x02200000, 0);
+            var handle = CreateFileW(path, access, share, 0, 3, 0x02200000, 0);
             held.Push(handle);
             if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var info)
                 || info.Attributes.HasFlag(FileAttributes.ReparsePoint)
                 || info.Attributes.HasFlag(FileAttributes.Directory) != folder
                 || (!folder && info.Links != 1)) throw Blocked();
-            return $"{info.Volume:X8}-{info.IdHigh:X8}{info.IdLow:X8}";
+            return Id(info);
         }
 
         public SafeFileHandle Last => held.Peek();
 
         public bool Accessible(FileSystemInfo item)
         {
-            try { Pin(item.FullName, item is DirectoryInfo); return true; }
+            // Chỉ liệt kê, không giữ: tệp đang mở ở chương trình khác vẫn phải hiện.
+            try { Open(item.FullName, item is DirectoryInfo, 0x80); return true; }
             catch (IOException) { return false; }
             finally { held.Pop().Dispose(); }
         }
@@ -104,7 +117,7 @@ internal sealed partial class XDataRoot(string profile)
         }
     }
 
-    static bool Valid(string name) => name.Length > 0 && name[^1] is not (' ' or '.')
+    internal static bool Valid(string name) =>name.Length > 0 && name[^1] is not (' ' or '.')
         && !System.Text.RegularExpressions.Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³]) *(\.|$)",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)
         && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0

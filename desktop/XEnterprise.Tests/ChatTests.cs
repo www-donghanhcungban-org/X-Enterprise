@@ -1,5 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Input.Raw;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using MarkView.Avalonia;
 using XEnterprise.Controls;
@@ -21,6 +26,42 @@ public class ChatTests
         host.Chat.End();
         await Host.Until(() => !host.Model.Current.IsBusy);
     }
+
+    // XD02: Trò chuyện không đính kèm tệp. Tệp dán hay thả vào ô soạn không được thành nội dung gửi cho model.
+    [Theory]
+    [InlineData("")]
+    [InlineData("Nháp ")]
+    public Task Composer_takes_no_outside_file_by_paste_or_drop(string draft) => Host.Run(async host =>
+    {
+        string path = Path.Combine(host.Folder, "ngoài kho.txt");
+        File.WriteAllText(path, "bí mật ngoài kho");
+        var file = await host.Window.StorageProvider.TryGetFileFromPathAsync(path);
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.CreateFile(file!));
+        host.Composer.Text = draft;
+        host.Composer.CaretIndex = draft.Length;
+        host.Composer.Focus();
+
+        await host.Window.Clipboard!.SetDataAsync(data);
+        host.Press(Key.V, RawInputModifiers.Control);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Host.Settle();
+        Assert.Equal(draft, host.Composer.Text ?? "");
+
+        var at = host.Composer.TranslatePoint(new(host.Composer.Bounds.Width / 2, host.Composer.Bounds.Height / 2), host.Window)!.Value;
+        foreach (var stage in new[] { RawDragEventType.DragEnter, RawDragEventType.DragOver, RawDragEventType.Drop })
+            host.Window.DragDrop(at, stage, data, DragDropEffects.Copy | DragDropEffects.Move, RawInputModifiers.None);
+        Host.Settle();
+        Assert.Equal(draft, host.Composer.Text ?? "");
+        Assert.DoesNotContain(host.Composer.GetSelfAndVisualAncestors().OfType<Control>(), DragDrop.GetAllowDrop);
+        Assert.Empty(host.Model.Current.Messages);
+        Assert.Empty(host.Chat.Requests);
+
+        // Đường dán chữ vẫn chạy, nên kết quả trên không phải do phím Ctrl+V bị bỏ qua.
+        await host.Window.Clipboard!.SetTextAsync("chữ");
+        host.Press(Key.V, RawInputModifiers.Control);
+        await Host.Until(() => host.Composer.Text == draft + "chữ");
+    });
 
     [Fact]
     public Task Enter_sends_shift_enter_breaks_the_line() => Host.Run(async host =>

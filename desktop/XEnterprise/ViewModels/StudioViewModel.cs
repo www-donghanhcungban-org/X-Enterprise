@@ -80,7 +80,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     public bool ShowVoices => IsVoices && IsReady;
     public bool ShowWords => IsWords && IsReady;
     /// <summary>Chân trang chỉ kẻ vạch khi có gì để hiện.</summary>
-    public bool HasFooter => ShowBuild || ShowEditor || IsBusy || HasFailure || HasResult || IsPlaying;
+    public bool HasFooter => ShowBuild || ShowEditor || IsBusy || HasFailure || HasResult || IsPlaying || IsSaving;
 
     [RelayCommand]
     public void Show(StudioSection section)
@@ -313,7 +313,7 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
                 var handle = new Mutex(false, "XEnterprise.Studio." + id, out bool created);
                 try
                 {
-                    if (created && !files.FileExists(path) && !Beside(path).Any(files.FileExists))
+                    if (created && !Taken(path) && !Beside(path).Any(Taken))
                         return handle;
                 }
                 catch
@@ -329,6 +329,14 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             Failure = "Không thể giữ tên tệp đầu ra. " + ex.Message;
             return null;
         }
+    }
+
+    // Hỏi thẳng đĩa: dịch vụ tệp của trang Tệp chỉ thấy trong X-Data, còn thư mục Video nằm ngoài.
+    // Không đọc được thì báo lỗi, không coi là chỗ trống.
+    static bool Taken(string path)
+    {
+        try { _ = File.GetAttributes(path); return true; }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }
     }
 
     /// <summary>Hồ sơ giọng AI, và với video thì thêm phụ đề cùng ảnh bìa.</summary>
@@ -440,6 +448,71 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     public void OpenLessonFolder() { if (Lesson is not null) ShowInFiles?.Invoke(Lesson.Path); }
+
+    /// <summary>Các tệp làm nên bài đang chọn. Tệp bài đứng cuối, nên bài chép dở không mở được.</summary>
+    internal string[] LessonFiles()
+    {
+        if (Lesson is not { } lesson) return [];
+        try
+        {
+            var scenes = LessonFile.Load(lesson.Path).Scenes;
+            return [.. scenes.SelectMany(scene => new[] { scene.Image, scene.After }).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase), lesson.Path];
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Failure = ex.Message;
+            return [];
+        }
+    }
+
+    /// <summary>Chép vào thư mục người dùng đã chọn trong X-Data.</summary>
+    internal async Task SaveToVaultAsync(XDataRoot store, XDataRoot.FolderRef chosen, string[] sources, string[]? names = null)
+    {
+        Failure = null;
+        Saving(1);
+        try
+        {
+            if (await Task.Run(() => store.Import(chosen, sources, names)) is { } taken)
+                Failure = "Đã có “" + taken + "” trong thư mục đó. Chọn thư mục khác.";
+            else toast("Đã lưu vào " + string.Join(" › ", new[] { "X-Data" }.Concat(chosen.Parts)) + ".", null, null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Failure = "Chưa lưu được vào X-Data. Kiểm tra tệp nguồn, kho và quyền ghi rồi thử lại.";
+        }
+        finally { Saving(-1); }
+    }
+
+    /// <summary>Tên trong kho khi tệp chính (đứng cuối) đổi thành <paramref name="name"/>.
+    /// Tệp kèm đặt theo tên tệp chính thì đổi theo. Ảnh của bài giữ tên vì tệp bài trỏ tới chúng.</summary>
+    internal static string[] SaveNames(string[] sources, string name, bool renameCompanions)
+    {
+        string[] names = [.. sources.Select(source => Path.GetFileName(source))];
+        string old = names[^1];
+        names[^1] = name;
+        if (!renameCompanions || name == old) return names;
+        string oldStem = Path.GetFileNameWithoutExtension(old) + ".";
+        string stem = Path.GetFileNameWithoutExtension(name) + ".";
+        for (int i = 0; i < names.Length - 1; i++)
+        {
+            if (names[i].StartsWith(old + ".", StringComparison.OrdinalIgnoreCase)) names[i] = name + names[i][old.Length..];
+            else if (names[i].StartsWith(oldStem, StringComparison.OrdinalIgnoreCase)) names[i] = stem + names[i][oldStem.Length..];
+        }
+        return names;
+    }
+
+    int saving;
+    /// <summary>Đang chép vào X-Data. Đóng ứng dụng lúc này thì phải hỏi.</summary>
+    public bool IsSaving => saving > 0;
+    void Saving(int change)
+    {
+        saving += change;
+        OnPropertyChanged(nameof(IsSaving));
+        OnPropertyChanged(nameof(HasFooter));
+    }
+
+    /// <summary>Tệp kết quả cùng các tệp đi kèm đang có. Tệp chính đứng cuối.</summary>
+    internal static string[] OutputFiles(string path) => [.. Beside(path).Where(File.Exists), path];
 
     // ---- Soạn bài ----
 
@@ -892,7 +965,11 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
     void OpenOutside(string path)
     {
         try { files.Open(path); }
-        catch (FileProblem ex) { toast(ex.Message, null, null); ReadOutputs(); }
+        catch (FileProblem ex)
+        {
+            toast(Locked("Chưa mở được tệp này từ ứng dụng. Tệp vẫn ở thư mục Video của Studio.", ex), null, null);
+            ReadOutputs();
+        }
     }
 
     [RelayCommand] public void Reveal(StudioOutput output) => ShowInFiles?.Invoke(output.Path);
@@ -907,9 +984,12 @@ public sealed partial class StudioViewModel : ObservableObject, IDisposable
             if (Result?.Path == output.Path) Result = null;
             toast(FileText.Deleted("“" + output.Name + "”", files.HasBin(output.Path)), null, null);
         }
-        catch (FileProblem ex) { toast(ex.Message, null, null); }
+        catch (FileProblem ex) { toast(Locked("Chưa xóa được tệp từ ứng dụng. Tệp còn nguyên trong thư mục Video của Studio.", ex), null, null); }
         ReadOutputs();
     }
+
+    // Khi duyệt bằng X-Data, thao tác lên tệp ngoài kho bị khóa. Nói rõ tệp đang ở đâu.
+    string Locked(string vault, FileProblem problem) => files is VaultBrowser ? vault : problem.Message;
 
     public void Dispose()
     {

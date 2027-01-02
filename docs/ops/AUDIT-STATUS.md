@@ -26,6 +26,9 @@
 
 | ID | Mức | Trạng thái | Tóm tắt | Bằng chứng | Gate | Ghi chú |
 |---|---|---|---|---|---|---|
+| AUD-TEST-005 | 🟠 | đã sửa | Bài mất quyền ghi của X-Data đỏ khi chạy từ Git Bash quyền cao | đo được: `whoami /priv` cho SeBackup và SeRestore ở trạng thái Enabled, `CreateDirectoryW` bỏ qua ACL | `python scripts/test_desktop.py` | bài kiểm tự tắt hai đặc quyền rồi trả lại, giữ nguyên phép kiểm |
+| AUD-HAR-009 | 🟠 | mở | Cổng commit trong worktree mới trên Windows đỏ vì `xt.yaml` gọi `.venv/bin` | đo được: gate-fast báo `.venv/bin/ruff: No such file or directory` | `bash .xtemplates/scripts/dev-task.sh gate-fast` | tạm dựng `.venv` và shim trong từng worktree; cần một bước setup chạy được trên Windows |
+| AUD-DEP-006 | 🟢 | mở | Pillow ≤ 13.0.0 có cảnh báo mức trung bình, chỉ dùng cho kiểm thử | đo được: Dependabot alert 1 và 2, chưa có bản vá được nêu | `python scripts/supply_chain.py exceptions` | rà lại trước 15/01/2027 |
 | AUD-DOC-006 | 🟠 | đã sửa | Kế hoạch giao lại T-104 và T-105 sau khi đã gộp | đo được: plan waves tại 3213365 vẫn giao T-104 và T-105 | `python .xtemplates/scripts/xt.py plan waves --plan docs/autopilot/PLAN.md --max 2` | D-058, đối chiếu #181 và #182 |
 | AUD-TEST-004 | 🟢 | đã sửa | Bốn bài đọc PR cần chạy riêng ngoài CI | đo được: discover tìm thấy và chạy đạt 4 bài | `python -m unittest discover -s tests -t . -p test_pr_reads.py` | D-058, 075e33d chuyển vào tests |
 | AUD-CODE-019 | 🟢 | đã sửa | Ruff báo I001 ở mẫu thử M1 ngoài phạm vi lint chuẩn | đo được: kiểm lại không còn I001 | `.venv/Scripts/ruff check --select I tools/test_mep_sample.py` | D-058, #190 |
