@@ -21,6 +21,8 @@ namespace XMEP.Issue {
    }
    throw new InvalidOperationException(r.Sheet.SheetNumber+" · Chưa ghép được khổ DWG "+w.ToString("0.##")+" × "+h.ToString("0.##")+" mm với giấy ISO. Kiểm tra khung tên.");
   }
+  internal static readonly string RevitPid=Pid();
+  static string Pid(){using(var p=Process.GetCurrentProcess())return p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);}
   static void Folder(string path){
    if(Directory.Exists(path))return;
    Directory.CreateDirectory(path);File.WriteAllText(Path.Combine(path,"00_DOC_TRUOC.txt"),"X-MEP · Dữ liệu hỗ trợ bản vẽ DWG",Encoding.UTF8);
@@ -46,15 +48,17 @@ namespace XMEP.Issue {
    var profile=Path.Combine(tmp,"CAD_"+key);Folder(profile);
    var si=new ProcessStartInfo(Cad,"/i \""+Path.Combine(tmp,paper?"Base.dwg":finish?"Result.dwg":"001.dwg")+"\" /s \""+script+"\" /isolate XMEP_"+key+" \""+profile+"\""){
     RedirectStandardOutput=true,RedirectStandardError=true,RedirectStandardInput=true,WorkingDirectory=tmp,UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden};
-   si.EnvironmentVariables["TEMP"]=tmp;si.EnvironmentVariables["TMP"]=tmp;
+   si.EnvironmentVariables[ChoRevit.Bien]=RevitPid;si.EnvironmentVariables["TEMP"]=tmp;si.EnvironmentVariables["TMP"]=tmp;
    using(var proc=Process.Start(si)){
     proc.StandardInput.Close();using(var logs=File.Create(Path.Combine(tmp,"CAD_"+key+".log")))using(var errs=File.Create(Path.Combine(tmp,"CAD_"+key+".err"))){var oa=proc.StandardOutput.BaseStream.CopyToAsync(logs);var ea=proc.StandardError.BaseStream.CopyToAsync(errs);
     try{proc.PriorityClass=ProcessPriorityClass.Idle;}catch(InvalidOperationException){}
-    int completed=-1;var idle=Stopwatch.StartNew();
+    var han=new HanTienDo(TimeSpan.FromMinutes(8));var luc=Stopwatch.StartNew();
+    bool stream=!finish&&!paper&&File.Exists(Path.Combine(tmp,"Streaming.txt"));long nhip=0;
     while(!proc.WaitForExit(750)){
      int count=Directory.GetFiles(tmp,"*.ready").Length;
-     if(count!=completed){completed=count;idle.Restart();}
-     if(idle.Elapsed.TotalMinutes>=8){proc.Kill();throw new TimeoutException("AutoCAD không phản hồi");}
+     // Còn chờ Revit xuất Sheet thì chưa tính hạn. AutoCAD tự thoát khi có Abort.txt hoặc khi Revit đã dừng.
+     bool dangCho=stream&&count<names.Length;
+     if(han.QuaHan(dangCho?-(++nhip):count,luc.Elapsed)){proc.Kill();throw new TimeoutException("AutoCAD không phản hồi");}
     }
     oa.Wait();ea.Wait();}
     if(paper){
