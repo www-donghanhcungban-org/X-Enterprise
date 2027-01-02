@@ -36,6 +36,7 @@ from .logs import report_unexpected
 from .repo_reader import staged_paths
 from .setup_client import SETUP_CLIENTS, setup
 from .store import Store, StoreError, StoreLock
+from .xdata_inventory import inventory
 
 MAX_STDIN_CHARS = 16_000  # dữ kiện tối đa 800 ký tự; phần dư là khoảng trắng được gộp lại
 
@@ -55,6 +56,8 @@ def _seconds(value: str) -> float:
 _EXAMPLES = {
     "": "doctor --json",
     "memory": "recall global",
+    "xdata": "inventory",
+    "xdata inventory": "",
     "memory init": "projects/Demo --folder C:/Demo",
     "memory grant": "global reader read",
     "memory propose": 'global bom "Bơm dự phòng" "Biên bản 01"',
@@ -196,6 +199,10 @@ def build_parser(*, no_color: bool = False) -> argparse.ArgumentParser:
                 _destructive_flags(command)
         elif action != "history":
             command.add_argument("number", type=int)
+    vault = sub.add_parser("xdata", help="kho hồ sơ x-workspaces").add_subparsers(
+        dest="action", required=True
+    )
+    vault.add_parser("inventory", help="kiểm kê nguồn cũ và kho đang dùng (chỉ đọc)")
     launcher = sub.add_parser("launcher", help="X-Launch trên Windows").add_subparsers(
         dest="action", required=True
     )
@@ -540,6 +547,10 @@ def _main(argv: Sequence[str] | None = None) -> int:
         store.restrict_xdata = True
         if args.command == "memory":
             return _memory_command(args, store)
+        if args.command == "xdata":
+            found = inventory(store.memory())
+            print(json.dumps(found, ensure_ascii=False, indent=2))
+            return 0 if found["copy_allowed"] else 1
         if args.command == "serve":
             return _serve(store, args.host, args.port, listener)
         if args.command == "stdio":
