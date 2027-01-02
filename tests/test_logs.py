@@ -5,9 +5,12 @@ import asyncio
 import io
 import json
 import logging
+import random
 import re
+import timeit
 import unittest
 from contextlib import redirect_stderr
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -101,6 +104,79 @@ class LogTest(unittest.TestCase):
         ):
             with self.subTest(text):
                 self.assertNotIn("SECRETVALUE123", logs.mask(text))
+
+    def test_partly_masked_forms(self) -> None:
+        for text, shown in (
+            ("password=a,b;c sau", "password=[REDACTED] sau"),
+            ("f(password=a,b;c) sau", "f(password=[REDACTED]) sau"),
+            ("token=b'SECRET' sau", "token='[REDACTED]' sau"),
+            ('token=rb"SECRET" sau', 'token="[REDACTED]" sau'),
+            ('token="ab""SECRET" sau', 'token="[REDACTED]" sau'),
+            ('token="""SECRET""" sau', 'token="""[REDACTED]""" sau'),
+            ("token=ab'SEC RET' sau", "token=[REDACTED] sau"),
+            ("pwd=SECRET sau", "pwd=[REDACTED] sau"),
+            ("private_key=SECRET sau", "private_key=[REDACTED] sau"),
+            ("passphrase: SECRET sau", "passphrase: [REDACTED] sau"),
+            ("access-key := SECRET sau", "access-key := [REDACTED] sau"),
+            ('{"token":null,"ok":"sau"}', '{"token":[REDACTED],"ok":"sau"}'),
+            ('{"pwd":"SECRET","ok":"sau"}', '{"pwd":"[REDACTED]","ok":"sau"}'),
+            ("token=", "token="),
+            ("tokens sau", "tokens sau"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(logs.mask(text), shown)
+        for name in ("pwd", "Passphrase", "private_key"):
+            self.assertEqual(logs.redact({name: "SECRET"}), {name: logs.REDACTED})
+
+    def test_private_key_block_is_masked_whole(self) -> None:
+        # Ghép dòng đầu từ hai mảnh, để bộ quét bí mật không coi bài này là khoá thật.
+        begin, end = (f"-----{word} RSA PRIVATE {'KEY'}-----" for word in ("BEGIN", "END"))
+        for text in (f"{begin}\nSECRET==\nSECRET\n{end}", f"private_key={begin}\nSECRET\n{end}"):
+            for form in (text, repr(text), json.dumps({"x": text})):
+                with self.subTest(form):
+                    masked = logs.mask(f"trước {form} sau")
+                    self.assertNotIn("SECRET", masked)
+                    self.assertRegex(masked, "(?s)^trước .* sau$")
+        self.assertNotIn("SECRET", logs.mask(f"{begin}\nSECRET bị cắt"))
+
+    def test_generated_secrets_never_leak(self) -> None:
+        """Thuộc tính: mọi cách viết một cặp khoá và giá trị đều che hết giá trị, và che lần hai không đổi gì."""
+        rng = random.Random(20270102)  # noqa: S311 - hạt giống cố định để bài lặp lại được
+        keys = ("password", "PWD", "token", "api-key", "private_key", "client_secret", "mật khẩu")
+        quotes = ("'", '"', '"""')
+        for _ in range(4000):
+            bare = "".join(rng.choice(("MARK", ",", ";", ")", "]", "=", ":", "/", "b")) for _ in range(6))
+            quoted = "".join(rng.choice(("MARK", " ", ",", ";", ")", "\n", "=", "b")) for _ in range(6))
+            quote, other = rng.choice(quotes), rng.choice(quotes[:2])
+            value = rng.choice(
+                (
+                    "MARK" + bare + "MARK",
+                    f"{quote}{quoted}{quote}",
+                    f"b{quote}MARK{quoted}{quote}",
+                    f"{quote}{quoted}{quote}{other}MARK{other}",
+                    f"MARK{other}MARK{other}MARK",
+                )
+            )
+            pair = rng.choice(keys) + rng.choice(("=", ": ", " = ")) + value
+            text = rng.choice(("trước ", "f(", "x;", "")) + pair + rng.choice((" sau", "", "\nsau"))
+            for form in (text, repr(text), json.dumps(text), json.dumps({"a": text}), f"{pair} {pair}"):
+                masked = logs.mask(form)
+                self.assertNotIn("MARK", masked, form)
+                self.assertEqual(logs.mask(masked), masked, form)
+
+    def test_masking_time_grows_with_length_only(self) -> None:
+        """Dài gấp bốn mà chậm hơn mười lần là quay lui bậc hai. Lấy lượt nhanh nhất để máy bận không làm đỏ."""
+        units = (
+            "token=\\", "\\", ",", "token=,", "token=a,\\", 'token="', 'token=a"b', "token=b'", 'token="a"', 'a"b',
+            "token ", "token=\n", f"-----BEGIN PRIVATE {'KEY'}-----", "secret_access_", "private ",
+        )  # fmt: skip
+        for unit in units:
+            for start in ("", "token=", 'token="', 'token=\\"'):
+                with self.subTest(unit=unit, start=start):
+                    small, large = (start + unit * (size // len(unit)) for size in (20_000, 80_000))
+                    fast = min(timeit.repeat(partial(logs.mask, small), number=1, repeat=3))
+                    slow = min(timeit.repeat(partial(logs.mask, large), number=1, repeat=3))
+                    self.assertLess(slow, 10 * max(fast, 0.005))
 
     def test_log_injection_is_one_json_line(self) -> None:
         record = logging.LogRecord(
