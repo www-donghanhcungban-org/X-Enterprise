@@ -69,7 +69,7 @@ public class ModuleTests
     [Fact]
     public void External_typing_receives_only_windows_environment()
     {
-        string[] names = ["XMCP_TOKEN_CODEX", "DHCB_BRIDGE_TOKEN", "XMCP_AUTOCAD_BRIDGE_TOKEN", "OTHER_SECRET"];
+        string[] names = ["XMCP_TOKEN_CODEX", "LEGACY_BRIDGE_TOKEN", "XMCP_AUTOCAD_BRIDGE_TOKEN", "OTHER_SECRET"];
         var before = names.ToDictionary(key => key, key => Environment.GetEnvironmentVariable(key));
         try
         {

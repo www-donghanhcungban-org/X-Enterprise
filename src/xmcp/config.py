@@ -71,7 +71,10 @@ def is_lan(host: str) -> bool:
 
 _ENV_SCHEMA: dict[str, tuple[str, ...] | str] = {
     # tên biến → tập giá trị hợp lệ, hoặc "dir" (thư mục có thật) / "path" (đường dẫn tuyệt đối)
-    "XMCP_CAD_BRIDGE": ("auto", "xmcp", "dhcb"),
+    "XMCP_CAD_BRIDGE": (
+        "auto",
+        "xmcp",
+    ),  # cả hai đều là add-in X-MCP; giữ để máy đã đặt biến vẫn chạy (ADR-0012)
     "XMCP_ALLOW_SNAPSHOTS": ("", "0", "1"),
     "XMCP_HOME": "path",
     "XMCP_DXF_DIR": "dir",
@@ -87,7 +90,7 @@ def validate_environment(environ: Mapping[str, str] | None = None) -> None:
     for name, rule in _ENV_SCHEMA.items():
         value = env.get(name)
         if value is None or not value.strip():
-            continue  # không đặt hoặc để trống = dùng mặc định, giống nơi dùng (pick_bridge, data_dir, DxfBridge)
+            continue  # không đặt hoặc để trống = dùng mặc định, giống nơi dùng (data_dir, DxfBridge)
         value = value.strip()  # nơi dùng cũng cắt khoảng trắng
         if isinstance(rule, tuple):
             ok = value.lower() in rule

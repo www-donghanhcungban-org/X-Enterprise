@@ -1,7 +1,7 @@
-# Add-in riêng của X-MCP (độc lập Dhcb-Tools)
+# Add-in X-MCP cho AutoCAD
 
-Bridge HTTP chạy **trong** tiến trình AutoCAD (không COM, không cần Dhcb-Tools). Hub X-MCP tự dùng nó khi nó đang chạy,
-nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=auto|xmcp|dhcb` để ép).
+Bridge HTTP chạy **trong** tiến trình AutoCAD (không COM). Đây là đường duy nhất từ hub tới AutoCAD. Add-in chưa chạy thì
+hub báo `unreachable`, không chuyển sang bridge khác ([ADR-0012](../docs/adr/0012-bo-dhcb-tools.md)).
 
 ## Trạng thái (bản 0.5.1)
 
@@ -30,7 +30,7 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     tiền tố kết thúc bằng `*`; tên chính xác thắng tiền tố, tiền tố chồng nhau mà khác đích là lỗi; layer `0` và Defpoints không là nguồn.
     Tạo layer đích chưa có; không xoá layer nguồn; từ chối nếu layer nguồn hoặc đích khoá/đóng băng. Đã chạy thật: `docs/bang-chung/giai-doan-4/layer-translate-that.md`.
   - `attribute_set`: đặt giá trị thuộc tính của tham chiếu block, `edits` [{`handle`, `tag`, `value`}] (tối đa 500; tag không phân biệt hoa
-    thường). Thay cho nhập/tăng/đánh số thuộc tính của Dhcb-Tools: AI tự tính dãy giá trị (vị trí từ `block_attributes`) rồi gửi. Từ chối cả
+    thường). Muốn nhập, tăng hay đánh số thuộc tính thì AI tự tính dãy giá trị (vị trí từ `block_attributes`) rồi gửi. Từ chối cả
     lệnh nếu handle không phải tham chiếu block ở không gian mô hình/layout, thẻ thiếu hoặc trùng, layer của block hoặc thuộc tính khoá,
     một (handle, tag) hai giá trị. Đã chạy thật (DXF thử có thuộc tính): `docs/bang-chung/giai-doan-4/attribute-set-that.md`.
   - `drawing_purge`: dọn đối tượng không dùng bằng chính API `Database.Purge` của AutoCAD; bật từng loại `layers`, `blocks`, `linetypes`,
@@ -73,7 +73,7 @@ nếu không thì dự phòng bằng bridge của Dhcb-Tools (`XMCP_CAD_BRIDGE=a
     cắt danh sách đỉnh: so với `vertexCount` để biết đã đủ chưa.
   Mặc định `dryRun`: chỉ tính và cấp `previewToken`. Ghi thật cần token còn hạn 10 phút, dùng **một lần** (tiêu thụ trước khi
   ghi), khớp lệnh + cấu hình + tài liệu của lần xem trước; ghi trong một giao dịch, lỗi thì huỷ cả giao dịch.
-  Chưa có job dài/`/cancel`; chưa gộp thành một bước UNDO riêng.
+  Không có job nền hay lệnh huỷ; chưa gộp thành một bước UNDO riêng.
 - **Giao diện (0.2.0)**: tab ribbon **X-MCP** với nút *Trạng thái* (lệnh `XMCPSTATUS`: bridge đang nghe ở đâu, hub 8930 có sống không)
   và *Log hub* (lệnh `XMCPLOG`: mở `%LOCALAPPDATA%\xmcp\hub.log`). Chỉ đọc, không đổi bản vẽ. Tab dựng lại khi đổi workspace.
 - Chỉ AutoCAD 2026 (.NET 10), đã chạy thử thật trên AutoCAD 2026. Chưa có Revit, chưa có các năm AutoCAD khác.

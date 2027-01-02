@@ -1,9 +1,9 @@
-"""Chọn bridge: add-in riêng của X-MCP (độc lập Dhcb-Tools) ưu tiên, Dhcb-Tools là dự phòng; token riêng."""
+"""Chọn bridge: chỉ có add-in X-MCP cho AutoCAD, token riêng, không dự phòng sang bridge ngoài dự án (ADR-0012)."""
 
 from __future__ import annotations
 
-import copy
 import os
+import re
 import socket
 import tempfile
 import unittest
@@ -11,12 +11,11 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from tests import fake_bridge
 from tests.fake_bridge import TOKEN, FakeBridge
 from xmcp import cad_bridge
-from xmcp.cad_bridge import BridgeClient, BridgeError, load_xmcp_token, pick_bridge
+from xmcp.cad_bridge import BridgeClient, BridgeError, load_token, pick_bridge
 
-READ_ONLY = {"app": "autocad", "tools": [copy.deepcopy(fake_bridge.CATALOG["tools"][0])]}
+SOURCE = Path(__file__).resolve().parents[1]
 
 
 def free_port() -> int:
@@ -25,112 +24,78 @@ def free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-class FlavorTest(unittest.TestCase):
-    def test_xmcp_flavor_uses_its_own_port_and_hides_token(self) -> None:
-        client = BridgeClient("autocad", flavor="xmcp", token="x" * 40)
-        self.assertEqual(client.effective_port, 8776)
-        self.assertEqual(BridgeClient("autocad").effective_port, 8766)
-        self.assertNotIn("x" * 40, repr(client))
-        self.assertIn("xmcp", repr(client))
-
-    def test_invalid_combinations(self) -> None:
-        with self.assertRaises(ValueError):
-            BridgeClient("revit", flavor="xmcp")  # add-in riêng chưa có Revit
-        with self.assertRaises(ValueError):
-            BridgeClient("autocad", flavor="khac")
-
-
-class XmcpTokenTest(unittest.TestCase):
+class TokenTest(unittest.TestCase):
     def test_env_then_file_then_errors(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "t.txt"
             with mock.patch.dict(os.environ, {"XMCP_AUTOCAD_BRIDGE_TOKEN": ""}):
                 with self.assertRaises(BridgeError) as missing:
-                    load_xmcp_token(path)
+                    load_token(path)
                 self.assertEqual(missing.exception.kind, "no_token")
-                path.write_text("ngan", encoding="utf-8")
-                with self.assertRaises(BridgeError):
-                    load_xmcp_token(path)
                 path.write_text("a" * 40 + "\n", encoding="utf-8")
-                self.assertEqual(load_xmcp_token(path), "a" * 40)
+                self.assertEqual(load_token(path), "a" * 40)
             with mock.patch.dict(os.environ, {"XMCP_AUTOCAD_BRIDGE_TOKEN": "b" * 40}):
-                self.assertEqual(load_xmcp_token(path), "b" * 40)  # env ưu tiên
+                self.assertEqual(load_token(path), "b" * 40)  # env ưu tiên
             with mock.patch.dict(os.environ, {"XMCP_AUTOCAD_BRIDGE_TOKEN": "co khoang trang " * 3}):
                 with self.assertRaises(BridgeError):
-                    load_xmcp_token(path)
+                    load_token(path)
 
-    def test_default_path_is_under_appdata(self) -> None:
-        with mock.patch.dict(os.environ, {"APPDATA": r"C:\Users\x\AppData\Roaming"}):
-            self.assertEqual(cad_bridge.xmcp_token_file().name, "autocad-bridge-token.txt")
-            self.assertEqual(cad_bridge.xmcp_token_file().parent.name, "XMCP")
-
-    def test_client_reads_the_xmcp_token_not_the_dhcb_one(self) -> None:
-        with (
-            FakeBridge() as bridge,
-            mock.patch.dict(os.environ, {"XMCP_AUTOCAD_BRIDGE_TOKEN": TOKEN, "DHCB_BRIDGE_TOKEN": "z" * 40}),
-        ):
-            own = BridgeClient("autocad", port=bridge.port, flavor="xmcp")
-            self.assertEqual(own.query("list_layers")["echo"]["query"], "list_layers")
-            with self.assertRaises(BridgeError) as denied:  # token của Dhcb không mở được bridge của X-MCP
-                BridgeClient("autocad", port=bridge.port).query("list_layers")
-            self.assertEqual(denied.exception.kind, "unauthorized")
+    def test_token_of_the_removed_bridge_is_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, FakeBridge() as bridge:
+            old = Path(tmp) / "DHCB" / "bridge-token.txt"
+            old.parent.mkdir()
+            old.write_text(TOKEN, encoding="utf-8")
+            env = {"APPDATA": tmp, "DHCB_BRIDGE_TOKEN": TOKEN, "XMCP_AUTOCAD_BRIDGE_TOKEN": ""}
+            with mock.patch.dict(os.environ, env):
+                client = BridgeClient("autocad", port=bridge.port)
+                with self.assertRaises(BridgeError) as denied:
+                    client.query("layers")
+                self.assertEqual(denied.exception.kind, "no_token")
+                self.assertEqual(bridge.requests, [])
+                with mock.patch.dict(os.environ, {"XMCP_AUTOCAD_BRIDGE_TOKEN": TOKEN}):
+                    self.assertEqual(client.query("layers")["echo"]["query"], "layers")
 
 
 class PickBridgeTest(unittest.TestCase):
     def _ports(self, own_port: int) -> Any:
-        return mock.patch.dict(cad_bridge.XMCP_PORTS, {"autocad": own_port})
+        return mock.patch.dict(cad_bridge.APP_PORTS, {"autocad": own_port})
 
-    def test_auto_prefers_running_own_addin_for_reads(self) -> None:
-        with FakeBridge() as own, self._ports(own.port), mock.patch.object(fake_bridge, "CATALOG", READ_ONLY):
-            with mock.patch.dict(os.environ, {"XMCP_CAD_BRIDGE": "auto"}):
-                read = pick_bridge("autocad")
-                self.assertEqual((read.flavor, read.effective_port), ("xmcp", own.port))
-                # add-in không có lệnh ghi đó → việc ghi sang bridge có lệnh
-                write = pick_bridge("autocad", write=True, command="delete_entities")
-                self.assertEqual(write.flavor, "dhcb")
+    def test_every_setting_reaches_the_own_addin(self) -> None:
+        for value in ("", "auto", "xmcp"):  # biến đặt sẵn trên máy không đổi kết quả
+            with self.subTest(value), mock.patch.dict(os.environ, {"XMCP_CAD_BRIDGE": value}):
+                client = pick_bridge("autocad")
+                self.assertEqual((client.app, client.effective_port), ("autocad", 8776))
 
-    def test_auto_picks_the_bridge_that_has_the_exact_write_command(self) -> None:
-        with FakeBridge() as own, self._ports(own.port):  # CATALOG mặc định có lệnh ghi delete_entities
-            env = {"XMCP_CAD_BRIDGE": "auto", "XMCP_AUTOCAD_BRIDGE_TOKEN": TOKEN}
-            with mock.patch.dict(os.environ, env):
-                self.assertEqual(pick_bridge("autocad", write=True, command="delete_entities").flavor, "xmcp")
-                self.assertEqual(pick_bridge("autocad", write=True, command="DELETE_ENTITIES").flavor, "xmcp")
-                # lệnh add-in không có (chỉ Dhcb có) và việc không nêu lệnh (job/huỷ) → Dhcb
-                self.assertEqual(pick_bridge("autocad", write=True, command="layer_import").flavor, "dhcb")
-                self.assertEqual(pick_bridge("autocad", write=True).flavor, "dhcb")
-                self.assertEqual(pick_bridge("autocad", write=True, command="list_layers").flavor, "dhcb")
+    def test_no_fallback_when_the_addin_is_not_running(self) -> None:
+        port = free_port()
+        with self._ports(port), mock.patch.dict(os.environ, {"XMCP_AUTOCAD_BRIDGE_TOKEN": TOKEN}):
+            client = pick_bridge("autocad")
+            for call in (client.health, client.tools):
+                with self.assertRaises(BridgeError) as down:
+                    call()
+                self.assertEqual(down.exception.kind, "unreachable")
+                self.assertIn(str(port), down.exception.message)
 
-    def test_auto_falls_back_to_dhcb_when_addin_is_not_running(self) -> None:
-        with self._ports(free_port()), mock.patch.dict(os.environ, {"XMCP_CAD_BRIDGE": "auto"}):
-            self.assertEqual(pick_bridge("autocad").flavor, "dhcb")
-            self.assertEqual(pick_bridge("autocad", write=True).flavor, "dhcb")
-
-    def test_forced_modes_and_other_apps(self) -> None:
+    def test_running_addin_answers(self) -> None:
         with FakeBridge() as own, self._ports(own.port):
-            with mock.patch.dict(os.environ, {"XMCP_CAD_BRIDGE": "dhcb"}):
-                self.assertEqual(pick_bridge("autocad").flavor, "dhcb")
-            with mock.patch.dict(os.environ, {"XMCP_CAD_BRIDGE": "auto"}):
-                self.assertEqual(pick_bridge("revit").flavor, "dhcb")  # chưa có add-in riêng cho Revit
-        with self._ports(free_port()), mock.patch.dict(os.environ, {"XMCP_CAD_BRIDGE": "xmcp"}):
-            self.assertEqual(pick_bridge("autocad").flavor, "xmcp")  # ép: không dự phòng ngầm
+            self.assertEqual(pick_bridge("autocad").health()["status"], "ok")
 
-    def test_tools_failure_means_no_writes(self) -> None:
-        with (
-            FakeBridge() as own,
-            self._ports(own.port),
-            mock.patch.dict(
-                os.environ,
-                {
-                    "XMCP_CAD_BRIDGE": "auto",
-                    "XMCP_AUTOCAD_BRIDGE_TOKEN": "",
-                    "APPDATA": tempfile.gettempdir(),
-                },
-            ),
-        ):
-            # Không có file token (thư mục XMCP không tồn tại) → /tools không gọi được → coi như không có lệnh ghi.
-            with mock.patch.object(cad_bridge, "xmcp_token_file", return_value=Path("khong-co/token.txt")):
-                self.assertEqual(pick_bridge("autocad", write=True, command="delete_entities").flavor, "dhcb")
-                self.assertEqual(pick_bridge("autocad").flavor, "xmcp")
+    def test_revit_has_no_shared_bridge(self) -> None:
+        with self.assertRaises(BridgeError) as refused:
+            pick_bridge("revit")
+        self.assertEqual(refused.exception.kind, "unsupported")
+        self.assertIn("xmep:status", refused.exception.message)
+
+
+class NoOutsideBridgeTest(unittest.TestCase):
+    def test_product_code_has_no_path_to_the_removed_bridge(self) -> None:
+        """Hàng rào: cổng, token hay tên bridge ngoài dự án không được quay lại mã chạy."""
+        hub, addin = SOURCE / "src" / "xmcp", SOURCE / "addin" / "autocad"
+        files = [*hub.rglob("*.py"), *hub.rglob("*.txt"), *addin.glob("*.cs"), *addin.glob("*.xml")]
+        self.assertGreater(len(files), 30)
+        for file in files:
+            found = re.search(r"dhcb|\b876[56]\b", file.read_text(encoding="utf-8"), re.IGNORECASE)
+            self.assertIsNone(found, file.name)
 
 
 if __name__ == "__main__":

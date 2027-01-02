@@ -102,7 +102,7 @@ class PathMappingTest(unittest.TestCase):
             self.assertEqual(windows_to_wsl(win)[0], path)
 
     def test_make_slug(self) -> None:
-        self.assertEqual(make_slug("  Dhcb Tools! "), "dhcb-tools")
+        self.assertEqual(make_slug("  Demo Tools! "), "demo-tools")
         with self.assertRaises(RepoError):
             make_slug("!!!")
 
@@ -180,7 +180,7 @@ class RepoBookTest(unittest.TestCase):
                         "commands": [{"secret": "t"}],
                     },
                     {"name": "X MCP", "path": "/home/u/other", "distro": "Ubuntu"},  # trùng tên, khác path
-                    {"name": "Dhcb", "path": "/mnt/c/dhcb"},
+                    {"name": "Demo", "path": "/mnt/c/demo"},
                     {"name": "hỏng", "path": "tương-đối"},
                     {"path": "/thiếu/tên"},
                     "không-phải-object",
@@ -189,7 +189,7 @@ class RepoBookTest(unittest.TestCase):
             }
         )
         self.assertEqual(import_ai_launch(self.store, cfg), {"added": 3, "skipped": 0, "invalid": 4})
-        self.assertEqual([r.slug for r in list_repos(self.store)], ["dhcb", "x-mcp", "x-mcp-2"])
+        self.assertEqual([r.slug for r in list_repos(self.store)], ["demo", "x-mcp", "x-mcp-2"])
         self.assertTrue(all(r.source == "ai-launch" for r in list_repos(self.store)))
         # chạy lại: không thêm trùng
         self.assertEqual(import_ai_launch(self.store, cfg), {"added": 0, "skipped": 3, "invalid": 4})

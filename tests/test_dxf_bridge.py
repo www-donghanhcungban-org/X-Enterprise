@@ -220,10 +220,6 @@ class DxfBridgeTest(unittest.TestCase):
     def test_read_only(self) -> None:
         with self.assertRaises(BridgeError):
             self.bridge.execute("X", {})
-        with self.assertRaises(BridgeError):
-            self.bridge.cancel("j")
-        with self.assertRaises(BridgeError):
-            self.bridge.progress("j")
         self.assertEqual(repr(self.bridge), "DxfBridge()")
 
     def test_document_id_rejects_paths_and_unknown(self) -> None:
