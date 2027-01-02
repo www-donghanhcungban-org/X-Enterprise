@@ -90,7 +90,10 @@ public sealed class XmepAuditTests
     public void Ghi_loi_thi_giu_tep_cu_va_don_tep_tam() => TrongThuMuc((d, p) =>
     {
         File.WriteAllText(p, "DonVi=m\n");
-        using (File.Open(p, FileMode.Open, FileAccess.Read, FileShare.Read))
+        // Windows: tệp đang mở chỉ cho đọc thì bước thay tệp lỗi. Linux (CI) không khoá được bước thay, chỉ khoá được
+        // bước đọc bằng FileShare.None. Cả hai đều phải ném IOException và giữ nguyên tệp cũ.
+        var chiaSe = OperatingSystem.IsWindows() ? FileShare.Read : FileShare.None;
+        using (File.Open(p, FileMode.Open, FileAccess.Read, chiaSe))
             Assert.ThrowsAny<IOException>(() => KhoCaiDat.Sua(p, "TyLe", "50"));
         Assert.Equal("DonVi=m\n", File.ReadAllText(p));
         Assert.Single(Directory.GetFiles(d));
